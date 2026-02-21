@@ -1,11 +1,21 @@
+import { colors } from '@/constants/design-system-simple';
 import { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
-import { PlatformPressable } from '@react-navigation/elements';
 import * as Haptics from 'expo-haptics';
+import { Pressable } from 'react-native';
 
 export function HapticTab(props: BottomTabBarButtonProps) {
   return (
-    <PlatformPressable
+    <Pressable
       {...props}
+      style={({ pressed }) => [
+        {
+          opacity: pressed ? 0.7 : 1,
+          backgroundColor: pressed ? colors.overlaySecondary : 'transparent',
+          borderRadius: 8,
+          margin: 4,
+        },
+        props.style,
+      ]}
       onPressIn={(ev) => {
         if (process.env.EXPO_OS === 'ios') {
           // Add a soft haptic feedback when pressing down on the tabs.
