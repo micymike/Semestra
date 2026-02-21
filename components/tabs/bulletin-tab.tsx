@@ -1,6 +1,6 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import React, { useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface BulletinItem {
   id: string;
@@ -54,29 +54,33 @@ export function BulletinTab() {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'high': return 'bg-red-500';
-      case 'medium': return 'bg-yellow-500';
-      case 'low': return 'bg-green-500';
-      default: return 'bg-gray-500';
+      case 'high':
+        return '#ef4444';
+      case 'medium':
+        return '#f59e0b';
+      case 'low':
+        return '#22c55e';
+      default:
+        return '#6b7280';
     }
   };
 
   return (
     <ScrollView 
-      className="flex-1 bg-dark-bg"
+      style={styles.container}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#e94560" />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={styles.accent.color} />
       }
     >
-      <View className="p-4">
+      <View style={styles.content}>
         {/* Header Stats */}
-        <View className="bg-dark-surface rounded-xl p-4 mb-4 border border-dark-card">
-          <View className="flex-row justify-between items-center">
+        <View style={styles.headerCard}>
+          <View style={styles.rowBetweenCenter}>
             <View>
-              <Text className="text-academic-50 text-lg font-semibold">Active Bulletins</Text>
-              <Text className="text-dark-muted text-sm">{bulletins.length} announcements</Text>
+              <Text style={styles.headerTitle}>Active Bulletins</Text>
+              <Text style={styles.mutedText}>{bulletins.length} announcements</Text>
             </View>
-            <View className="bg-accent rounded-full p-2">
+            <View style={styles.accentPill}>
               <IconSymbol name="bell.fill" size={20} color="#ffffff" />
             </View>
           </View>
@@ -84,27 +88,34 @@ export function BulletinTab() {
 
         {/* Bulletin Items */}
         {bulletins.map((bulletin) => (
-          <View key={bulletin.id} className="bg-dark-surface rounded-xl p-4 mb-3 border border-dark-card">
-            <View className="flex-row items-start justify-between mb-2">
-              <View className="flex-1">
-                <View className="flex-row items-center gap-2 mb-1">
-                  <View className={`w-2 h-2 rounded-full ${getPriorityColor(bulletin.priority)}`} />
-                  <Text className="text-xs text-dark-muted uppercase tracking-wide">
+          <View key={bulletin.id} style={styles.bulletinCard}>
+            <View style={styles.rowBetweenStart}>
+              <View style={styles.flex1}>
+                <View style={styles.rowCenterGap}>
+                  <View
+                    style={[
+                      styles.priorityDot,
+                      {
+                        backgroundColor: getPriorityColor(bulletin.priority),
+                      },
+                    ]}
+                  />
+                  <Text style={styles.categoryText}>
                     {bulletin.category}
                   </Text>
                 </View>
-                <Text className="text-academic-50 font-semibold text-base mb-2">
+                <Text style={styles.bulletinTitle}>
                   {bulletin.title}
                 </Text>
-                <Text className="text-dark-muted text-sm leading-relaxed">
+                <Text style={styles.bulletinBody}>
                   {bulletin.content}
                 </Text>
               </View>
             </View>
-            <View className="flex-row items-center justify-between mt-3 pt-3 border-t border-dark-card">
-              <Text className="text-xs text-dark-muted">{bulletin.timestamp}</Text>
-              <TouchableOpacity className="bg-dark-card px-3 py-1 rounded-full">
-                <Text className="text-xs text-accent">Read More</Text>
+            <View style={styles.footerRow}>
+              <Text style={styles.mutedTextSmall}>{bulletin.timestamp}</Text>
+              <TouchableOpacity style={styles.readMoreButton}>
+                <Text style={styles.readMoreText}>Read More</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -112,9 +123,9 @@ export function BulletinTab() {
 
         {/* Empty State */}
         {bulletins.length === 0 && (
-          <View className="flex-1 items-center justify-center py-12">
+          <View style={styles.emptyState}>
             <IconSymbol name="doc.text" size={48} color="#475569" />
-            <Text className="text-dark-muted text-center mt-4">
+            <Text style={styles.emptyText}>
               No bulletins available at the moment.
             </Text>
           </View>
@@ -123,3 +134,122 @@ export function BulletinTab() {
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: '#0b1220',
+  },
+  content: {
+    padding: 16,
+  },
+  flex1: {
+    flex: 1,
+  },
+  accent: {
+    color: '#e94560',
+  },
+  headerCard: {
+    backgroundColor: '#121a2a',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: '#1f2a44',
+  },
+  rowBetweenCenter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  rowBetweenStart: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 8,
+  },
+  rowCenterGap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 4,
+  },
+  headerTitle: {
+    color: '#f1f5f9',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  mutedText: {
+    color: '#94a3b8',
+    fontSize: 14,
+  },
+  mutedTextSmall: {
+    color: '#94a3b8',
+    fontSize: 12,
+  },
+  categoryText: {
+    color: '#94a3b8',
+    fontSize: 12,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  accentPill: {
+    backgroundColor: '#e94560',
+    borderRadius: 999,
+    padding: 8,
+  },
+  bulletinCard: {
+    backgroundColor: '#121a2a',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#1f2a44',
+  },
+  priorityDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 999,
+  },
+  bulletinTitle: {
+    color: '#f1f5f9',
+    fontSize: 16,
+    fontWeight: '600',
+    marginBottom: 8,
+  },
+  bulletinBody: {
+    color: '#94a3b8',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#1f2a44',
+  },
+  readMoreButton: {
+    backgroundColor: '#1f2a44',
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  readMoreText: {
+    color: '#e94560',
+    fontSize: 12,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 48,
+  },
+  emptyText: {
+    color: '#94a3b8',
+    textAlign: 'center',
+    marginTop: 16,
+  },
+});
