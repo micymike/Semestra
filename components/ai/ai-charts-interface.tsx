@@ -1,4 +1,5 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import { Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
@@ -17,35 +18,41 @@ interface ProgressData {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#0a0a0f',
+    backgroundColor: '#000000',
+    flex: 1,
+  },
+  gradient: { flex: 1 },
+  content: {
     padding: 20,
   },
   header: {
     marginBottom: 24,
   },
   title: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#f8fafc',
-    fontFamily: 'Georgia',
+    fontSize: 32,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: -0.8,
     marginBottom: 8,
   },
   subtitle: {
-    fontSize: 16,
-    color: '#a0a0a0',
+    fontSize: 11,
+    color: '#4a4a4a',
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
   },
   chartContainer: {
-    backgroundColor: '#1a1a2e',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 20,
+    backgroundColor: '#0a0a0f',
+    borderRadius: 8,
+    padding: 16,
+    marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#1e1e1e',
   },
   chartTitle: {
-    fontSize: 18,
+    fontSize: 14,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#ffffff',
     marginBottom: 16,
   },
   barChartContainer: {
@@ -59,13 +66,13 @@ const styles = StyleSheet.create({
   },
   barLabel: {
     width: 80,
-    fontSize: 12,
-    color: '#a0a0a0',
+    fontSize: 11,
+    color: '#6b7280',
   },
   barTrack: {
     flex: 1,
     height: 24,
-    backgroundColor: '#16213e',
+    backgroundColor: '#050505',
     borderRadius: 12,
     overflow: 'hidden',
     marginLeft: 12,
@@ -75,8 +82,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   barValue: {
-    fontSize: 12,
-    color: '#f8fafc',
+    fontSize: 11,
+    color: '#ffffff',
     fontWeight: '600',
     marginLeft: 8,
     minWidth: 40,
@@ -113,17 +120,19 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   legendText: {
-    fontSize: 12,
-    color: '#a0a0a0',
+    fontSize: 11,
+    color: '#6b7280',
   },
   progressContainer: {
     marginBottom: 20,
   },
   progressItem: {
-    backgroundColor: '#16213e',
-    borderRadius: 12,
+    backgroundColor: '#050505',
+    borderRadius: 8,
     padding: 16,
     marginBottom: 12,
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
   },
   progressHeader: {
     flexDirection: 'row',
@@ -132,9 +141,9 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   progressTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#ffffff',
   },
   progressPercentage: {
     fontSize: 14,
@@ -158,45 +167,47 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   statCard: {
-    backgroundColor: '#1a1a2e',
-    borderRadius: 12,
+    backgroundColor: '#0a0a0f',
+    borderRadius: 8,
     padding: 16,
     width: (Dimensions.get('window').width - 60) / 2,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#1e1e1e',
   },
   statValue: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#e94560',
+    color: '#10b981',
     marginBottom: 4,
   },
   statLabel: {
-    fontSize: 12,
-    color: '#a0a0a0',
+    fontSize: 11,
+    color: '#6b7280',
   },
   insightCard: {
-    backgroundColor: '#533483',
-    borderRadius: 12,
+    backgroundColor: '#0a0a0f',
+    borderRadius: 8,
     padding: 16,
-    marginBottom: 20,
+    marginBottom: 16,
     borderLeftWidth: 4,
-    borderLeftColor: '#e94560',
+    borderLeftColor: '#10b981',
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
   },
   insightTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#ffffff',
     marginBottom: 8,
   },
   insightText: {
-    fontSize: 14,
-    color: '#e8e8e8',
+    fontSize: 13,
+    color: '#8a8a8a',
     lineHeight: 20,
   },
   actionButton: {
-    backgroundColor: '#e94560',
+    backgroundColor: '#10b981',
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 24,
@@ -204,9 +215,9 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   actionButtonText: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '600',
+    color: '#000000',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });
 
@@ -364,6 +375,8 @@ export function AIChartsInterface() {
 
   return (
     <ScrollView style={styles.container}>
+      <LinearGradient colors={['#000000', '#064e3b', '#000000']} style={styles.gradient}>
+        <View style={styles.content}>
       <View style={styles.header}>
         <Text style={styles.title}>Semestra AI Analytics</Text>
         <Text style={styles.subtitle}>Your personalized learning insights</Text>
@@ -425,6 +438,8 @@ export function AIChartsInterface() {
           })), 'Weekly Completion')}
         </>
       )}
+        </View>
+      </LinearGradient>
     </ScrollView>
   );
 }
