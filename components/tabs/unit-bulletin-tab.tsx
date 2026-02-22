@@ -1,5 +1,5 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { colors, spacing, typography } from '@/constants/design-system-simple';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
@@ -64,10 +64,11 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
   return (
     <ScrollView
       style={styles.container}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => setRefreshing(false)} tintColor={colors.primary} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => setRefreshing(false)} tintColor="#10b981" />}
     >
-      <View style={styles.content}>
-        {notifications.map((notification) => (
+      <LinearGradient colors={['#000000', '#064e3b', '#000000']} style={styles.gradient}>
+        <View style={styles.content}>
+          {notifications.map((notification) => (
           <View key={notification.id} style={styles.notificationCard}>
             <View style={styles.notificationHeader}>
               <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(notification.priority) }]} />
@@ -77,8 +78,7 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
             <Text style={styles.notificationContent}>{notification.content}</Text>
             
             <TouchableOpacity style={styles.commentsToggle} onPress={() => toggleComments(notification.id)}>
-              <IconSymbol name="bubble.left" size={16} color={colors.textSecondary} />
-              <Text style={styles.commentsCount}>{notification.comments.length} comments</Text>
+              <Text style={styles.commentsCount}>💬 {notification.comments.length} comments</Text>
             </TouchableOpacity>
 
             {expandedComments.has(notification.id) && (
@@ -93,46 +93,49 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
                 <TextInput
                   style={styles.commentInput}
                   placeholder="Add a comment..."
-                  placeholderTextColor={colors.textDisabled}
+                  placeholderTextColor="#3a3a3a"
                 />
               </View>
             )}
           </View>
-        ))}
-      </View>
+          ))}
+        </View>
+      </LinearGradient>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.xl },
+  container: { flex: 1, backgroundColor: '#000000' },
+  gradient: { flex: 1 },
+  content: { padding: 20 },
   notificationCard: {
-    backgroundColor: colors.backgroundSecondary,
-    borderRadius: 12,
-    padding: spacing.xl,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-  },
-  notificationHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.sm },
-  priorityDot: { width: 8, height: 8, borderRadius: 4, marginRight: spacing.sm },
-  notificationTitle: { ...typography.label, color: colors.textPrimary, flex: 1 },
-  authorText: { ...typography.small, color: colors.textMuted, marginBottom: spacing.sm },
-  notificationContent: { ...typography.caption, color: colors.textSecondary, lineHeight: 20, marginBottom: spacing.md },
-  commentsToggle: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  commentsCount: { ...typography.small, color: colors.textSecondary },
-  commentsSection: { marginTop: spacing.md, paddingTop: spacing.md, borderTopWidth: 1, borderTopColor: colors.borderDefault },
-  commentCard: { backgroundColor: colors.background, borderRadius: 8, padding: spacing.md, marginBottom: spacing.sm },
-  commentAuthor: { ...typography.small, color: colors.textPrimary, fontWeight: '600', marginBottom: 4 },
-  commentContent: { ...typography.caption, color: colors.textSecondary, marginBottom: 4 },
-  commentTime: { ...typography.micro, color: colors.textDisabled },
-  commentInput: {
-    backgroundColor: colors.background,
+    backgroundColor: '#0a0a0f',
     borderRadius: 8,
-    padding: spacing.md,
-    color: colors.textPrimary,
+    padding: 16,
+    marginBottom: 12,
     borderWidth: 1,
-    borderColor: colors.borderDefault,
+    borderColor: '#1e1e1e',
+  },
+  notificationHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
+  priorityDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
+  notificationTitle: { fontSize: 14, fontWeight: '600', color: '#ffffff', flex: 1 },
+  authorText: { fontSize: 11, color: '#6b7280', marginBottom: 8 },
+  notificationContent: { fontSize: 13, color: '#8a8a8a', lineHeight: 20, marginBottom: 12 },
+  commentsToggle: { flexDirection: 'row', alignItems: 'center' },
+  commentsCount: { fontSize: 12, color: '#10b981' },
+  commentsSection: { marginTop: 12, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#1e1e1e' },
+  commentCard: { backgroundColor: '#050505', borderRadius: 6, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#141414' },
+  commentAuthor: { fontSize: 12, color: '#10b981', fontWeight: '600', marginBottom: 4 },
+  commentContent: { fontSize: 12, color: '#8a8a8a', marginBottom: 4 },
+  commentTime: { fontSize: 10, color: '#3a3a3a' },
+  commentInput: {
+    backgroundColor: '#050505',
+    borderRadius: 6,
+    padding: 12,
+    color: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
+    fontSize: 12,
   },
 });

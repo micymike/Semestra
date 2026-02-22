@@ -1,4 +1,5 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { LinearGradient } from 'expo-linear-gradient';
 import React, { useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 
@@ -17,22 +18,23 @@ interface ResourceItem {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#0a0a0f',
+    backgroundColor: '#000000',
   },
+  gradient: { flex: 1 },
   content: {
-    padding: 16,
+    padding: 20,
   },
   searchSection: {
     marginBottom: 16,
   },
   searchInput: {
-    backgroundColor: '#1a1a2e',
-    borderRadius: 12,
-    padding: 16,
-    color: '#e8e8e8',
-    fontSize: 16,
+    backgroundColor: '#0a0a0f',
+    borderRadius: 8,
+    padding: 12,
+    color: '#ffffff',
+    fontSize: 13,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#1e1e1e',
     marginBottom: 12,
   },
   filterContainer: {
@@ -41,21 +43,21 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   filterButton: {
-    backgroundColor: '#1a1a2e',
+    backgroundColor: '#0a0a0f',
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderRadius: 8,
+    borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#1e1e1e',
   },
   filterButtonActive: {
-    backgroundColor: '#e94560',
-    borderColor: '#e94560',
+    backgroundColor: '#10b981',
+    borderColor: '#10b981',
   },
   filterText: {
-    color: '#a0a0a0',
-    fontSize: 12,
-    fontWeight: '500',
+    color: '#6b7280',
+    fontSize: 11,
+    fontWeight: '600',
   },
   filterTextActive: {
     color: '#ffffff',
@@ -66,32 +68,32 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   statCard: {
-    backgroundColor: '#1a1a2e',
-    borderRadius: 12,
+    backgroundColor: '#0a0a0f',
+    borderRadius: 8,
     padding: 12,
     flex: 1,
     marginHorizontal: 4,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#1e1e1e',
   },
   statNumber: {
-    color: '#e94560',
-    fontSize: 20,
-    fontWeight: 'bold',
+    color: '#10b981',
+    fontSize: 18,
+    fontWeight: '700',
   },
   statLabel: {
-    color: '#a0a0a0',
-    fontSize: 12,
+    color: '#6b7280',
+    fontSize: 11,
     marginTop: 4,
   },
   resourceCard: {
-    backgroundColor: '#1a1a2e',
-    borderRadius: 12,
+    backgroundColor: '#0a0a0f',
+    borderRadius: 8,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#1e1e1e',
   },
   resourceHeader: {
     flexDirection: 'row',
@@ -100,15 +102,15 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   resourceTitle: {
-    color: '#f8fafc',
-    fontSize: 16,
+    color: '#ffffff',
+    fontSize: 14,
     fontWeight: '600',
     flex: 1,
     marginRight: 8,
   },
   resourceDescription: {
-    color: '#a0a0a0',
-    fontSize: 14,
+    color: '#8a8a8a',
+    fontSize: 13,
     marginBottom: 12,
     lineHeight: 20,
   },
@@ -118,16 +120,19 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   categoryBadge: {
-    backgroundColor: '#16213e',
+    backgroundColor: '#050505',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
   },
   categoryText: {
-    color: '#e8e8e8',
-    fontSize: 11,
-    fontWeight: '500',
+    color: '#10b981',
+    fontSize: 10,
+    fontWeight: '600',
     textTransform: 'uppercase',
+    letterSpacing: 1,
   },
   resourceInfo: {
     flexDirection: 'row',
@@ -135,8 +140,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   infoText: {
-    color: '#a0a0a0',
-    fontSize: 12,
+    color: '#6b7280',
+    fontSize: 11,
   },
   actionButtons: {
     flexDirection: 'row',
@@ -144,8 +149,10 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     padding: 8,
-    borderRadius: 8,
-    backgroundColor: '#16213e',
+    borderRadius: 6,
+    backgroundColor: '#050505',
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
   },
   emptyState: {
     flex: 1,
@@ -154,9 +161,10 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyText: {
-    color: '#a0a0a0',
+    color: '#6b7280',
     textAlign: 'center',
     marginTop: 16,
+    fontSize: 13,
   },
 });
 
@@ -283,7 +291,8 @@ export function VaultTab() {
 
   return (
     <ScrollView style={styles.container}>
-      <View style={styles.content}>
+      <LinearGradient colors={['#000000', '#064e3b', '#000000']} style={styles.gradient}>
+        <View style={styles.content}>
         {/* Search Section */}
         <View style={styles.searchSection}>
           <TextInput
@@ -407,7 +416,8 @@ export function VaultTab() {
             </Text>
           </View>
         )}
-      </View>
+        </View>
+      </LinearGradient>
     </ScrollView>
   );
 }

@@ -1,11 +1,9 @@
 import { AIChartsInterface } from '@/components/ai/ai-charts-interface';
-import { AITutorFab } from '@/components/ai/ai-tutor-fab';
-import { AITutorModal } from '@/components/ai/ai-tutor-modal';
 import { UnitBulletinTab } from '@/components/tabs/unit-bulletin-tab';
 import { VaultTab } from '@/components/tabs/vault-tab';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -30,6 +28,35 @@ const CURRENT_UNITS: Unit[] = [
   { id: 'u10', name: 'Database Systems', code: 'CS 303' },
 ];
 
+// Backend integration
+const useBackendIntegration = () => {
+  const [isConnected, setIsConnected] = useState(false);
+  const [lastSync, setLastSync] = useState<Date | null>(null);
+
+  useEffect(() => {
+    // Simulate backend connection
+    const connectToBackend = async () => {
+      try {
+        // Simulate API call to check backend status
+        const response = await fetch('/api/health');
+        if (response.ok) {
+          setIsConnected(true);
+          setLastSync(new Date());
+        }
+      } catch (error) {
+        console.warn('Backend connection failed:', error);
+        setIsConnected(false);
+      }
+    };
+
+    connectToBackend();
+  }, []);
+
+  return { isConnected, lastSync };
+};
+
+// Main dashboard without AI modal
+
 function FadeIn({ delay = 0, children, style }: { delay?: number; children: React.ReactNode; style?: any }) {
   const opacity = useRef(new Animated.Value(0)).current;
   const tx = useRef(new Animated.Value(10)).current;
@@ -42,8 +69,19 @@ function FadeIn({ delay = 0, children, style }: { delay?: number; children: Reac
   return <Animated.View style={[style, { opacity, transform: [{ translateY: tx }] }]}>{children}</Animated.View>;
 }
 
+// Mock notification counts for each unit
+const getUnitNotificationCount = (unitId: string): number => {
+  switch (unitId) {
+    case 'u8': return 3; // Linear Algebra
+    case 'u9': return 5; // Operating Systems  
+    case 'u10': return 2; // Database Systems
+    default: return 0;
+  }
+};
+
 function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void }) {
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
+  const { isConnected, lastSync } = useBackendIntegration();
 
   return (
     <SafeAreaView style={styles.container}>
@@ -58,35 +96,53 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <FadeIn delay={0} style={styles.header}>
             <View style={styles.badge}>
-              <Text style={styles.badgeText}>◈ YEAR {CURRENT_ACADEMIC_PERIOD.year} • SEMESTER {CURRENT_ACADEMIC_PERIOD.semester}</Text>
+              <Text style={styles.badgeText}>
+                ◈ YEAR {CURRENT_ACADEMIC_PERIOD.year} • SEMESTER {CURRENT_ACADEMIC_PERIOD.semester}
+                {!isConnected && ' • OFFLINE'}
+              </Text>
             </View>
             <Text style={styles.title}>Current{'\n'}Units</Text>
             <View style={styles.titleLine} />
-            <Text style={styles.subtitle}>{CURRENT_UNITS.length} active units</Text>
+            <Text style={styles.subtitle}>
+              {CURRENT_UNITS.length} active units 
+              {lastSync && ` • Last sync: ${lastSync.toLocaleTimeString()}`}
+            </Text>
           </FadeIn>
 
           <FadeIn delay={100} style={styles.tree}>
-            {CURRENT_UNITS.map((unit, index) => (
-              <TouchableOpacity
-                key={unit.id}
-                onPress={() => {
-                  setSelectedUnit(unit.id);
-                  onSelectUnit(unit);
-                }}
-                activeOpacity={0.7}
-              >
-                <View style={[styles.unitCard, selectedUnit === unit.id && styles.unitCardSelected]}>
-                  <View style={styles.unitIcon}>
-                    <Text style={styles.unitIconText}>◈</Text>
+            {CURRENT_UNITS.map((unit, index) => {
+              const notificationCount = getUnitNotificationCount(unit.id);
+              const isSelected = selectedUnit === unit.id;
+              
+              return (
+                <TouchableOpacity
+                  key={unit.id}
+                  onPress={() => {
+                    setSelectedUnit(unit.id);
+                    onSelectUnit(unit);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <View style={[styles.unitCard, isSelected && styles.unitCardSelected]}>
+                    <View style={styles.unitIcon}>
+                      <Text style={styles.unitIconText}>◈</Text>
+                    </View>
+                    <View style={styles.unitInfo}>
+                      <Text style={styles.unitName}>{unit.name}</Text>
+                      <Text style={styles.unitCode}>{unit.code}</Text>
+                    </View>
+                    <View style={styles.unitRightSection}>
+                      {notificationCount > 0 && (
+                        <View style={styles.notificationBadge}>
+                          <Text style={styles.notificationText}>{notificationCount}</Text>
+                        </View>
+                      )}
+                      <Text style={[styles.unitArrow, isSelected && styles.unitArrowSelected]}>›</Text>
+                    </View>
                   </View>
-                  <View style={styles.unitInfo}>
-                    <Text style={styles.unitName}>{unit.name}</Text>
-                    <Text style={styles.unitCode}>{unit.code}</Text>
-                  </View>
-                  <Text style={styles.unitArrow}>›</Text>
-                </View>
-              </TouchableOpacity>
-            ))}
+                </TouchableOpacity>
+              );
+            })}
           </FadeIn>
 
           <View style={{ height: 48 }} />
@@ -96,9 +152,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   );
 }
 
-function UnitDashboard({ unit }: { unit: Unit }) {
-  const [showAITutor, setShowAITutor] = useState(false);
-
+function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.grid} pointerEvents="none">
@@ -110,15 +164,20 @@ function UnitDashboard({ unit }: { unit: Unit }) {
 
       <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
         <FadeIn delay={0} style={styles.dashHeader}>
+          <TouchableOpacity style={styles.backButton} onPress={onBack}>
+            <Text style={styles.backArrow}>←</Text>
+            <Text style={styles.backText}>BACK TO UNITS</Text>
+          </TouchableOpacity>
+          
           <View style={styles.unitMeta}>
             <View style={styles.unitBadge}>
               <Text style={styles.unitBadgeText}>◈ {unit.code}</Text>
             </View>
           </View>
-          <Text style={styles.dashUnitName}>{unit.name}</Text>
-          <View style={styles.unitLine} />
-          <Text style={styles.unitSub}>Unit Channel</Text>
         </FadeIn>
+        <Text style={styles.dashUnitName}>{unit.name}</Text>
+        <View style={styles.unitLine} />
+        <Text style={styles.unitSub}>Unit Channel</Text>
 
         <Tab.Navigator
           screenOptions={{
@@ -133,9 +192,6 @@ function UnitDashboard({ unit }: { unit: Unit }) {
           <Tab.Screen name="Vault" component={VaultTab} />
           <Tab.Screen name="AI" component={AIChartsInterface} />
         </Tab.Navigator>
-
-        <AITutorFab isVisible={true} onPress={() => setShowAITutor(true)} />
-        <AITutorModal isVisible={showAITutor} onClose={() => setShowAITutor(false)} unitName={unit.name} />
       </LinearGradient>
     </SafeAreaView>
   );
@@ -145,7 +201,12 @@ export default function UnitExplorer() {
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
 
   if (selectedUnit) {
-    return <UnitDashboard unit={selectedUnit} />;
+    return (
+      <UnitDashboard 
+        unit={selectedUnit} 
+        onBack={() => setSelectedUnit(null)} 
+      />
+    );
   }
 
   return <CurrentUnitsView onSelectUnit={setSelectedUnit} />;
@@ -172,7 +233,14 @@ const styles = StyleSheet.create({
   unitInfo: { flex: 1 },
   unitName: { fontSize: 14, fontWeight: '600', color: '#ffffff', marginBottom: 4 },
   unitCode: { fontSize: 11, color: '#6b7280', letterSpacing: 1 },
+  unitRightSection: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  notificationBadge: { backgroundColor: '#ef4444', borderRadius: 999, minWidth: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
+  notificationText: { fontSize: 10, color: '#ffffff', fontWeight: '600' },
   unitArrow: { fontSize: 20, color: '#3a3a3a' },
+  unitArrowSelected: { color: '#10b981' },
+  backButton: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 20 },
+  backArrow: { fontSize: 16, color: '#10b981' },
+  backText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2 },
   dashHeader: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20 },
   unitMeta: { marginBottom: 12 },
   unitBadge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2 },
