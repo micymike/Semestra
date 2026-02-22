@@ -1,98 +1,552 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useOnboarding } from '@/contexts/onboarding-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useRef } from 'react';
+import {
+    Animated,
+    Dimensions,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+const { width } = Dimensions.get('window');
+
+function FadeInView({ delay = 0, children, style }: { delay?: number; children: React.ReactNode; style?: any }) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const translateY = useRef(new Animated.Value(18)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: 600,
+        delay,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: 600,
+        delay,
+        useNativeDriver: true,
+      }),
+    ]).start();
+  }, []);
+
+  return (
+    <Animated.View style={[style, { opacity, transform: [{ translateY }] }]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+function PulsingDot() {
+  const scale = useRef(new Animated.Value(1)).current;
+  const opacity = useRef(new Animated.Value(0.4)).current;
+
+  useEffect(() => {
+    Animated.loop(
+      Animated.parallel([
+        Animated.sequence([
+          Animated.timing(scale, { toValue: 1.6, duration: 900, useNativeDriver: true }),
+          Animated.timing(scale, { toValue: 1, duration: 900, useNativeDriver: true }),
+        ]),
+        Animated.sequence([
+          Animated.timing(opacity, { toValue: 0, duration: 900, useNativeDriver: true }),
+          Animated.timing(opacity, { toValue: 0.4, duration: 900, useNativeDriver: true }),
+        ]),
+      ])
+    ).start();
+  }, []);
+
+  return (
+    <View style={styles.dotContainer}>
+      <Animated.View style={[styles.dotRing, { transform: [{ scale }], opacity }]} />
+      <View style={styles.dot} />
+    </View>
+  );
+}
 
 export default function HomeScreen() {
-  return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+  const { selectedCourse, refreshCourse } = useOnboarding();
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+  useEffect(() => {
+    refreshCourse();
+  }, []);
+
+  const stats = [
+    { number: '12', label: 'Active\nUnits', icon: '◈' },
+    { number: '48', label: 'Study\nMaterials', icon: '◉' },
+    { number: '7', label: 'Due\nSoon', icon: '◇' },
+  ];
+
+  const activities = [
+    { title: 'New announcement in CS301', time: '2h ago', type: '!' },
+    { title: 'Assignment submitted', time: '5h ago', type: '✓' },
+    { title: 'New study materials uploaded', time: '1d ago', type: '+' },
+  ];
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* Ambient background grid */}
+      <View style={styles.gridOverlay} pointerEvents="none">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <View key={i} style={[styles.gridLine, { left: (width / 8) * i }]} />
+        ))}
+      </View>
+
+      {/* Glow orb */}
+      <View style={styles.glowOrb} pointerEvents="none" />
+
+      <LinearGradient
+        colors={['#000000', '#050f05', '#000000']}
+        style={styles.gradient}
+      >
+        <ScrollView
+          style={styles.scrollView}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.scrollContent}
+        >
+          {/* Header */}
+          <FadeInView delay={0} style={styles.header}>
+            <View style={styles.headerTop}>
+              <View style={styles.liveIndicator}>
+                <PulsingDot />
+                <Text style={styles.liveText}>LIVE</Text>
+              </View>
+              <Text style={styles.dateText}>
+                {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
+              </Text>
+            </View>
+            <Text style={styles.greeting}>Welcome{'\n'}back.</Text>
+            <View style={styles.greetingLine} />
+            <Text style={styles.subtitle}>Your academic journey continues</Text>
+          </FadeInView>
+
+          {/* Course Card */}
+          <FadeInView delay={120}>
+            {selectedCourse ? (
+              <View style={styles.courseCard}>
+                <LinearGradient
+                  colors={['rgba(16,185,129,0.08)', 'rgba(16,185,129,0.02)']}
+                  style={styles.courseGradient}
+                >
+                  <View style={styles.courseTopRow}>
+                    <View style={styles.courseBadge}>
+                      <Text style={styles.courseBadgeText}>◈ ENROLLED</Text>
+                    </View>
+                    <TouchableOpacity style={styles.changeButton} onPress={() => {}}>
+                      <Text style={styles.changeButtonText}>SWITCH →</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.courseName}>{selectedCourse.name}</Text>
+                  <View style={styles.courseDivider} />
+                  <Text style={styles.courseFaculty}>{selectedCourse.faculty}</Text>
+                  <Text style={styles.courseDepartment}>{selectedCourse.department}</Text>
+                </LinearGradient>
+              </View>
+            ) : (
+              <View style={styles.noCourseCard}>
+                <Text style={styles.noCourseGlyph}>◎</Text>
+                <Text style={styles.noCourseTitle}>No Course Linked</Text>
+                <Text style={styles.noCourseSubtitle}>
+                  Connect your course to unlock the full Semestra experience
+                </Text>
+                <TouchableOpacity style={styles.selectCourseButton} onPress={() => {}}>
+                  <LinearGradient
+                    colors={['#10b981', '#059669']}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 0 }}
+                    style={styles.selectCourseGradient}
+                  >
+                    <Text style={styles.selectCourseButtonText}>SELECT COURSE →</Text>
+                  </LinearGradient>
+                </TouchableOpacity>
+              </View>
+            )}
+          </FadeInView>
+
+          {/* Stats */}
+          <FadeInView delay={220} style={styles.statsSection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionLabel}>◈ PROGRESS</Text>
+              <View style={styles.sectionLine} />
+            </View>
+            <View style={styles.statsGrid}>
+              {stats.map((stat, i) => (
+                <View key={i} style={styles.statCard}>
+                  <Text style={styles.statIcon}>{stat.icon}</Text>
+                  <Text style={styles.statNumber}>{stat.number}</Text>
+                  <Text style={styles.statLabel}>{stat.label}</Text>
+                </View>
+              ))}
+            </View>
+          </FadeInView>
+
+          {/* Activity Feed */}
+          <FadeInView delay={320} style={styles.activitySection}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionLabel}>◉ ACTIVITY</Text>
+              <View style={styles.sectionLine} />
+            </View>
+            <View style={styles.activityList}>
+              {activities.map((item, i) => (
+                <View key={i} style={styles.activityItem}>
+                  <View style={styles.activityIconWrap}>
+                    <Text style={styles.activityIcon}>{item.type}</Text>
+                  </View>
+                  <View style={styles.activityContent}>
+                    <Text style={styles.activityTitle}>{item.title}</Text>
+                    <Text style={styles.activityTime}>{item.time}</Text>
+                  </View>
+                  <Text style={styles.activityArrow}>›</Text>
+                </View>
+              ))}
+            </View>
+          </FadeInView>
+
+          <View style={{ height: 32 }} />
+        </ScrollView>
+      </LinearGradient>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
+  container: {
+    flex: 1,
+    backgroundColor: '#000000',
+  },
+  gradient: {
+    flex: 1,
+  },
+  gridOverlay: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    zIndex: 0,
+  },
+  gridLine: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: 'rgba(16,185,129,0.04)',
+  },
+  glowOrb: {
+    position: 'absolute',
+    top: -120,
+    right: -80,
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: 'rgba(16,185,129,0.07)',
+    zIndex: 0,
+  },
+  scrollView: {
+    flex: 1,
+    zIndex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+  },
+
+  // Header
+  header: {
+    paddingTop: 16,
+    paddingBottom: 36,
+  },
+  headerTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  liveIndicator: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
+  dotContainer: {
+    width: 10,
+    height: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10b981',
     position: 'absolute',
+  },
+  dotRing: {
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: '#10b981',
+    position: 'absolute',
+  },
+  liveText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#10b981',
+    letterSpacing: 3,
+  },
+  dateText: {
+    fontSize: 10,
+    color: '#4a4a4a',
+    letterSpacing: 2,
+    fontWeight: '600',
+  },
+  greeting: {
+    fontSize: 52,
+    fontWeight: '900',
+    color: '#ffffff',
+    lineHeight: 56,
+    letterSpacing: -1.5,
+    marginBottom: 16,
+  },
+  greetingLine: {
+    width: 48,
+    height: 2,
+    backgroundColor: '#10b981',
+    marginBottom: 12,
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#5a5a5a',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    fontWeight: '500',
+  },
+
+  // Course Card
+  courseCard: {
+    borderRadius: 2,
+    marginBottom: 32,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+    overflow: 'hidden',
+  },
+  courseGradient: {
+    padding: 24,
+  },
+  courseTopRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  courseBadge: {
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.4)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 2,
+  },
+  courseBadgeText: {
+    fontSize: 9,
+    color: '#10b981',
+    fontWeight: '700',
+    letterSpacing: 2,
+  },
+  changeButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+  },
+  changeButtonText: {
+    color: '#10b981',
+    fontSize: 10,
+    fontWeight: '700',
+    letterSpacing: 1.5,
+  },
+  courseName: {
+    fontSize: 26,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: -0.5,
+    marginBottom: 12,
+    lineHeight: 30,
+  },
+  courseDivider: {
+    height: 1,
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    marginBottom: 12,
+  },
+  courseFaculty: {
+    fontSize: 12,
+    color: '#6a6a6a',
+    marginBottom: 4,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  courseDepartment: {
+    fontSize: 12,
+    color: '#5a5a5a',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+
+  // No Course Card
+  noCourseCard: {
+    borderRadius: 2,
+    padding: 32,
+    marginBottom: 32,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
+    borderStyle: 'dashed',
+    backgroundColor: '#080808',
+  },
+  noCourseGlyph: {
+    fontSize: 40,
+    color: '#2a2a2a',
+    marginBottom: 16,
+  },
+  noCourseTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#ffffff',
+    marginBottom: 8,
+    letterSpacing: -0.3,
+  },
+  noCourseSubtitle: {
+    fontSize: 13,
+    color: '#5a5a5a',
+    textAlign: 'center',
+    marginBottom: 24,
+    lineHeight: 20,
+  },
+  selectCourseButton: {
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  selectCourseGradient: {
+    paddingHorizontal: 28,
+    paddingVertical: 14,
+  },
+  selectCourseButtonText: {
+    color: '#000000',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 2,
+  },
+
+  // Sections
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 16,
+    gap: 12,
+  },
+  sectionLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#10b981',
+    letterSpacing: 2.5,
+  },
+  sectionLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(16,185,129,0.12)',
+  },
+
+  // Stats
+  statsSection: {
+    marginBottom: 32,
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  statCard: {
+    flex: 1,
+    backgroundColor: '#080808',
+    borderRadius: 2,
+    padding: 18,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#181818',
+  },
+  statIcon: {
+    fontSize: 16,
+    color: '#10b981',
+    marginBottom: 10,
+  },
+  statNumber: {
+    fontSize: 30,
+    fontWeight: '900',
+    color: '#ffffff',
+    letterSpacing: -1,
+    marginBottom: 6,
+  },
+  statLabel: {
+    fontSize: 10,
+    color: '#4a4a4a',
+    textAlign: 'center',
+    lineHeight: 14,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+
+  // Activity
+  activitySection: {
+    marginBottom: 16,
+  },
+  activityList: {
+    gap: 8,
+  },
+  activityItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#080808',
+    borderRadius: 2,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: '#141414',
+    gap: 14,
+  },
+  activityIconWrap: {
+    width: 32,
+    height: 32,
+    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activityIcon: {
+    fontSize: 13,
+    color: '#10b981',
+    fontWeight: '700',
+  },
+  activityContent: {
+    flex: 1,
+  },
+  activityTitle: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#e0e0e0',
+    marginBottom: 3,
+    letterSpacing: 0.1,
+  },
+  activityTime: {
+    fontSize: 11,
+    color: '#3a3a3a',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  activityArrow: {
+    fontSize: 20,
+    color: '#2a2a2a',
+    fontWeight: '300',
   },
 });

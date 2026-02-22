@@ -1,6 +1,7 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import React, { useEffect, useState } from 'react';
-import { RefreshControl, ScrollView, Text, TouchableOpacity, View } from 'react-native';
+import { colors, spacing, typography } from '@/constants/design-system-simple';
+import { useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface BulletinItem {
   id: string;
@@ -9,41 +10,86 @@ interface BulletinItem {
   timestamp: string;
   priority: 'high' | 'medium' | 'low';
   category: string;
+  courseYear: number;
+  courseSemester: number;
+  isArchived: boolean;
 }
 
-export function BulletinTab() {
-  const [bulletins, setBulletins] = useState<BulletinItem[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+interface AcademicLevel {
+  year: number;
+  semester: number;
+  status: 'current' | 'past';
+}
 
-  useEffect(() => {
-    // Mock data for demonstration
-    setBulletins([
-      {
-        id: '1',
-        title: 'Midterm Examination Schedule',
-        content: 'Midterm examinations will commence next week. Please check your individual schedules.',
-        timestamp: '2 hours ago',
-        priority: 'high',
-        category: 'Academic'
-      },
-      {
-        id: '2',
-        title: 'Library Hours Extended',
-        content: 'Library hours extended until 11 PM during examination period.',
-        timestamp: '5 hours ago',
-        priority: 'medium',
-        category: 'Facilities'
-      },
-      {
-        id: '3',
-        title: 'Guest Lecture Series',
-        content: 'Renowned professor Dr. Smith will deliver a guest lecture on Quantum Computing.',
-        timestamp: '1 day ago',
-        priority: 'low',
-        category: 'Events'
-      },
-    ]);
-  }, []);
+const ArchivalSystem = {
+  filterContentByLevel: (bulletins: BulletinItem[], currentLevel: AcademicLevel) => {
+    const current = bulletins.filter((bulletin) => {
+      if (currentLevel.status === 'current') {
+        return bulletin.courseYear === currentLevel.year && bulletin.courseSemester === currentLevel.semester && !bulletin.isArchived;
+      } else {
+        return bulletin.courseYear < currentLevel.year || (bulletin.courseYear === currentLevel.year && bulletin.courseSemester < currentLevel.semester) || bulletin.isArchived;
+      }
+    });
+
+    const archived = bulletins.filter((bulletin) => {
+      if (currentLevel.status === 'current') {
+        return bulletin.courseYear < currentLevel.year || (bulletin.courseYear === currentLevel.year && bulletin.courseSemester < currentLevel.semester) || bulletin.isArchived;
+      } else {
+        return bulletin.courseYear === currentLevel.year && bulletin.courseSemester === currentLevel.semester && !bulletin.isArchived;
+      }
+    });
+
+    return { current, archived };
+  },
+};
+
+export function BulletinTab() {
+  const [refreshing, setRefreshing] = useState(false);
+  const [currentLevel] = useState<AcademicLevel>({
+    year: 2024,
+    semester: 1,
+    status: 'current',
+  });
+
+  // Mock data with archival information
+  const allBulletins: BulletinItem[] = [
+    {
+      id: '1',
+      title: 'Assignment 1 Due',
+      content: 'Complete the calculus problems from Chapter 3',
+      timestamp: '2 hours ago',
+      priority: 'high',
+      category: 'Assignment',
+      courseYear: 2024,
+      courseSemester: 1,
+      isArchived: false,
+    },
+    {
+      id: '2',
+      title: 'Study Group Meeting',
+      content: 'Join us for the programming study session',
+      timestamp: '5 hours ago',
+      priority: 'medium',
+      category: 'Study Group',
+      courseYear: 2024,
+      courseSemester: 1,
+      isArchived: false,
+    },
+    {
+      id: '3',
+      title: 'Old Assignment',
+      content: 'This is from last semester',
+      timestamp: '2 weeks ago',
+      priority: 'low',
+      category: 'Assignment',
+      courseYear: 2023,
+      courseSemester: 2,
+      isArchived: true,
+    },
+  ];
+
+  // Filter bulletins based on academic level
+  const { current, archived } = ArchivalSystem.filterContentByLevel(allBulletins, currentLevel);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -54,67 +100,78 @@ export function BulletinTab() {
 
   const getPriorityColor = (priority: string) => {
     switch (priority) {
-      case 'high': return 'bg-red-500';
-      case 'medium': return 'bg-yellow-500';
-      case 'low': return 'bg-green-500';
-      default: return 'bg-gray-500';
+      case 'high':
+        return colors.primary;
+      case 'medium':
+        return colors.textSecondary;
+      case 'low':
+        return colors.textDisabled;
+      default:
+        return colors.textDisabled;
     }
   };
 
   return (
-    <ScrollView 
-      className="flex-1 bg-dark-bg"
+    <ScrollView
+      style={styles.container}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#e94560" />
+        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
       }
     >
-      <View className="p-4">
+      <View style={styles.content}>
         {/* Header Stats */}
-        <View className="bg-dark-surface rounded-xl p-4 mb-4 border border-dark-card">
-          <View className="flex-row justify-between items-center">
+        <View style={styles.headerCard}>
+          <View style={styles.rowBetweenCenter}>
             <View>
-              <Text className="text-academic-50 text-lg font-semibold">Active Bulletins</Text>
-              <Text className="text-dark-muted text-sm">{bulletins.length} announcements</Text>
+              <Text style={styles.headerTitle}>Active Bulletins</Text>
+              <Text style={styles.mutedText}>{current.length} announcements</Text>
             </View>
-            <View className="bg-accent rounded-full p-2">
-              <IconSymbol name="bell.fill" size={20} color="#ffffff" />
+            <View style={styles.accentPill}>
+              <IconSymbol name="bell.fill" size={20} color={colors.textPrimary} />
             </View>
           </View>
         </View>
 
         {/* Bulletin Items */}
-        {bulletins.map((bulletin) => (
-          <View key={bulletin.id} className="bg-dark-surface rounded-xl p-4 mb-3 border border-dark-card">
-            <View className="flex-row items-start justify-between mb-2">
-              <View className="flex-1">
-                <View className="flex-row items-center gap-2 mb-1">
-                  <View className={`w-2 h-2 rounded-full ${getPriorityColor(bulletin.priority)}`} />
-                  <Text className="text-xs text-dark-muted uppercase tracking-wide">
+        {current.map((bulletin: BulletinItem) => (
+          <View key={bulletin.id} style={styles.bulletinCard}>
+            <View style={styles.rowBetweenStart}>
+              <View style={styles.flex1}>
+                <View style={styles.rowCenterGap}>
+                  <View
+                    style={[
+                      styles.priorityDot,
+                      {
+                        backgroundColor: getPriorityColor(bulletin.priority),
+                      },
+                    ]}
+                  />
+                  <Text style={styles.categoryText}>
                     {bulletin.category}
                   </Text>
                 </View>
-                <Text className="text-academic-50 font-semibold text-base mb-2">
+                <Text style={styles.bulletinTitle}>
                   {bulletin.title}
                 </Text>
-                <Text className="text-dark-muted text-sm leading-relaxed">
+                <Text style={styles.bulletinBody}>
                   {bulletin.content}
                 </Text>
               </View>
             </View>
-            <View className="flex-row items-center justify-between mt-3 pt-3 border-t border-dark-card">
-              <Text className="text-xs text-dark-muted">{bulletin.timestamp}</Text>
-              <TouchableOpacity className="bg-dark-card px-3 py-1 rounded-full">
-                <Text className="text-xs text-accent">Read More</Text>
+            <View style={styles.footerRow}>
+              <Text style={styles.mutedTextSmall}>{bulletin.timestamp}</Text>
+              <TouchableOpacity style={styles.readMoreButton}>
+                <Text style={styles.readMoreText}>Read More</Text>
               </TouchableOpacity>
             </View>
           </View>
         ))}
 
         {/* Empty State */}
-        {bulletins.length === 0 && (
-          <View className="flex-1 items-center justify-center py-12">
-            <IconSymbol name="doc.text" size={48} color="#475569" />
-            <Text className="text-dark-muted text-center mt-4">
+        {current.length === 0 && (
+          <View style={styles.emptyState}>
+            <IconSymbol name="doc.text" size={48} color={colors.textDisabled} />
+            <Text style={styles.emptyText}>
               No bulletins available at the moment.
             </Text>
           </View>
@@ -123,3 +180,121 @@ export function BulletinTab() {
     </ScrollView>
   );
 }
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    padding: spacing.xl,
+  },
+  flex1: {
+    flex: 1,
+  },
+  accent: {
+    color: colors.primary,
+  },
+  headerCard: {
+    backgroundColor: colors.backgroundSecondary,
+    borderRadius: 12,
+    padding: spacing.xl,
+    marginBottom: spacing.xl,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+  },
+  rowBetweenCenter: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  rowBetweenStart: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: spacing.sm,
+  },
+  rowCenterGap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  headerTitle: {
+    ...typography.title,
+    color: colors.textPrimary,
+  },
+  mutedText: {
+    ...typography.caption,
+    color: colors.textMuted,
+  },
+  mutedTextSmall: {
+    ...typography.small,
+    color: colors.textMuted,
+  },
+  accentPill: {
+    backgroundColor: colors.primary,
+    borderRadius: 999,
+    padding: spacing.sm,
+  },
+  bulletinCard: {
+    backgroundColor: colors.backgroundSecondary,
+    borderRadius: 12,
+    padding: spacing.xl,
+    marginBottom: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+  },
+  priorityDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 999,
+  },
+  categoryText: {
+    ...typography.micro,
+    color: colors.textMuted,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  bulletinTitle: {
+    ...typography.label,
+    color: colors.textPrimary,
+    marginBottom: spacing.sm,
+  },
+  bulletinBody: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    lineHeight: 20,
+  },
+  footerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+    paddingTop: spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderDefault,
+  },
+  readMoreButton: {
+    backgroundColor: colors.borderDefault,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: 999,
+  },
+  readMoreText: {
+    ...typography.button,
+    color: colors.primary,
+  },
+  emptyState: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: spacing.xxxl,
+  },
+  emptyText: {
+    ...typography.caption,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing.lg,
+  },
+});

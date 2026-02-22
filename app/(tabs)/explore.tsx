@@ -1,112 +1,137 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Collapsible } from '@/components/ui/collapsible';
-import { ExternalLink } from '@/components/external-link';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { ActivityItem, Card, colors, ScreenWrapper, SectionHeader, spacing, StatsCard, typography } from '@/components/ui';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Fonts } from '@/constants/theme';
+
+const stats = [
+  { number: '8', label: 'New\nCourses', icon: '◈' },
+  { number: '24', label: 'Study\nGroups', icon: '◉' },
+  { number: '156', label: 'Resources\nAvailable', icon: '◇' },
+];
+
+const activities = [
+  { title: 'New Computer Science course added', time: '2h ago', icon: '+' },
+  { title: 'Study group meeting tomorrow', time: '5h ago', icon: '!' },
+  { title: 'New research papers available', time: '1d ago', icon: '◉' },
+];
+
+const styles = StyleSheet.create({
+  container: {
+    flexGrow: 1,
+  },
+  header: {
+    paddingTop: spacing.huge,
+    paddingBottom: spacing.xxl,
+    paddingHorizontal: spacing.xl,
+  },
+  title: {
+    ...typography.hero,
+    marginBottom: spacing.lg,
+  },
+  subtitle: {
+    ...typography.caption,
+    marginBottom: spacing.xxxl,
+  },
+  statsSection: {
+    marginBottom: spacing.xxxl,
+  },
+  statsGrid: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  activitySection: {
+    marginBottom: spacing.xl,
+  },
+  activityList: {
+    gap: spacing.sm,
+  },
+  exploreSection: {
+    marginBottom: spacing.xl,
+  },
+  exploreGrid: {
+    gap: spacing.sm,
+  },
+  exploreCard: {
+    padding: spacing.lg,
+    alignItems: 'center',
+  },
+  exploreIcon: {
+    fontSize: 40,
+    color: colors.primary,
+    marginBottom: spacing.md,
+  },
+  exploreTitle: {
+    ...typography.subtitle,
+    marginBottom: spacing.sm,
+  },
+  exploreDescription: {
+    ...typography.caption,
+    textAlign: 'center',
+  },
+});
 
 export default function TabTwoScreen() {
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#D0D0D0', dark: '#353636' }}
-      headerImage={
-        <IconSymbol
-          size={310}
-          color="#808080"
-          name="chevron.left.forwardslash.chevron.right"
-          style={styles.headerImage}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText
-          type="title"
-          style={{
-            fontFamily: Fonts.rounded,
-          }}>
-          Explore
-        </ThemedText>
-      </ThemedView>
-      <ThemedText>This app includes example code to help you get started.</ThemedText>
-      <Collapsible title="File-based routing">
-        <ThemedText>
-          This app has two screens:{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">app/(tabs)/explore.tsx</ThemedText>
-        </ThemedText>
-        <ThemedText>
-          The layout file in <ThemedText type="defaultSemiBold">app/(tabs)/_layout.tsx</ThemedText>{' '}
-          sets up the tab navigator.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/router/introduction">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Android, iOS, and web support">
-        <ThemedText>
-          You can open this project on Android, iOS, and the web. To open the web version, press{' '}
-          <ThemedText type="defaultSemiBold">w</ThemedText> in the terminal running this project.
-        </ThemedText>
-      </Collapsible>
-      <Collapsible title="Images">
-        <ThemedText>
-          For static images, you can use the <ThemedText type="defaultSemiBold">@2x</ThemedText> and{' '}
-          <ThemedText type="defaultSemiBold">@3x</ThemedText> suffixes to provide files for
-          different screen densities
-        </ThemedText>
-        <Image
-          source={require('@/assets/images/react-logo.png')}
-          style={{ width: 100, height: 100, alignSelf: 'center' }}
-        />
-        <ExternalLink href="https://reactnative.dev/docs/images">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Light and dark mode components">
-        <ThemedText>
-          This template has light and dark mode support. The{' '}
-          <ThemedText type="defaultSemiBold">useColorScheme()</ThemedText> hook lets you inspect
-          what the user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-        </ThemedText>
-        <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-          <ThemedText type="link">Learn more</ThemedText>
-        </ExternalLink>
-      </Collapsible>
-      <Collapsible title="Animations">
-        <ThemedText>
-          This template includes an example of an animated component. The{' '}
-          <ThemedText type="defaultSemiBold">components/HelloWave.tsx</ThemedText> component uses
-          the powerful{' '}
-          <ThemedText type="defaultSemiBold" style={{ fontFamily: Fonts.mono }}>
-            react-native-reanimated
-          </ThemedText>{' '}
-          library to create a waving hand animation.
-        </ThemedText>
-        {Platform.select({
-          ios: (
-            <ThemedText>
-              The <ThemedText type="defaultSemiBold">components/ParallaxScrollView.tsx</ThemedText>{' '}
-              component provides a parallax effect for the header image.
-            </ThemedText>
-          ),
-        })}
-      </Collapsible>
-    </ParallaxScrollView>
+    <ScreenWrapper>
+      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <SectionHeader title="EXPLORE" symbol="◉" />
+          <Text style={styles.title}>Discover{'\n'}More.</Text>
+          <Text style={styles.subtitle}>Expand your academic horizons</Text>
+        </View>
+
+        {/* Stats */}
+        <View style={styles.statsSection}>
+          <SectionHeader title="CAMPUS STATS" symbol="◈" />
+          <View style={styles.statsGrid}>
+            {stats.map((stat, i) => (
+              <StatsCard key={i} number={stat.number} label={stat.label} icon={stat.icon} />
+            ))}
+          </View>
+        </View>
+
+        {/* Recent Activity */}
+        <View style={styles.activitySection}>
+          <SectionHeader title="RECENT ACTIVITY" symbol="◉" />
+          <View style={styles.activityList}>
+            {activities.map((item, i) => (
+              <ActivityItem key={i} title={item.title} time={item.time} icon={item.icon} />
+            ))}
+          </View>
+        </View>
+
+        {/* Explore Categories */}
+        <View style={styles.exploreSection}>
+          <SectionHeader title="CATEGORIES" symbol="◇" />
+          <View style={styles.exploreGrid}>
+            <Card useGradient>
+              <View style={styles.exploreCard}>
+                <IconSymbol size={40} name="book.fill" color={colors.primary} />
+                <Text style={styles.exploreTitle}>Courses</Text>
+                <Text style={styles.exploreDescription}>Browse available courses</Text>
+              </View>
+            </Card>
+            
+            <Card useGradient>
+              <View style={styles.exploreCard}>
+                <IconSymbol size={40} name="person.2.fill" color={colors.primary} />
+                <Text style={styles.exploreTitle}>Study Groups</Text>
+                <Text style={styles.exploreDescription}>Join study communities</Text>
+              </View>
+            </Card>
+            
+            <Card useGradient>
+              <View style={styles.exploreCard}>
+                <IconSymbol size={40} name="doc.text.fill" color={colors.primary} />
+                <Text style={styles.exploreTitle}>Resources</Text>
+                <Text style={styles.exploreDescription}>Access learning materials</Text>
+              </View>
+            </Card>
+          </View>
+        </View>
+
+        <View style={{ height: spacing.xxxl }} />
+      </ScrollView>
+    </ScreenWrapper>
   );
 }
-
-const styles = StyleSheet.create({
-  headerImage: {
-    color: '#808080',
-    bottom: -90,
-    left: -35,
-    position: 'absolute',
-  },
-  titleContainer: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-});
