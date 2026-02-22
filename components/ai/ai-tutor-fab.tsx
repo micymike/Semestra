@@ -1,5 +1,5 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 interface AITutorFabProps {
@@ -12,7 +12,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 24,
     right: 24,
-    zIndex: 1000,
+    zIndex: 9999,
+    elevation: 10,
   },
   fabButton: {
     backgroundColor: '#e94560',
@@ -45,6 +46,7 @@ export function AITutorFab({ onPress, isVisible }: AITutorFabProps) {
   const [scaleAnim] = useState(new Animated.Value(1));
 
   const handlePress = () => {
+    console.log('AITutorFab pressed!');
     // Pulse animation
     Animated.sequence([
       Animated.timing(scaleAnim, {
@@ -66,6 +68,8 @@ export function AITutorFab({ onPress, isVisible }: AITutorFabProps) {
 
     onPress();
   };
+
+  console.log('AITutorFab rendering, isVisible:', isVisible);
 
   if (!isVisible) return null;
 
