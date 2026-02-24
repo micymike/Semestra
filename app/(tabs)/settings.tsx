@@ -1,3 +1,7 @@
+import { CourseSelectionScreen } from '@/components/onboarding/course-selection-screen';
+import { useAuth } from '@/contexts/auth-context';
+import { useOnboarding } from '@/contexts/onboarding-context';
+import { storage } from '@/lib/storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
@@ -13,10 +17,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CourseSelectionScreen } from '@/components/onboarding/course-selection-screen';
-import { Course, storage } from '@/lib/storage';
-
 const { width } = Dimensions.get('window');
+
+// Load user data function
+const loadUserData = () => {
+  console.log('Loading user data...');
+  // This will be implemented with proper data loading
+};
 
 // ─── Reusable row components ───────────────────────────────────────────────────
 
@@ -88,21 +95,15 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const { selectedCourse, academicInfo, switchCourse, completeOnboarding } = useOnboarding();
+  const { signOut } = useAuth();
   const [showCourseSelection, setShowCourseSelection] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [darkMode, setDarkMode] = useState(true);
 
-  React.useEffect(() => { loadUserData(); }, []);
-
-  const loadUserData = async () => {
-    try {
-      const course = await storage.getSelectedCourse();
-      setSelectedCourse(course);
-    } catch (e) {
-      console.error('Error loading user data:', e);
-    }
-  };
+  React.useEffect(() => {
+    // Data is already loaded from onboarding context
+  }, []);
 
   const handleLogout = () => {
     Alert.alert('Logout', 'Are you sure you want to logout?', [
@@ -111,7 +112,7 @@ export default function SettingsScreen() {
         text: 'Logout',
         style: 'destructive',
         onPress: async () => {
-          await storage.clearAll();
+          await signOut();
           Alert.alert('Logged Out', 'You have been logged out successfully.');
         },
       },
@@ -178,6 +179,8 @@ export default function SettingsScreen() {
                     )}
                   </View>
                 </View>
+              </Card>
+              <Card>
                 <SettingRow
                   glyph="◫"
                   label="Change Course"
@@ -187,6 +190,36 @@ export default function SettingsScreen() {
                   last
                 />
               </Card>
+              {academicInfo && (
+                <Card>
+                  <SettingRow
+                    glyph="◉"
+                    label="Current Year"
+                    sub={`Year ${academicInfo.currentYear} of ${academicInfo.course.duration}`}
+                    right={<Text style={s.metaValue}>{academicInfo.currentYear}</Text>}
+                  />
+                </Card>
+              )}
+              {academicInfo && (
+                <Card>
+                  <SettingRow
+                    glyph="◈"
+                    label="Current Period"
+                    sub={`${academicInfo.currentPeriod} - Current`}
+                    right={<Text style={s.metaValue}>{academicInfo.currentPeriod}</Text>}
+                  />
+                </Card>
+              )}
+              {academicInfo && academicInfo.selectedGroup && (
+                <Card>
+                  <SettingRow
+                    glyph="◊"
+                    label="Group"
+                    sub={academicInfo.selectedGroup}
+                    right={<Text style={s.metaValue}>{academicInfo.selectedGroup}</Text>}
+                  />
+                </Card>
+              )}
             </View>
           </FadeIn>
 

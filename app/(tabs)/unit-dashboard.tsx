@@ -1,6 +1,7 @@
 import { AIChartsInterface } from '@/components/ai/ai-charts-interface';
 import { UnitBulletinTab } from '@/components/tabs/unit-bulletin-tab';
 import { VaultTab } from '@/components/tabs/vault-tab';
+import { SupabaseHelper } from '@/lib/supabase-client';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
@@ -32,30 +33,32 @@ const CURRENT_UNITS: Unit[] = [
 const useBackendIntegration = () => {
   const [isConnected, setIsConnected] = useState(false);
   const [lastSync, setLastSync] = useState<Date | null>(null);
+  const [enrolledUnits, setEnrolledUnits] = useState<Unit[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Simulate backend connection
-    const connectToBackend = async () => {
+    const loadUnits = async () => {
       try {
-        // Simulate API call to check backend status
-        const response = await fetch('/api/health');
-        if (response.ok) {
-          setIsConnected(true);
-          setLastSync(new Date());
-        }
+        const user = await SupabaseHelper.getCurrentUser();
+        if (!user) return;
+
+        // Get user's enrolled units
+        const units = await SupabaseHelper.getUserUnits();
+        setEnrolledUnits(units);
+        setIsConnected(true);
+        setLastSync(new Date());
+        setLoading(false);
       } catch (error) {
-        console.warn('Backend connection failed:', error);
-        setIsConnected(false);
+        console.error('Failed to load units:', error);
+        setLoading(false);
       }
     };
 
-    connectToBackend();
+    loadUnits();
   }, []);
 
-  return { isConnected, lastSync };
+  return { isConnected, lastSync, enrolledUnits, loading };
 };
-
-// Main dashboard without AI modal
 
 function FadeIn({ delay = 0, children, style }: { delay?: number; children: React.ReactNode; style?: any }) {
   const opacity = useRef(new Animated.Value(0)).current;
@@ -81,7 +84,7 @@ const getUnitNotificationCount = (unitId: string): number => {
 
 function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void }) {
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
-  const { isConnected, lastSync } = useBackendIntegration();
+  const { enrolledUnits, loading } = useBackendIntegration();
 
   return (
     <SafeAreaView style={styles.container}>
@@ -98,47 +101,46 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             <View style={styles.badge}>
               <Text style={styles.badgeText}>
                 ◈ YEAR {CURRENT_ACADEMIC_PERIOD.year} • SEMESTER {CURRENT_ACADEMIC_PERIOD.semester}
-                {!isConnected && ' • OFFLINE'}
               </Text>
             </View>
             <Text style={styles.title}>Current{'\n'}Units</Text>
             <View style={styles.titleLine} />
             <Text style={styles.subtitle}>
-              {CURRENT_UNITS.length} active units 
-              {lastSync && ` • Last sync: ${lastSync.toLocaleTimeString()}`}
+              {enrolledUnits.length} active units 
+              {loading && ' • Loading...'}
             </Text>
           </FadeIn>
 
           <FadeIn delay={100} style={styles.tree}>
-            {CURRENT_UNITS.map((unit, index) => {
-              const notificationCount = getUnitNotificationCount(unit.id);
+            {enrolledUnits.map((unit, index) => {
+              const notificationCount = 0; // Real notification counts would come from backend
               const isSelected = selectedUnit === unit.id;
               
               return (
                 <TouchableOpacity
                   key={unit.id}
+                  style={[styles.unitCard, isSelected && styles.unitCardSelected]}
                   onPress={() => {
                     setSelectedUnit(unit.id);
                     onSelectUnit(unit);
                   }}
                   activeOpacity={0.7}
                 >
-                  <View style={[styles.unitCard, isSelected && styles.unitCardSelected]}>
-                    <View style={styles.unitIcon}>
-                      <Text style={styles.unitIconText}>◈</Text>
-                    </View>
-                    <View style={styles.unitInfo}>
-                      <Text style={styles.unitName}>{unit.name}</Text>
-                      <Text style={styles.unitCode}>{unit.code}</Text>
-                    </View>
-                    <View style={styles.unitRightSection}>
-                      {notificationCount > 0 && (
-                        <View style={styles.notificationBadge}>
-                          <Text style={styles.notificationText}>{notificationCount}</Text>
-                        </View>
-                      )}
-                      <Text style={[styles.unitArrow, isSelected && styles.unitArrowSelected]}>›</Text>
-                    </View>
+                  <View style={styles.unitIcon}>
+                    <Text style={styles.unitIconText}>◈</Text>
+                  </View>
+                  <View style={styles.unitInfo}>
+                    <Text style={styles.unitName}>{unit.name}</Text>
+                    <Text style={styles.unitCode}>{unit.code}</Text>
+                  </View>
+                  <View style={styles.unitRightSection}>
+                    {/* Real notification counts would be calculated from backend */}
+                    {notificationCount > 0 && (
+                      <View style={styles.notificationBadge}>
+                        <Text style={styles.notificationText}>{notificationCount}</Text>
+                      </View>
+                    )}
+                    <Text style={[styles.unitArrow, isSelected && styles.unitArrowSelected]}>›</Text>
                   </View>
                 </TouchableOpacity>
               );

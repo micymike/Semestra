@@ -1,0 +1,154 @@
+[
+  {
+    "id": "a6b5200b-5508-4842-bd79-97dafe604275",
+    "code": "scm211",
+    "name": "Mathematics and Computer Science",
+    "faculty": "College of Pure and Applied Sciences",
+    "department": "Department of Pure and Applied Mathematics",
+    "duration": 4
+  },
+  {
+    "id": "5851e0c9-67e4-4ee0-ac20-acd21c84427b",
+    "code": "smi001",
+    "name": "Industrial Mathematics",
+    "faculty": "College of Pure and Applied Sciences",
+    "department": "Department of Pure and Applied Mathematics",
+    "duration": 4
+  },
+  {
+    "id": "ab430a9d-5a9e-4dbe-a797-f9f5c39f35ef",
+    "code": "spcm001",
+    "name": "Procurement and Contract Management",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Entrepreneurship, Procurement and Management",
+    "duration": 4
+  },
+  {
+    "id": "cbe757fc-7092-40e2-909f-eb4013f9256d",
+    "code": "scm002",
+    "name": "Supply Chain Management",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Entrepreneurship, Procurement and Management",
+    "duration": 4
+  },
+  {
+    "id": "c177fc96-0735-4c20-a48e-821078078896",
+    "code": "hrm001",
+    "name": "Human Resource Management",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Business",
+    "duration": 4
+  },
+  {
+    "id": "88e1177c-91f6-4b07-86be-166599c41d50",
+    "code": "ent001",
+    "name": "Entrepreneurship",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Business",
+    "duration": 4
+  },
+  {
+    "id": "dea5958e-fae0-46af-8ce9-e84daec3c7f1",
+    "code": "com001",
+    "name": "Commerce",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Business",
+    "duration": 4
+  },
+  {
+    "id": "49aa3d17-f826-4225-9b80-12310c001ad9",
+    "code": "bbit001",
+    "name": "Business Information Technology",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Business",
+    "duration": 4
+  },
+  {
+    "id": "bad34d81-678a-49f2-ac16-7a2bf2606aff",
+    "code": "pm001",
+    "name": "Project Management",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Entrepreneurship, Procurement and Management",
+    "duration": 4
+  },
+  {
+    "id": "97315e10-7042-4efb-8752-e26be51923cf",
+    "code": "sm001",
+    "name": "Strategic Management",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Business",
+    "duration": 4
+  },
+  {
+    "id": "4b565665-342d-402b-bb71-5b250e41fbca",
+    "code": "mcom001",
+    "name": "Mass Communication",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Communication and Development Studies",
+    "duration": 4
+  },
+  {
+    "id": "18670972-4d14-47fe-be5c-da971746659f",
+    "code": "cs001",
+    "name": "Computer Science",
+    "faculty": "College of Pure and Applied Sciences",
+    "department": "School of Computing and Information Technology",
+    "duration": 4
+  },
+  {
+    "id": "95806ffd-c807-493a-87fc-de03c5f461b8",
+    "code": "eee001",
+    "name": "Electrical and Electronic Engineering",
+    "faculty": "College of Engineering and Technology",
+    "department": "School of Electrical, Electronic and Information Engineering",
+    "duration": 4
+  },
+  {
+    "id": "258a1c25-8004-47dc-8343-af4bc0ad9f5c",
+    "code": "med001",
+    "name": "Medicine and Surgery",
+    "faculty": "College of Health Sciences",
+    "department": "School of Medicine",
+    "duration": 4
+  },
+  {
+    "id": "2f85cfe4-6368-4500-80df-6ead1ca1a9da",
+    "code": "bus001",
+    "name": "Business Administration",
+    "faculty": "College of Human Resource Development",
+    "department": "School of Business",
+    "duration": 4
+  },
+  {
+    "id": "f4254f0d-9396-48b2-a277-43970365a827",
+    "code": "law001",
+    "name": "Law",
+    "faculty": "College of Law",
+    "department": "School of Law",
+    "duration": 4
+  },
+  {
+    "id": "338bfad0-fd24-4267-8b94-671605ec8e3f",
+    "code": "arch001",
+    "name": "Architecture",
+    "faculty": "College of Engineering and Technology",
+    "department": "School of Architecture and Building Sciences",
+    "duration": 4
+  },
+  {
+    "id": "ecb7f69d-b270-45e5-b8a0-af304caed441",
+    "code": "pharm001",
+    "name": "Pharmacy",
+    "faculty": "College of Health Sciences",
+    "department": "School of Pharmacy",
+    "duration": 4
+  },
+  {
+    "id": "2d3fa77c-ae1a-4580-b258-91ad9f008b0f",
+    "code": "nurs001",
+    "name": "Nursing",
+    "faculty": "College of Health Sciences",
+    "department": "School of Nursing",
+    "duration": 4
+  }
+]

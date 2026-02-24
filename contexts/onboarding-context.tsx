@@ -1,12 +1,19 @@
-import { Course, storage } from '@/lib/storage';
+import { AVAILABLE_COURSES } from '@/constants/courses';
+import AcademicConfigService, { StudentAcademicInfo } from '@/lib/academic-config-service';
+import { Course } from '@/lib/course-service';
+import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { useAuth } from './auth-context';
 
 interface OnboardingContextType {
   isLoading: boolean;
   showOnboarding: boolean;
   selectedCourse: Course | null;
-  completeOnboarding: () => void;
+  academicInfo: StudentAcademicInfo | null;
+  completeOnboarding: (studentInfo?: StudentAcademicInfo) => void;
   refreshCourse: () => void;
+  switchCourse: (courseId: string) => Promise<void>;
+  availableCourses: Course[];
 }
 
 const OnboardingContext = createContext<OnboardingContextType | undefined>(undefined);
@@ -16,47 +23,126 @@ interface OnboardingProviderProps {
 }
 
 export function OnboardingProvider({ children }: OnboardingProviderProps) {
+  const { user, checkOnboardingStatus } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [academicInfo, setAcademicInfo] = useState<StudentAcademicInfo | null>(null);
+  const [availableCourses, setAvailableCourses] = useState<Course[]>([]);
 
-  useEffect(() => {
-    checkOnboardingStatus();
-  }, []);
-
-  const checkOnboardingStatus = async () => {
+  const loadUserData = async () => {
     try {
-      const [onboardingStatus, course] = await Promise.all([
-        storage.getOnboardingStatus(),
-        storage.getSelectedCourse(),
-      ]);
-
-      setSelectedCourse(course);
-
-      // Show onboarding if not completed OR if no course is selected
-      // This ensures users always have a course selected
-      if (!onboardingStatus.completed || !course) {
+      setIsLoading(true);
+      
+      // Only proceed if we have an authenticated user
+      if (!user) {
+        setShowOnboarding(true);
+        setIsLoading(false);
+        return;
+      }
+      
+      // Check onboarding status first
+      const onboardingStatus = await OnboardingService.checkOnboardingStatus(user.id);
+      
+      if (onboardingStatus.hasCompletedOnboarding) {
+        // User has completed onboarding, load their data
+        setAcademicInfo(onboardingStatus.academicInfo);
+        if (onboardingStatus.academicInfo) {
+          setSelectedCourse({
+            id: onboardingStatus.academicInfo.course.id,
+            name: onboardingStatus.academicInfo.course.name,
+            faculty: 'Unknown Faculty', // Default since not in StudentAcademicInfo
+            department: 'Unknown Department', // Default since not in StudentAcademicInfo
+            duration: onboardingStatus.academicInfo.course.duration,
+          });
+        }
+        setShowOnboarding(false);
+      } else {
+        // User needs onboarding
         setShowOnboarding(true);
       }
+
+      // Get available courses for switching
+      setAvailableCourses(AVAILABLE_COURSES);
     } catch (error) {
-      console.error('Error checking onboarding status:', error);
+      console.error('Error loading user data:', error);
       setShowOnboarding(true);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const completeOnboarding = () => {
-    setShowOnboarding(false);
-    refreshCourse();
+  useEffect(() => {
+    loadUserData();
+  }, [user]);
+
+  const completeOnboarding = async (studentInfo?: StudentAcademicInfo) => {
+    if (studentInfo && user) {
+      try {
+        // Mark profile setup as completed if user profile exists
+        if (studentInfo) {
+          await OnboardingService.completeOnboardingStep(user.id, OnboardingStep.PROFILE_SETUP);
+        }
+        
+        setAcademicInfo(studentInfo);
+        setSelectedCourse({
+          id: studentInfo.course.id,
+          name: studentInfo.course.name,
+          faculty: 'Unknown Faculty', // Default since not in StudentAcademicInfo
+          department: 'Unknown Department', // Default since not in StudentAcademicInfo
+          duration: studentInfo.course.duration,
+        });
+        
+        setShowOnboarding(false);
+        
+        // Re-check onboarding status to update auth context
+        await checkOnboardingStatus();
+      } catch (error) {
+        console.error('Error completing onboarding:', error);
+      }
+    }
+    
+    // Refresh data regardless
+    await loadUserData();
   };
 
   const refreshCourse = async () => {
+    await loadUserData();
+  };
+
+  const switchCourse = async (courseId: string) => {
     try {
-      const course = await storage.getSelectedCourse();
-      setSelectedCourse(course);
+      if (!user) return;
+      
+      // Find course from predefined courses
+      const newCourse = AVAILABLE_COURSES.find(course => course.id === courseId);
+      
+      if (newCourse && academicInfo) {
+        // Update academic info with new course
+        const updatedInfo: StudentAcademicInfo = {
+          ...academicInfo,
+          course: {
+            id: newCourse.id,
+            name: newCourse.name,
+            duration: newCourse.duration || 4,
+          }
+        };
+        
+        await AcademicConfigService.saveStudentAcademicInfo(user.id, updatedInfo);
+        setSelectedCourse({
+          id: newCourse.id,
+          name: newCourse.name,
+          faculty: newCourse.faculty,
+          department: newCourse.department,
+          duration: newCourse.duration,
+        });
+        setAcademicInfo(updatedInfo);
+        
+        // Re-check onboarding status
+        await checkOnboardingStatus();
+      }
     } catch (error) {
-      console.error('Error refreshing course:', error);
+      console.error('Error switching course:', error);
     }
   };
 
@@ -64,8 +150,11 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     isLoading,
     showOnboarding,
     selectedCourse,
+    academicInfo,
     completeOnboarding,
     refreshCourse,
+    switchCourse,
+    availableCourses,
   };
 
   return (

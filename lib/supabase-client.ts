@@ -1,6 +1,7 @@
 // Production-ready Supabase Client Configuration
 // Centralized configuration for React Native app
 
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient } from '@supabase/supabase-js'
 import { Database } from '../database.types'
 
@@ -8,12 +9,20 @@ import { Database } from '../database.types'
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co'
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'your-anon-key'
 
+// AsyncStorage adapter for React Native
+const AsyncStorageAdapter = {
+  getItem: (key: string) => AsyncStorage.getItem(key),
+  setItem: (key: string, value: string) => AsyncStorage.setItem(key, value),
+  removeItem: (key: string) => AsyncStorage.removeItem(key),
+}
+
 // Create Supabase client with proper configuration
 export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false, // Important for React Native
+    storage: AsyncStorageAdapter, // Use AsyncStorage for session persistence
   },
   realtime: {
     params: {
@@ -28,9 +37,17 @@ export class SupabaseHelper {
    * Get current authenticated user
    */
   static async getCurrentUser() {
-    const { data: { user }, error } = await supabase.auth.getUser()
-    if (error) throw error
-    return user
+    try {
+      const { data: { user }, error } = await supabase.auth.getUser()
+      if (error) {
+        console.warn('Auth session missing:', error.message);
+        return null;
+      }
+      return user;
+    } catch (err) {
+      console.error('Error getting current user:', err);
+      return null;
+    }
   }
 
   /**
@@ -174,7 +191,8 @@ export class SupabaseHelper {
   /**
    * Subscribe to user-specific updates
    */
-  static subscribeToUserUpdates(callback: (payload: any) => void) {
+  static async subscribeToUserUpdates(callback: (payload: any) => void) {
+    const user = await this.getCurrentUser();
     return supabase
       .channel('user-updates')
       .on('postgres_changes',
@@ -182,7 +200,7 @@ export class SupabaseHelper {
           event: '*',
           schema: 'public',
           table: 'unit_enrollments',
-          filter: `user_id=eq.${(await this.getCurrentUser())?.id}`
+          filter: `user_id=eq.${user?.id}`
         },
         callback
       )
@@ -344,3 +362,4 @@ export class SupabaseHelper {
 
 // Export types for use throughout the app
 export type { Database }
+

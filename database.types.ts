@@ -8,11 +8,27 @@ export type Json =
   | null
   | { [key: string]: Json | undefined }
   | Json[]
+  | { [key: string]: string }
+  | { [key: string]: number }
+  | { [key: string]: boolean }
+  | { [key: string]: string[] }
+  | { [key: string]: { [key: string]: string | number | boolean | string | null }[] };
 
 export interface Database {
   public: {
     Tables: {
-      [_ in never as never]: never
+      student_academic_info: {
+        id: string;
+        user_id: string | null;
+        joining_year: number | null;
+        current_year: number | null;
+        current_period: string | null;
+        selected_academic_year: string | null;
+        selected_group: string | null;
+        created_at: string;
+        updated_at: string;
+      };
+      [key: string]: any;
     }
     Views: {
       [_ in never as never]: never
