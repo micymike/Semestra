@@ -204,13 +204,21 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 -- Update RLS policies for files table to include new functions
 DROP POLICY IF EXISTS "Users can view unit files" ON files;
 CREATE POLICY "Users can view unit files" ON files
-    FOR SELECT USING (user_can_access_unit(unit_id, auth.uid()));
+    FOR SELECT USING (
+        unit_id IN (
+            SELECT unit_id FROM unit_enrollments 
+            WHERE user_id = auth.uid()
+        )
+    );
 
 DROP POLICY IF EXISTS "Enrolled users can upload files" ON files;
 CREATE POLICY "Enrolled users can upload files" ON files
     FOR INSERT WITH CHECK (
         uploader_id = auth.uid() AND
-        user_can_access_unit(unit_id, auth.uid())
+        unit_id IN (
+            SELECT unit_id FROM unit_enrollments 
+            WHERE user_id = auth.uid()
+        )
     );
 
 DROP POLICY IF EXISTS "Users can update own files" ON files;

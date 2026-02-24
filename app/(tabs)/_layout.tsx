@@ -1,13 +1,14 @@
-import { Tabs } from 'expo-router';
+import OnboardingGuard from '@/components/onboarding/OnboardingGuard';
+import { useAuth } from '@/contexts/auth-context';
+import { Redirect, Tabs } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import {
   Animated,
   Dimensions,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
-  View,
+  View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -127,19 +128,37 @@ function CarouselTabBar({ state, navigation }: any) {
   );
 }
 
+function AuthGuard({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return null;
+  }
+
+  if (!user) {
+    return <Redirect href="/auth" />;
+  }
+
+  return <>{children}</>;
+}
+
 export default function TabLayout() {
   return (
-    <Tabs
-      tabBar={(props) => <CarouselTabBar {...props} />}
-      screenOptions={{ headerShown: false }}
-    >
-      <Tabs.Screen name="index" />
-      <Tabs.Screen name="unit-dashboard" />
-      <Tabs.Screen name="ai-tutor" />
-      <Tabs.Screen name="settings" />
-      <Tabs.Screen name="unit-dashboard-new" options={{ href: null }} />
-      <Tabs.Screen name="explore" options={{ href: null }} />
-    </Tabs>
+    <AuthGuard>
+      <OnboardingGuard>
+        <Tabs
+          tabBar={(props) => <CarouselTabBar {...props} />}
+          screenOptions={{ headerShown: false }}
+        >
+          <Tabs.Screen name="index" />
+          <Tabs.Screen name="unit-dashboard" />
+          <Tabs.Screen name="ai-tutor" />
+          <Tabs.Screen name="settings" />
+          <Tabs.Screen name="unit-dashboard-new" options={{ href: null }} />
+          <Tabs.Screen name="explore" options={{ href: null }} />
+        </Tabs>
+      </OnboardingGuard>
+    </AuthGuard>
   );
 }
 

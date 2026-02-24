@@ -204,13 +204,13 @@ BEGIN
     UPDATE search_index si
     SET is_deleted = TRUE, updated_at = NOW()
     WHERE (item_type, item_id) IN (
-        ('unit', id) FROM units WHERE id NOT IN (SELECT item_id FROM search_index WHERE item_type = 'unit' AND is_deleted = FALSE)
-    ) OR (item_type, item_id) IN (
-        ('announcement', id) FROM announcements WHERE id NOT IN (SELECT item_id FROM search_index WHERE item_type = 'announcement' AND is_deleted = FALSE)
-    ) OR (item_type, item_id) IN (
-        ('file', id) FROM files WHERE id NOT IN (SELECT item_id FROM search_index WHERE item_type = 'file' AND is_deleted = FALSE)
-    ) OR (item_type, item_id) IN (
-        ('discussion', id) FROM discussions WHERE id NOT IN (SELECT item_id FROM search_index WHERE item_type = 'discussion' AND is_deleted = FALSE)
+        SELECT 'unit', id FROM units WHERE id NOT IN (SELECT item_id FROM search_index WHERE item_type = 'unit' AND is_deleted = FALSE)
+        UNION ALL
+        SELECT 'announcement', id FROM announcements WHERE id NOT IN (SELECT item_id FROM search_index WHERE item_type = 'announcement' AND is_deleted = FALSE)
+        UNION ALL
+        SELECT 'file', id FROM files WHERE id NOT IN (SELECT item_id FROM search_index WHERE item_type = 'file' AND is_deleted = FALSE)
+        UNION ALL
+        SELECT 'discussion', id FROM discussions WHERE id NOT IN (SELECT item_id FROM search_index WHERE item_type = 'discussion' AND is_deleted = FALSE)
     );
     
     GET DIAGNOSTICS deleted_count = ROW_COUNT;

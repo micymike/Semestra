@@ -1,14 +1,18 @@
 import { useOnboarding } from '@/contexts/onboarding-context';
+import HomeDataService, { HomeData } from '@/lib/home-data-service';
+import { SupabaseHelper } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    Animated,
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  Animated,
+  Dimensions,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -70,23 +74,85 @@ function PulsingDot() {
 }
 
 export default function HomeScreen() {
-  const { selectedCourse, refreshCourse } = useOnboarding();
+  const { selectedCourse, refreshCourse, switchCourse, availableCourses, academicInfo } = useOnboarding();
+  const [homeData, setHomeData] = useState<HomeData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [showCourseSwitcher, setShowCourseSwitcher] = useState(false);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
+
+  const loadHomeData = useCallback(async () => {
+    try {
+      const user = await SupabaseHelper.getCurrentUser();
+      if (!user) {
+        setLoading(false);
+        return;
+      }
+
+      const data = await HomeDataService.getHomeData();
+      setHomeData(data);
+    } catch (error) {
+      console.error('Failed to load home data:', error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshing(true);
+    loadHomeData();
+    refreshCourse();
+  }, [loadHomeData, refreshCourse]);
 
   useEffect(() => {
+    loadHomeData();
     refreshCourse();
+  }, [loadHomeData, refreshCourse]);
+
+  useEffect(() => {
+    // Set up real-time subscriptions
+    const setupSubscriptions = async () => {
+      const user = await SupabaseHelper.getCurrentUser();
+      if (!user) return;
+
+      unsubscribeRef.current = HomeDataService.subscribeToHomeUpdates(
+        user.id,
+        (updatedData) => {
+          setHomeData(prev => prev ? { ...prev, ...updatedData } : null);
+        }
+      );
+    };
+
+    setupSubscriptions();
+
+    return () => {
+      if (unsubscribeRef.current) {
+        unsubscribeRef.current();
+      }
+    };
   }, []);
 
   const stats = [
-    { number: '12', label: 'Active\nUnits', icon: '◈' },
-    { number: '48', label: 'Study\nMaterials', icon: '◉' },
-    { number: '7', label: 'Due\nSoon', icon: '◇' },
+    { number: homeData?.stats.activeUnits.toString() || '0', label: 'Active\nUnits', icon: '◈' },
+    { number: homeData?.stats.totalMaterials.toString() || '0', label: 'Study\nMaterials', icon: '◉' },
+    { number: homeData?.stats.dueSoon.toString() || '0', label: 'Due\nSoon', icon: '◇' },
   ];
 
-  const activities = [
-    { title: 'New announcement in CS301', time: '2h ago', type: '!' },
-    { title: 'Assignment submitted', time: '5h ago', type: '✓' },
-    { title: 'New study materials uploaded', time: '1d ago', type: '+' },
-  ];
+  const activities = homeData?.activities.slice(0, 5) || [];
+
+  const getActivityIcon = (type: string) => {
+    switch (type) {
+      case 'announcement':
+        return '!';
+      case 'assignment':
+        return '✓';
+      case 'material':
+        return '+';
+      default:
+        return '';
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -108,6 +174,14 @@ export default function HomeScreen() {
           style={styles.scrollView}
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={handleRefresh}
+              tintColor="#10b981"
+              colors={["#10b981"]}
+            />
+          }
         >
           {/* Header */}
           <FadeInView delay={0} style={styles.header}>
@@ -137,14 +211,27 @@ export default function HomeScreen() {
                     <View style={styles.courseBadge}>
                       <Text style={styles.courseBadgeText}>◈ ENROLLED</Text>
                     </View>
-                    <TouchableOpacity style={styles.changeButton} onPress={() => {}}>
+                    <TouchableOpacity style={styles.changeButton} onPress={() => setShowCourseSwitcher(true)}>
                       <Text style={styles.changeButtonText}>SWITCH →</Text>
                     </TouchableOpacity>
                   </View>
-                  <Text style={styles.courseName}>{selectedCourse.name}</Text>
+                  <Text style={styles.courseName}>
+                    {selectedCourse.name}
+                  </Text>
                   <View style={styles.courseDivider} />
-                  <Text style={styles.courseFaculty}>{selectedCourse.faculty}</Text>
-                  <Text style={styles.courseDepartment}>{selectedCourse.department}</Text>
+                  <Text style={styles.courseFaculty}>
+                    {selectedCourse.faculty}
+                  </Text>
+                  <Text style={styles.courseDepartment}>
+                    {selectedCourse.department}
+                  </Text>
+                  {homeData?.enrolledUnits && homeData.enrolledUnits.length > 0 && (
+                    <View style={styles.unitsInfo}>
+                      <Text style={styles.unitsCount}>
+                        {homeData.enrolledUnits.length} units enrolled
+                      </Text>
+                    </View>
+                  )}
                 </LinearGradient>
               </View>
             ) : (
@@ -152,18 +239,8 @@ export default function HomeScreen() {
                 <Text style={styles.noCourseGlyph}>◎</Text>
                 <Text style={styles.noCourseTitle}>No Course Linked</Text>
                 <Text style={styles.noCourseSubtitle}>
-                  Connect your course to unlock the full Semestra experience
+                  Please complete your profile to connect your course
                 </Text>
-                <TouchableOpacity style={styles.selectCourseButton} onPress={() => {}}>
-                  <LinearGradient
-                    colors={['#10b981', '#059669']}
-                    start={{ x: 0, y: 0 }}
-                    end={{ x: 1, y: 0 }}
-                    style={styles.selectCourseGradient}
-                  >
-                    <Text style={styles.selectCourseButtonText}>SELECT COURSE →</Text>
-                  </LinearGradient>
-                </TouchableOpacity>
               </View>
             )}
           </FadeInView>
@@ -192,29 +269,83 @@ export default function HomeScreen() {
               <View style={styles.sectionLine} />
             </View>
             <View style={styles.activityList}>
-              {activities.map((item, i) => (
-                <View key={i} style={styles.activityItem}>
-                  <View style={styles.activityIconWrap}>
-                    <Text style={styles.activityIcon}>{item.type}</Text>
+              {activities.length > 0 ? (
+                activities.map((item, i) => (
+                  <View key={item.id} style={styles.activityItem}>
+                    <View style={styles.activityIconWrap}>
+                      <Text style={styles.activityIcon}>
+                        {getActivityIcon(item.type)}
+                      </Text>
+                    </View>
+                    <View style={styles.activityContent}>
+                      <Text style={styles.activityTitle}>{item.title}</Text>
+                      <Text style={styles.activityTime}>
+                        {item.unitName && `${item.unitName} • `}{item.time}
+                      </Text>
+                    </View>
+                    <Text style={styles.activityArrow}>›</Text>
                   </View>
-                  <View style={styles.activityContent}>
-                    <Text style={styles.activityTitle}>{item.title}</Text>
-                    <Text style={styles.activityTime}>{item.time}</Text>
-                  </View>
-                  <Text style={styles.activityArrow}>›</Text>
+                ))
+              ) : (
+                <View style={styles.noActivity}>
+                  <Text style={styles.noActivityText}>No recent activity</Text>
+                  <Text style={styles.noActivitySubtext}>
+                    Activity from your enrolled units will appear here
+                  </Text>
                 </View>
-              ))}
+              )}
             </View>
           </FadeInView>
 
           <View style={{ height: 32 }} />
         </ScrollView>
       </LinearGradient>
+
+      {/* Course Switcher Modal */}
+      <Modal
+        visible={showCourseSwitcher}
+        animationType="slide"
+        presentationStyle="overFullScreen"
+        onRequestClose={() => setShowCourseSwitcher(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Switch Course</Text>
+            <View style={styles.courseList}>
+              {availableCourses.map((course) => (
+                <TouchableOpacity
+                  key={course.id}
+                  style={[
+                    styles.courseOption,
+                    selectedCourse?.id === course.id && styles.selectedCourseOption
+                  ]}
+                  onPress={() => {
+                    switchCourse(course.id);
+                    setShowCourseSwitcher(false);
+                  }}
+                >
+                  <Text style={styles.courseOptionText}>{course.name}</Text>
+                  <Text style={styles.courseOptionSubtext}>
+                    {course.faculty} • {course.department}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TouchableOpacity
+              style={styles.modalCancelButton}
+              onPress={() => setShowCourseSwitcher(false)}
+            >
+              <Text style={styles.modalCancelButtonText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
+  // ... rest of the styles ...
   container: {
     flex: 1,
     backgroundColor: '#000000',
@@ -393,6 +524,19 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
+  unitsInfo: {
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(16,185,129,0.1)',
+  },
+  unitsCount: {
+    fontSize: 11,
+    color: '#10b981',
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
 
   // No Course Card
   noCourseCard: {
@@ -548,5 +692,80 @@ const styles = StyleSheet.create({
     fontSize: 20,
     color: '#2a2a2a',
     fontWeight: '300',
+  },
+  noActivity: {
+    alignItems: 'center',
+    paddingVertical: 32,
+    paddingHorizontal: 20,
+  },
+  noActivityText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#4a4a4a',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  noActivitySubtext: {
+    fontSize: 12,
+    color: '#2a2a2a',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  modalContent: {
+    backgroundColor: '#0a0a0a',
+    borderRadius: 8,
+    padding: 24,
+    margin: 20,
+    maxWidth: 400,
+    width: '100%',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#ffffff',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  courseList: {
+    gap: 8,
+  },
+  courseOption: {
+    backgroundColor: '#080808',
+    borderRadius: 4,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#141414',
+  },
+  selectedCourseOption: {
+    backgroundColor: 'rgba(16,185,129,0.1)',
+    borderColor: '#10b981',
+  },
+  courseOptionText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginBottom: 2,
+  },
+  courseOptionSubtext: {
+    fontSize: 12,
+    color: '#6a6a6a',
+  },
+  modalCancelButton: {
+    backgroundColor: '#141414',
+    borderRadius: 4,
+    padding: 12,
+    marginTop: 8,
+  },
+  modalCancelButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#ffffff',
+    textAlign: 'center',
   },
 });

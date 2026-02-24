@@ -1,0 +1,433 @@
+import { useAuth } from '@/contexts/auth-context';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Animated,
+  Dimensions,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+const { width } = Dimensions.get('window');
+
+// ─── Animation helper ──────────────────────────────────────────────────────────
+
+function FadeIn({ delay = 0, children, style }: { delay?: number; children: React.ReactNode; style?: any }) {
+  const opacity = useRef(new Animated.Value(0)).current;
+  const ty = useRef(new Animated.Value(16)).current;
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(opacity, { toValue: 1, duration: 560, delay, useNativeDriver: true }),
+      Animated.timing(ty,      { toValue: 0, duration: 560, delay, useNativeDriver: true }),
+    ]).start();
+  }, []);
+  return <Animated.View style={[style, { opacity, transform: [{ translateY: ty }] }]}>{children}</Animated.View>;
+}
+
+// ─── Input components ──────────────────────────────────────────────────────────
+
+function InputField({
+  label,
+  glyph,
+  value,
+  onChangeText,
+  placeholder,
+  keyboardType = 'default',
+  autoCapitalize = 'none',
+  autoCorrect = false,
+}: {
+  label: string;
+  glyph: string;
+  value: string;
+  onChangeText: (t: string) => void;
+  placeholder: string;
+  keyboardType?: any;
+  autoCapitalize?: any;
+  autoCorrect?: boolean;
+}) {
+  const [focused, setFocused] = useState(false);
+  return (
+    <View style={s.inputGroup}>
+      <Text style={s.inputLabel}>{label}</Text>
+      <View style={[s.inputWrap, focused && s.inputWrapFocused]}>
+        <Text style={[s.inputGlyph, focused && s.inputGlyphFocused]}>{glyph}</Text>
+        <TextInput
+          style={s.input}
+          placeholder={placeholder}
+          placeholderTextColor="#2a2a2a"
+          value={value}
+          onChangeText={onChangeText}
+          keyboardType={keyboardType}
+          autoCapitalize={autoCapitalize}
+          autoCorrect={autoCorrect}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+        />
+      </View>
+    </View>
+  );
+}
+
+function PasswordField({
+  label,
+  glyph,
+  value,
+  onChangeText,
+  placeholder,
+}: {
+  label: string;
+  glyph: string;
+  value: string;
+  onChangeText: (t: string) => void;
+  placeholder: string;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [visible, setVisible] = useState(false);
+  return (
+    <View style={s.inputGroup}>
+      <Text style={s.inputLabel}>{label}</Text>
+      <View style={[s.inputWrap, focused && s.inputWrapFocused]}>
+        <Text style={[s.inputGlyph, focused && s.inputGlyphFocused]}>{glyph}</Text>
+        <TextInput
+          style={s.input}
+          placeholder={placeholder}
+          placeholderTextColor="#2a2a2a"
+          value={value}
+          onChangeText={onChangeText}
+          secureTextEntry={!visible}
+          autoCapitalize="none"
+          autoCorrect={false}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+        />
+        <TouchableOpacity style={s.eyeBtn} onPress={() => setVisible(v => !v)}>
+          {/* Text-based toggle — no emoji */}
+          <Text style={[s.eyeText, visible && s.eyeTextVisible]}>
+            {visible ? '◉' : '◎'}
+          </Text>
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+}
+
+// ─── Screen ────────────────────────────────────────────────────────────────────
+
+interface LoginScreenProps {
+  onAuthSuccess: () => void;
+  onSignUpSuccess?: () => void;
+  onShowOTP?: (email: string) => void;
+}
+
+export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP }: LoginScreenProps) {
+  const [email, setEmail] = useState('');
+  const [confirmEmail, setConfirmEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [isSignUp, setIsSignUp] = useState(false);
+  const { signIn, signUp } = useAuth();
+
+  const handleAuth = async () => {
+    if (!email.trim() || !password) {
+      Alert.alert('Required', 'Please fill in all fields.');
+      return;
+    }
+
+    if (isSignUp && email !== confirmEmail) {
+      Alert.alert('Mismatch', 'Email addresses do not match.');
+      return;
+    }
+
+    if (isSignUp && password !== confirmPassword) {
+      Alert.alert('Mismatch', 'Passwords do not match.');
+      return;
+    }
+
+    if (isSignUp && password.length < 6) {
+      Alert.alert('Too Short', 'Password must be at least 6 characters.');
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const result = isSignUp 
+        ? await signUp(email, password)
+        : await signIn(email, password);
+
+      if (result.success) {
+        if (isSignUp) {
+          Alert.alert(
+            'Check Your Email', 
+            'Account created! Please check your email to confirm your account before signing in.',
+            [{ text: 'OK', onPress: onSignUpSuccess }]
+          );
+        } else {
+          Alert.alert(
+            'Welcome Back', 
+            'Successfully signed in to Semestra!',
+            [{ text: 'OK', onPress: onAuthSuccess }]
+          );
+        }
+      } else {
+        Alert.alert('Error', result.error || 'Authentication failed');
+      }
+    } catch (error) {
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={s.container}>
+      {/* Grid */}
+      <View style={s.grid} pointerEvents="none">
+        {Array.from({ length: 8 }).map((_, i) => (
+          <View key={i} style={[s.gridLine, { left: (width / 8) * i }]} />
+        ))}
+      </View>
+
+      {/* Glow orbs */}
+      <View style={s.glowTop} pointerEvents="none" />
+      <View style={s.glowBottom} pointerEvents="none" />
+
+      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={s.gradient}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={{ flex: 1 }}
+          keyboardVerticalOffset={20}
+        >
+          <ScrollView
+            contentContainerStyle={s.scroll}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
+            {/* ── Wordmark ── */}
+            <FadeIn delay={0} style={s.header}>
+              <View style={s.badge}>
+                <Text style={s.badgeText}>◧ {isSignUp ? 'CREATE ACCOUNT' : 'SIGN IN'}</Text>
+              </View>
+
+              <Text style={s.wordmark}>Semestra.</Text>
+              <View style={s.wordmarkLine} />
+              <Text style={s.tagline}>
+                {isSignUp ? 'Start your academic journey' : 'Welcome back'}
+              </Text>
+            </FadeIn>
+
+            {/* ── Form ── */}
+            <FadeIn delay={140} style={s.form}>
+              <InputField
+                label="◇ EMAIL"
+                glyph="@"
+                value={email}
+                onChangeText={setEmail}
+                placeholder="you@university.ac"
+                keyboardType="email-address"
+              />
+
+              {isSignUp && (
+                <InputField
+                  label="◇ CONFIRM EMAIL"
+                  glyph="@"
+                  value={confirmEmail}
+                  onChangeText={setConfirmEmail}
+                  placeholder="Confirm your email"
+                  keyboardType="email-address"
+                />
+              )}
+
+              <PasswordField
+                label="◈ PASSWORD"
+                glyph="◆"
+                value={password}
+                onChangeText={setPassword}
+                placeholder="Min. 6 characters"
+              />
+
+              {isSignUp && (
+                <PasswordField
+                  label="◈ CONFIRM PASSWORD"
+                  glyph="◆"
+                  value={confirmPassword}
+                  onChangeText={setConfirmPassword}
+                  placeholder="Repeat your password"
+                />
+              )}
+
+              {/* Submit */}
+              <TouchableOpacity
+                style={[s.submitBtn, loading && s.submitBtnDisabled]}
+                onPress={handleAuth}
+                disabled={loading}
+                activeOpacity={0.85}
+              >
+                <LinearGradient
+                  colors={loading ? ['#141414', '#141414'] : ['#10b981', '#059669']}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={s.submitGradient}
+                >
+                  <Text style={[s.submitText, loading && s.submitTextDisabled]}>
+                    {loading
+                      ? 'PLEASE WAIT...'
+                      : isSignUp
+                      ? 'CREATE ACCOUNT →'
+                      : 'SIGN IN →'}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </FadeIn>
+
+            {/* ── Toggle sign in / sign up ── */}
+            <FadeIn delay={260} style={s.toggleRow}>
+              <Text style={s.toggleText}>
+                {isSignUp ? 'Already have an account?' : "Don't have an account?"}
+              </Text>
+              <TouchableOpacity onPress={() => setIsSignUp(v => !v)} activeOpacity={0.7}>
+                <Text style={s.toggleLink}>
+                  {isSignUp ? 'Sign In' : 'Sign Up'}
+                </Text>
+              </TouchableOpacity>
+            </FadeIn>
+
+            {/* ── Footnote ── */}
+            <FadeIn delay={340}>
+              <Text style={s.footnote}>
+                By continuing you agree to Semestra's Terms of Service and Privacy Policy.
+              </Text>
+            </FadeIn>
+
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </LinearGradient>
+    </SafeAreaView>
+  );
+}
+
+// ─── Styles ────────────────────────────────────────────────────────────────────
+
+const s = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#000000' },
+  gradient:  { flex: 1 },
+
+  // Background
+  grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
+  gridLine: {
+    position: 'absolute', top: 0, bottom: 0, width: 1,
+    backgroundColor: 'rgba(16,185,129,0.03)',
+  },
+  glowTop: {
+    position: 'absolute', top: -100, right: -60,
+    width: 280, height: 280, borderRadius: 140,
+    backgroundColor: 'rgba(16,185,129,0.07)', zIndex: 0,
+  },
+  glowBottom: {
+    position: 'absolute', bottom: -80, left: -60,
+    width: 240, height: 240, borderRadius: 120,
+    backgroundColor: 'rgba(16,185,129,0.04)', zIndex: 0,
+  },
+
+  // Scroll
+  scroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 48,
+  },
+
+  // Header / wordmark
+  header: { marginBottom: 52 },
+  badge: {
+    alignSelf: 'flex-start',
+    borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)',
+    paddingHorizontal: 12, paddingVertical: 5,
+    borderRadius: 2, marginBottom: 24,
+  },
+  badgeText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2.5 },
+  wordmark: {
+    fontSize: 52, fontWeight: '900', color: '#ffffff',
+    letterSpacing: -1.8, marginBottom: 12,
+  },
+  wordmarkLine: {
+    width: 48, height: 2, backgroundColor: '#10b981', marginBottom: 14,
+  },
+  tagline: {
+    fontSize: 12, color: '#4a4a4a',
+    letterSpacing: 1.2, textTransform: 'uppercase',
+  },
+
+  // Form
+  form: { marginBottom: 32 },
+  inputGroup: { marginBottom: 20 },
+  inputLabel: {
+    fontSize: 9, color: '#10b981', fontWeight: '700',
+    letterSpacing: 2.5, marginBottom: 8,
+  },
+  inputWrap: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#080808',
+    borderWidth: 1, borderColor: '#181818',
+    borderRadius: 2,
+  },
+  inputWrapFocused: {
+    borderColor: 'rgba(16,185,129,0.45)',
+    backgroundColor: 'rgba(16,185,129,0.03)',
+  },
+  inputGlyph: {
+    width: 44, textAlign: 'center',
+    fontSize: 14, color: '#2a2a2a', fontWeight: '700',
+  },
+  inputGlyphFocused: { color: '#10b981' },
+  input: {
+    flex: 1,
+    paddingVertical: 14,
+    paddingRight: 14,
+    fontSize: 14,
+    color: '#ffffff',
+  },
+  eyeBtn: {
+    paddingHorizontal: 16, paddingVertical: 14,
+  },
+  eyeText: {
+    fontSize: 16, color: '#2a2a2a', fontWeight: '700',
+  },
+  eyeTextVisible: { color: '#10b981' },
+
+  // Submit
+  submitBtn: {
+    borderRadius: 2, overflow: 'hidden', marginTop: 8,
+  },
+  submitBtnDisabled: { opacity: 0.5 },
+  submitGradient: {
+    paddingVertical: 16, alignItems: 'center',
+  },
+  submitText: {
+    fontSize: 11, fontWeight: '800', color: '#000000', letterSpacing: 2,
+  },
+  submitTextDisabled: { color: '#4a4a4a' },
+
+  // Toggle
+  toggleRow: {
+    flexDirection: 'row', justifyContent: 'center',
+    alignItems: 'center', gap: 8, marginBottom: 24,
+  },
+  toggleText: { fontSize: 13, color: '#4a4a4a' },
+  toggleLink: { fontSize: 13, fontWeight: '700', color: '#10b981' },
+
+  // Footnote
+  footnote: {
+    fontSize: 10, color: '#1e1e1e',
+    textAlign: 'center', lineHeight: 16,
+    letterSpacing: 0.2,
+  },
+});

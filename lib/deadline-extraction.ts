@@ -92,7 +92,7 @@ export class DeadlineExtractionService {
                 category: patternConfig.category,
                 extractedAt: new Date(),
                 confidence,
-              });
+              }
             }
           }
         } catch (error) {

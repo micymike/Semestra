@@ -58,7 +58,7 @@ CREATE POLICY "Uploaders can manage file versions" ON file_versions
 
 -- System can insert file versions (for automated processes)
 CREATE POLICY "System can insert file versions" ON file_versions
-    FOR INSERT WITH CHECK (uploaded_by = 'system_user');
+    FOR INSERT WITH CHECK (true);
 
 -- Create function to get file version history
 CREATE OR REPLACE FUNCTION get_file_version_history(
@@ -166,21 +166,21 @@ CREATE TRIGGER update_file_versions_updated_at
 
 -- Grant permissions
 GRANT SELECT ON file_versions TO authenticated;
-GRANT SELECT ON get_file_version_history TO authenticated;
-GRANT SELECT ON compare_file_versions TO authenticated;
+GRANT EXECUTE ON FUNCTION get_file_version_history TO authenticated;
+GRANT EXECUTE ON FUNCTION compare_file_versions TO authenticated;
 GRANT EXECUTE ON FUNCTION update_file_versions_updated_at TO authenticated;
 
 -- Create view for file version statistics
 CREATE OR REPLACE VIEW file_version_statistics AS
 SELECT 
-    f.file_id,
+    fv.file_id,
     COUNT(*) as total_versions,
     COUNT(*) FILTER (WHERE fv.is_latest = true) as latest_versions,
     MAX(fv.uploaded_at) as last_updated,
-    SUM(fv.file_size) FILTER (WHERE fv.is_latest = true) as latest_file_size
+    SUM(fv.file_size) FILTER (WHERE fv.is_latest = true) as latest_file_size,
     COUNT(DISTINCT fv.uploaded_by) as unique_uploaders
 FROM file_versions fv
-GROUP BY f.file_id;
+GROUP BY fv.file_id;
 
 -- Grant view permissions
 GRANT SELECT ON file_version_statistics TO authenticated;

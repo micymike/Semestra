@@ -11,6 +11,7 @@ export interface Course {
   name: string;
   faculty: string;
   department: string;
+  duration?: number;
 }
 
 export const storage = {

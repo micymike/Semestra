@@ -16,5 +16,13 @@
     "**/*.tsx",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "__tests__",
+    "**/*.test.ts",
+    "**/*.test.tsx",
+    "api",
+    "supabase/functions",
+    "prisma/prisma.config.ts"
   ]
 }

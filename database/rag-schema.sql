@@ -250,17 +250,26 @@ ALTER TABLE embedding_jobs ENABLE ROW LEVEL SECURITY;
 -- RLS policies for embedding_jobs
 CREATE POLICY "Users can view their unit embedding jobs" ON embedding_jobs
     FOR SELECT USING (
-        user_can_access_unit(unit_id, auth.uid())
+        unit_id IN (
+            SELECT unit_id FROM unit_enrollments 
+            WHERE user_id = auth.uid()
+        )
     );
 
 CREATE POLICY "System can create embedding jobs" ON embedding_jobs
     FOR INSERT WITH CHECK (
-        user_can_access_unit(unit_id, auth.uid())
+        unit_id IN (
+            SELECT unit_id FROM unit_enrollments 
+            WHERE user_id = auth.uid()
+        )
     );
 
 CREATE POLICY "System can update embedding jobs" ON embedding_jobs
     FOR UPDATE USING (
-        user_can_access_unit(unit_id, auth.uid())
+        unit_id IN (
+            SELECT unit_id FROM unit_enrollments 
+            WHERE user_id = auth.uid()
+        )
     );
 
 -- Grant permissions
@@ -291,7 +300,7 @@ SELECT
     ej.processed_chunks,
     CASE 
         WHEN ej.total_chunks = 0 THEN 0
-        ELSE ROUND((ej.processed_chunks::REAL / ej.total_chunks::REAL) * 100, 2)
+        ELSE ROUND((ej.processed_chunks::NUMERIC / ej.total_chunks::NUMERIC) * 100, 2)
     END as progress_percentage,
     ej.error,
     ej.created_at,

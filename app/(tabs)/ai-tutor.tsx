@@ -1,3 +1,4 @@
+import { useOnboarding } from '@/contexts/onboarding-context';
 import { queryAI } from '@/lib/services/ai-service';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -68,6 +69,7 @@ const MENTION_SUGGESTIONS = [
 ];
 
 export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) {
+  const { selectedCourse } = useOnboarding();
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -175,7 +177,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       
       const context = {
         currentUnit: unitId || 'main_dashboard',
-        unitName: unitName || 'Main Dashboard',
+        unitName: selectedCourse?.name || 'Main Dashboard',
         searchScope: ['notifications', 'notes', 'pdfs', 'assignments'],
         conversationHistory
       };
@@ -212,8 +214,8 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
               <Text style={styles.aiBadgeText}>◉ AI TUTOR</Text>
             </View>
             <Text style={styles.title}>Semestra{'\n'}AI</Text>
-            {unitName && (
-              <Text style={styles.unitContext}>↳ {unitName}</Text>
+            {selectedCourse?.name && (
+              <Text style={styles.unitContext}>↳ {selectedCourse.name}</Text>
             )}
           </View>
           <TouchableOpacity style={styles.backButton} onPress={() => router.back()}>
