@@ -139,9 +139,9 @@ class CloudinaryClient {
             categorization: 'google_tagging',
             auto_tagging: 0.8,
           },
-          (error, result) => {
+          (error: unknown, result: unknown) => {
             if (error) reject(error);
-            else resolve(result);
+            else resolve(result as any);
           }
         ).end(fileBuffer);
       });

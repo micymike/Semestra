@@ -139,7 +139,7 @@ export class CourseMappingService {
         return [];
       }
 
-      return data?.map(course => ({
+      return data?.map((course: any) => ({
         code: course.code,
         uuid: course.id,
         name: course.name

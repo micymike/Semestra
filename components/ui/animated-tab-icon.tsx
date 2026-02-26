@@ -1,9 +1,10 @@
 import { useEffect } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
+import type { IconSymbolName } from './icon-symbol';
 import { IconSymbol } from './icon-symbol';
 
 interface AnimatedTabIconProps {
-  name: string;
+  name: IconSymbolName;
   color: string;
   focused: boolean;
 }

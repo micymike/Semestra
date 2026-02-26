@@ -324,10 +324,10 @@ export const InvitationJoin: React.FC = () => {
         studentId
       );
       
-      if (result.success && result.credentials) {
+      if (result.success) {
         Alert.alert(
           'Account Created Successfully!',
-          `Your temporary password is: ${result.credentials.temporaryPassword}\\n\\nPlease save this password and login to change it.`,
+          result.message,
           [
             { text: 'OK', onPress: () => console.log('Navigate to login') }
           ]

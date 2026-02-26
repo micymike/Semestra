@@ -6,7 +6,7 @@ CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS "vector";
 
 -- Core hierarchical tables
-CREATE TABLE institutions (
+CREATE TABLE IF NOT EXISTS institutions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     name TEXT NOT NULL,
     slug TEXT UNIQUE NOT NULL,
@@ -15,7 +15,7 @@ CREATE TABLE institutions (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
-CREATE TABLE faculties (
+CREATE TABLE IF NOT EXISTS faculties (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     institution_id UUID NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
@@ -25,7 +25,7 @@ CREATE TABLE faculties (
     UNIQUE(institution_id, slug)
 );
 
-CREATE TABLE departments (
+CREATE TABLE IF NOT EXISTS departments (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     faculty_id UUID NOT NULL REFERENCES faculties(id) ON DELETE CASCADE,
     name TEXT NOT NULL,
@@ -35,7 +35,7 @@ CREATE TABLE departments (
     UNIQUE(faculty_id, slug)
 );
 
-CREATE TABLE cohorts (
+CREATE TABLE IF NOT EXISTS cohorts (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     department_id UUID NOT NULL REFERENCES departments(id) ON DELETE CASCADE,
     name TEXT NOT NULL, -- e.g., "Class of 2026"
@@ -47,7 +47,7 @@ CREATE TABLE cohorts (
     UNIQUE(department_id, slug)
 );
 
-CREATE TABLE academic_years (
+CREATE TABLE IF NOT EXISTS academic_years (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     cohort_id UUID NOT NULL REFERENCES cohorts(id) ON DELETE CASCADE,
     year INTEGER NOT NULL,
@@ -57,7 +57,7 @@ CREATE TABLE academic_years (
     UNIQUE(cohort_id, year)
 );
 
-CREATE TABLE semesters (
+CREATE TABLE IF NOT EXISTS semesters (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     academic_year_id UUID NOT NULL REFERENCES academic_years(id) ON DELETE CASCADE,
     name TEXT NOT NULL, -- e.g., "Fall 2026", "Spring 2027"
@@ -71,7 +71,7 @@ CREATE TABLE semesters (
     UNIQUE(academic_year_id, slug)
 );
 
-CREATE TABLE units (
+CREATE TABLE IF NOT EXISTS units (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     semester_id UUID NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
     code TEXT NOT NULL, -- e.g., "CS301"
@@ -85,7 +85,7 @@ CREATE TABLE units (
 );
 
 -- User management
-CREATE TABLE users (
+CREATE TABLE IF NOT EXISTS users (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     email TEXT UNIQUE NOT NULL,
     full_name TEXT NOT NULL,
@@ -98,7 +98,7 @@ CREATE TABLE users (
 );
 
 -- User enrollment in units
-CREATE TABLE unit_enrollments (
+CREATE TABLE IF NOT EXISTS unit_enrollments (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     unit_id UUID NOT NULL REFERENCES units(id) ON DELETE CASCADE,
@@ -108,9 +108,11 @@ CREATE TABLE unit_enrollments (
 );
 
 -- Content tables
-CREATE TABLE announcements (
+CREATE TABLE IF NOT EXISTS announcements (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    unit_id UUID NOT NULL REFERENCES units(id) ON DELETE CASCADE,
+    period_id UUID NOT NULL REFERENCES academic_periods(id) ON DELETE CASCADE,
+    group_id UUID NOT NULL REFERENCES course_groups(id) ON DELETE CASCADE,
+    unit_id UUID REFERENCES units(id) ON DELETE CASCADE,
     author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
     content TEXT NOT NULL,
@@ -121,7 +123,7 @@ CREATE TABLE announcements (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
-CREATE TABLE files (
+CREATE TABLE IF NOT EXISTS files (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     unit_id UUID NOT NULL REFERENCES units(id) ON DELETE CASCADE,
     uploader_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -138,7 +140,7 @@ CREATE TABLE files (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
-CREATE TABLE discussions (
+CREATE TABLE IF NOT EXISTS discussions (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     unit_id UUID NOT NULL REFERENCES units(id) ON DELETE CASCADE,
     author_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -152,7 +154,7 @@ CREATE TABLE discussions (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
-CREATE TABLE discussion_upvotes (
+CREATE TABLE IF NOT EXISTS discussion_upvotes (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     discussion_id UUID NOT NULL REFERENCES discussions(id) ON DELETE CASCADE,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -161,7 +163,7 @@ CREATE TABLE discussion_upvotes (
 );
 
 -- AI and search features
-CREATE TABLE document_embeddings (
+CREATE TABLE IF NOT EXISTS document_embeddings (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     file_id UUID NOT NULL REFERENCES files(id) ON DELETE CASCADE,
     unit_id UUID NOT NULL REFERENCES units(id) ON DELETE CASCADE,
@@ -172,7 +174,7 @@ CREATE TABLE document_embeddings (
 );
 
 -- Audit logging
-CREATE TABLE audit_logs (
+CREATE TABLE IF NOT EXISTS audit_logs (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     user_id UUID REFERENCES users(id),
     action TEXT NOT NULL,
@@ -186,7 +188,7 @@ CREATE TABLE audit_logs (
 );
 
 -- Invite codes for course enrollment
-CREATE TABLE invite_codes (
+CREATE TABLE IF NOT EXISTS invite_codes (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     unit_id UUID NOT NULL REFERENCES units(id) ON DELETE CASCADE,
     code TEXT UNIQUE NOT NULL,
@@ -199,21 +201,23 @@ CREATE TABLE invite_codes (
 );
 
 -- Performance indexes
-CREATE INDEX idx_units_semester_id ON units(semester_id);
-CREATE INDEX idx_announcements_unit_id ON announcements(unit_id);
-CREATE INDEX idx_announcements_created_at ON announcements(created_at DESC);
-CREATE INDEX idx_files_unit_id ON files(unit_id);
-CREATE INDEX idx_files_category ON files(category);
-CREATE INDEX idx_files_tags ON files USING GIN(tags);
-CREATE INDEX idx_discussions_unit_id ON discussions(unit_id);
-CREATE INDEX idx_discussions_parent_id ON discussions(parent_id);
-CREATE INDEX idx_discussions_created_at ON discussions(created_at DESC);
-CREATE INDEX idx_document_embeddings_unit_id ON document_embeddings(unit_id);
-CREATE INDEX idx_document_embeddings_embedding ON document_embeddings USING ivfflat (embedding vector_cosine_ops);
-CREATE INDEX idx_unit_enrollments_user_id ON unit_enrollments(user_id);
-CREATE INDEX idx_unit_enrollments_unit_id ON unit_enrollments(unit_id);
-CREATE INDEX idx_audit_logs_user_id ON audit_logs(user_id);
-CREATE INDEX idx_audit_logs_created_at ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_units_semester_id ON units(semester_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_period_id ON announcements(period_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_group_id ON announcements(group_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_unit_id ON announcements(unit_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_created_at ON announcements(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_files_unit_id ON files(unit_id);
+CREATE INDEX IF NOT EXISTS idx_files_category ON files(category);
+CREATE INDEX IF NOT EXISTS idx_files_tags ON files USING GIN(tags);
+CREATE INDEX IF NOT EXISTS idx_discussions_unit_id ON discussions(unit_id);
+CREATE INDEX IF NOT EXISTS idx_discussions_parent_id ON discussions(parent_id);
+CREATE INDEX IF NOT EXISTS idx_discussions_created_at ON discussions(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_document_embeddings_unit_id ON document_embeddings(unit_id);
+CREATE INDEX IF NOT EXISTS idx_document_embeddings_embedding ON document_embeddings USING ivfflat (embedding vector_cosine_ops);
+CREATE INDEX IF NOT EXISTS idx_unit_enrollments_user_id ON unit_enrollments(user_id);
+CREATE INDEX IF NOT EXISTS idx_unit_enrollments_unit_id ON unit_enrollments(unit_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_user_id ON audit_logs(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
 
 -- Update timestamp triggers
 CREATE OR REPLACE FUNCTION update_updated_at_column()
@@ -225,14 +229,68 @@ END;
 $$ language 'plpgsql';
 
 -- Apply to all tables with updated_at
-CREATE TRIGGER update_institutions_updated_at BEFORE UPDATE ON institutions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_faculties_updated_at BEFORE UPDATE ON faculties FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_departments_updated_at BEFORE UPDATE ON departments FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_cohorts_updated_at BEFORE UPDATE ON cohorts FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_academic_years_updated_at BEFORE UPDATE ON academic_years FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_semesters_updated_at BEFORE UPDATE ON semesters FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_units_updated_at BEFORE UPDATE ON units FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_announcements_updated_at BEFORE UPDATE ON announcements FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_files_updated_at BEFORE UPDATE ON files FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
-CREATE TRIGGER update_discussions_updated_at BEFORE UPDATE ON discussions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_institutions_updated_at') THEN
+        CREATE TRIGGER update_institutions_updated_at BEFORE UPDATE ON institutions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_faculties_updated_at') THEN
+        CREATE TRIGGER update_faculties_updated_at BEFORE UPDATE ON faculties FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_departments_updated_at') THEN
+        CREATE TRIGGER update_departments_updated_at BEFORE UPDATE ON departments FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_cohorts_updated_at') THEN
+        CREATE TRIGGER update_cohorts_updated_at BEFORE UPDATE ON cohorts FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_academic_years_updated_at') THEN
+        CREATE TRIGGER update_academic_years_updated_at BEFORE UPDATE ON academic_years FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_semesters_updated_at') THEN
+        CREATE TRIGGER update_semesters_updated_at BEFORE UPDATE ON semesters FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_units_updated_at') THEN
+        CREATE TRIGGER update_units_updated_at BEFORE UPDATE ON units FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_users_updated_at') THEN
+        CREATE TRIGGER update_users_updated_at BEFORE UPDATE ON users FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_announcements_updated_at') THEN
+        CREATE TRIGGER update_announcements_updated_at BEFORE UPDATE ON announcements FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_files_updated_at') THEN
+        CREATE TRIGGER update_files_updated_at BEFORE UPDATE ON files FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;
+
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'update_discussions_updated_at') THEN
+        CREATE TRIGGER update_discussions_updated_at BEFORE UPDATE ON discussions FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+    END IF;
+END $$;

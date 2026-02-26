@@ -99,7 +99,8 @@ class AzureOpenAIClient {
       maxTokens: 300,
     });
 
-    return response.choices[0]?.message?.content || 'Unable to summarize';
+    const anyResponse = response as any;
+    return anyResponse?.choices?.[0]?.message?.content || 'Unable to summarize';
   }
 
   // Extract deadlines from text
@@ -120,7 +121,8 @@ class AzureOpenAIClient {
       maxTokens: 200,
     });
 
-    return response.choices[0]?.message?.content || '';
+    const anyResponse = response as any;
+    return anyResponse?.choices?.[0]?.message?.content || '';
   }
 
   // Generate file topics/tags
@@ -141,7 +143,8 @@ class AzureOpenAIClient {
       maxTokens: 100,
     });
 
-    return response.choices[0]?.message?.content || '';
+    const anyResponse = response as any;
+    return anyResponse?.choices?.[0]?.message?.content || '';
   }
 
   // Unit-aware Q&A assistant
@@ -162,7 +165,8 @@ class AzureOpenAIClient {
       maxTokens: 500,
     });
 
-    return response.choices[0]?.message?.content || 'Unable to answer question';
+    const anyResponse = response as any;
+    return anyResponse?.choices?.[0]?.message?.content || 'Unable to answer question';
   }
 
   // Generate weekly digest
@@ -183,7 +187,8 @@ class AzureOpenAIClient {
       maxTokens: 600,
     });
 
-    return response.choices[0]?.message?.content || '';
+    const anyResponse = response as any;
+    return anyResponse?.choices?.[0]?.message?.content || '';
   }
 }
 

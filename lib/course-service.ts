@@ -69,7 +69,7 @@ export class CourseService {
 
       if (error) throw error
 
-      return data?.map(enrollment => ({
+      return data?.map((enrollment: any) => ({
         id: enrollment.units.id,
         name: enrollment.units.name,
         code: enrollment.units.code,
@@ -189,10 +189,10 @@ export class CourseService {
       const enrolledUnitIds = userEnrollments.map(u => u.id)
 
       const availableUnits = currentSemesterUnits
-        .flatMap(semester => semester.units || [])
-        .filter(unit => !enrolledUnitIds.includes(unit.id))
+        .flatMap((semester: any) => semester.units || [])
+        .filter((unit: any) => !enrolledUnitIds.includes(unit.id))
 
-      return availableUnits.map(unit => {
+      return availableUnits.map((unit: any) => {
         const cohort = unit.semester?.academic_year?.cohorts?.[0]
         const department = cohort?.department
         const faculty = department?.faculty

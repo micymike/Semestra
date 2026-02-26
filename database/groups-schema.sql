@@ -103,11 +103,11 @@ CREATE POLICY "Users can view academic configs" ON academic_configs
         )
     );
 
-CREATE POLICY "Admins can manage academic configs" ON academic_configs
+CREATE POLICY "Class reps can manage academic configs" ON academic_configs
     FOR ALL USING (
         EXISTS (
             SELECT 1 FROM users 
-            WHERE id = auth.uid() AND role = 'admin'
+            WHERE id = auth.uid() AND role = 'class_rep'
         )
     );
 
@@ -119,11 +119,11 @@ CREATE POLICY "Users can view academic periods" ON academic_periods
         )
     );
 
-CREATE POLICY "Admins can manage academic periods" ON academic_periods
+CREATE POLICY "Class reps can manage academic periods" ON academic_periods
     FOR ALL USING (
         EXISTS (
             SELECT 1 FROM users 
-            WHERE id = auth.uid() AND role = 'admin'
+            WHERE id = auth.uid() AND role = 'class_rep'
         )
     );
 
@@ -135,12 +135,11 @@ CREATE POLICY "Users can view course groups" ON course_groups
         )
     );
 
-CREATE POLICY "Lecturers and admins can manage course groups" ON course_groups
+CREATE POLICY "Class reps can manage course groups" ON course_groups
     FOR ALL USING (
-        lecturer_id = auth.uid() OR
         EXISTS (
             SELECT 1 FROM users 
-            WHERE id = auth.uid() AND role IN ('lecturer', 'admin')
+            WHERE id = auth.uid() AND role = 'class_rep'
         )
     );
 
@@ -148,19 +147,17 @@ CREATE POLICY "Lecturers and admins can manage course groups" ON course_groups
 CREATE POLICY "Users can view own group assignments" ON student_group_assignments
     FOR SELECT USING (student_id = auth.uid());
 
-CREATE POLICY "Lecturers can view student assignments in their groups" ON student_group_assignments
-    FOR SELECT USING (
-        group_id IN (
-            SELECT id FROM course_groups 
-            WHERE lecturer_id = auth.uid()
-        )
-    );
+CREATE POLICY "Students can upsert their own group assignment" ON student_group_assignments
+    FOR INSERT WITH CHECK (student_id = auth.uid());
 
-CREATE POLICY "Admins can manage all group assignments" ON student_group_assignments
+CREATE POLICY "Students can update their own group assignment" ON student_group_assignments
+    FOR UPDATE USING (student_id = auth.uid());
+
+CREATE POLICY "Class reps can manage group assignments" ON student_group_assignments
     FOR ALL USING (
         EXISTS (
             SELECT 1 FROM users 
-            WHERE id = auth.uid() AND role = 'admin'
+            WHERE id = auth.uid() AND role = 'class_rep'
         )
     );
 
@@ -168,19 +165,11 @@ CREATE POLICY "Admins can manage all group assignments" ON student_group_assignm
 CREATE POLICY "Users can view own enrollment history" ON group_enrollment_history
     FOR SELECT USING (student_id = auth.uid());
 
-CREATE POLICY "Lecturers can view history for their groups" ON group_enrollment_history
-    FOR SELECT USING (
-        group_id IN (
-            SELECT id FROM course_groups 
-            WHERE lecturer_id = auth.uid()
-        )
-    );
-
-CREATE POLICY "Admins can view all enrollment history" ON group_enrollment_history
+CREATE POLICY "Class reps can view all enrollment history" ON group_enrollment_history
     FOR SELECT USING (
         EXISTS (
             SELECT 1 FROM users 
-            WHERE id = auth.uid() AND role = 'admin'
+            WHERE id = auth.uid() AND role = 'class_rep'
         )
     );
 
@@ -219,6 +208,37 @@ BEGIN
     AND cg.is_active = true
     AND cg.current_students < cg.max_students
     ORDER BY cg.name;
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
+-- Function to ensure a course group exists (creates it if missing)
+CREATE OR REPLACE FUNCTION ensure_course_group(
+    p_course_id UUID,
+    p_joining_year INTEGER,
+    p_period_id UUID,
+    p_group_name TEXT
+)
+RETURNS UUID AS $$
+DECLARE
+    v_group_id UUID;
+BEGIN
+    SELECT id INTO v_group_id
+    FROM course_groups
+    WHERE course_id = p_course_id
+      AND joining_year = p_joining_year
+      AND period_id = p_period_id
+      AND name = p_group_name
+      AND is_active = true;
+
+    IF v_group_id IS NOT NULL THEN
+        RETURN v_group_id;
+    END IF;
+
+    INSERT INTO course_groups (course_id, joining_year, period_id, name, is_active)
+    VALUES (p_course_id, p_joining_year, p_period_id, p_group_name, true)
+    RETURNING id INTO v_group_id;
+
+    RETURN v_group_id;
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
@@ -337,6 +357,7 @@ $$ LANGUAGE plpgsql SECURITY DEFINER;
 GRANT EXECUTE ON FUNCTION get_available_groups TO authenticated;
 GRANT EXECUTE ON FUNCTION assign_student_to_group TO authenticated;
 GRANT EXECUTE ON FUNCTION get_student_current_group TO authenticated;
+GRANT EXECUTE ON FUNCTION ensure_course_group TO authenticated;
 
 -- Update timestamp trigger function (reuse existing)
 CREATE OR REPLACE FUNCTION update_groups_updated_at()
