@@ -1,7 +1,7 @@
-import React from 'react';
-import { View, Text, StyleSheet } from 'react-native';
 import { useAuth } from '@/contexts/auth-context';
 import { OnboardingStep } from '@/lib/onboarding-service';
+import { router } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 
 interface OnboardingFlowProps {
   onComplete: () => void;
@@ -79,6 +79,13 @@ export function OnboardingFlow({ onComplete }: OnboardingFlowProps) {
           Continue
         </Text>
       </View>
+
+      <View style={styles.signUpRow}>
+        <Text style={styles.signUpText}>New here?</Text>
+        <Text style={styles.signUpLink} onPress={() => router.push('/auth?mode=signup')}>
+          Sign Up
+        </Text>
+      </View>
     </View>
   );
 }
@@ -132,6 +139,22 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingTop: 20,
+  },
+  signUpRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 14,
+    gap: 8,
+  },
+  signUpText: {
+    fontSize: 14,
+    color: '#6B7280',
+  },
+  signUpLink: {
+    fontSize: 14,
+    color: '#3B82F6',
+    fontWeight: '600',
   },
   skipText: {
     fontSize: 16,

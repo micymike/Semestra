@@ -6,7 +6,11 @@ import { Pressable } from 'react-native';
 export function HapticTab(props: BottomTabBarButtonProps) {
   return (
     <Pressable
-      {...props}
+      accessibilityRole={props.accessibilityRole}
+      accessibilityState={props.accessibilityState}
+      accessibilityLabel={props.accessibilityLabel}
+      testID={props.testID}
+      onPress={props.onPress}
       style={({ pressed }) => [
         {
           opacity: pressed ? 0.7 : 1,
@@ -14,7 +18,7 @@ export function HapticTab(props: BottomTabBarButtonProps) {
           borderRadius: 8,
           margin: 4,
         },
-        props.style,
+        props.style as any,
       ]}
       onPressIn={(ev) => {
         if (process.env.EXPO_OS === 'ios') {

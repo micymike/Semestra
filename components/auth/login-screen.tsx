@@ -2,17 +2,17 @@ import { useAuth } from '@/contexts/auth-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
-  Animated,
-  Dimensions,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Alert,
+    Animated,
+    Dimensions,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -125,20 +125,28 @@ interface LoginScreenProps {
   onAuthSuccess: () => void;
   onSignUpSuccess?: () => void;
   onShowOTP?: (email: string) => void;
+  initialMode?: 'signin' | 'signup';
 }
 
-export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP }: LoginScreenProps) {
+export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP, initialMode = 'signin' }: LoginScreenProps) {
   const [email, setEmail] = useState('');
   const [confirmEmail, setConfirmEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [fullName, setFullName] = useState('');
   const [loading, setLoading] = useState(false);
-  const [isSignUp, setIsSignUp] = useState(false);
+  const [isSignUp, setIsSignUp] = useState(initialMode === 'signup');
+
   const { signIn, signUp } = useAuth();
 
   const handleAuth = async () => {
     if (!email.trim() || !password) {
       Alert.alert('Required', 'Please fill in all fields.');
+      return;
+    }
+
+    if (isSignUp && !fullName.trim()) {
+      Alert.alert('Required', 'Please enter your full name.');
       return;
     }
 
@@ -160,7 +168,7 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP 
     setLoading(true);
     try {
       const result = isSignUp 
-        ? await signUp(email, password)
+        ? await signUp(email, password, fullName.trim())
         : await signIn(email, password);
 
       if (result.success) {
@@ -226,6 +234,17 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP 
 
             {/* ── Form ── */}
             <FadeIn delay={140} style={s.form}>
+              {isSignUp && (
+                <InputField
+                  label="◈ FULL NAME"
+                  glyph="◉"
+                  value={fullName}
+                  onChangeText={setFullName}
+                  placeholder="Your full name"
+                  autoCapitalize="words"
+                />
+              )}
+
               <InputField
                 label="◇ EMAIL"
                 glyph="@"

@@ -24,7 +24,7 @@ export class ArchivalSystem {
       return {
         year: 2024,
         semester: 1,
-        level: 'current'
+        status: 'current'
       };
     }
 
@@ -34,7 +34,7 @@ export class ArchivalSystem {
     return {
       year: courseYear,
       semester: courseSemester,
-      level: this.calculateLevel(courseYear, courseSemester)
+      status: this.calculateLevel(courseYear, courseSemester)
     };
   }
 
@@ -67,8 +67,8 @@ export class ArchivalSystem {
     
     items.forEach(item => {
       const itemStatus = this.calculateLevel(item.courseYear, item.courseSemester);
-      
-      if (itemStatus.status === 'current' && !item.isArchived) {
+
+      if (itemStatus === 'current' && !item.isArchived) {
         current.push(item);
       } else {
         archived.push(item);
@@ -85,7 +85,7 @@ export class ArchivalSystem {
   ): T[] {
     return items.map(item => ({
       ...item,
-      isArchived: this.calculateLevel(item.courseYear, item.courseSemester).status !== 'current'
+      isArchived: this.calculateLevel(item.courseYear, item.courseSemester) !== 'current'
     }));
   }
 

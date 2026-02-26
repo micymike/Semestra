@@ -296,7 +296,7 @@ export class UserVerificationService {
         throw new Error('Failed to fetch pending requests');
       }
 
-      return requests?.map(req => ({
+      return requests?.map((req: any) => ({
         id: req.id,
         userId: req.user_id,
         email: req.email,

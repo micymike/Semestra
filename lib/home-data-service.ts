@@ -92,11 +92,11 @@ export class HomeDataService {
 
       // Count active units (current semester)
       const activeUnits = enrollments?.filter(
-        enrollment => enrollment.units?.semester?.is_current
+        (enrollment: any) => enrollment.units?.semester?.is_current
       ).length || 0
 
       // Get total materials count for enrolled units
-      const unitIds = enrollments?.map(e => e.unit_id) || []
+      const unitIds = enrollments?.map((e: any) => e.unit_id) || []
       let totalMaterials = 0
 
       if (unitIds.length > 0) {
@@ -212,7 +212,7 @@ export class HomeDataService {
       const activities: ActivityItem[] = []
 
       // Add announcements
-      announcements?.forEach(announcement => {
+      announcements?.forEach((announcement: any) => {
         activities.push({
           id: announcement.id,
           title: announcement.title,
@@ -226,7 +226,7 @@ export class HomeDataService {
       })
 
       // Add files
-      files?.forEach(file => {
+      files?.forEach((file: any) => {
         activities.push({
           id: file.id,
           title: `New ${file.category?.toLowerCase()} uploaded: ${file.title}`,
@@ -239,7 +239,7 @@ export class HomeDataService {
       })
 
       // Add discussions
-      discussions?.forEach(discussion => {
+      discussions?.forEach((discussion: any) => {
         activities.push({
           id: discussion.id,
           title: `New discussion: ${discussion.title}`,
@@ -285,7 +285,7 @@ export class HomeDataService {
         `)
         .eq('user_id', userId)
 
-      return data?.map(enrollment => ({
+      return data?.map((enrollment: any) => ({
         id: enrollment.units.id,
         name: enrollment.units.name,
         code: enrollment.units.code,
@@ -308,7 +308,7 @@ export class HomeDataService {
         .select('unit_id')
         .eq('user_id', userId)
 
-      return data?.map(e => e.unit_id) || []
+      return data?.map((e: any) => e.unit_id) || []
     } catch (error) {
       console.error('Get user unit IDs error:', error)
       return []

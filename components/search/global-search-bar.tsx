@@ -1,6 +1,6 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import React, { useState } from 'react';
-import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useState } from 'react';
+import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface GlobalSearchBarProps {
   onPress: () => void;
@@ -53,7 +53,8 @@ const styles = StyleSheet.create({
   },
 });
 
-export function GlobalSearchBar({ onPress, isExpanded }: GlobalSearchBarProps) {
+export default function GlobalSearchBar({ onPress, isExpanded }: GlobalSearchBarProps) {
+  const [pulseAnim] = useState(new Animated.Value(1));
   const [scaleAnim] = useState(new Animated.Value(1));
 
   const handlePress = () => {

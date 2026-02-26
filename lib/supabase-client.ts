@@ -3,7 +3,6 @@
 
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient } from '@supabase/supabase-js'
-import { Database } from '../database.types'
 
 // Environment variables - these should be set in your app environment
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co'
@@ -17,7 +16,7 @@ const AsyncStorageAdapter = {
 }
 
 // Create Supabase client with proper configuration
-export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
@@ -29,7 +28,7 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
       eventsPerSecond: 10,
     },
   },
-})
+}) as any
 
 // Helper functions for common operations
 export class SupabaseHelper {
@@ -359,7 +358,4 @@ export class SupabaseHelper {
     }
   }
 }
-
-// Export types for use throughout the app
-export type { Database }
 

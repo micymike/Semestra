@@ -222,6 +222,8 @@ export class OnboardingService {
           user_id: userId,
           step,
           completed_at: new Date().toISOString()
+        }, {
+          onConflict: 'user_id,step' // Specify the columns to use for conflict resolution
         })
 
       if (error) {

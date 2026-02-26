@@ -30,6 +30,20 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+-- Helper function to check if user belongs to a course group
+CREATE OR REPLACE FUNCTION user_can_access_group(group_uuid UUID, user_uuid UUID)
+RETURNS BOOLEAN AS $$
+BEGIN
+    RETURN EXISTS (
+        SELECT 1
+        FROM student_group_assignments sga
+        WHERE sga.group_id = group_uuid
+          AND sga.student_id = user_uuid
+          AND sga.is_active = true
+    );
+END;
+$$ LANGUAGE plpgsql SECURITY DEFINER;
+
 -- Helper function to get user's department access
 CREATE OR REPLACE FUNCTION user_department_access(user_uuid UUID)
 RETURNS TABLE(department_id UUID) AS $$
@@ -118,19 +132,45 @@ CREATE POLICY "Users can view unit enrollments" ON unit_enrollments
         user_can_access_unit(unit_id, auth.uid())
     );
 
--- Announcements: Users can only view announcements in their units
-CREATE POLICY "Users can view unit announcements" ON announcements
-    FOR SELECT USING (user_can_access_unit(unit_id, auth.uid()));
+-- Announcements: Users can view announcements scoped to their group + period.
+-- For unit announcements (unit_id not null), user must also be enrolled in that unit.
+CREATE POLICY "Users can view group announcements" ON announcements
+    FOR SELECT USING (
+        user_can_access_group(group_id, auth.uid())
+        AND (unit_id IS NULL OR user_can_access_unit(unit_id, auth.uid()))
+    );
 
--- Announcements: Class reps and lecturers can create announcements
-CREATE POLICY "Class reps can create announcements" ON announcements
+-- Announcements: Only class reps can create announcements for their group.
+-- For unit announcements, class rep must also be enrolled in that unit.
+CREATE POLICY "Class reps can create group announcements" ON announcements
     FOR INSERT WITH CHECK (
-        author_id = auth.uid() AND
-        user_can_access_unit(unit_id, auth.uid()) AND
-        EXISTS (
-            SELECT 1 FROM unit_enrollments 
-            WHERE user_id = auth.uid() AND unit_id = announcements.unit_id 
-            AND role IN ('class_rep', 'lecturer')
+        author_id = auth.uid()
+        AND user_can_access_group(group_id, auth.uid())
+        AND EXISTS (
+            SELECT 1 FROM users u
+            WHERE u.id = auth.uid() AND u.role = 'class_rep'
+        )
+        AND (unit_id IS NULL OR user_can_access_unit(unit_id, auth.uid()))
+    );
+
+-- Announcements: Class reps can update/delete their own announcements (within their group)
+CREATE POLICY "Class reps can update own group announcements" ON announcements
+    FOR UPDATE USING (
+        author_id = auth.uid()
+        AND user_can_access_group(group_id, auth.uid())
+        AND EXISTS (
+            SELECT 1 FROM users u
+            WHERE u.id = auth.uid() AND u.role = 'class_rep'
+        )
+    );
+
+CREATE POLICY "Class reps can delete own group announcements" ON announcements
+    FOR DELETE USING (
+        author_id = auth.uid()
+        AND user_can_access_group(group_id, auth.uid())
+        AND EXISTS (
+            SELECT 1 FROM users u
+            WHERE u.id = auth.uid() AND u.role = 'class_rep'
         )
     );
 
@@ -180,22 +220,8 @@ CREATE POLICY "Users can view unit invite codes" ON invite_codes
         (expires_at IS NULL OR expires_at > NOW())
     );
 
--- Admin override policies for system administrators
-CREATE POLICY "Admins can view everything" ON institutions
-    FOR SELECT USING (
-        EXISTS (
-            SELECT 1 FROM users 
-            WHERE id = auth.uid() AND role = 'admin'
-        )
-    );
-
-CREATE POLICY "Admins can manage everything" ON announcements
-    FOR ALL USING (
-        EXISTS (
-            SELECT 1 FROM users 
-            WHERE id = auth.uid() AND role = 'admin'
-        )
-    );
+-- Note: Platform-wide admin override policies intentionally removed.
+-- Production roles are limited to: student, class_rep.
 
 -- Function to automatically log changes
 CREATE OR REPLACE FUNCTION audit_trigger_function()
