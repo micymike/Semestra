@@ -50,3 +50,4 @@ pnpm-lock.yaml
 .env
 scripts/check-tables.js
 scripts/create-courses-table.js
+node_modules
