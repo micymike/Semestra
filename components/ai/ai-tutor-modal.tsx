@@ -1,19 +1,20 @@
+import { queryAI } from '@/lib/services/ai-service';
+import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Animated,
-  Dimensions,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Animated,
+    Dimensions,
+    KeyboardAvoidingView,
+    Modal,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
-import { queryAI } from '@/lib/services/ai-service';
 
 
 interface AITutorModalProps {
@@ -58,19 +59,7 @@ function TypingDots() {
   );
 }
 
-const QUICK_PROMPTS = [
-  { icon: '◷', label: 'Missed this week?', text: 'What did I miss this week?' },
-  { icon: '◈', label: 'Deadlines', text: 'Show my upcoming deadlines' },
-  { icon: '◉', label: 'Summarise', text: 'Summarise the latest lecture notes' },
-  { icon: '◇', label: 'Exam tips', text: 'Give me exam tips for this unit' },
-];
-
-const MENTION_SUGGESTIONS = [
-  '@Linear Algebra',
-  '@Operating Systems',
-  '@lecture_notes.pdf',
-  '@assignment_3.pdf',
-];
+// dynamic mention suggestions
 
 export function AITutorModal({
   isVisible,
@@ -83,7 +72,10 @@ export function AITutorModal({
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [userUnits, setUserUnits] = useState<any[]>([]);
+  const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [quickPrompts, setQuickPrompts] = useState<any[]>([]);
   const scrollRef = useRef<ScrollView>(null);
   const slideAnim = useRef(new Animated.Value(300)).current;
 
@@ -95,16 +87,43 @@ export function AITutorModal({
         friction: 11,
         useNativeDriver: true,
       }).start();
+      fetchMentions();
+      loadQuickPrompts();
     } else {
       slideAnim.setValue(300);
     }
   }, [isVisible]);
 
+  const fetchMentions = async () => {
+    try {
+      const { data: units } = await supabase.from('units').select('id, name');
+      if (units) setUserUnits(units.map((u: any) => ({ label: `@${u.name}`, id: u.id, type: 'unit' })));
+
+      const { data: files } = await supabase.from('files').select('id, title');
+      if (files) setUserFiles(files.map((f: any) => ({ label: `@${f.title}`, id: f.id, type: 'file' })));
+    } catch (error) {
+      console.error('Error fetching mentions:', error);
+    }
+  };
+
+  const loadQuickPrompts = () => {
+    setQuickPrompts([
+      { icon: '◷', label: 'Missed this week?', text: 'What did I miss this week? Summarize recent announcements.' },
+      { icon: '◈', label: 'Deadlines', text: 'Tell me about any upcoming deadlines.' },
+      { icon: '◉', label: 'Summarise', text: 'Can you summarize @ ' },
+      { icon: '◇', label: 'Support', text: 'I am feeling a bit stressed about my exams.' },
+    ]);
+  };
+
   const updateSuggestions = (text: string) => {
     const atIndex = text.lastIndexOf('@');
     if (atIndex !== -1) {
       const query = text.slice(atIndex + 1).toLowerCase();
-      setSuggestions(MENTION_SUGGESTIONS.filter(s => s.toLowerCase().includes(query)));
+      const allOptions = [...userUnits, ...userFiles];
+      const filtered = allOptions
+        .filter(opt => opt.label.toLowerCase().includes(query))
+        .map(opt => opt.label);
+      setSuggestions(filtered.slice(0, 5));
     } else {
       setSuggestions([]);
     }
@@ -129,9 +148,55 @@ export function AITutorModal({
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
     try {
+      let extraContext = {};
+      
+      if (content.toLowerCase().includes('deadline') || content.toLowerCase().includes('when is')) {
+        // Try to find if a unit was mentioned
+        const mentionedUnit = userUnits.find((u: any) => content.toLowerCase().includes(u.label.toLowerCase().slice(1)));
+        
+        let query = supabase.from('announcements').select('*');
+        if (mentionedUnit) {
+          query = query.eq('unit_id', mentionedUnit.id);
+        } else if (unitId) {
+          query = query.eq('unit_id', unitId);
+        }
+
+        const { data: announcements } = await query
+          .order('created_at', { ascending: false })
+          .limit(10);
+        extraContext = { ...extraContext, announcements };
+      }
+
+      if (content.toLowerCase().includes('missed') || content.toLowerCase().includes('notification') || content.toLowerCase().includes('announcement')) {
+        const { data: notifications } = await supabase
+          .from('announcements')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(15);
+        extraContext = { ...extraContext, notifications };
+      }
+
+      const taggedFiles = userFiles.filter(f => content.includes(f.label));
+      if (taggedFiles.length > 0) {
+        const { data: embeddings } = await supabase
+          .from('document_embeddings')
+          .select('chunk_text')
+          .in('file_id', taggedFiles.map((f: any) => f.id))
+          .limit(5);
+        
+        if (embeddings) {
+          extraContext = { 
+            ...extraContext, 
+            retrievedContext: embeddings.map((e: any) => e.chunk_text).join('\n---\n') 
+          };
+        }
+      }
+
       const response = await queryAI(content, {
         currentUnit: unitId || unitName,
+        unitName: unitName,
         searchScope: ['notifications', 'notes', 'pdfs', 'assignments'],
+        ...extraContext
       });
       setMessages(prev => [...prev, { role: 'ai', content: response, timestamp: new Date() }]);
       if (onRequest) await onRequest(content);
@@ -183,7 +248,7 @@ export function AITutorModal({
                 <Text style={styles.closeBtnText}>✕</Text>
               </TouchableOpacity>
             </View>
-
+ 
             <View style={styles.headerDivider} />
 
             <KeyboardAvoidingView
@@ -258,7 +323,7 @@ export function AITutorModal({
                   style={styles.quickScroll}
                   contentContainerStyle={styles.quickContent}
                 >
-                  {QUICK_PROMPTS.map((q, i) => (
+                  {quickPrompts.map((q, i) => (
                     <TouchableOpacity
                       key={i}
                       style={styles.quickChip}
@@ -488,8 +553,8 @@ const styles = StyleSheet.create({
   suggestContent: { gap: 4, paddingRight: 0 },
   suggestChip: {
     backgroundColor: '#080808',
-    borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)',
     paddingHorizontal: 8, paddingVertical: 3, borderRadius: 2,
+    borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)',
   },
   suggestText: {
     fontSize: 9, color: '#10b981', fontWeight: '600',
