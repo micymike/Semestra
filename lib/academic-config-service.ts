@@ -1,6 +1,7 @@
 // Academic Configuration Service v2.0
 // Simplified structure with period management by Class Reps
 
+import { storage } from './storage'
 import { supabase } from './supabase-client'
 
 export interface Course {
@@ -109,10 +110,18 @@ export class AcademicConfigService {
         .order('code');
 
       if (error) throw error;
-      return data || [];
+
+      const courses = data || [];
+      // Save to storage for offline use
+      if (courses.length > 0) {
+        await storage.saveData('AVAILABLE_COURSES', courses);
+      }
+      return courses;
     } catch (error) {
       console.error('Get all courses error:', error);
-      return [];
+      // Fallback to storage
+      const cached = await storage.getData<Course[]>('AVAILABLE_COURSES');
+      return cached || [];
     }
   }
 
@@ -247,6 +256,10 @@ export class AcademicConfigService {
         });
 
       if (error) throw error;
+
+      // Save to storage for offline use
+      await storage.saveData('ACADEMIC_INFO', academicInfo);
+
       console.log('✅ Academic info saved successfully');
       return true;
     } catch (error) {
@@ -275,7 +288,10 @@ export class AcademicConfigService {
         .maybeSingle();
 
       if (error) throw error;
-      if (!data) return null;
+      if (!data) {
+        // Try fallback if no data from DB (could be offline or just no info)
+        return await storage.getData<StudentAcademicInfo>('ACADEMIC_INFO');
+      }
 
       // Get period details if current_period_id exists
       let currentPeriod = null;
@@ -289,7 +305,7 @@ export class AcademicConfigService {
         currentPeriod = periodData?.name || data.current_period_id;
       }
 
-      return {
+      const info: StudentAcademicInfo = {
         joiningYear: data.joining_year,
         currentYear: data.current_year,
         currentPeriodId: data.current_period_id,
@@ -302,9 +318,15 @@ export class AcademicConfigService {
           duration: 4, // Default duration
         },
       };
+
+      // Sync to storage
+      await storage.saveData('ACADEMIC_INFO', info);
+
+      return info;
     } catch (error) {
       console.error('Get student academic info error:', error);
-      return null;
+      // Fallback to storage
+      return await storage.getData<StudentAcademicInfo>('ACADEMIC_INFO');
     }
   }
 

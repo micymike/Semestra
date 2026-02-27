@@ -2,6 +2,7 @@ import { AIChartsInterface } from '@/components/ai/ai-charts-interface';
 import { UnitBulletinTab } from '@/components/tabs/unit-bulletin-tab';
 import { VaultTab } from '@/components/tabs/vault-tab';
 import { useAuth } from '@/contexts/auth-context';
+import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -108,16 +109,18 @@ function useUserUnits() {
         }
       }
 
-      setAcademicInfo({
+      const newInfo = {
         courseId: info.course_id,
         courseName: courseName,
         currentYear: info.current_year,
         joiningYear: info.joining_year,
         periodId,
         periodName,
-      });
+      };
+      setAcademicInfo(newInfo);
 
       // 3. Fetch units for this course + period
+      let fetchedUnits = [];
       if (!periodId) {
         // No period yet — show all units for the course
         const { data: allUnits, error: unitErr } = await supabase
@@ -127,7 +130,7 @@ function useUserUnits() {
           .order('code');
 
         if (unitErr) throw unitErr;
-        setUnits(allUnits ?? []);
+        fetchedUnits = allUnits ?? [];
       } else {
         const { data: periodUnits, error: unitErr } = await supabase
           .from('units')
@@ -137,11 +140,28 @@ function useUserUnits() {
           .order('code');
 
         if (unitErr) throw unitErr;
-        setUnits(periodUnits ?? []);
+        fetchedUnits = periodUnits ?? [];
       }
+      
+      setUnits(fetchedUnits);
+      
+      // Cache the loaded data
+      await storage.saveData('USER_UNITS', fetchedUnits);
+      await storage.saveData('ACADEMIC_INFO', {
+        ...info,
+        course: { id: info.course_id, name: courseName, duration: 4 }
+      });
+      
     } catch (err: any) {
       console.error('Error loading unit dashboard:', err);
       setError('Failed to load units. Please try again.');
+      
+      // Try to load fallback from cache
+      const cachedUnits = await storage.getData<any[]>('USER_UNITS');
+      if (cachedUnits) {
+        setUnits(cachedUnits);
+        setError(null); // Clear error if we have cached data
+      }
     } finally {
       setLoading(false);
     }

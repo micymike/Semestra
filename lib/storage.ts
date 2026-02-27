@@ -4,6 +4,9 @@ const STORAGE_KEYS = {
   SELECTED_COURSE: '@semestra_selected_course',
   ONBOARDING_COMPLETED: '@semestra_onboarding_completed',
   DONT_SHOW_ONBOARDING: '@semestra_dont_show_onboarding',
+  ACADEMIC_INFO: '@semestra_academic_info',
+  AVAILABLE_COURSES: '@semestra_available_courses',
+  USER_UNITS: '@semestra_user_units',
 };
 
 export interface Course {
@@ -15,23 +18,32 @@ export interface Course {
 }
 
 export const storage = {
-  // Course management
-  async getSelectedCourse(): Promise<Course | null> {
+  // Generic JSON storage
+  async saveData<T>(key: keyof typeof STORAGE_KEYS, data: T): Promise<void> {
     try {
-      const courseData = await AsyncStorage.getItem(STORAGE_KEYS.SELECTED_COURSE);
-      return courseData ? JSON.parse(courseData) : null;
+      await AsyncStorage.setItem(STORAGE_KEYS[key], JSON.stringify(data));
     } catch (error) {
-      console.error('Error getting selected course:', error);
+      console.error(`Error saving data for key ${key}:`, error);
+    }
+  },
+
+  async getData<T>(key: keyof typeof STORAGE_KEYS): Promise<T | null> {
+    try {
+      const data = await AsyncStorage.getItem(STORAGE_KEYS[key]);
+      return data ? JSON.parse(data) : null;
+    } catch (error) {
+      console.error(`Error getting data for key ${key}:`, error);
       return null;
     }
   },
 
+  // Specific helpers (maintaining backward compatibility or for convenience)
+  async getSelectedCourse(): Promise<Course | null> {
+    return this.getData<Course>('SELECTED_COURSE');
+  },
+
   async setSelectedCourse(course: Course): Promise<void> {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEYS.SELECTED_COURSE, JSON.stringify(course));
-    } catch (error) {
-      console.error('Error setting selected course:', error);
-    }
+    return this.saveData('SELECTED_COURSE', course);
   },
 
   // Onboarding management
@@ -42,7 +54,7 @@ export const storage = {
     try {
       const completed = await AsyncStorage.getItem(STORAGE_KEYS.ONBOARDING_COMPLETED);
       const dontShowAgain = await AsyncStorage.getItem(STORAGE_KEYS.DONT_SHOW_ONBOARDING);
-      
+
       return {
         completed: completed === 'true',
         dontShowAgain: dontShowAgain === 'true',
