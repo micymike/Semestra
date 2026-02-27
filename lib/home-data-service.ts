@@ -75,56 +75,46 @@ export class HomeDataService {
    */
   static async getHomeStats(userId: string): Promise<HomeStats> {
     try {
-      // Get user's enrolled units
-      const { data: enrollments } = await supabase
-        .from('unit_enrollments')
-        .select(`
-          unit_id,
-          units!inner (
-            id,
-            semester (
-              id,
-              is_current
-            )
-          )
-        `)
+      // Get user's enrolled course
+      const { data: enrollment } = await supabase
+        .from('enrollments')
+        .select('course_id, joining_year')
         .eq('user_id', userId)
+        .maybeSingle()
 
-      // Count active units (current semester)
-      const activeUnits = enrollments?.filter(
-        (enrollment: any) => enrollment.units?.semester?.is_current
-      ).length || 0
+      if (!enrollment) return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 }
 
-      // Get total materials count for enrolled units
-      const unitIds = enrollments?.map((e: any) => e.unit_id) || []
+      // Get units for this course and joining year (simplified: units for current period)
+      // First get student academic info to find current period
+      const { data: academicInfo } = await supabase
+        .from('student_academic_info')
+        .select('current_period_id')
+        .eq('user_id', userId)
+        .maybeSingle()
+
+      let activeUnits = 0
+      if (academicInfo?.current_period_id) {
+        const { count } = await supabase
+          .from('units')
+          .select('*', { count: 'exact', head: true })
+          .eq('period_id', academicInfo.current_period_id)
+
+        activeUnits = count || 0
+      }
+
+      // Count total materials (announcements with content in this case, or keep it 0 if files table doesn't exist)
       let totalMaterials = 0
+      const { count: annCount } = await supabase
+        .from('announcements')
+        .select('*', { count: 'exact', head: true })
+        .eq('course_id', enrollment.course_id)
 
-      if (unitIds.length > 0) {
-        const { count } = await supabase
-          .from('files')
-          .select('*', { count: 'exact', head: true })
-          .in('unit_id', unitIds)
-
-        totalMaterials = count || 0
-      }
-
-      // Get items due soon (assignments and exams from recent files)
-      let dueSoon = 0
-      if (unitIds.length > 0) {
-        const { count } = await supabase
-          .from('files')
-          .select('*', { count: 'exact', head: true })
-          .in('unit_id', unitIds)
-          .in('category', ['ASSIGNMENT', 'EXAM'])
-          .gte('created_at', new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString()) // Last 7 days
-
-        dueSoon = count || 0
-      }
+      totalMaterials = annCount || 0
 
       return {
         activeUnits,
         totalMaterials,
-        dueSoon
+        dueSoon: 0 // Keep as 0 until assignments/files are integrated in v2
       }
     } catch (error) {
       console.error('Get home stats error:', error)
@@ -141,11 +131,15 @@ export class HomeDataService {
    */
   static async getRecentActivities(userId: string, limit: number = 10): Promise<ActivityItem[]> {
     try {
-      const unitIds = await this.getUserUnitIds(userId)
-      
-      if (unitIds.length === 0) return []
+      // Get recent announcements for the course
+      const { data: enrollment } = await supabase
+        .from('enrollments')
+        .select('course_id')
+        .eq('user_id', userId)
+        .maybeSingle()
 
-      // Get recent announcements
+      if (!enrollment) return []
+
       const { data: announcements } = await supabase
         .from('announcements')
         .select(`
@@ -158,60 +152,15 @@ export class HomeDataService {
           units (
             name,
             code
-          ),
-          author:users (
-            full_name
           )
         `)
-        .in('unit_id', unitIds)
+        .eq('course_id', enrollment.course_id)
         .order('created_at', { ascending: false })
-        .limit(5)
-
-      // Get recent files
-      const { data: files } = await supabase
-        .from('files')
-        .select(`
-          id,
-          title,
-          category,
-          created_at,
-          unit_id,
-          units (
-            name,
-            code
-          ),
-          uploader:users (
-            full_name
-          )
-        `)
-        .in('unit_id', unitIds)
-        .order('created_at', { ascending: false })
-        .limit(5)
-
-      // Get recent discussions
-      const { data: discussions } = await supabase
-        .from('discussions')
-        .select(`
-          id,
-          title,
-          created_at,
-          unit_id,
-          units (
-            name,
-            code
-          ),
-          author:users (
-            full_name
-          )
-        `)
-        .in('unit_id', unitIds)
-        .order('created_at', { ascending: false })
-        .limit(5)
+        .limit(limit)
 
       // Transform and combine activities
       const activities: ActivityItem[] = []
 
-      // Add announcements
       announcements?.forEach((announcement: any) => {
         activities.push({
           id: announcement.id,
@@ -220,41 +169,14 @@ export class HomeDataService {
           type: 'announcement',
           unitId: announcement.unit_id,
           unitName: announcement.units?.name,
-          author: announcement.author?.full_name,
-          priority: announcement.priority?.toLowerCase() as any
+          author: 'Class Rep',
+          priority: announcement.priority > 0 ? 'high' : 'normal'
         })
       })
 
-      // Add files
-      files?.forEach((file: any) => {
-        activities.push({
-          id: file.id,
-          title: `New ${file.category?.toLowerCase()} uploaded: ${file.title}`,
-          time: this.formatRelativeTime(file.created_at),
-          type: file.category === 'ASSIGNMENT' ? 'assignment' : 'file',
-          unitId: file.unit_id,
-          unitName: file.units?.name,
-          author: file.uploader?.full_name
-        })
-      })
-
-      // Add discussions
-      discussions?.forEach((discussion: any) => {
-        activities.push({
-          id: discussion.id,
-          title: `New discussion: ${discussion.title}`,
-          time: this.formatRelativeTime(discussion.created_at),
-          type: 'discussion',
-          unitId: discussion.unit_id,
-          unitName: discussion.units?.name,
-          author: discussion.author?.full_name
-        })
-      })
-
-      // Sort by time and limit
+      // Sort by time
       return activities
         .sort((a, b) => this.getTimeValue(b.time) - this.getTimeValue(a.time))
-        .slice(0, limit)
     } catch (error) {
       console.error('Get recent activities error:', error)
       return []
@@ -266,31 +188,33 @@ export class HomeDataService {
    */
   static async getEnrolledUnits(userId: string) {
     try {
-      const { data } = await supabase
-        .from('unit_enrollments')
+      const { data: info } = await supabase
+        .from('student_academic_info')
+        .select('current_period_id')
+        .eq('user_id', userId)
+        .maybeSingle()
+
+      if (!info?.current_period_id) return []
+
+      const { data: units } = await supabase
+        .from('units')
         .select(`
-          unit_id,
-          role,
-          units (
-            id,
+          id,
+          name,
+          code,
+          academic_periods (
             name,
-            code,
-            semester (
-              id,
-              name,
-              is_current,
-              is_archived
-            )
+            is_active
           )
         `)
-        .eq('user_id', userId)
+        .eq('period_id', info.current_period_id)
 
-      return data?.map((enrollment: any) => ({
-        id: enrollment.units.id,
-        name: enrollment.units.name,
-        code: enrollment.units.code,
-        semester: enrollment.units.semester.name,
-        isCurrent: enrollment.units.semester.is_current
+      return units?.map((unit: any) => ({
+        id: unit.id,
+        name: unit.name,
+        code: unit.code,
+        semester: unit.academic_periods?.name || 'Current Semester',
+        isCurrent: unit.academic_periods?.is_active || true
       })) || []
     } catch (error) {
       console.error('Get enrolled units error:', error)
@@ -341,10 +265,10 @@ export class HomeDataService {
   private static getTimeValue(timeString: string): number {
     const match = timeString.match(/(\d+)([hd]) ago/)
     if (!match) return 0
-    
+
     const value = parseInt(match[1])
     const unit = match[2]
-    
+
     return unit === 'd' ? value * 24 : value
   }
 
