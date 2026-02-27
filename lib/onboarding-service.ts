@@ -1,14 +1,12 @@
 // Onboarding Service
 // Handles user onboarding status and flow management
 
-import { createClient } from '@supabase/supabase-js'
 import { supabase } from './supabase-client'
 
-// Create a non-typed supabase client to avoid type recursion issues
-const supabaseUntyped = createClient(
-  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co',
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'your-anon-key'
-)
+// Use the shared authenticated client cast to any to avoid type recursion issues.
+// DO NOT use a separate createClient() here — a new client has no session,
+// so auth.uid() returns null and all RLS-protected reads fail silently.
+const db = supabase as any
 
 export interface OnboardingStatus {
   hasCompletedOnboarding: boolean
@@ -31,7 +29,7 @@ export interface AcademicInfo {
   currentYear: number
   currentPeriod: string
   selectedAcademicYear: string
-  selectedGroup?: string
+  groupName?: string
   course: {
     id: string
     name: string
@@ -56,10 +54,9 @@ export class OnboardingService {
     try {
       // Get current authenticated user from Supabase Auth
       const { data: { user }, error: authError } = await supabase.auth.getUser()
-      
+
       if (authError || !user) {
         console.error('Error getting user from auth:', authError)
-        // Return default status if user not authenticated
         return {
           hasCompletedOnboarding: false,
           currentStep: OnboardingStep.WELCOME,
@@ -81,10 +78,27 @@ export class OnboardingService {
         }
       }
 
+      // Check enrollment first — an enrollment row is the simplest proof onboarding finished
+      const { data: enrollmentData } = await db
+        .from('enrollments')
+        .select('course_id, role, joining_year')
+        .eq('user_id', userId)
+        .maybeSingle()
+
       // Check academic information
-      const { data: academicData, error: academicError } = await supabaseUntyped
+      const { data: academicData, error: academicError } = await db
         .from('student_academic_info')
-        .select('joining_year, current_year, current_period, selected_academic_year, selected_group, course_id')
+        .select(`
+          joining_year, 
+          current_year, 
+          current_period_id, 
+          group_name, 
+          course_id, 
+          course_name,
+          courses (
+            name
+          )
+        `)
         .eq('user_id', userId)
         .maybeSingle()
 
@@ -95,8 +109,10 @@ export class OnboardingService {
       // Determine onboarding status
       const hasProfile = !!user // User exists in Supabase Auth
       const hasAcademicInfo = !!academicData
-      const hasCourse = !!academicData?.course_id
-      const hasGroup = !!academicData?.selected_group
+      const hasCourse = !!academicData?.course_id || !!enrollmentData?.course_id
+      // An enrollment row is the strongest signal that the user finished onboarding.
+      // Fall back to checking group_name only if no enrollment exists.
+      const hasGroup = !!enrollmentData || !!academicData?.group_name
 
       const completedSteps: OnboardingStep[] = []
       let currentStep = OnboardingStep.WELCOME
@@ -145,10 +161,10 @@ export class OnboardingService {
           currentYear: (academicData as any).current_year || new Date().getFullYear(),
           currentPeriod: (academicData as any).current_period || 'Semester 1',
           selectedAcademicYear: (academicData as any).selected_academic_year || new Date().getFullYear().toString(),
-          selectedGroup: (academicData as any).selected_group || undefined,
+          groupName: (academicData as any).group_name || undefined,
           course: {
             id: (academicData as any).course_id || 'default-course',
-            name: 'Information Systems',
+            name: (academicData as any).courses?.name || (academicData as any).course_name || '',
             duration: 4
           }
         } : null
@@ -172,7 +188,7 @@ export class OnboardingService {
     try {
       // Get current authenticated user to verify
       const { data: { user }, error: authError } = await supabase.auth.getUser()
-      
+
       if (authError || !user) {
         console.error('Error getting authenticated user:', authError)
         return false
@@ -212,7 +228,7 @@ export class OnboardingService {
    * Mark onboarding step as completed
    */
   static async completeOnboardingStep(
-    userId: string, 
+    userId: string,
     step: OnboardingStep
   ): Promise<boolean> {
     try {
@@ -289,7 +305,7 @@ export class OnboardingService {
    * Skip onboarding step (for users who want to skip optional steps)
    */
   static async skipOnboardingStep(
-    userId: string, 
+    userId: string,
     step: OnboardingStep
   ): Promise<boolean> {
     try {

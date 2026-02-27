@@ -1,5 +1,5 @@
 import { AVAILABLE_COURSES } from '@/constants/courses';
-import AcademicConfigService, { StudentAcademicInfo } from '@/lib/academic-config-service';
+import { AcademicConfigService, StudentAcademicInfo } from '@/lib/academic-config-service';
 import { Course } from '@/lib/course-service';
 import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
 import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
@@ -34,6 +34,20 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     try {
       setIsLoading(true);
       
+      // Load available courses from DB
+      const dbCourses = await AcademicConfigService.getAllCourses();
+      if (dbCourses.length > 0) {
+        // Map DB courses to the expected UI interface
+        const mappedCourses = dbCourses.map((c: any) => ({
+          ...c,
+          faculty: (c as any).faculty || 'Academic Faculty',
+          department: (c as any).department || 'Department'
+        }));
+        setAvailableCourses(mappedCourses as any[]);
+      } else {
+        setAvailableCourses(AVAILABLE_COURSES);
+      }
+      
       // Only proceed if we have an authenticated user
       if (!user) {
         setShowOnboarding(true);
@@ -46,14 +60,28 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
       
       if (onboardingStatus.hasCompletedOnboarding) {
         // User has completed onboarding, load their data
-        setAcademicInfo(onboardingStatus.academicInfo);
-        if (onboardingStatus.academicInfo) {
+        const info = onboardingStatus.academicInfo;
+        if (info) {
+          const mappedInfo: StudentAcademicInfo = {
+            joiningYear: info.joiningYear,
+            currentYear: info.currentYear,
+            currentPeriodId: (info as any).currentPeriodId,
+            currentPeriod: info.currentPeriod,
+            selectedAcademicYear: info.selectedAcademicYear,
+            selectedGroup: (info as any).groupName || 'General Class',
+            course: {
+              id: info.course.id,
+              name: info.course.name,
+              duration: info.course.duration
+            }
+          };
+          setAcademicInfo(mappedInfo);
           setSelectedCourse({
-            id: onboardingStatus.academicInfo.course.id,
-            name: onboardingStatus.academicInfo.course.name,
-            faculty: 'Unknown Faculty', // Default since not in StudentAcademicInfo
-            department: 'Unknown Department', // Default since not in StudentAcademicInfo
-            duration: onboardingStatus.academicInfo.course.duration,
+            id: info.course.id,
+            name: info.course.name,
+            faculty: (info.course as any).faculty || 'Academic Faculty',
+            department: (info.course as any).department || 'Department',
+            duration: info.course.duration,
           });
         }
         setShowOnboarding(false);
@@ -61,9 +89,6 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
         // User needs onboarding
         setShowOnboarding(true);
       }
-
-      // Get available courses for switching
-      setAvailableCourses(AVAILABLE_COURSES);
     } catch (error) {
       console.error('Error loading user data:', error);
       setShowOnboarding(true);
@@ -114,8 +139,20 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     try {
       if (!user) return;
       
-      // Find course from predefined courses
-      const newCourse = AVAILABLE_COURSES.find(course => course.id === courseId);
+      // Find course from available courses (which now come from DB)
+      let newCourse = availableCourses.find(course => course.id === courseId);
+      
+      // If not found in current state, try to fetch from DB directly
+      if (!newCourse) {
+        const dbCourse = await AcademicConfigService.getCourseById(courseId);
+        if (dbCourse) {
+          newCourse = {
+            ...dbCourse,
+            faculty: (dbCourse as any).faculty || 'Academic Faculty',
+            department: (dbCourse as any).department || 'Department'
+          } as Course;
+        }
+      }
       
       if (newCourse && academicInfo) {
         // Update academic info with new course

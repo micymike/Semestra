@@ -15,6 +15,7 @@ interface AuthContextType {
   signUp: (email: string, password: string, fullName?: string) => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
   checkOnboardingStatus: () => Promise<void>;
+  markOnboardingComplete: () => void;
   refreshSession: () => Promise<boolean>;
 }
 
@@ -100,6 +101,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     try {
       const status = await OnboardingService.checkOnboardingStatus(userId);
+      console.log('[Auth] Onboarding status:', JSON.stringify({
+        hasCompletedOnboarding: status.hasCompletedOnboarding,
+        currentStep: status.currentStep,
+        completedSteps: status.completedSteps,
+        hasCourse: !!status.academicInfo?.course?.id,
+      }));
       safeSetState(setRequiresOnboarding, !status.hasCompletedOnboarding);
       safeSetState(setOnboardingStep, status.currentStep);
     } catch (error) {
@@ -261,7 +268,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     initializeAuth();
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event: string, session: any) => {
       console.log(`[Auth] Event: ${event}`);
       if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
         await handleAuthChange(session?.user ?? null);
@@ -289,8 +296,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signUp,
     signOut,
     checkOnboardingStatus: async () => { if (user) await runOnboardingCheck(user.id); },
+    // Immediately marks onboarding as done — bypasses the ref-lock on runOnboardingCheck
+    markOnboardingComplete: () => {
+      safeSetState(setRequiresOnboarding, false);
+      safeSetState(setOnboardingStep, OnboardingStep.COMPLETE);
+    },
     refreshSession,
-  }), [user, role, loading, onboardingLoading, requiresOnboarding, onboardingStep, refreshSession, runOnboardingCheck]);
+  }), [user, role, loading, onboardingLoading, requiresOnboarding, onboardingStep, refreshSession, runOnboardingCheck, safeSetState]);
 
   return (
     <AuthContext.Provider value={value}>
