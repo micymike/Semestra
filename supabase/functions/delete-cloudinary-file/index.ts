@@ -1,8 +1,8 @@
 // Delete Cloudinary File - Supabase Edge Function
 // BaaS solution for secure file deletion
 
-import { serve } from 'std/http/server.ts'
-import { createClient } from 'supabase/'
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -45,7 +45,7 @@ serve(async (req: Request) => {
 
     // Check if user has admin permissions or owns the file
     const hasPermission = await checkDeletePermission(supabaseClient, publicId, user.id)
-    
+
     if (!hasPermission) {
       return new Response(
         JSON.stringify({ error: 'Insufficient permissions' }),
@@ -106,7 +106,7 @@ async function deleteFromCloudinary(publicId: string) {
   }
 
   const timestamp = Math.round(Date.now() / 1000)
-  
+
   // Generate signature for deletion
   const params = {
     timestamp,
@@ -141,26 +141,23 @@ async function deleteFromCloudinary(publicId: string) {
 }
 
 async function generateSignature(params: Record<string, any>, apiSecret: string): Promise<string> {
-  const sortedParams = Object.keys(params)
-    .sort()
+  // 1. Sort parameters alphabetically by key
+  const sortedKeys = Object.keys(params).sort()
+
+  // 2. Create the signature string: key1=value1&key2=value2...
+  const paramString = sortedKeys
     .map(key => `${key}=${params[key]}`)
     .join('&')
 
+  // 3. Append api_secret
+  const signatureString = `${paramString}${apiSecret}`
+
+  // 4. Generate SHA-1 hash
   const encoder = new TextEncoder()
-  const keyData = encoder.encode(apiSecret)
-  const messageData = encoder.encode(sortedParams)
+  const data = encoder.encode(signatureString)
+  const hashBuffer = await crypto.subtle.digest('SHA-1', data)
 
-  const cryptoKey = await crypto.subtle.importKey(
-    'raw',
-    keyData,
-    { name: 'HMAC', hash: 'SHA-256' },
-    false,
-    ['sign']
-  )
-
-  const signature = await crypto.subtle.sign('HMAC', cryptoKey, messageData)
-  
-  return Array.from(new Uint8Array(signature))
-    .map(b => b.toString(16).padStart(2, '0'))
-    .join('')
+  // 5. Convert to hex
+  const hashArray = Array.from(new Uint8Array(hashBuffer))
+  return hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
 }

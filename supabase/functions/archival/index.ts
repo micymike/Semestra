@@ -1,8 +1,8 @@
 // Semester Archival Supabase Edge Function
 // Production-ready implementation for semester freeze management
 
-import { serve } from 'std/http/server.ts'
-import { createClient } from 'supabase/'
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -62,7 +62,7 @@ serve(async (req: Request) => {
 
     const { method } = req
     const action = req.headers.get('x-action') || 'schedule'
-    
+
     if (method === 'POST') {
       if (action === 'schedule') {
         return await handleScheduleFreeze(req, supabaseClient, user.id)
@@ -319,11 +319,11 @@ async function getSemesterArchivalStatus(semesterId: string, supabase: any) {
 
   // Calculate content statistics
   const totalUnits = semester.units?.length || 0
-  const totalAnnouncements = semester.units?.reduce((sum: number, unit: any) => 
+  const totalAnnouncements = semester.units?.reduce((sum: number, unit: any) =>
     sum + (unit.announcements || 0), 0) || 0
-  const totalFiles = semester.units?.reduce((sum: number, unit: any) => 
+  const totalFiles = semester.units?.reduce((sum: number, unit: any) =>
     sum + (unit.files || 0), 0) || 0
-  const totalDiscussions = semester.units?.reduce((sum: number, unit: any) => 
+  const totalDiscussions = semester.units?.reduce((sum: number, unit: any) =>
     sum + (unit.discussions || 0), 0) || 0
 
   const response = {

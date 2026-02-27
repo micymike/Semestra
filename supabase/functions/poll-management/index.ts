@@ -1,7 +1,5 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.33.0/';
-import { Database } from '../../../types/database.ts';
-
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, content-type',
@@ -46,7 +44,7 @@ interface VoteRequest {
   optionIds: string[];
 }
 
-serve(async (req) => {
+serve(async (req: Request) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -54,7 +52,7 @@ serve(async (req) => {
 
   try {
     // Create Supabase client
-    const supabase = createClient<Database>(
+    const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
@@ -74,7 +72,7 @@ serve(async (req) => {
 
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-    
+
     if (authError || !user) {
       return new Response(
         JSON.stringify({ error: 'Invalid token' }),
@@ -88,19 +86,19 @@ serve(async (req) => {
     switch (action) {
       case 'create':
         return await handleCreatePoll(req, supabase, userId);
-      
+
       case 'list':
         return await handleListPolls(req, supabase, userId);
-      
+
       case 'vote':
         return await handleVote(req, supabase, userId);
-      
+
       case 'close':
         return await handleClosePoll(req, supabase, userId);
-      
+
       case 'results':
         return await handleGetResults(req, supabase, userId);
-      
+
       default:
         return new Response(
           JSON.stringify({ error: 'Invalid action' }),
@@ -119,7 +117,7 @@ serve(async (req) => {
 async function handleCreatePoll(req: Request, supabase: any, userId: string) {
   try {
     const body: CreatePollRequest = await req.json();
-    
+
     // Validate request
     if (!body.title || !body.unitId || !body.options || body.options.length < 2) {
       return new Response(
@@ -142,7 +140,7 @@ async function handleCreatePoll(req: Request, supabase: any, userId: string) {
       );
     }
 
-    const canCreatePoll = unit.lecturer_id === userId || 
+    const canCreatePoll = unit.lecturer_id === userId ||
       await checkUserRole(supabase, userId, body.unitId, ['class_rep', 'lecturer']);
 
     if (!canCreatePoll) {
@@ -200,7 +198,7 @@ async function handleListPolls(req: Request, supabase: any, userId: string) {
   try {
     const url = new URL(req.url);
     const unitId = url.searchParams.get('unitId');
-    
+
     if (!unitId) {
       return new Response(
         JSON.stringify({ error: 'unitId parameter is required' }),
@@ -239,9 +237,9 @@ async function handleListPolls(req: Request, supabase: any, userId: string) {
     }
 
     // Format poll data with current user's votes
-    const formattedPolls = polls.map(poll => ({
+    const formattedPolls = polls.map((poll: any) => ({
       ...poll,
-      userVotes: poll.options?.map(option => ({
+      userVotes: poll.options?.map((option: any) => ({
         optionId: option.id,
         hasVoted: false // This would be determined by checking user_votes table
       })) || []
@@ -262,7 +260,7 @@ async function handleListPolls(req: Request, supabase: any, userId: string) {
 async function handleVote(req: Request, supabase: any, userId: string) {
   try {
     const body: VoteRequest = await req.json();
-    
+
     if (!body.pollId || !body.optionIds || body.optionIds.length === 0) {
       return new Response(
         JSON.stringify({ error: 'pollId and optionIds are required' }),
@@ -302,12 +300,12 @@ async function handleVote(req: Request, supabase: any, userId: string) {
     }
 
     // Validate that all option IDs exist
-    const validOptionIds = poll.options?.map(opt => opt.id) || [];
+    const validOptionIds = poll.options?.map((opt: any) => opt.id) || [];
     const invalidOptionIds = body.optionIds.filter(id => !validOptionIds.includes(id));
-    
+
     if (invalidOptionIds.length > 0) {
       return new Response(
-        JSON.stringify({ error: 'Invalid option IDs', invalidOptions }),
+        JSON.stringify({ error: 'Invalid option IDs', invalidOptionIds }),
         { status: 400, headers: corsHeaders }
       );
     }
@@ -380,7 +378,7 @@ async function handleClosePoll(req: Request, supabase: any, userId: string) {
     }
 
     // Check if user can close poll (author or lecturer)
-    const canClosePoll = poll.author_id === userId || 
+    const canClosePoll = poll.author_id === userId ||
       await checkUserRole(supabase, userId, poll.unit_id, ['lecturer']);
 
     if (!canClosePoll) {
@@ -422,7 +420,7 @@ async function handleGetResults(req: Request, supabase: any, userId: string) {
   try {
     const url = new URL(req.url);
     const pollId = url.searchParams.get('pollId');
-    
+
     if (!pollId) {
       return new Response(
         JSON.stringify({ error: 'pollId parameter is required' }),
@@ -463,13 +461,13 @@ async function handleGetResults(req: Request, supabase: any, userId: string) {
     }
 
     // Calculate percentages
-    const optionsWithResults = poll.options?.map(option => ({
+    const optionsWithResults = poll.options?.map((option: any) => ({
       ...option,
       votePercentage: option.votes > 0 ? (option.votes / poll.total_votes) * 100 : 0
     })) || [];
 
     return new Response(
-      JSON.stringify({ 
+      JSON.stringify({
         poll: {
           ...poll,
           options: optionsWithResults
@@ -487,12 +485,20 @@ async function handleGetResults(req: Request, supabase: any, userId: string) {
 
 async function checkUserRole(supabase: any, userId: string, unitId: string, allowedRoles: string[]): Promise<boolean> {
   try {
-    // Check user enrollment and role in unit
+    // In V2, get unit's course_id and then check enrollment
+    const { data: unitData } = await supabase
+      .from('units')
+      .select('course_id')
+      .eq('id', unitId)
+      .single();
+
+    if (!unitData) return false;
+
     const { data: enrollment } = await supabase
-      .from('unit_enrollments')
+      .from('enrollments')
       .select('role')
       .eq('user_id', userId)
-      .eq('unit_id', unitId)
+      .eq('course_id', unitData.course_id)
       .single();
 
     if (!enrollment) {
