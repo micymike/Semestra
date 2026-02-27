@@ -2,7 +2,8 @@ import { AVAILABLE_COURSES } from '@/constants/courses';
 import { AcademicConfigService, StudentAcademicInfo } from '@/lib/academic-config-service';
 import { Course } from '@/lib/course-service';
 import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
-import { createContext, ReactNode, useContext, useEffect, useState } from 'react';
+import { storage } from '@/lib/storage';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useAuth } from './auth-context';
 
 interface OnboardingContextType {
@@ -30,37 +31,54 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
   const [academicInfo, setAcademicInfo] = useState<StudentAcademicInfo | null>(null);
   const [availableCourses, setAvailableCourses] = useState<Course[]>([]);
 
-  const loadUserData = async () => {
+  const loadUserData = useCallback(async () => {
     try {
       setIsLoading(true);
       
-      // Load available courses from DB
+      // OPTIMISTIC/OFFLINE: Try loading from storage first for immediate UI
+      const [cachedCourses, cachedInfo] = await Promise.all([
+        storage.getData<Course[]>('AVAILABLE_COURSES'),
+        storage.getData<StudentAcademicInfo>('ACADEMIC_INFO')
+      ]);
+
+      if (cachedCourses) {
+        setAvailableCourses(cachedCourses);
+      }
+      if (cachedInfo) {
+        setAcademicInfo(cachedInfo);
+        setSelectedCourse({
+          id: cachedInfo.course.id,
+          name: cachedInfo.course.name,
+          faculty: (cachedInfo.course as any).faculty || 'Academic Faculty',
+          department: (cachedInfo.course as any).department || 'Department',
+          duration: cachedInfo.course.duration,
+        });
+      }
+
+      // SYNC: Load available courses from DB
       const dbCourses = await AcademicConfigService.getAllCourses();
       if (dbCourses.length > 0) {
-        // Map DB courses to the expected UI interface
         const mappedCourses = dbCourses.map((c: any) => ({
           ...c,
           faculty: (c as any).faculty || 'Academic Faculty',
           department: (c as any).department || 'Department'
         }));
         setAvailableCourses(mappedCourses as any[]);
-      } else {
+        await storage.saveData('AVAILABLE_COURSES', mappedCourses);
+      } else if (!cachedCourses) {
         setAvailableCourses(AVAILABLE_COURSES);
       }
       
-      // Only proceed if we have an authenticated user
       if (!user) {
         setShowOnboarding(true);
         setIsLoading(false);
         return;
       }
       
-      // Check onboarding status first
       const onboardingStatus = await OnboardingService.checkOnboardingStatus(user.id);
       
       if (onboardingStatus.hasCompletedOnboarding) {
-        // User has completed onboarding, load their data
-        const info = onboardingStatus.academicInfo;
+        const info = onboardingStatus.academicInfo || cachedInfo;
         if (info) {
           const mappedInfo: StudentAcademicInfo = {
             joiningYear: info.joiningYear,
@@ -68,7 +86,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
             currentPeriodId: (info as any).currentPeriodId,
             currentPeriod: info.currentPeriod,
             selectedAcademicYear: info.selectedAcademicYear,
-            selectedGroup: (info as any).groupName || 'General Class',
+            selectedGroup: (info as any).groupName || (info as any).selectedGroup || 'General Class',
             course: {
               id: info.course.id,
               name: info.course.name,
@@ -79,29 +97,34 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
           setSelectedCourse({
             id: info.course.id,
             name: info.course.name,
-            faculty: (info.course as any).faculty || 'Academic Faculty',
-            department: (info.course as any).department || 'Department',
+            faculty: (info.course as any).faculty || (cachedInfo?.course as any)?.faculty || 'Academic Faculty',
+            department: (info.course as any).department || (cachedInfo?.course as any)?.department || 'Department',
             duration: info.course.duration,
           });
+          await storage.saveData('ACADEMIC_INFO', mappedInfo);
         }
         setShowOnboarding(false);
       } else {
-        // User needs onboarding
         setShowOnboarding(true);
       }
     } catch (error) {
       console.error('Error loading user data:', error);
-      setShowOnboarding(true);
+      // If we have data from state, we can still show the app
+      if (academicInfo) {
+        setShowOnboarding(false);
+      } else {
+        setShowOnboarding(true);
+      }
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     loadUserData();
   }, [user]);
 
-  const completeOnboarding = async (studentInfo?: StudentAcademicInfo) => {
+  const completeOnboarding = useCallback(async (studentInfo?: StudentAcademicInfo) => {
     if (studentInfo && user) {
       try {
         // Mark profile setup as completed if user profile exists
@@ -129,13 +152,13 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     
     // Refresh data regardless
     await loadUserData();
-  };
+  }, [user, loadUserData, checkOnboardingStatus]);
 
-  const refreshCourse = async () => {
+  const refreshCourse = useCallback(async () => {
     await loadUserData();
-  };
+  }, [loadUserData]);
 
-  const switchCourse = async (courseId: string) => {
+  const switchCourse = useCallback(async (courseId: string) => {
     try {
       if (!user) return;
       
@@ -181,9 +204,9 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     } catch (error) {
       console.error('Error switching course:', error);
     }
-  };
+  }, [user, availableCourses, academicInfo, checkOnboardingStatus]);
 
-  const value = {
+  const value = useMemo(() => ({
     isLoading,
     showOnboarding,
     selectedCourse,
@@ -192,7 +215,16 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     refreshCourse,
     switchCourse,
     availableCourses,
-  };
+  }), [
+    isLoading,
+    showOnboarding,
+    selectedCourse,
+    academicInfo,
+    completeOnboarding,
+    refreshCourse,
+    switchCourse,
+    availableCourses
+  ]);
 
   return (
     <OnboardingContext.Provider value={value}>
