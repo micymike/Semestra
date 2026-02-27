@@ -38,7 +38,7 @@ async function getAuthenticatedUser(req: Request): Promise<{ user: any; error?: 
 
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error } = await supabase.auth.getUser(token);
-    
+
     if (error || !user) {
       return { user: null, error: 'Invalid token' };
     }
@@ -76,7 +76,7 @@ function isAcademicDomain(domain: string): boolean {
 async function handleSuperAdminLogin(req: Request): Promise<Response> {
   try {
     const { email, password } = await req.json();
-    
+
     if (!email || !password) {
       return jsonResponse({ error: 'Email and password required' }, 400);
     }
@@ -138,8 +138,8 @@ async function handleSuperAdminLogin(req: Request): Promise<Response> {
       return jsonResponse({ error: authError.message }, 401);
     }
 
-    return jsonResponse({ 
-      success: true, 
+    return jsonResponse({
+      success: true,
       user: authData.user,
       message: 'Super admin login successful'
     });
@@ -153,7 +153,7 @@ async function handleClassRepRegistration(req: Request): Promise<Response> {
   try {
     const registrationData = await req.json();
     const { email, fullName, studentId, institutionEmail, department, cohort } = registrationData;
-    
+
     if (!email || !fullName || !studentId || !institutionEmail || !department || !cohort) {
       return jsonResponse({ error: 'All fields required' }, 400);
     }
@@ -242,11 +242,11 @@ async function handleClassRepRegistration(req: Request): Promise<Response> {
       return jsonResponse({ success: false, message: 'Failed to create verification request' }, 500);
     }
 
-    return { 
-      success: true, 
+    return jsonResponse({
+      success: true,
       message: 'Class representative registration submitted. Awaiting super admin verification.',
       requestId: verificationRequest.id
-    };
+    });
   } catch (error) {
     return jsonResponse({ error: 'Registration failed' }, 500);
   }
@@ -256,7 +256,7 @@ async function handleClassRepRegistration(req: Request): Promise<Response> {
 async function handlePendingClassRepRequests(req: Request): Promise<Response> {
   try {
     const { user, error } = await getAuthenticatedUser(req);
-    
+
     if (error || !user || user.role !== 'admin') {
       return jsonResponse({ error: 'Unauthorized' }, 401);
     }
@@ -303,13 +303,13 @@ async function handlePendingClassRepRequests(req: Request): Promise<Response> {
 async function handleProcessClassRepRequest(req: Request): Promise<Response> {
   try {
     const { user, error } = await getAuthenticatedUser(req);
-    
+
     if (error || !user || user.role !== 'admin') {
       return jsonResponse({ error: 'Unauthorized' }, 401);
     }
 
     const { requestId, action, reason } = await req.json();
-    
+
     if (!requestId || !action) {
       return jsonResponse({ error: 'Request ID and action required' }, 400);
     }
@@ -373,26 +373,36 @@ async function handleProcessClassRepRequest(req: Request): Promise<Response> {
 async function handleGenerateInvitation(req: Request): Promise<Response> {
   try {
     const { user, error } = await getAuthenticatedUser(req);
-    
+
     if (error || !user || user.role !== 'class_rep') {
       return jsonResponse({ error: 'Unauthorized' }, 401);
     }
 
     const { unitId, maxUses = 50 } = await req.json();
-    
+
     if (!unitId) {
       return jsonResponse({ error: 'Unit ID required' }, 400);
     }
 
     // Verify class rep has permission for this unit
-    const { data: enrollment, error: enrollmentError } = await supabase
-      .from('unit_enrollments')
-      .select('role')
-      .eq('user_id', user.id)
-      .eq('unit_id', unitId)
+    const { data: unitData } = await supabase
+      .from('units')
+      .select('course_id')
+      .eq('id', unitId)
       .single();
 
-    if (enrollmentError || enrollment?.role !== 'lecturer') {
+    if (!unitData) {
+      return jsonResponse({ error: 'Unit not found' }, 404);
+    }
+
+    const { data: enrollment, error: enrollmentError } = await supabase
+      .from('enrollments')
+      .select('role')
+      .eq('user_id', user.id)
+      .eq('course_id', unitData.course_id)
+      .single();
+
+    if (enrollmentError || !['class_rep', 'lecturer'].includes(enrollment?.role || '')) {
       return jsonResponse({ error: 'No permission to create invitation for this unit' }, 403);
     }
 
@@ -432,7 +442,7 @@ async function handleGenerateInvitation(req: Request): Promise<Response> {
 async function handleStudentJoinRequest(req: Request): Promise<Response> {
   try {
     const { email, fullName, studentId, unitId, message } = await req.json();
-    
+
     if (!email || !fullName || !studentId || !unitId) {
       return jsonResponse({ error: 'All required fields must be filled' }, 400);
     }
@@ -468,11 +478,11 @@ async function handleStudentJoinRequest(req: Request): Promise<Response> {
       return jsonResponse({ success: false, message: 'Failed to create join request' }, 500);
     }
 
-    return { 
-      success: true, 
+    return jsonResponse({
+      success: true,
       message: 'Join request submitted. Awaiting class representative approval.',
       requestId: joinRequest.id
-    };
+    });
   } catch (error) {
     return jsonResponse({ error: 'Failed to submit join request' }, 500);
   }
@@ -528,4 +538,6 @@ async function handler(req: Request): Promise<Response> {
 
 // Start the server
 console.log('🚀 Enhanced Auth API Server starting on port 8000');
-await serve(handler, { port: 8000 });
+(async () => {
+  await serve(handler, { port: 8000 });
+})();

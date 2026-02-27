@@ -1,8 +1,8 @@
 // Global Search Supabase Edge Function
 // Production-ready implementation for unified search across all content types
 
-import { serve } from 'std/http/server.ts'
-import { createClient } from 'supabase/'
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -49,7 +49,7 @@ serve(async (req: Request) => {
 
     const { method } = req
     const url = new URL(req.url)
-    
+
     if (method === 'POST') {
       return await handleSearch(req, supabaseClient, user.id)
     } else if (method === 'GET') {
@@ -72,11 +72,11 @@ serve(async (req: Request) => {
 async function handleSearch(req: Request, supabase: any, userId: string) {
   try {
     const body: SearchRequest = await req.json()
-    const { 
-      query, 
-      filters = {}, 
-      limit = 20, 
-      offset = 0 
+    const {
+      query,
+      filters = {},
+      limit = 20,
+      offset = 0
     } = body
 
     if (!query || query.trim().length < 2) {

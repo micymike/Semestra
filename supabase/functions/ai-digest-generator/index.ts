@@ -1,6 +1,5 @@
-import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.33.0/';
-import { Database } from '../../../types/database.ts';
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -33,7 +32,7 @@ interface DigestGenerationRequest {
   maxItems: number;
 }
 
-serve(async (req) => {
+serve(async (req: Request) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -41,7 +40,7 @@ serve(async (req) => {
 
   try {
     // Create Supabase client
-    const supabase = createClient<Database>(
+    const supabase = createClient(
       Deno.env.get('SUPABASE_URL')!,
       Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
     );
@@ -61,7 +60,7 @@ serve(async (req) => {
 
     const token = authHeader.replace('Bearer ', '');
     const { data: { user }, error: authError } = await supabase.auth.getUser(token);
-    
+
     if (authError || !user) {
       return new Response(
         JSON.stringify({ error: 'Invalid token' }),
@@ -75,13 +74,13 @@ serve(async (req) => {
     switch (action) {
       case 'generate':
         return await handleGenerateDigest(req, supabase, userId);
-      
+
       case 'get-history':
         return await handleGetHistory(req, supabase, userId);
-      
+
       case 'schedule':
         return await handleScheduleDigest(req, supabase, userId);
-      
+
       default:
         return new Response(
           JSON.stringify({ error: 'Invalid action' }),
@@ -100,7 +99,7 @@ serve(async (req) => {
 async function handleGenerateDigest(req: Request, supabase: any, userId: string) {
   try {
     const body: DigestGenerationRequest = await req.json();
-    
+
     // Validate request
     if (!body.unitId) {
       return new Response(
@@ -111,7 +110,7 @@ async function handleGenerateDigest(req: Request, supabase: any, userId: string)
 
     // Check if user can access this unit
     const canAccessUnit = await checkUnitAccess(supabase, userId, body.unitId);
-    
+
     if (!canAccessUnit) {
       return new Response(
         JSON.stringify({ error: 'Insufficient permissions' }),
@@ -121,7 +120,7 @@ async function handleGenerateDigest(req: Request, supabase: any, userId: string)
 
     // Generate digest
     const digestItems = await generateDigestItems(supabase, body);
-    
+
     // Save digest
     const { data: digest, error } = await supabase
       .from('ai_digests')
@@ -166,7 +165,7 @@ async function handleGetHistory(req: Request, supabase: any, userId: string) {
     const url = new URL(req.url);
     const unitId = url.searchParams.get('unitId');
     const limit = parseInt(url.searchParams.get('limit') || '10');
-    
+
     if (!unitId) {
       return new Response(
         JSON.stringify({ error: 'unitId parameter is required' }),
@@ -176,7 +175,7 @@ async function handleGetHistory(req: Request, supabase: any, userId: string) {
 
     // Check if user can access this unit
     const canAccessUnit = await checkUnitAccess(supabase, userId, unitId);
-    
+
     if (!canAccessUnit) {
       return new Response(
         JSON.stringify({ error: 'Insufficient permissions' }),
@@ -214,7 +213,7 @@ async function handleGetHistory(req: Request, supabase: any, userId: string) {
 async function handleScheduleDigest(req: Request, supabase: any, userId: string) {
   try {
     const body = await req.json();
-    
+
     if (!body.unitId || !body.schedule) {
       return new Response(
         JSON.stringify({ error: 'unitId and schedule are required' }),
@@ -224,7 +223,7 @@ async function handleScheduleDigest(req: Request, supabase: any, userId: string)
 
     // Check if user can access this unit (lecturer or class_rep)
     const canAccessUnit = await checkUnitAccess(supabase, userId, body.unitId, ['lecturer', 'class_rep']);
-    
+
     if (!canAccessUnit) {
       return new Response(
         JSON.stringify({ error: 'Insufficient permissions' }),
@@ -234,7 +233,7 @@ async function handleScheduleDigest(req: Request, supabase: any, userId: string)
 
     // Schedule digest generation
     const schedule = JSON.parse(body.schedule);
-    
+
     // Create scheduled digest
     const { data: digest, error } = await supabase
       .from('ai_digests')
@@ -438,11 +437,19 @@ function formatFileSize(bytes: number): string {
 
 async function checkUnitAccess(supabase: any, userId: string, unitId: string, allowedRoles: string[] = ['student', 'class_rep', 'lecturer']): Promise<boolean> {
   try {
+    const { data: unitData } = await supabase
+      .from('units')
+      .select('course_id')
+      .eq('id', unitId)
+      .single();
+
+    if (!unitData) return false;
+
     const { data: enrollment } = await supabase
-      .from('unit_enrollments')
+      .from('enrollments')
       .select('role')
       .eq('user_id', userId)
-      .eq('unit_id', unitId)
+      .eq('course_id', unitData.course_id)
       .single();
 
     return !!enrollment && allowedRoles.includes(enrollment.role);

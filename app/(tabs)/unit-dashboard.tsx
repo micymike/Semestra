@@ -324,7 +324,7 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
           }}
         >
           <Tab.Screen name="Bulletin" children={() => <UnitBulletinTab unitId={unit.id} />} />
-          <Tab.Screen name="Vault" component={VaultTab} />
+          <Tab.Screen name="Vault" children={() => <VaultTab unitId={unit.id} />} />
           <Tab.Screen name="AI" component={AIChartsInterface} />
         </Tab.Navigator>
       </LinearGradient>

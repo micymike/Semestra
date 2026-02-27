@@ -1,8 +1,8 @@
 // Cloudinary Webhook Handler - Supabase Edge Function
 // Complete BaaS solution - no external backend needed
 
-import { serve } from 'std/http/server.ts';
-import { createClient } from 'supabase/';
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -174,11 +174,17 @@ async function handleFileUpload(payload: CloudinaryWebhookPayload, supabase: any
       return
     }
 
-    // Trigger AI processing if text was extracted
-    if (extractedText && extractedText.length > 100) {
-      // Call the embedding processing function
-      await triggerAIProcessing(fileRecord.id, extractedText, unitId, payload.original_filename, supabase)
-    }
+    // Trigger AI processing
+    // We always trigger it now, and let the processing function handle text extraction if needed
+    // using the file URL.
+    await triggerAIProcessing(
+      fileRecord.id,
+      extractedText,
+      unitId,
+      payload.original_filename,
+      payload.secure_url,
+      supabase
+    )
 
     console.log('File upload processed:', fileRecord.id)
   } catch (error) {
@@ -215,7 +221,14 @@ async function handleFileDelete(payload: CloudinaryWebhookPayload, supabase: any
   }
 }
 
-async function triggerAIProcessing(fileId: string, text: string, unitId: string, fileName: string, supabase: any) {
+async function triggerAIProcessing(
+  fileId: string,
+  text: string,
+  unitId: string,
+  fileName: string,
+  fileUrl: string,
+  supabase: any
+) {
   try {
     // Create embedding job
     const { data: job, error: jobError } = await supabase
@@ -237,7 +250,7 @@ async function triggerAIProcessing(fileId: string, text: string, unitId: string,
 
     // Trigger the embedding processing edge function
     const functionUrl = `${Deno.env.get('SUPABASE_URL')}/functions/v1/process-embeddings`
-    
+
     await fetch(functionUrl, {
       method: 'POST',
       headers: {
@@ -250,6 +263,7 @@ async function triggerAIProcessing(fileId: string, text: string, unitId: string,
         text,
         unitId,
         fileName,
+        fileUrl,
       }),
     })
 
@@ -273,18 +287,18 @@ function determineFileCategory(filename: string, tags: string[], text: string): 
   const textLower = text.toLowerCase()
   const tagsLower = tags.join(' ').toLowerCase()
 
-  if (name.includes('exam') || name.includes('test') || name.includes('cat') || 
-      textLower.includes('examination') || textLower.includes('assessment')) {
+  if (name.includes('exam') || name.includes('test') || name.includes('cat') ||
+    textLower.includes('examination') || textLower.includes('assessment')) {
     return 'EXAM'
   }
 
   if (name.includes('assignment') || name.includes('homework') || name.includes('project') ||
-      textLower.includes('submit') || textLower.includes('deadline')) {
+    textLower.includes('submit') || textLower.includes('deadline')) {
     return 'ASSIGNMENT'
   }
 
   if (name.includes('slide') || name.includes('ppt') || name.includes('presentation') ||
-      tagsLower.includes('presentation') || tagsLower.includes('slides')) {
+    tagsLower.includes('presentation') || tagsLower.includes('slides')) {
     return 'SLIDES'
   }
 
@@ -293,7 +307,7 @@ function determineFileCategory(filename: string, tags: string[], text: string): 
 
 function mapFileType(format: string): string {
   const formatLower = format.toLowerCase()
-  
+
   switch (formatLower) {
     case 'pdf': return 'PDF'
     case 'jpg':

@@ -7,6 +7,7 @@ interface FileUploadOptions {
   unitId: string
   fileName: string
   fileType: string
+  category?: string
   metadata?: Record<string, any>
 }
 
@@ -20,27 +21,111 @@ interface UploadResult {
 export class BaasService {
   /**
    * Upload file directly to Cloudinary and create database record
-   * Complete BaaS solution - no backend needed
+   * Supports PDF, DOCX, PPTX, TXT via DocumentPicker
    */
   static async uploadFile(
-    file: File | Blob,
-    options: FileUploadOptions
+    pickerResult: any,
+    options: { unitId: string, category?: string, metadata?: Record<string, any> }
   ): Promise<UploadResult> {
     try {
       const user = await SupabaseHelper.getCurrentUser()
       if (!user) throw new Error('User not authenticated')
 
+      const { uri, name, size, type: mimeType } = pickerResult
+      const fileExt = name.split('.').pop()?.toLowerCase() || ''
+      const fileName = name
+
       // 1. Generate Cloudinary signed upload parameters
-      const uploadParams = await this.generateCloudinaryUploadParams(options)
-      
+      let uploadParams = await this.generateCloudinaryUploadParams({
+        unitId: options.unitId,
+        fileName,
+        fileType: mimeType || 'application/octet-stream',
+        category: options.category,
+        metadata: options.metadata
+      })
+
+      // Ensure we have an object (sometimes functions might return a raw string)
+      if (typeof uploadParams === 'string') {
+        try {
+          uploadParams = JSON.parse(uploadParams)
+        } catch (e) {
+          console.error('Failed to parse upload params string:', uploadParams)
+          throw new Error('Invalid response format from server')
+        }
+      }
+
+      if (!uploadParams || typeof uploadParams !== 'object') {
+        console.error('Invalid upload parameters received:', uploadParams)
+        throw new Error('Failed to generate valid upload parameters')
+      }
+
+      console.log('Upload parameters ready for:', fileName)
+
       // 2. Upload file directly to Cloudinary
-      const cloudinaryResponse = await this.uploadToCloudinary(file, uploadParams, options)
-      
+      const formData = new FormData()
+      formData.append('file', {
+        uri,
+        type: mimeType || 'application/octet-stream',
+        name: fileName,
+      } as any)
+
+      Object.entries(uploadParams.params).forEach(([key, value]) => {
+        formData.append(key, value as string)
+      })
+
+      formData.append('api_key', uploadParams.apiKey)
+      formData.append('signature', uploadParams.signature)
+
+      console.log('Initiating Cloudinary upload to:', uploadParams.uploadUrl)
+      const response = await fetch(uploadParams.uploadUrl, {
+        method: 'POST',
+        body: formData,
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'multipart/form-data',
+        },
+      })
+
+      if (!response.ok) {
+        const errorText = await response.text()
+        console.error('Cloudinary API Error:', errorText)
+        throw new Error(`Cloudinary upload failed: ${errorText}`)
+      }
+
+      const cloudinaryResponse = await response.json()
+      console.log('Cloudinary upload successful:', cloudinaryResponse.public_id)
+
       // 3. Create database record
-      const fileRecord = await this.createFileRecord(cloudinaryResponse, options, user.id)
-      
-      // 4. Trigger webhook processing (optional - Cloudinary will do this automatically)
-      await this.triggerProcessing(fileRecord.id, options.unitId)
+      // Get course_id for unitId
+      const { data: unitData } = await supabase
+        .from('units')
+        .select('course_id')
+        .eq('id', options.unitId)
+        .single()
+
+      if (!unitData) throw new Error('Unit course info not found')
+
+      const { data: fileRecord, error: fileError } = await supabase
+        .from('files')
+        .insert({
+          id: `file_${Date.now()}`,
+          unit_id: options.unitId,
+          course_id: unitData.course_id,
+          uploader_id: user.id,
+          title: fileName,
+          file_url: cloudinaryResponse.secure_url,
+          file_type: fileExt.toUpperCase(),
+          file_size: cloudinaryResponse.bytes || size || 0,
+          category: options.category || this.determineFileCategory(fileName, []),
+          public_id: cloudinaryResponse.public_id,
+          processing_status: 'pending',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        })
+        .select()
+        .single()
+
+      if (fileError) throw fileError
 
       return {
         fileId: fileRecord.id,
@@ -64,83 +149,19 @@ export class BaasService {
         unitId: options.unitId,
         fileName: options.fileName,
         fileType: options.fileType,
+        category: options.category,
         metadata: options.metadata
       }
     })
 
-    if (error) throw error
-    return data
-  }
-
-  /**
-   * Upload file directly to Cloudinary
-   */
-  private static async uploadToCloudinary(
-    file: File | Blob,
-    uploadParams: any,
-    options: FileUploadOptions
-  ) {
-    const formData = new FormData()
-    
-    // Add file
-    formData.append('file', file)
-    
-    // Add upload parameters
-    Object.entries(uploadParams.params).forEach(([key, value]) => {
-      formData.append(key, value as string)
-    })
-
-    // Add context
-    formData.append('context', JSON.stringify({
-      unitId: options.unitId,
-      fileName: options.fileName,
-      uploaderId: uploadParams.apiKey,
-      platform: 'semestra',
-      ...options.metadata
-    }))
-
-    const response = await fetch(uploadParams.uploadUrl, {
-      method: 'POST',
-      body: formData
-    })
-
-    if (!response.ok) {
-      throw new Error(`Cloudinary upload failed: ${response.statusText}`)
-    }
-
-    return await response.json()
-  }
-
-  /**
-   * Create file record in Supabase database
-   */
-  private static async createFileRecord(
-    cloudinaryResponse: any,
-    options: FileUploadOptions,
-    userId: string
-  ) {
-    const { data, error } = await supabase
-      .from('files')
-      .insert({
-        id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        unit_id: options.unitId,
-        uploader_id: userId,
-        title: options.fileName,
-        file_url: cloudinaryResponse.secure_url,
-        file_type: options.fileType,
-        file_size: cloudinaryResponse.bytes || 0,
-        category: this.determineFileCategory(options.fileName, []),
-        tags: [],
-        description: '',
-        public_id: cloudinaryResponse.public_id,
-        processing_status: 'pending',
-        created_at: new Date().toISOString(),
-        updated_at: new Date().toISOString()
+    if (error) {
+      console.error('Edge Function Error:', {
+        status: (error as any).status,
+        message: error.message,
+        details: (error as any).context ? await (error as any).context.text() : 'No details available'
       })
-      .select()
-      .single()
-
-    if (error) throw error
+      throw error
+    }
     return data
   }
 
@@ -167,7 +188,7 @@ export class BaasService {
         .from('files')
         .select(`
           *,
-          uploader:users(id, name, email)
+          uploader:users(id, full_name, email)
         `)
         .eq('unit_id', unitId)
 
@@ -286,7 +307,7 @@ export class BaasService {
       if (fileError || !file) throw new Error('File not found')
 
       // Check permissions
-      const hasPermission = await SupabaseHelper.hasRole('admin') || 
+      const hasPermission = await SupabaseHelper.hasRole('admin') ||
         await this.canDeleteFile(fileId, user.id)
 
       if (!hasPermission) {
@@ -375,15 +396,15 @@ export class BaasService {
     const name = filename.toLowerCase()
 
     if (name.includes('exam') || name.includes('test') || name.includes('cat')) {
-      return 'EXAM'
+      return 'CATS'
     }
 
     if (name.includes('assignment') || name.includes('homework') || name.includes('project')) {
-      return 'ASSIGNMENT'
+      return 'ASSIGNMENTS'
     }
 
     if (name.includes('slide') || name.includes('ppt') || name.includes('presentation')) {
-      return 'SLIDES'
+      return 'PAST_PAPERS'
     }
 
     return 'NOTES'

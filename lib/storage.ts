@@ -19,20 +19,41 @@ export interface Course {
 
 export const storage = {
   // Generic JSON storage
-  async saveData<T>(key: keyof typeof STORAGE_KEYS, data: T): Promise<void> {
+  async saveData<T>(key: keyof typeof STORAGE_KEYS | (string & {}), data: T): Promise<void> {
     try {
-      await AsyncStorage.setItem(STORAGE_KEYS[key], JSON.stringify(data));
+      const storageKey = (STORAGE_KEYS as any)[key] || key;
+      await AsyncStorage.setItem(storageKey, JSON.stringify(data));
     } catch (error) {
       console.error(`Error saving data for key ${key}:`, error);
     }
   },
 
-  async getData<T>(key: keyof typeof STORAGE_KEYS): Promise<T | null> {
+  async getData<T>(key: keyof typeof STORAGE_KEYS | (string & {})): Promise<T | null> {
     try {
-      const data = await AsyncStorage.getItem(STORAGE_KEYS[key]);
+      const storageKey = (STORAGE_KEYS as any)[key] || key;
+      const data = await AsyncStorage.getItem(storageKey);
       return data ? JSON.parse(data) : null;
     } catch (error) {
       console.error(`Error getting data for key ${key}:`, error);
+      return null;
+    }
+  },
+
+  // Raw storage methods for dynamic keys (like VAULT_unitId)
+  async saveRawData<T>(key: string, data: T): Promise<void> {
+    try {
+      await AsyncStorage.setItem(key, JSON.stringify(data));
+    } catch (error) {
+      console.error(`Error saving raw data for key ${key}:`, error);
+    }
+  },
+
+  async getRawData<T>(key: string): Promise<T | null> {
+    try {
+      const data = await AsyncStorage.getItem(key);
+      return data ? JSON.parse(data) : null;
+    } catch (error) {
+      console.error(`Error getting raw data for key ${key}:`, error);
       return null;
     }
   },

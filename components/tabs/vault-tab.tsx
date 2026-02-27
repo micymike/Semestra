@@ -1,18 +1,42 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { useAuth } from '@/contexts/auth-context';
+import BaasService from '@/lib/baas-service';
+import { ChannelService } from '@/lib/channel-service';
+import { storage } from '@/lib/storage';
+import { supabase } from '@/lib/supabase-client';
+import * as DocumentPicker from 'expo-document-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useMemo, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
+} from 'react-native';
 
 interface ResourceItem {
   id: string;
   title: string;
   description: string;
-  category: 'notes' | 'cats' | 'assignments' | 'past-papers' | 'references';
+  category: 'NOTES' | 'CATS' | 'ASSIGNMENTS' | 'PAST_PAPERS' | 'REFERENCES' | 'OTHER';
   size: string;
   uploadDate: string;
   starred: boolean;
   cached: boolean;
   downloadUrl?: string;
+  uploaderName?: string;
+  processingStatus?: 'pending' | 'processing' | 'completed' | 'failed';
+}
+
+interface VaultTabProps {
+  unitId: string;
 }
 
 const styles = StyleSheet.create({
@@ -166,75 +190,216 @@ const styles = StyleSheet.create({
     marginTop: 16,
     fontSize: 13,
   },
+  fab: {
+    position: 'absolute',
+    bottom: 24,
+    right: 24,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: '#10b981',
+    justifyContent: 'center',
+    alignItems: 'center',
+    elevation: 4,
+    shadowColor: '#10b981',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0, 0, 0, 0.7)',
+    justifyContent: 'center',
+    padding: 20,
+  },
+  modalContent: {
+    backgroundColor: '#0a0a0f',
+    borderRadius: 16,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
+  },
+  modalTitle: {
+    color: '#ffffff',
+    fontSize: 20,
+    fontWeight: '700',
+    marginBottom: 20,
+  },
+  input: {
+    backgroundColor: '#050505',
+    borderRadius: 8,
+    padding: 12,
+    color: '#ffffff',
+    fontSize: 14,
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
+    marginBottom: 16,
+  },
+  textArea: {
+    height: 100,
+    textAlignVertical: 'top',
+  },
+  categoryLabel: {
+    color: '#6b7280',
+    fontSize: 12,
+    marginBottom: 8,
+    fontWeight: '600',
+  },
+  categoryGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 20,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    gap: 12,
+  },
+  cancelButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  cancelButtonText: {
+    color: '#6b7280',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  submitButton: {
+    backgroundColor: '#10b981',
+    paddingHorizontal: 24,
+    paddingVertical: 10,
+    borderRadius: 8,
+  },
+  submitButtonText: {
+    color: '#ffffff',
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 40,
+  },
 });
 
-const mockResources: ResourceItem[] = [
-  {
-    id: '1',
-    title: 'Linear Algebra Notes',
-    description: 'Comprehensive notes on vector spaces, linear transformations, and eigenvalues.',
-    category: 'notes',
-    size: '2.4 MB',
-    uploadDate: '2 days ago',
-    starred: true,
-    cached: true,
-  },
-  {
-    id: '2',
-    title: 'Calculus CAT 1',
-    description: 'Continuous Assessment Test covering differentiation and integration.',
-    category: 'cats',
-    size: '1.2 MB',
-    uploadDate: '1 week ago',
-    starred: false,
-    cached: false,
-  },
-  {
-    id: '3',
-    title: 'Physics Assignment 3',
-    description: 'Quantum mechanics problem set with solutions.',
-    category: 'assignments',
-    size: '856 KB',
-    uploadDate: '3 days ago',
-    starred: true,
-    cached: true,
-  },
-  {
-    id: '4',
-    title: 'Chemistry Past Papers 2022',
-    description: 'Complete collection of past examination papers with marking schemes.',
-    category: 'past-papers',
-    size: '15.7 MB',
-    uploadDate: '2 weeks ago',
-    starred: false,
-    cached: false,
-  },
-  {
-    id: '5',
-    title: 'Biology Reference Guide',
-    description: 'Essential reference material for cell biology and genetics.',
-    category: 'references',
-    size: '3.1 MB',
-    uploadDate: '5 days ago',
-    starred: false,
-    cached: true,
-  },
-];
-
-export function VaultTab() {
-  const [resources, setResources] = useState<ResourceItem[]>(mockResources);
+export function VaultTab({ unitId }: VaultTabProps) {
+  const { user } = useAuth();
+  const [resources, setResources] = useState<ResourceItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [isClassRep, setIsClassRep] = useState(false);
+  const [showAddModal, setShowAddModal] = useState(false);
+  
+  // Search and Filters
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [showStarredOnly, setShowStarredOnly] = useState(false);
 
+  // New Resource State
+  const [newTitle, setNewTitle] = useState('');
+  const [newDescription, setNewDescription] = useState('');
+  const [newCategory, setNewCategory] = useState<ResourceItem['category']>('NOTES');
+  const [selectedFile, setSelectedFile] = useState<DocumentPicker.DocumentPickerResult | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+
   const categories = [
     { key: 'all', label: 'All' },
-    { key: 'notes', label: 'Notes' },
-    { key: 'cats', label: 'CATs' },
-    { key: 'assignments', label: 'Assignments' },
-    { key: 'past-papers', label: 'Past Papers' },
-    { key: 'references', label: 'References' },
+    { key: 'NOTES', label: 'Notes' },
+    { key: 'CATS', label: 'CATs' },
+    { key: 'ASSIGNMENTS', label: 'Assignments' },
+    { key: 'PAST_PAPERS', label: 'Past Papers' },
+    { key: 'REFERENCES', label: 'References' },
   ];
+
+  const fetchResources = useCallback(async (isSilent = false) => {
+    if (!isSilent) setLoading(true);
+    try {
+      if (user && unitId) {
+        // Find course_id for unitId (simplification: assume we can get it or just filter by unitId)
+        // Actually BaasService.getUnitFiles(unitId) is enough.
+        const result = await BaasService.getUnitFiles(unitId);
+        
+        const mapped: ResourceItem[] = result.files.map((f: any) => ({
+          id: f.id,
+          title: f.title,
+          description: f.description || '',
+          category: f.category as ResourceItem['category'],
+          size: f.file_size ? `${(f.file_size / (1024 * 1024)).toFixed(1)} MB` : '0 KB',
+          uploadDate: formatDate(f.created_at),
+          starred: f.is_starred || false,
+          cached: false,
+          downloadUrl: f.file_url,
+          uploaderName: f.uploader?.full_name || 'Class Rep',
+          processingStatus: f.processing_status
+        }));
+        setResources(mapped);
+
+        // Cache for offline access
+        await storage.saveData(`VAULT_${unitId}`, mapped);
+
+        // Check if class rep
+        // We need courseId for isClassRep. Let's find it.
+        const { data: unitData } = await supabase
+          .from('units')
+          .select('course_id')
+          .eq('id', unitId)
+          .maybeSingle();
+        
+        if (unitData?.course_id) {
+          const isRep = await ChannelService.isClassRep(user.id, unitData.course_id);
+          setIsClassRep(isRep);
+        }
+      }
+    } catch (error) {
+      console.error('Error fetching resources:', error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [user, unitId]);
+
+  useEffect(() => {
+    // Load from cache first
+    const loadCache = async () => {
+      const cached = await storage.getData<ResourceItem[]>(`VAULT_${unitId}`);
+      if (cached && cached.length > 0) {
+        setResources(cached);
+        setLoading(false);
+      }
+    };
+    loadCache();
+    
+    fetchResources();
+
+    // Subscribe to changes
+    const subscription = BaasService.subscribeToFiles(unitId, () => {
+      fetchResources(true);
+    });
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [fetchResources, unitId]);
+
+  const handleRefresh = () => {
+    setRefreshing(true);
+    fetchResources(true);
+  };
+
+  const formatDate = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffMs = now.getTime() - date.getTime();
+    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+    
+    if (diffDays === 0) return 'Today';
+    if (diffDays === 1) return 'Yesterday';
+    if (diffDays < 7) return `${diffDays} days ago`;
+    return date.toLocaleDateString();
+  };
+
 
   const filteredResources = useMemo(() => {
     return resources.filter(resource => {
@@ -254,170 +419,309 @@ export function VaultTab() {
     return { total, starred, cached };
   }, [resources]);
 
-  const toggleStar = (id: string) => {
-    setResources(prev => prev.map(resource => 
-      resource.id === id ? { ...resource, starred: !resource.starred } : resource
-    ));
+  const pickDocument = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+          'text/plain'
+        ],
+        copyToCacheDirectory: true
+      });
+
+      if (!result.canceled) {
+        setSelectedFile(result);
+        if (!newTitle) {
+          setNewTitle(result.assets[0].name.split('.')[0]);
+        }
+      }
+    } catch (err) {
+      console.error('Error picking document:', err);
+      Alert.alert('Error', 'Failed to pick document');
+    }
   };
 
-  const toggleCache = (id: string) => {
-    Alert.alert(
-      "Offline Cache",
-      "Do you want to download this resource for offline access?",
-      [
-        { text: "Cancel", style: "cancel" },
-        { 
-          text: "Download", 
-          onPress: () => {
-            setResources(prev => prev.map(resource => 
-              resource.id === id ? { ...resource, cached: !resource.cached } : resource
-            ));
-          }
+  const handleAddResource = async () => {
+    if (!selectedFile || selectedFile.canceled) {
+      Alert.alert('Error', 'Please select a file first');
+      return;
+    }
+
+    if (!newTitle.trim()) {
+      Alert.alert('Error', 'Please provide a title');
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      await BaasService.uploadFile(selectedFile.assets[0], {
+        unitId,
+        category: newCategory,
+        metadata: {
+          description: newDescription,
         }
-      ]
-    );
+      });
+
+      setShowAddModal(false);
+      setNewTitle('');
+      setNewDescription('');
+      setSelectedFile(null);
+      Alert.alert('Success', 'Resource uploaded and being processed by AI');
+      fetchResources(true);
+    } catch (error) {
+      console.error('Error adding resource:', error);
+      Alert.alert('Error', 'Failed to upload resource');
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const getCategoryColor = (category: string) => {
     switch (category) {
-      case 'notes': return '#3b82f6';
-      case 'cats': return '#f59e0b';
-      case 'assignments': return '#10b981';
-      case 'past-papers': return '#8b5cf6';
-      case 'references': return '#ef4444';
+      case 'NOTES': return '#3b82f6';
+      case 'CATS': return '#f59e0b';
+      case 'ASSIGNMENTS': return '#10b981';
+      case 'PAST_PAPERS': return '#8b5cf6';
+      case 'REFERENCES': return '#ef4444';
       default: return '#6b7280';
     }
   };
 
   return (
-    <ScrollView style={styles.container}>
+    <View style={styles.container}>
       <LinearGradient colors={['#000000', '#064e3b', '#000000']} style={styles.gradient}>
-        <View style={styles.content}>
-        {/* Search Section */}
-        <View style={styles.searchSection}>
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search resources..."
-            placeholderTextColor="#6b7280"
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          
-          {/* Category Filters */}
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}>
-            <View style={styles.filterContainer}>
-              {categories.map(category => (
+        <FlatList
+          data={filteredResources}
+          keyExtractor={item => item.id}
+          contentContainerStyle={styles.content}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#10b981" />
+          }
+          ListHeaderComponent={
+            <View>
+              {/* Search Section */}
+              <View style={styles.searchSection}>
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder="Search resources..."
+                  placeholderTextColor="#6b7280"
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                />
+                
+                {/* Category Filters */}
+                <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+                  <View style={styles.filterContainer}>
+                    {categories.map(category => (
+                      <TouchableOpacity
+                        key={category.key}
+                        style={[
+                          styles.filterButton,
+                          selectedCategory === category.key && styles.filterButtonActive
+                        ]}
+                        onPress={() => setSelectedCategory(category.key)}
+                      >
+                        <Text style={[
+                          styles.filterText,
+                          selectedCategory === category.key && styles.filterTextActive
+                        ]}>
+                          {category.label}
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </ScrollView>
+              </View>
+
+              {/* Stats Cards */}
+              <View style={styles.statsContainer}>
+                <View style={styles.statCard}>
+                  <Text style={styles.statNumber}>{stats.total}</Text>
+                  <Text style={styles.statLabel}>Total Files</Text>
+                </View>
+                <View style={styles.statCard}>
+                  <Text style={styles.statNumber}>{stats.starred}</Text>
+                  <Text style={styles.statLabel}>Starred</Text>
+                </View>
+                <View style={styles.statCard}>
+                  <Text style={styles.statNumber}>{stats.cached}</Text>
+                  <Text style={styles.statLabel}>Cached</Text>
+                </View>
+              </View>
+
+              {/* Starred Toggle */}
+              <TouchableOpacity
+                style={[
+                  styles.filterButton,
+                  showStarredOnly && styles.filterButtonActive,
+                  { marginBottom: 16 }
+                ]}
+                onPress={() => setShowStarredOnly(!showStarredOnly)}
+              >
+                <Text style={[
+                  styles.filterText,
+                  showStarredOnly && styles.filterTextActive
+                ]}>
+                  {showStarredOnly ? 'Show All' : 'Starred Only'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          }
+          renderItem={({ item: resource }) => (
+            <View key={resource.id} style={styles.resourceCard}>
+              <View style={styles.resourceHeader}>
+                <Text style={styles.resourceTitle}>{resource.title}</Text>
+                <View style={styles.actionButtons}>
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={() => {}} // toggleStar logic
+                  >
+                    <IconSymbol 
+                      name={resource.starred ? "star.fill" : "star"} 
+                      size={16} 
+                      color={resource.starred ? "#e94560" : "#6b7280"} 
+                    />
+                  </TouchableOpacity>
+                </View>
+              </View>
+              
+              <Text style={styles.resourceDescription}>{resource.description}</Text>
+              
+              <View style={styles.resourceMeta}>
+                <View style={[styles.categoryBadge, { backgroundColor: getCategoryColor(resource.category) + '20' }]}>
+                  <Text style={[styles.categoryText, { color: getCategoryColor(resource.category) }]}>
+                    {resource.category}
+                  </Text>
+                </View>
+                
+                {resource.processingStatus && resource.processingStatus !== 'completed' && (
+                  <View style={[styles.categoryBadge, { borderColor: '#3b82f6', backgroundColor: '#3b82f610' }]}>
+                    <Text style={[styles.categoryText, { color: '#3b82f6' }]}>
+                      {resource.processingStatus === 'pending' || resource.processingStatus === 'processing' 
+                        ? 'AI Processing...' 
+                        : 'AI Failed'}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={styles.resourceInfo}>
+                  <Text style={styles.infoText}>{resource.size}</Text>
+                  <Text style={styles.infoText}>•</Text>
+                  <Text style={styles.infoText}>{resource.uploadDate}</Text>
+                </View>
+              </View>
+            </View>
+          )}
+          ListEmptyComponent={
+            loading ? (
+              <View style={styles.loadingContainer}>
+                <ActivityIndicator color="#10b981" />
+              </View>
+            ) : (
+              <View style={styles.emptyState}>
+                <IconSymbol name="doc.text" size={48} color="#475569" />
+                <Text style={styles.emptyText}>
+                  {searchQuery ? 'No resources found matching your search.' : 'No resources available.'}
+                </Text>
+              </View>
+            )
+          }
+        />
+      </LinearGradient>
+
+      {/* FAB for Class Rep */}
+      {isClassRep && (
+        <TouchableOpacity style={styles.fab} onPress={() => setShowAddModal(true)}>
+          <IconSymbol name="plus" size={24} color="#ffffff" />
+        </TouchableOpacity>
+      )}
+
+      {/* Add Resource Modal */}
+      <Modal visible={showAddModal} transparent animationType="fade">
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Add Resource</Text>
+            
+            <TouchableOpacity 
+              style={[styles.input, { alignItems: 'center', justifyContent: 'center', borderStyle: 'dotted' }]}
+              onPress={pickDocument}
+            >
+              {selectedFile && !selectedFile.canceled ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <IconSymbol name="checkmark.circle.fill" size={20} color="#10b981" />
+                  <Text style={{ color: '#ffffff', fontSize: 13 }}>{selectedFile.assets[0].name}</Text>
+                </View>
+              ) : (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <IconSymbol name="plus" size={20} color="#6b7280" />
+                  <Text style={{ color: '#6b7280', fontSize: 13 }}>Select Document (PDF, DOCX, PPTX, TXT)</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+
+            <TextInput
+              style={styles.input}
+              placeholder="Resource Title (e.g. Unit Notes)"
+              placeholderTextColor="#6b7280"
+              value={newTitle}
+              onChangeText={setNewTitle}
+            />
+
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="Description..."
+              placeholderTextColor="#6b7280"
+              value={newDescription}
+              onChangeText={setNewDescription}
+              multiline
+            />
+
+            <Text style={styles.categoryLabel}>CATEGORY</Text>
+            <View style={styles.categoryGrid}>
+              {['NOTES', 'CATS', 'ASSIGNMENTS', 'PAST_PAPERS', 'REFERENCES'].map(cat => (
                 <TouchableOpacity
-                  key={category.key}
+                  key={cat}
                   style={[
                     styles.filterButton,
-                    selectedCategory === category.key && styles.filterButtonActive
+                    newCategory === cat && styles.filterButtonActive
                   ]}
-                  onPress={() => setSelectedCategory(category.key)}
+                  onPress={() => setNewCategory(cat as any)}
                 >
                   <Text style={[
                     styles.filterText,
-                    selectedCategory === category.key && styles.filterTextActive
+                    newCategory === cat && styles.filterTextActive
                   ]}>
-                    {category.label}
+                    {cat}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
-          </ScrollView>
-        </View>
 
-        {/* Stats Cards */}
-        <View style={styles.statsContainer}>
-          <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{stats.total}</Text>
-            <Text style={styles.statLabel}>Total Files</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{stats.starred}</Text>
-            <Text style={styles.statLabel}>Starred</Text>
-          </View>
-          <View style={styles.statCard}>
-            <Text style={styles.statNumber}>{stats.cached}</Text>
-            <Text style={styles.statLabel}>Cached</Text>
-          </View>
-        </View>
-
-        {/* Starred Toggle */}
-        <TouchableOpacity
-          style={[
-            styles.filterButton,
-            showStarredOnly && styles.filterButtonActive,
-            { marginBottom: 16 }
-          ]}
-          onPress={() => setShowStarredOnly(!showStarredOnly)}
-        >
-          <Text style={[
-            styles.filterText,
-            showStarredOnly && styles.filterTextActive
-          ]}>
-            {showStarredOnly ? 'Show All' : 'Starred Only'}
-          </Text>
-        </TouchableOpacity>
-
-        {/* Resource List */}
-        {filteredResources.map(resource => (
-          <View key={resource.id} style={styles.resourceCard}>
-            <View style={styles.resourceHeader}>
-              <Text style={styles.resourceTitle}>{resource.title}</Text>
-              <View style={styles.actionButtons}>
-                <TouchableOpacity
-                  style={styles.actionButton}
-                  onPress={() => toggleStar(resource.id)}
-                >
-                  <IconSymbol 
-                    name={resource.starred ? "star.fill" : "star"} 
-                    size={16} 
-                    color={resource.starred ? "#e94560" : "#6b7280"} 
-                  />
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.actionButton}
-                  onPress={() => toggleCache(resource.id)}
-                >
-                  <IconSymbol 
-                    name={resource.cached ? "arrow.down.circle.fill" : "arrow.down.circle"} 
-                    size={16} 
-                    color={resource.cached ? "#10b981" : "#6b7280"} 
-                  />
-                </TouchableOpacity>
-              </View>
-            </View>
-            
-            <Text style={styles.resourceDescription}>{resource.description}</Text>
-            
-            <View style={styles.resourceMeta}>
-              <View style={[styles.categoryBadge, { backgroundColor: getCategoryColor(resource.category) + '20' }]}>
-                <Text style={[styles.categoryText, { color: getCategoryColor(resource.category) }]}>
-                  {resource.category}
-                </Text>
-              </View>
-              
-              <View style={styles.resourceInfo}>
-                <Text style={styles.infoText}>{resource.size}</Text>
-                <Text style={styles.infoText}>•</Text>
-                <Text style={styles.infoText}>{resource.uploadDate}</Text>
-              </View>
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={styles.cancelButton}
+                onPress={() => setShowAddModal(false)}
+                disabled={isUploading}
+              >
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.submitButton}
+                onPress={handleAddResource}
+                disabled={isUploading}
+              >
+                {isUploading ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <Text style={styles.submitButtonText}>Add Resource</Text>
+                )}
+              </TouchableOpacity>
             </View>
           </View>
-        ))}
-
-        {/* Empty State */}
-        {filteredResources.length === 0 && (
-          <View style={styles.emptyState}>
-            <IconSymbol name="doc.text" size={48} color="#475569" />
-            <Text style={styles.emptyText}>
-              {searchQuery ? 'No resources found matching your search.' : 'No resources available.'}
-            </Text>
-          </View>
-        )}
         </View>
-      </LinearGradient>
-    </ScrollView>
+      </Modal>
+    </View>
   );
 }
