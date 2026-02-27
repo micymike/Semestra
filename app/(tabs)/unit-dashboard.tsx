@@ -1,4 +1,4 @@
-import { AIChartsInterface } from '@/components/ai/ai-charts-interface';
+import { UnitAITab } from '@/components/tabs/unit-ai-tab';
 import { UnitBulletinTab } from '@/components/tabs/unit-bulletin-tab';
 import { VaultTab } from '@/components/tabs/vault-tab';
 import { useAuth } from '@/contexts/auth-context';
@@ -325,7 +325,10 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         >
           <Tab.Screen name="Bulletin" children={() => <UnitBulletinTab unitId={unit.id} />} />
           <Tab.Screen name="Vault" children={() => <VaultTab unitId={unit.id} />} />
-          <Tab.Screen name="AI" component={AIChartsInterface} />
+          <Tab.Screen 
+            name="AI" 
+            children={() => <UnitAITab unitId={unit.id} unitName={unit.name} />} 
+          />
         </Tab.Navigator>
       </LinearGradient>
     </SafeAreaView>

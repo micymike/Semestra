@@ -1,19 +1,20 @@
 import { useOnboarding } from '@/contexts/onboarding-context';
 import { queryAI } from '@/lib/services/ai-service';
+import { supabase } from '@/lib/supabase-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Animated,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Animated,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -55,24 +56,21 @@ function TypingDots() {
 }
 
 const QUICK_PROMPTS = [
-  { icon: '◷', label: 'Missed this week?', text: 'What did I miss this week?' },
-  { icon: '◈', label: 'Deadlines', text: 'Show my upcoming deadlines' },
-  { icon: '◉', label: 'Summarise', text: 'Summarise the latest lecture notes' },
-  { icon: '◇', label: 'Exam tips', text: 'Give me exam tips for this unit' },
+  { icon: '◷', label: 'Missed this week?', text: 'What did I miss this week? Please summarize my recent notifications.' },
+  { icon: '◈', label: 'Deadlines', text: 'Show my upcoming deadlines for my units.' },
+  { icon: '◉', label: 'Summarise', text: 'Summarise the lecture notes I tagged.' },
+  { icon: '◇', label: 'Exam tips', text: 'Give me exam tips and encouragement for this unit.' },
 ];
 
-const MENTION_SUGGESTIONS = [
-  '@Linear Algebra',
-  '@Operating Systems',
-  '@lecture_notes.pdf',
-  '@assignment_3.pdf',
-];
+// dynamic mention suggestions
 
 export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) {
   const { selectedCourse } = useOnboarding();
   const [input, setInput] = useState('');
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  const [userUnits, setUserUnits] = useState<any[]>([]);
+  const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [quickPrompts, setQuickPrompts] = useState<any[]>([]);
   const scrollRef = useRef<ScrollView>(null);
@@ -104,46 +102,47 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
   // Load quick suggestions on mount
   useEffect(() => {
-    const loadQuickPrompts = async () => {
-      const prompts = [
-        { text: "What did I miss this week?", icon: "◷", label: "Missed this week?" },
-        { text: "Show my upcoming deadlines", icon: "◈", label: "Deadlines" },
-        { text: "Summarise latest lecture notes", icon: "◉", label: "Summarise" },
-        { text: "Give me exam tips for this unit", icon: "◇", label: "Exam tips" },
-        { text: "Explain main concepts", icon: "◉", label: "Concepts" },
-        { text: "Help me with this assignment", icon: "◊", label: "Assignment" },
-        { text: "What should I focus on?", icon: "◎", label: "Focus" },
-      ];
-      setQuickPrompts(prompts);
-    };
-    loadQuickPrompts();
+    setQuickPrompts(QUICK_PROMPTS);
   }, [unitId, unitName]);
 
-  const updateSuggestions = async (text: string) => {
+  // Fetch units and files for mentions
+  useEffect(() => {
+    const fetchData = async () => {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      // Fetch units
+      const { data: units } = await supabase
+        .from('units')
+        .select('id, name, code');
+      
+      if (units) {
+        setUserUnits(units.map((u: any) => ({ id: u.id, label: `@${u.name}`, type: 'unit' })));
+      }
+
+      // Fetch files
+      const { data: files } = await supabase
+        .from('files')
+        .select('id, title');
+      
+      if (files) {
+        setUserFiles(files.map((f: any) => ({ id: f.id, label: `@${f.title}`, type: 'file' })));
+      }
+    };
+    fetchData();
+  }, []);
+
+  const updateSuggestions = (text: string) => {
     const atIndex = text.lastIndexOf('@');
     if (atIndex !== -1) {
-      const query = text.slice(atIndex + 1);
-      const allSuggestions = [
-        "@Linear Algebra",
-        "@Operating Systems", 
-        "@Data Structures",
-        "@Computer Networks",
-        "@Database Systems",
-        "@Software Engineering",
-        "@lecture_notes.pdf",
-        "@assignment_3.pdf",
-        "@study_guide.pdf",
-        "@exam_prep.pdf",
-        "@lab_manual.pdf"
-      ];
+      const query = text.slice(atIndex + 1).toLowerCase();
+      const allOptions = [...userUnits, ...userFiles];
       
-      const filtered = allSuggestions.filter(suggestion => {
-        const lowerSuggestion = suggestion.toLowerCase();
-        const lowerQuery = query.toLowerCase();
-        return lowerSuggestion.includes(lowerQuery) || 
-               lowerSuggestion.split(' ').some(word => lowerQuery.includes(word));
-      });
-      setSuggestions(filtered);
+      const filtered = allOptions
+        .filter(opt => opt.label.toLowerCase().includes(query))
+        .map(opt => opt.label);
+      
+      setSuggestions(filtered.slice(0, 5));
     } else {
       setSuggestions([]);
     }
@@ -168,7 +167,55 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
     try {
-      console.log('Getting AI response for:', content);
+      console.log('Pushing boundary of intelligence for:', content);
+      
+      const { data: { user } } = await supabase.auth.getUser();
+
+      // Check for deadline or notification keywords
+      let extraContext = {};
+      
+      if (content.toLowerCase().includes('deadline') || content.toLowerCase().includes('when is')) {
+        // Try to find if a unit was mentioned
+        const mentionedUnit = userUnits.find(u => content.toLowerCase().includes(u.label.toLowerCase().slice(1)));
+        
+        let query = supabase.from('announcements').select('*');
+        if (mentionedUnit) {
+          query = query.eq('unit_id', mentionedUnit.id);
+        } else if (unitId) {
+          query = query.eq('unit_id', unitId);
+        }
+        
+        const { data: announcements } = await query
+          .order('created_at', { ascending: false })
+          .limit(10);
+        extraContext = { ...extraContext, announcements };
+      }
+
+      if (content.toLowerCase().includes('missed') || content.toLowerCase().includes('notification')) {
+        const { data: notifications } = await supabase
+          .from('announcements') // In this v2 schema, announcements serve as notifications
+          .select('*')
+          .order('created_at', { ascending: false })
+          .limit(15);
+        extraContext = { ...extraContext, notifications };
+      }
+
+      // Check for tagged files to provide RAG context
+      const taggedFiles = userFiles.filter(f => content.includes(f.label));
+      if (taggedFiles.length > 0) {
+        const { data: embeddings } = await supabase
+          .from('document_embeddings')
+          .select('chunk_text')
+          .in('file_id', taggedFiles.map((f: any) => f.id))
+          .limit(5);
+        
+        if (embeddings) {
+          extraContext = { 
+            ...extraContext, 
+            retrievedContext: embeddings.map((e: any) => e.chunk_text).join('\n---\n') 
+          };
+        }
+      }
       
       const conversationHistory = messages.slice(-10).map(m => ({
         role: m.role === 'user' ? 'user' : 'assistant',
@@ -178,8 +225,10 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       const context = {
         currentUnit: unitId || 'main_dashboard',
         unitName: selectedCourse?.name || 'Main Dashboard',
+        courseName: selectedCourse?.name,
         searchScope: ['notifications', 'notes', 'pdfs', 'assignments'],
-        conversationHistory
+        conversationHistory,
+        ...extraContext
       };
       
       const aiResponse = await queryAI(content, context);
@@ -225,10 +274,10 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
         <View style={styles.headerDivider} />
 
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        <KeyboardAvoidingView 
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
           style={styles.body}
-          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : undefined}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 0}
         >
           {/* Chat history */}
           <ScrollView
