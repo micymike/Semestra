@@ -1,183 +1,268 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { colors, spacing, typography } from '@/constants/design-system-simple';
-import { useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-
-interface BulletinItem {
-  id: string;
-  title: string;
-  content: string;
-  timestamp: string;
-  priority: 'high' | 'medium' | 'low';
-  category: string;
-  courseYear: number;
-  courseSemester: number;
-  isArchived: boolean;
-}
-
-interface AcademicLevel {
-  year: number;
-  semester: number;
-  status: 'current' | 'past';
-}
-
-const ArchivalSystem = {
-  filterContentByLevel: (bulletins: BulletinItem[], currentLevel: AcademicLevel) => {
-    const current = bulletins.filter((bulletin) => {
-      if (currentLevel.status === 'current') {
-        return bulletin.courseYear === currentLevel.year && bulletin.courseSemester === currentLevel.semester && !bulletin.isArchived;
-      } else {
-        return bulletin.courseYear < currentLevel.year || (bulletin.courseYear === currentLevel.year && bulletin.courseSemester < currentLevel.semester) || bulletin.isArchived;
-      }
-    });
-
-    const archived = bulletins.filter((bulletin) => {
-      if (currentLevel.status === 'current') {
-        return bulletin.courseYear < currentLevel.year || (bulletin.courseYear === currentLevel.year && bulletin.courseSemester < currentLevel.semester) || bulletin.isArchived;
-      } else {
-        return bulletin.courseYear === currentLevel.year && bulletin.courseSemester === currentLevel.semester && !bulletin.isArchived;
-      }
-    });
-
-    return { current, archived };
-  },
-};
+import { useAuth } from '@/contexts/auth-context';
+import { useOnboarding } from '@/contexts/onboarding-context';
+import { Announcement, ChannelService } from '@/lib/channel-service';
+import { useCallback, useEffect, useState } from 'react';
+import {
+    ActivityIndicator,
+    Alert,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
+} from 'react-native';
 
 export function BulletinTab() {
+  const { role, user } = useAuth();
+  const { academicInfo, availableCourses } = useOnboarding();
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
+  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [currentLevel] = useState<AcademicLevel>({
-    year: 2024,
-    semester: 1,
-    status: 'current',
-  });
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [isClassRep, setIsClassRep] = useState(false);
 
-  // Mock data with archival information
-  const allBulletins: BulletinItem[] = [
-    {
-      id: '1',
-      title: 'Assignment 1 Due',
-      content: 'Complete the calculus problems from Chapter 3',
-      timestamp: '2 hours ago',
-      priority: 'high',
-      category: 'Assignment',
-      courseYear: 2024,
-      courseSemester: 1,
-      isArchived: false,
-    },
-    {
-      id: '2',
-      title: 'Study Group Meeting',
-      content: 'Join us for the programming study session',
-      timestamp: '5 hours ago',
-      priority: 'medium',
-      category: 'Study Group',
-      courseYear: 2024,
-      courseSemester: 1,
-      isArchived: false,
-    },
-    {
-      id: '3',
-      title: 'Old Assignment',
-      content: 'This is from last semester',
-      timestamp: '2 weeks ago',
-      priority: 'low',
-      category: 'Assignment',
-      courseYear: 2023,
-      courseSemester: 2,
-      isArchived: true,
-    },
-  ];
+  // New announcement state
+  const [newTitle, setNewTitle] = useState('');
+  const [newContent, setNewContent] = useState('');
+  const [isPinned, setIsPinned] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Filter bulletins based on academic level
-  const { current, archived } = ArchivalSystem.filterContentByLevel(allBulletins, currentLevel);
+  const fetchAnnouncements = useCallback(async () => {
+    if (!academicInfo?.course?.id) return;
+    try {
+      setLoading(true);
+      const [annData, repData] = await Promise.all([
+        ChannelService.getAnnouncements({ courseId: academicInfo.course.id }),
+        user ? ChannelService.isClassRep(user.id, academicInfo.course.id) : Promise.resolve(false)
+      ]);
+      setAnnouncements(annData);
+      setIsClassRep(repData);
+    } catch (error) {
+      console.error('Error fetching bulletins:', error);
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, [academicInfo?.course?.id, user]);
+
+  useEffect(() => {
+    fetchAnnouncements();
+  }, [fetchAnnouncements]);
 
   const onRefresh = () => {
     setRefreshing(true);
-    setTimeout(() => {
-      setRefreshing(false);
-    }, 2000);
+    fetchAnnouncements();
   };
 
-  const getPriorityColor = (priority: string) => {
-    switch (priority) {
-      case 'high':
-        return colors.primary;
-      case 'medium':
-        return colors.textSecondary;
-      case 'low':
-        return colors.textDisabled;
-      default:
-        return colors.textDisabled;
+  const handleAddAnnouncement = async () => {
+    if (!newTitle.trim() || !newContent.trim()) {
+      Alert.alert('Error', 'Please provide both a title and content.');
+      return;
+    }
+
+    if (!academicInfo?.course?.id) {
+      Alert.alert('Error', 'Course information not found.');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      const result = await ChannelService.createAnnouncement({
+        title: newTitle,
+        content: newContent,
+        courseId: academicInfo.course.id,
+        periodId: academicInfo.currentPeriodId,
+        isPinned: isPinned,
+        priority: isPinned ? 1 : 0
+      });
+
+      if (result) {
+        setAnnouncements(prev => [result, ...prev]);
+        setShowAddModal(false);
+        setNewTitle('');
+        setNewContent('');
+        setIsPinned(false);
+      } else {
+        Alert.alert('Error', 'Failed to create announcement.');
+      }
+    } catch (error) {
+      console.error('Error creating bulletin:', error);
+      Alert.alert('Error', 'An unexpected error occurred.');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  return (
-    <ScrollView
-      style={styles.container}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
-      }
-    >
-      <View style={styles.content}>
-        {/* Header Stats */}
-        <View style={styles.headerCard}>
-          <View style={styles.rowBetweenCenter}>
-            <View>
-              <Text style={styles.headerTitle}>Active Bulletins</Text>
-              <Text style={styles.mutedText}>{current.length} announcements</Text>
-            </View>
-            <View style={styles.accentPill}>
-              <IconSymbol name="bell.fill" size={20} color={colors.textPrimary} />
-            </View>
-          </View>
-        </View>
+  const getPriorityColor = (priority: number) => {
+    if (priority > 0) return colors.primary;
+    return colors.textSecondary;
+  };
 
-        {/* Bulletin Items */}
-        {current.map((bulletin: BulletinItem) => (
-          <View key={bulletin.id} style={styles.bulletinCard}>
-            <View style={styles.rowBetweenStart}>
-              <View style={styles.flex1}>
-                <View style={styles.rowCenterGap}>
-                  <View
-                    style={[
-                      styles.priorityDot,
-                      {
-                        backgroundColor: getPriorityColor(bulletin.priority),
-                      },
-                    ]}
-                  />
-                  <Text style={styles.categoryText}>
-                    {bulletin.category}
-                  </Text>
-                </View>
-                <Text style={styles.bulletinTitle}>
-                  {bulletin.title}
-                </Text>
-                <Text style={styles.bulletinBody}>
-                  {bulletin.content}
+  const formatTimestamp = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diff = now.getTime() - date.getTime();
+    
+    const minutes = Math.floor(diff / 60000);
+    const hours = Math.floor(minutes / 60);
+    const days = Math.floor(hours / 24);
+
+    if (days > 0) return `${days}d ago`;
+    if (hours > 0) return `${hours}h ago`;
+    if (minutes > 0) return `${minutes}m ago`;
+    return 'Just now';
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        style={styles.container}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />
+        }
+      >
+        <View style={styles.content}>
+          {/* Header Stats */}
+          <View style={styles.headerCard}>
+            <View style={styles.rowBetweenCenter}>
+              <View>
+                <Text style={styles.headerTitle}>Course Bulletins</Text>
+                <Text style={styles.mutedText}>
+                  {academicInfo?.course?.name || 'General Announcements'}
                 </Text>
               </View>
+              <View style={styles.accentPill}>
+                <IconSymbol name="bell.fill" size={20} color={colors.background} />
+              </View>
             </View>
-            <View style={styles.footerRow}>
-              <Text style={styles.mutedTextSmall}>{bulletin.timestamp}</Text>
-              <TouchableOpacity style={styles.readMoreButton}>
-                <Text style={styles.readMoreText}>Read More</Text>
+          </View>
+
+          {/* Bulletin Items */}
+          {loading && !refreshing ? (
+            <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+          ) : announcements.length === 0 ? (
+            <View style={styles.emptyState}>
+              <IconSymbol name="doc.text" size={48} color={colors.textDisabled} />
+              <Text style={styles.emptyText}>
+                No bulletins available at the moment.
+              </Text>
+              {isClassRep && (
+                <Text style={styles.emptySubtext}>Start by posting your first update!</Text>
+              )}
+            </View>
+          ) : (
+            announcements.map((item) => (
+              <View key={item.id} style={[styles.bulletinCard, item.isPinned && styles.pinnedCard]}>
+                <View style={styles.rowBetweenStart}>
+                  <View style={styles.flex1}>
+                    <View style={styles.rowCenterGap}>
+                      <View
+                        style={[
+                          styles.priorityDot,
+                          { backgroundColor: getPriorityColor(item.priority) },
+                        ]}
+                      />
+                      <Text style={styles.categoryText}>
+                        {item.isPinned ? 'PINNED' : 'UPDATE'}
+                      </Text>
+                    </View>
+                    <Text style={styles.bulletinTitle}>{item.title}</Text>
+                    <Text style={styles.bulletinBody}>{item.content}</Text>
+                  </View>
+                </View>
+                <View style={styles.footerRow}>
+                  <Text style={styles.mutedTextSmall}>
+                    By {item.authorName} • {formatTimestamp(item.createdAt)}
+                  </Text>
+                </View>
+              </View>
+            ))
+          )}
+          <View style={{ height: 100 }} />
+        </View>
+      </ScrollView>
+
+      {isClassRep && (
+        <TouchableOpacity 
+          style={styles.fab} 
+          onPress={() => setShowAddModal(true)}
+          activeOpacity={0.8}
+        >
+          <IconSymbol name="plus" size={24} color={colors.background} />
+        </TouchableOpacity>
+      )}
+
+      {/* Add Announcement Modal */}
+      <Modal
+        visible={showAddModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowAddModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>New Course Bulletin</Text>
+            
+            <Text style={styles.modalLabel}>TITLE</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g., Exam Schedule Update"
+              placeholderTextColor="#3a3a3a"
+              value={newTitle}
+              onChangeText={setNewTitle}
+            />
+
+            <Text style={styles.modalLabel}>CONTENT</Text>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="Write your announcement here..."
+              placeholderTextColor="#3a3a3a"
+              multiline
+              numberOfLines={4}
+              value={newContent}
+              onChangeText={setNewContent}
+            />
+
+            <TouchableOpacity 
+              style={styles.checkboxContainer}
+              onPress={() => setIsPinned(!isPinned)}
+            >
+              <View style={[styles.checkbox, isPinned && styles.checkboxActive]}>
+                {isPinned && <Text style={styles.checkboxCheck}>✓</Text>}
+              </View>
+              <Text style={styles.checkboxLabel}>Pin this to top</Text>
+            </TouchableOpacity>
+
+            <View style={styles.modalButtons}>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.cancelButton]} 
+                onPress={() => setShowAddModal(false)}
+                disabled={isSubmitting}
+              >
+                <Text style={styles.cancelButtonText}>CANCEL</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.submitButton]} 
+                onPress={handleAddAnnouncement}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#000000" />
+                ) : (
+                  <Text style={styles.submitButtonText}>POST</Text>
+                )}
               </TouchableOpacity>
             </View>
           </View>
-        ))}
-
-        {/* Empty State */}
-        {current.length === 0 && (
-          <View style={styles.emptyState}>
-            <IconSymbol name="doc.text" size={48} color={colors.textDisabled} />
-            <Text style={styles.emptyText}>
-              No bulletins available at the moment.
-            </Text>
-          </View>
-        )}
-      </View>
-    </ScrollView>
+        </View>
+      </Modal>
+    </View>
   );
 }
 
@@ -266,6 +351,10 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     lineHeight: 20,
   },
+  pinnedCard: {
+    borderColor: colors.primary,
+    borderLeftWidth: 3,
+  },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -275,15 +364,119 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.borderDefault,
   },
-  readMoreButton: {
-    backgroundColor: colors.borderDefault,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    borderRadius: 999,
+  emptySubtext: {
+    ...typography.small,
+    color: colors.textMuted,
+    textAlign: 'center',
+    marginTop: spacing.xs,
   },
-  readMoreText: {
-    ...typography.button,
+  fab: {
+    position: 'absolute',
+    bottom: spacing.xxl,
+    right: spacing.xxl,
+    backgroundColor: colors.primary,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: colors.background,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.8)',
+    justifyContent: 'flex-end',
+  },
+  modalContent: {
+    backgroundColor: colors.backgroundSecondary,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    padding: spacing.xl,
+    borderTopWidth: 1,
+    borderTopColor: colors.borderDefault,
+  },
+  modalTitle: {
+    ...typography.title,
+    color: colors.textPrimary,
+    marginBottom: spacing.xl,
+  },
+  modalLabel: {
+    ...typography.micro,
     color: colors.primary,
+    marginBottom: spacing.sm,
+    fontWeight: 'bold',
+    letterSpacing: 1,
+  },
+  input: {
+    backgroundColor: colors.background,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    padding: spacing.md,
+    color: colors.textPrimary,
+    fontSize: 14,
+    marginBottom: spacing.lg,
+  },
+  textArea: {
+    height: 120,
+    textAlignVertical: 'top',
+  },
+  checkboxContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.xl,
+  },
+  checkbox: {
+    width: 20,
+    height: 20,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    marginRight: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxActive: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  checkboxCheck: {
+    color: colors.background,
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  checkboxLabel: {
+    ...typography.small,
+    color: colors.textPrimary,
+  },
+  modalButtons: {
+    flexDirection: 'row',
+    gap: spacing.md,
+  },
+  modalButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  cancelButton: {
+    backgroundColor: colors.borderDefault,
+  },
+  cancelButtonText: {
+    ...typography.button,
+    color: colors.textPrimary,
+  },
+  submitButton: {
+    backgroundColor: colors.primary,
+  },
+  submitButtonText: {
+    ...typography.button,
+    color: colors.background,
   },
   emptyState: {
     flex: 1,
