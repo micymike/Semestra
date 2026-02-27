@@ -1,4 +1,6 @@
 import { useAuth } from '@/contexts/auth-context';
+import { StudentAcademicInfo } from '@/lib/academic-config-service';
+import { router } from 'expo-router';
 import { ReactNode } from 'react';
 import AcademicOnboarding from './academic-onboarding';
 
@@ -7,7 +9,7 @@ interface OnboardingGuardProps {
 }
 
 export function OnboardingGuard({ children }: OnboardingGuardProps) {
-  const { requiresOnboarding, onboardingStep, user, loading, checkOnboardingStatus } = useAuth();
+  const { requiresOnboarding, user, loading, checkOnboardingStatus, markOnboardingComplete } = useAuth();
 
   // If still loading auth state, show nothing (let AuthProvider handle loading state)
   if (loading) {
@@ -19,21 +21,23 @@ export function OnboardingGuard({ children }: OnboardingGuardProps) {
     return null;
   }
 
-  // If user needs onboarding, show appropriate onboarding flow
+  // If user still needs onboarding, show the onboarding flow
   if (requiresOnboarding) {
-    // For academic onboarding, we'll use the existing AcademicOnboarding component
-    // since it handles course, year, semester, and group selection
-    const handleOnboardingComplete = async () => {
-      // Re-check onboarding status to see if user completed the flow
-      await checkOnboardingStatus();
+    const handleOnboardingComplete = async (_academicInfo?: StudentAcademicInfo) => {
+      // Immediately flip the global requiresOnboarding flag to false.
+      // This avoids the checkingOnboardingRef lock skipping re-checks
+      // and prevents the screen from re-showing if the component remounts.
+      markOnboardingComplete();
+      // Re-sync server state in the background (non-blocking)
+      checkOnboardingStatus();
+      // Navigate directly to the unit dashboard
+      router.replace('/(tabs)/unit-dashboard');
     };
 
     return (
-      <AcademicOnboarding 
+      <AcademicOnboarding
         onComplete={handleOnboardingComplete}
         onCancel={() => {
-          // Optional: Allow users to skip onboarding for now
-          // You might want to track this as a skipped step
           console.log('Onboarding cancelled');
         }}
       />
@@ -45,3 +49,4 @@ export function OnboardingGuard({ children }: OnboardingGuardProps) {
 }
 
 export default OnboardingGuard;
+

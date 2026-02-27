@@ -1,11 +1,21 @@
 import { AIChartsInterface } from '@/components/ai/ai-charts-interface';
 import { UnitBulletinTab } from '@/components/tabs/unit-bulletin-tab';
 import { VaultTab } from '@/components/tabs/vault-tab';
-import { SupabaseHelper } from '@/lib/supabase-client';
+import { useAuth } from '@/contexts/auth-context';
+import { supabase } from '@/lib/supabase-client';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
-import { Animated, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import {
+    ActivityIndicator,
+    Animated,
+    Dimensions,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
@@ -17,48 +27,134 @@ type Unit = {
   code: string;
 };
 
-// Current semester/year - set by admin
-const CURRENT_ACADEMIC_PERIOD = {
-  year: 2,
-  semester: 2,
+type AcademicInfo = {
+  courseId: string;
+  courseName: string;
+  currentYear: number;
+  joiningYear: number;
+  periodId: string | null;
+  periodName: string | null;
 };
 
-const CURRENT_UNITS: Unit[] = [
-  { id: 'u8', name: 'Linear Algebra', code: 'MAT 202' },
-  { id: 'u9', name: 'Operating Systems', code: 'CS 302' },
-  { id: 'u10', name: 'Database Systems', code: 'CS 303' },
-];
+// ─── Data hook ────────────────────────────────────────────────────────────────
 
-// Backend integration
-const useBackendIntegration = () => {
-  const [isConnected, setIsConnected] = useState(false);
-  const [lastSync, setLastSync] = useState<Date | null>(null);
-  const [enrolledUnits, setEnrolledUnits] = useState<Unit[]>([]);
+function useUserUnits() {
+  const { user } = useAuth();
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [academicInfo, setAcademicInfo] = useState<AcademicInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const loadUnits = async () => {
-      try {
-        const user = await SupabaseHelper.getCurrentUser();
-        if (!user) return;
+    if (!user) return;
+    loadData(user.id);
+  }, [user]);
 
-        // Get user's enrolled units
-        const units = await SupabaseHelper.getUserUnits();
-        setEnrolledUnits(units);
-        setIsConnected(true);
-        setLastSync(new Date());
+  const loadData = async (userId: string) => {
+    try {
+      setLoading(true);
+      setError(null);
+
+      const { data: info, error: infoError } = await supabase
+        .from('student_academic_info')
+        .select(`
+          course_id, 
+          current_year, 
+          joining_year, 
+          current_period_id,
+          courses (
+            name
+          )
+        `)
+        .eq('user_id', userId)
+        .maybeSingle();
+
+      if (infoError) throw infoError;
+      if (!info) {
+        setError('No academic info found. Please complete onboarding.');
         setLoading(false);
-      } catch (error) {
-        console.error('Failed to load units:', error);
-        setLoading(false);
+        return;
       }
-    };
 
-    loadUnits();
-  }, []);
+      // Use name from courses table if available, else fallback
+      const courseName = (info as any).courses?.name || (info as any).course_name || 'My Course';
 
-  return { isConnected, lastSync, enrolledUnits, loading };
-};
+      // 2. Resolve period details (if current_period_id is set)
+      let periodId: string | null = info.current_period_id ?? null;
+      let periodName: string | null = null;
+
+      if (periodId) {
+        const { data: period } = await supabase
+          .from('academic_periods')
+          .select('id, name')
+          .eq('id', periodId)
+          .maybeSingle();
+        periodName = period?.name ?? null;
+      } else {
+        // Fall back: pick the most recent active period for this course + joining year
+        const { data: period } = await supabase
+          .from('academic_periods')
+          .select('id, name')
+          .eq('course_id', info.course_id)
+          .eq('joining_year', info.joining_year)
+          .eq('is_active', true)
+          .order('sequence', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (period) {
+          periodId = period.id;
+          periodName = period.name;
+        }
+      }
+
+      setAcademicInfo({
+        courseId: info.course_id,
+        courseName: courseName,
+        currentYear: info.current_year,
+        joiningYear: info.joining_year,
+        periodId,
+        periodName,
+      });
+
+      // 3. Fetch units for this course + period
+      if (!periodId) {
+        // No period yet — show all units for the course
+        const { data: allUnits, error: unitErr } = await supabase
+          .from('units')
+          .select('id, name, code')
+          .eq('course_id', info.course_id)
+          .order('code');
+
+        if (unitErr) throw unitErr;
+        setUnits(allUnits ?? []);
+      } else {
+        const { data: periodUnits, error: unitErr } = await supabase
+          .from('units')
+          .select('id, name, code')
+          .eq('course_id', info.course_id)
+          .eq('period_id', periodId)
+          .order('code');
+
+        if (unitErr) throw unitErr;
+        setUnits(periodUnits ?? []);
+      }
+    } catch (err: any) {
+      console.error('Error loading unit dashboard:', err);
+      setError('Failed to load units. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const refresh = () => {
+    if (user) loadData(user.id);
+  };
+
+  return { units, academicInfo, loading, error, refresh };
+}
+
+// ─── Animation helper ─────────────────────────────────────────────────────────
 
 function FadeIn({ delay = 0, children, style }: { delay?: number; children: React.ReactNode; style?: any }) {
   const opacity = useRef(new Animated.Value(0)).current;
@@ -72,19 +168,17 @@ function FadeIn({ delay = 0, children, style }: { delay?: number; children: Reac
   return <Animated.View style={[style, { opacity, transform: [{ translateY: tx }] }]}>{children}</Animated.View>;
 }
 
-// Mock notification counts for each unit
-const getUnitNotificationCount = (unitId: string): number => {
-  switch (unitId) {
-    case 'u8': return 3; // Linear Algebra
-    case 'u9': return 5; // Operating Systems  
-    case 'u10': return 2; // Database Systems
-    default: return 0;
-  }
-};
+// ─── Unit list screen ─────────────────────────────────────────────────────────
 
 function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void }) {
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
-  const { enrolledUnits, loading } = useBackendIntegration();
+  const { units, academicInfo, loading, error, refresh } = useUserUnits();
+
+  const periodLabel = academicInfo?.periodName
+    ? `${academicInfo.periodName.toUpperCase()} · YEAR ${academicInfo.currentYear}`
+    : academicInfo
+    ? `YEAR ${academicInfo.currentYear}`
+    : '';
 
   return (
     <SafeAreaView style={styles.container}>
@@ -98,54 +192,71 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <FadeIn delay={0} style={styles.header}>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>
-                ◈ YEAR {CURRENT_ACADEMIC_PERIOD.year} • SEMESTER {CURRENT_ACADEMIC_PERIOD.semester}
-              </Text>
-            </View>
-            <Text style={styles.title}>Current{'\n'}Units</Text>
+            {periodLabel ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>◈ {periodLabel}</Text>
+              </View>
+            ) : null}
+
+            <Text style={styles.title}>
+              {academicInfo?.courseName ?? 'My Units'}
+            </Text>
             <View style={styles.titleLine} />
             <Text style={styles.subtitle}>
-              {enrolledUnits.length} active units 
-              {loading && ' • Loading...'}
+              {loading
+                ? 'Loading units...'
+                : error
+                ? error
+                : `${units.length} unit${units.length !== 1 ? 's' : ''} this semester`}
             </Text>
           </FadeIn>
 
-          <FadeIn delay={100} style={styles.tree}>
-            {enrolledUnits.map((unit, index) => {
-              const notificationCount = 0; // Real notification counts would come from backend
-              const isSelected = selectedUnit === unit.id;
-              
-              return (
-                <TouchableOpacity
-                  key={unit.id}
-                  style={[styles.unitCard, isSelected && styles.unitCardSelected]}
-                  onPress={() => {
-                    setSelectedUnit(unit.id);
-                    onSelectUnit(unit);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <View style={styles.unitIcon}>
-                    <Text style={styles.unitIconText}>◈</Text>
-                  </View>
-                  <View style={styles.unitInfo}>
-                    <Text style={styles.unitName}>{unit.name}</Text>
-                    <Text style={styles.unitCode}>{unit.code}</Text>
-                  </View>
-                  <View style={styles.unitRightSection}>
-                    {/* Real notification counts would be calculated from backend */}
-                    {notificationCount > 0 && (
-                      <View style={styles.notificationBadge}>
-                        <Text style={styles.notificationText}>{notificationCount}</Text>
-                      </View>
-                    )}
+          {loading ? (
+            <View style={styles.centered}>
+              <ActivityIndicator color="#10b981" />
+            </View>
+          ) : error ? (
+            <View style={styles.centered}>
+              <Text style={styles.errorText}>{error}</Text>
+              <TouchableOpacity style={styles.retryBtn} onPress={refresh}>
+                <Text style={styles.retryText}>RETRY</Text>
+              </TouchableOpacity>
+            </View>
+          ) : units.length === 0 ? (
+            <View style={styles.centered}>
+              <Text style={styles.emptyIcon}>◫</Text>
+              <Text style={styles.emptyTitle}>No Units Yet</Text>
+              <Text style={styles.emptyText}>
+                Units will appear here once your Class Representative sets them up for this semester.
+              </Text>
+            </View>
+          ) : (
+            <FadeIn delay={100} style={styles.tree}>
+              {units.map((unit) => {
+                const isSelected = selectedUnit === unit.id;
+                return (
+                  <TouchableOpacity
+                    key={unit.id}
+                    style={[styles.unitCard, isSelected && styles.unitCardSelected]}
+                    onPress={() => {
+                      setSelectedUnit(unit.id);
+                      onSelectUnit(unit);
+                    }}
+                    activeOpacity={0.7}
+                  >
+                    <View style={styles.unitIcon}>
+                      <Text style={styles.unitIconText}>◈</Text>
+                    </View>
+                    <View style={styles.unitInfo}>
+                      <Text style={styles.unitName}>{unit.name}</Text>
+                      <Text style={styles.unitCode}>{unit.code}</Text>
+                    </View>
                     <Text style={[styles.unitArrow, isSelected && styles.unitArrowSelected]}>›</Text>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </FadeIn>
+                  </TouchableOpacity>
+                );
+              })}
+            </FadeIn>
+          )}
 
           <View style={{ height: 48 }} />
         </ScrollView>
@@ -153,6 +264,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     </SafeAreaView>
   );
 }
+
+// ─── Unit detail screen ────────────────────────────────────────────────────────
 
 function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
   return (
@@ -170,7 +283,7 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
             <Text style={styles.backArrow}>←</Text>
             <Text style={styles.backText}>BACK TO UNITS</Text>
           </TouchableOpacity>
-          
+
           <View style={styles.unitMeta}>
             <View style={styles.unitBadge}>
               <Text style={styles.unitBadgeText}>◈ {unit.code}</Text>
@@ -199,20 +312,24 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
   );
 }
 
+// ─── Root export ──────────────────────────────────────────────────────────────
+
 export default function UnitExplorer() {
   const [selectedUnit, setSelectedUnit] = useState<Unit | null>(null);
 
   if (selectedUnit) {
     return (
-      <UnitDashboard 
-        unit={selectedUnit} 
-        onBack={() => setSelectedUnit(null)} 
+      <UnitDashboard
+        unit={selectedUnit}
+        onBack={() => setSelectedUnit(null)}
       />
     );
   }
 
   return <CurrentUnitsView onSelectUnit={setSelectedUnit} />;
 }
+
+// ─── Styles ───────────────────────────────────────────────────────────────────
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000000' },
@@ -224,7 +341,7 @@ const styles = StyleSheet.create({
   header: { paddingTop: 16, paddingBottom: 32 },
   badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
   badgeText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2.5 },
-  title: { fontSize: 48, fontWeight: '900', color: '#ffffff', letterSpacing: -1.5, lineHeight: 52, marginBottom: 14 },
+  title: { fontSize: 38, fontWeight: '900', color: '#ffffff', letterSpacing: -1.2, lineHeight: 44, marginBottom: 14 },
   titleLine: { width: 48, height: 2, backgroundColor: '#10b981', marginBottom: 12 },
   subtitle: { fontSize: 12, color: '#4a4a4a', letterSpacing: 1, textTransform: 'uppercase' },
   tree: { backgroundColor: '#080808', borderRadius: 2, borderWidth: 1, borderColor: '#141414', padding: 16 },
@@ -235,11 +352,15 @@ const styles = StyleSheet.create({
   unitInfo: { flex: 1 },
   unitName: { fontSize: 14, fontWeight: '600', color: '#ffffff', marginBottom: 4 },
   unitCode: { fontSize: 11, color: '#6b7280', letterSpacing: 1 },
-  unitRightSection: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  notificationBadge: { backgroundColor: '#ef4444', borderRadius: 999, minWidth: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
-  notificationText: { fontSize: 10, color: '#ffffff', fontWeight: '600' },
   unitArrow: { fontSize: 20, color: '#3a3a3a' },
   unitArrowSelected: { color: '#10b981' },
+  centered: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 32 },
+  errorText: { fontSize: 13, color: '#ef4444', textAlign: 'center', marginBottom: 16, lineHeight: 20 },
+  retryBtn: { borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', paddingHorizontal: 24, paddingVertical: 10, borderRadius: 2 },
+  retryText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2 },
+  emptyIcon: { fontSize: 40, color: '#2a2a2a', marginBottom: 16 },
+  emptyTitle: { fontSize: 16, fontWeight: '800', color: '#3a3a3a', marginBottom: 8, letterSpacing: 1 },
+  emptyText: { fontSize: 12, color: '#2a2a2a', textAlign: 'center', lineHeight: 18 },
   backButton: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 20 },
   backArrow: { fontSize: 16, color: '#10b981' },
   backText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2 },
@@ -247,7 +368,7 @@ const styles = StyleSheet.create({
   unitMeta: { marginBottom: 12 },
   unitBadge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2 },
   unitBadgeText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2 },
-  dashUnitName: { fontSize: 32, fontWeight: '900', color: '#ffffff', letterSpacing: -0.8, lineHeight: 36, marginBottom: 12 },
-  unitLine: { width: 36, height: 2, backgroundColor: '#10b981', marginBottom: 8 },
-  unitSub: { fontSize: 11, color: '#4a4a4a', letterSpacing: 1.5, textTransform: 'uppercase' },
+  dashUnitName: { fontSize: 32, fontWeight: '900', color: '#ffffff', letterSpacing: -0.8, lineHeight: 36, marginBottom: 12, paddingHorizontal: 20 },
+  unitLine: { width: 36, height: 2, backgroundColor: '#10b981', marginBottom: 8, marginHorizontal: 20 },
+  unitSub: { fontSize: 11, color: '#4a4a4a', letterSpacing: 1.5, textTransform: 'uppercase', paddingHorizontal: 20, marginBottom: 4 },
 });

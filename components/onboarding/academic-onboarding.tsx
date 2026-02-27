@@ -16,13 +16,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import * as CoursesConstants from '@/constants/courses';
 import { useAuth } from '@/contexts/auth-context';
-import AcademicConfigService, {
-  AcademicConfig,
-  AcademicYear,
-  StudentAcademicInfo,
-} from '@/lib/academic-config-service';
+import { AcademicConfig, AcademicConfigService, AcademicYear, StudentAcademicInfo } from '@/lib/academic-config-service';
 import { Course } from '@/lib/course-service';
-import { GroupService } from '@/lib/group-service';
 import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
 import { supabase } from '@/lib/supabase-client';
 
@@ -30,6 +25,7 @@ const AVAILABLE_COURSES = CoursesConstants.AVAILABLE_COURSES;
 const { width } = Dimensions.get('window');
 
 // ─── Types ────────────────────────────────────────────────────────────────────
+
 
 interface AcademicOnboardingProps {
   onComplete: (academicInfo: StudentAcademicInfo) => void;
@@ -186,7 +182,28 @@ export default function AcademicOnboarding({
   // ── Effects ────────────────────────────────────────────────────────────────
 
   useEffect(() => {
-    setAvailableCourses(AVAILABLE_COURSES);
+    const fetchCourses = async () => {
+      try {
+        const courses = await AcademicConfigService.getAllCourses();
+        if (courses.length > 0) {
+          // Map to match the Course interface expected in this component
+          const mappedCourses = courses.map(c => ({
+            ...c,
+            faculty: (c as any).faculty || 'University Faculty',
+            department: (c as any).department || 'Department of Studies',
+            duration: c.duration || 4
+          }));
+          setAvailableCourses(mappedCourses as any[]);
+        } else {
+          // Fallback if DB is empty, though it shouldn't be in production
+          setAvailableCourses(AVAILABLE_COURSES);
+        }
+      } catch (error) {
+        console.error('Error fetching courses:', error);
+        setAvailableCourses(AVAILABLE_COURSES);
+      }
+    };
+    fetchCourses();
   }, []);
 
   useEffect(() => {
@@ -231,9 +248,19 @@ export default function AcademicOnboarding({
   // ── Course selection ───────────────────────────────────────────────────────
 
   const handleCourseSelect = async (course: Course) => {
+    console.log('🔍 handleCourseSelect called with course:', course.name);
+    console.log('👤 User role:', role);
+    
     setSelectedCourse(course);
     setLoading(true);
     try {
+      // Check if user has required role for this course
+      if (!role || (role !== 'student' && role !== 'class_rep' && role !== 'lecturer')) {
+        console.log('❌ Invalid role detected:', role);
+        Alert.alert('Access Denied', 'You do not have the required role to access this course.');
+        return;
+      }
+
       const config = await AcademicConfigService.getAcademicConfig(course.id);
       if (!config) throw new Error('No academic configuration found for this course');
 
@@ -250,7 +277,21 @@ export default function AcademicOnboarding({
           if (config.hasGroups) loadGroups(activePeriod.id);
         }
       }
-      setStep(2);
+
+      // Different flows based on role
+      if (role === 'class_rep') {
+        console.log('🎓 Setting step to 2 (Class Rep Configuration)');
+        setStep(2); // Class Rep configuration step
+      } else if (role === 'student') {
+        console.log('🎓 Setting step to 3 (Student Selection)');
+        setStep(3); // Student selection step
+      } else if (role === 'lecturer') {
+        console.log('🎓 Setting step to 3 (Lecturer Selection)');
+        setStep(3); // Lecturers use same flow as students
+      } else {
+        console.log('❌ Unrecognized role:', role);
+        Alert.alert('Invalid Role', 'Your role is not recognized. Please contact support.');
+      }
     } catch (error) {
       console.error('Error loading course configuration:', error);
       Alert.alert('Error', 'Failed to load course configuration. Please try again.');
@@ -332,17 +373,34 @@ export default function AcademicOnboarding({
     }
   };
 
-  // ── Course UUID lookup ─────────────────────────────────────────────────────
+  // ── Course ID resolution ───────────────────────────────────────────────────
 
-  const lookupCourseUuid = async (courseCode: string): Promise<string> => {
+  const resolveCourseUuid = async (course: Course): Promise<string> => {
+    // If the ID looks like a UUID (8-4-4-4-12 format), use it directly
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (uuidRegex.test(course.id)) {
+      return course.id;
+    }
+
+    // Otherwise, it might be a code (from constants), look it up
     const { data, error } = await supabase
       .from('courses')
       .select('id')
-      .eq('code', courseCode)
+      .eq('code', course.id)
       .single();
 
     if (error || !data) {
-      throw new Error(`Course with code "${courseCode}" not found in database`);
+      // Fallback: try to find by name if code lookup fails
+      const { data: byName, error: nameError } = await supabase
+        .from('courses')
+        .select('id')
+        .eq('name', course.name)
+        .single();
+        
+      if (nameError || !byName) {
+        throw new Error(`Course "${course.name}" not found in database`);
+      }
+      return byName.id;
     }
     return data.id;
   };
@@ -401,7 +459,7 @@ export default function AcademicOnboarding({
       const resolvedGroupName =
         courseHasGroups && availableGroups.length > 0 ? selectedGroup : 'General Class';
 
-      const courseUuid = await lookupCourseUuid(selectedCourse.id);
+      const courseUuid = await resolveCourseUuid(selectedCourse);
 
       await buildAndSaveAcademicInfo(currentUser.id, courseUuid, periodToUse, resolvedGroupName);
 
@@ -472,24 +530,49 @@ export default function AcademicOnboarding({
         throw new Error('Academic information not found. Please complete onboarding first.');
       }
 
-      // Resolve period to UUID
-      let actualPeriodUuid = savedAcademicInfo.currentPeriod;
-      if (!AcademicConfigService.isValidUUID(actualPeriodUuid)) {
-        const humanName = actualPeriodUuid
-          .replace('period-', '')
-          .replace(/-/g, ' ')
-          .replace(/\b\w/g, (l) => l.toUpperCase());
+      // Determine the semester/period name — use the first selected period or fallback
+      const periodName = selectedPeriods[0] ?? selectedPeriod ?? 'First Semester';
+      const periodSlug = periodName.toLowerCase().replace(/\s+/g, '-');
+      const courseId = savedAcademicInfo.course.id;
 
-        const { data: periodData, error: periodError } = await supabase
+      console.log('📅 Ensuring academic period exists:', periodName, 'for course:', courseId);
+
+      // Find or create the academic_period row for this (course, joiningYear, semester)
+      const { data: existingPeriod } = await supabase
+        .from('academic_periods')
+        .select('id')
+        .eq('course_id', courseId)
+        .eq('joining_year', joiningYear)
+        .eq('slug', periodSlug)
+        .maybeSingle();
+
+      let periodUuid: string;
+
+      if (existingPeriod) {
+        periodUuid = existingPeriod.id;
+        console.log('✅ Using existing academic period:', periodUuid);
+      } else {
+        console.log('⚠️ Academic period not found, creating it...');
+        const { data: newPeriod, error: createError } = await supabase
           .from('academic_periods')
+          .insert({
+            course_id: courseId,
+            joining_year: joiningYear,
+            name: periodName,
+            slug: periodSlug,
+            sequence: periodSlug.includes('second') ? 2 : 1,
+            is_active: true,
+            is_archived: false,
+            created_by: currentUser.id,
+          })
           .select('id')
-          .eq('name', humanName)
-          .maybeSingle();
+          .single();
 
-        if (periodError || !periodData) {
-          throw new Error(`Could not resolve period UUID for: ${actualPeriodUuid}`);
+        if (createError || !newPeriod) {
+          throw new Error(`Failed to create academic period: ${createError?.message}`);
         }
-        actualPeriodUuid = periodData.id;
+        periodUuid = newPeriod.id;
+        console.log('✅ Created new academic period:', periodUuid);
       }
 
       // Insert units
@@ -500,8 +583,9 @@ export default function AcademicOnboarding({
           .insert({
             code: unit.code.trim(),
             name: unit.name.trim(),
-            description: unit.description.trim(),
-            semester_id: actualPeriodUuid,
+            description: unit.description.trim() || null,
+            course_id: courseId,
+            period_id: periodUuid,
           })
           .select('id, name, code')
           .single();
@@ -512,41 +596,46 @@ export default function AcademicOnboarding({
         await new Promise((r) => setTimeout(r, 500));
       }
 
-      // Insert unit channels
+      // Insert unit channels (one per unit)
       const { error: channelsError } = await supabase.from('channels').insert(
         createdUnits.map((unit) => ({
-          id: `channel-${unit.id}`,
           unit_id: unit.id,
+          course_id: courseId,
+          period_id: periodUuid,
           name: `${unit.code}: ${unit.name}`,
-          type: 'unit_channel',
-          description: `All announcements and discussions for ${unit.code} - ${unit.name}.`,
+          type: 'unit',
+          description: `Announcements and discussions for ${unit.code} - ${unit.name}.`,
           is_active: true,
-          created_by: user?.id,
+          created_by: currentUser.id,
         }))
       );
       if (channelsError) throw channelsError;
 
-      // Insert general channel
-      if (selectedCourse) {
-        await supabase.from('channels').insert({
-          id: `general-${selectedCourse.id}`,
+      // Insert / upsert general channel for the course
+      await supabase.from('channels').upsert(
+        {
+          course_id: courseId,
           name: 'General',
           type: 'general',
           description: 'General announcements and discussions for all course members.',
           is_active: true,
-          created_by: user?.id,
-        });
-      }
+          created_by: currentUser.id,
+        },
+        { onConflict: 'course_id,type,name' }
+      );
 
       setChannelsCreated((prev) => [...prev, 'General Channel']);
 
       setTimeout(() => {
         setIsCreatingChannels(false);
         Alert.alert(
-          'Success',
-          `Created ${validUnits.length} unit channels and 1 general channel!`
+          'Setup Complete! 🎉',
+          `Created ${validUnits.length} unit channel${validUnits.length !== 1 ? 's' : ''} and 1 general channel.`
         );
         setShowCourseSetup(false);
+        if (savedAcademicInfo) {
+          onComplete(savedAcademicInfo);
+        }
       }, 1000);
     } catch (error) {
       console.error('Error creating units and channels:', error);
@@ -554,6 +643,7 @@ export default function AcademicOnboarding({
       setIsCreatingChannels(false);
     }
   };
+
 
   // ── Complete onboarding (student flow) ────────────────────────────────────
 
@@ -564,74 +654,64 @@ export default function AcademicOnboarding({
       return;
     }
 
-    const courseHasGroups = !!academicConfig?.hasGroups;
-    const hasAvailableGroups = availableGroups.length > 0;
-
-    if (courseHasGroups && !hasAvailableGroups) {
-      if (role === 'class_rep') {
-        Alert.alert(
-          'Course Setup Required',
-          'As a Class Representative, you need to set up the course structure first.',
-          [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Start Setup', onPress: startCourseSetup },
-          ]
-        );
-      } else {
-        Alert.alert(
-          'Groups not ready',
-          'No groups are available yet. Ask your class rep to create groups first.'
-        );
-      }
-      return;
-    }
-
-    if (!selectedCourse || !selectedYear || !selectedPeriod || !currentYearLevel) {
+    if (!selectedCourse || !currentYearLevel) {
       Alert.alert('Incomplete', 'Please complete all required fields');
-      return;
-    }
-
-    if (courseHasGroups && !selectedGroup) {
-      Alert.alert('Incomplete', `Please select a ${academicConfig?.groupLabel ?? 'Group'}`);
       return;
     }
 
     setLoading(true);
     try {
-      const resolvedGroupName = courseHasGroups ? selectedGroup : 'General Class';
+      let periodToUse = selectedPeriod;
+      if (selectedPeriods.length > 0) {
+        periodToUse = selectedPeriods[0]; // Use first selected period
+      }
+
+      const resolvedGroupName = academicConfig?.hasGroups ? selectedGroup || 'General Class' : 'General Class';
+
+      // Look up or resolve course UUID
+      const courseUuid = await resolveCourseUuid(selectedCourse);
 
       const academicInfo: StudentAcademicInfo = {
         joiningYear,
         currentYear: currentYearLevel,
-        currentPeriod: selectedPeriod,
-        selectedAcademicYear: selectedYear,
+        currentPeriod: periodToUse || 'First Semester',
+        selectedAcademicYear: selectedYear || academicYears[0]?.id || '',
         selectedGroup: resolvedGroupName,
         course: {
-          id: selectedCourse.id,
+          id: courseUuid,
           name: selectedCourse.name,
           duration: selectedCourse.duration ?? 4,
         },
       };
 
+      // Save academic info
       const saved = await AcademicConfigService.saveStudentAcademicInfo(
         currentUser.id,
         academicInfo
       );
-      if (!saved) throw new Error('Failed to save');
+      if (!saved) throw new Error('Failed to save academic information');
 
-      await GroupService.ensureUserAssignedToGroupByName({
-        courseId: selectedCourse.id,
+      // Enroll user in course
+      await AcademicConfigService.enrollUser(
+        currentUser.id,
+        courseUuid,
         joiningYear,
-        periodId: selectedPeriod,
-        groupName: resolvedGroupName,
-      });
+        role as 'student' | 'lecturer' | 'class_rep'
+      );
 
+      // Complete onboarding steps
       await OnboardingService.completeOnboardingStep(currentUser.id, OnboardingStep.COURSE_SELECTION);
       await OnboardingService.completeOnboardingStep(currentUser.id, OnboardingStep.ACADEMIC_INFO);
 
-      onComplete(academicInfo);
-    } catch {
-      Alert.alert('Error', 'Failed to save academic profile.');
+      // If class rep, show unit/channel setup
+      if (role === 'class_rep') {
+        setShowCourseSetup(true);
+      } else {
+        onComplete(academicInfo);
+      }
+    } catch (error) {
+      console.error('❌ Error completing onboarding:', error);
+      Alert.alert('Error', 'Failed to save academic profile. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -849,7 +929,9 @@ export default function AcademicOnboarding({
                 academicConfig?.periodNames ??
                 ['First Semester', 'Second Semester']
               ).map((period: any, index: number) => {
-                const periodId = typeof period === 'string' ? `period-${index}` : period.id;
+                const periodId = typeof period === 'string' 
+                  ? `00000000-0000-0000-0000-${selectedYear || 'default'}sem${index + 1}0000`.substring(0, 36)
+                  : period.id;
                 const periodName = typeof period === 'string' ? period : period.name;
                 return (
                   <PillChip
@@ -993,9 +1075,250 @@ export default function AcademicOnboarding({
     </LinearGradient>
   );
 
+  // ── Render: Class Rep Configuration ───────────────────────────────────────
+
+  const renderClassRepConfiguration = () => (
+    <FadeIn delay={0}>
+      <View style={s.stepHead}>
+        <Text style={s.stepTitle}>Course{'\n'}Setup.</Text>
+        <View style={s.stepLine} />
+        <Text style={s.stepSub}>Configure your course structure as Class Representative</Text>
+      </View>
+
+      {/* Joining Year */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◇ JOINING YEAR" />
+        <View style={s.yearPickerRow}>
+          {[joiningYear - 2, joiningYear - 1, joiningYear, joiningYear + 1].map((y) => (
+            <TouchableOpacity
+              key={y}
+              style={[s.yearPill, joiningYear === y && s.yearPillSelected]}
+              onPress={() => setJoiningYear(y)}
+            >
+              <Text style={[s.yearPillText, joiningYear === y && s.yearPillTextSelected]}>
+                {y}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      {/* Current Year Level */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◉ CURRENT YEAR LEVEL" />
+        <View style={s.pillRow}>
+          {[1, 2, 3, 4, 5, 6].map((y) => (
+            <PillChip
+              key={y}
+              label={`Y${y}`}
+              selected={currentYearLevel === y}
+              onPress={() => setCurrentYearLevel(y)}
+            />
+          ))}
+        </View>
+      </View>
+
+      {/* Groups Setup */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◈ GROUPS SETUP" />
+        <Text style={s.setupDescription}>
+          Does this course have groups? (e.g., Group A, Group B, etc.)
+        </Text>
+        <View style={s.pillRow}>
+          <PillChip
+            label="Has Groups"
+            selected={academicConfig?.hasGroups || false}
+            onPress={() => setAcademicConfig(prev => prev ? {...prev, hasGroups: true} : null)}
+          />
+          <PillChip
+            label="No Groups"
+            selected={!academicConfig?.hasGroups}
+            onPress={() => setAcademicConfig(prev => prev ? {...prev, hasGroups: false} : null)}
+          />
+        </View>
+      </View>
+
+      {/* Periods Setup */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◈ ACADEMIC PERIODS" />
+        <Text style={s.setupDescription}>
+          Select the academic periods for your course
+        </Text>
+        <View style={s.pillRow}>
+          <PillChip
+            label="First Semester"
+            selected={selectedPeriods.includes('First Semester')}
+            onPress={() => setSelectedPeriods(prev => 
+              prev.includes('First Semester') 
+                ? prev.filter(p => p !== 'First Semester')
+                : [...prev, 'First Semester']
+            )}
+          />
+          <PillChip
+            label="Second Semester"
+            selected={selectedPeriods.includes('Second Semester')}
+            onPress={() => setSelectedPeriods(prev => 
+              prev.includes('Second Semester') 
+                ? prev.filter(p => p !== 'Second Semester')
+                : [...prev, 'Second Semester']
+            )}
+          />
+        </View>
+      </View>
+
+      <TouchableOpacity 
+        style={[s.nextBtn, loading && s.nextBtnDisabled]} 
+        onPress={handleComplete}
+        disabled={loading}
+      >
+        <Text style={s.nextBtnText}>
+          {loading ? 'SAVING...' : 'COMPLETE SETUP'}
+        </Text>
+      </TouchableOpacity>
+    </FadeIn>
+  );
+
+  // ── Render: Student Selection ─────────────────────────────────────────────
+
+  const renderStudentSelection = () => (
+    <FadeIn delay={0}>
+      <View style={s.stepHead}>
+        <Text style={s.stepTitle}>Academic{'\n'}Profile.</Text>
+        <View style={s.stepLine} />
+        <Text style={s.stepSub}>Tell us about your current academic status</Text>
+      </View>
+
+      {/* Joining Year */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◇ JOINING YEAR" />
+        <View style={s.yearPickerRow}>
+          {[joiningYear - 2, joiningYear - 1, joiningYear, joiningYear + 1].map((y) => (
+            <TouchableOpacity
+              key={y}
+              style={[s.yearPill, joiningYear === y && s.yearPillSelected]}
+              onPress={() => setJoiningYear(y)}
+            >
+              <Text style={[s.yearPillText, joiningYear === y && s.yearPillTextSelected]}>
+                {y}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+
+      {/* Current Year Level */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◉ CURRENT YEAR LEVEL" />
+        <View style={s.pillRow}>
+          {[1, 2, 3, 4, 5, 6].map((y) => (
+            <PillChip
+              key={y}
+              label={`Y${y}`}
+              selected={currentYearLevel === y}
+              onPress={() => setCurrentYearLevel(y)}
+            />
+          ))}
+        </View>
+      </View>
+
+      {/* Current Period */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◧ CURRENT SEMESTER" />
+        <View style={s.pillRow}>
+          <PillChip
+            label="First Semester"
+            selected={selectedPeriods.includes('First Semester')}
+            onPress={() => setSelectedPeriods(['First Semester'])}
+          />
+          <PillChip
+            label="Second Semester"
+            selected={selectedPeriods.includes('Second Semester')}
+            onPress={() => setSelectedPeriods(['Second Semester'])}
+          />
+        </View>
+      </View>
+
+      {/* Groups (if available) */}
+      {academicConfig?.hasGroups && availableGroups.length > 0 && (
+        <View style={s.inputGroup}>
+          <SectionLabel text="◈ GROUP *" />
+          <View style={s.pillRow}>
+            {availableGroups.map((group) => (
+              <PillChip
+                key={group}
+                label={group}
+                selected={selectedGroup === group}
+                onPress={() => setSelectedGroup(group)}
+              />
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Class Rep: Create Group */}
+      {academicConfig?.hasGroups && role === 'class_rep' && availableGroups.length === 0 && (
+        <View style={s.inputGroup}>
+          <SectionLabel text="◈ CREATE GROUP (CLASS REP)" />
+          <View style={s.createClassContainer}>
+            <Text style={s.createClassSub}>
+              No groups exist yet. As a Class Representative, create the first group for your
+              course.
+            </Text>
+            <TouchableOpacity
+              style={[s.createClassBtn, showCreateGroup && s.createClassBtnActive]}
+              onPress={() => setShowCreateGroup((v) => !v)}
+            >
+              <Text style={s.createClassBtnText}>
+                {showCreateGroup ? 'CANCEL' : 'CREATE GROUP'}
+              </Text>
+            </TouchableOpacity>
+
+            {showCreateGroup && (
+              <View style={s.createGroupForm}>
+                <TextInput
+                  style={s.groupNameInput}
+                  placeholder="Enter group name (e.g., Group A, Section 1)"
+                  placeholderTextColor="#4a4a4a"
+                  value={newGroupName}
+                  onChangeText={setNewGroupName}
+                  maxLength={50}
+                />
+                <TouchableOpacity
+                  style={[
+                    s.submitGroupBtn,
+                    newGroupName.trim() ? s.submitGroupBtnActive : s.submitGroupBtnDisabled,
+                  ]}
+                  onPress={handleCreateGroup}
+                  disabled={!newGroupName.trim() || loading}
+                >
+                  <Text style={s.submitGroupBtnText}>
+                    {loading ? 'CREATING...' : 'CREATE GROUP'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      )}
+
+      <TouchableOpacity 
+        style={[s.nextBtn, loading && s.nextBtnDisabled]} 
+        onPress={handleComplete}
+        disabled={loading}
+      >
+        <Text style={s.nextBtnText}>
+          {loading ? 'SAVING...' : 'COMPLETE'}
+        </Text>
+      </TouchableOpacity>
+    </FadeIn>
+  );
+
   // ── Render: Main Onboarding Flow ───────────────────────────────────────────
 
-  const renderOnboardingFlow = () => (
+  const renderOnboardingFlow = () => {
+    console.log('🎬 renderOnboardingFlow called - Current step:', step, 'Role:', role);
+    
+    return (
     <>
       <View style={s.grid} pointerEvents="none">
         {Array.from({ length: 8 }).map((_, i) => (
@@ -1010,7 +1333,7 @@ export default function AcademicOnboarding({
             <Text style={s.badgeText}>◈ ONBOARDING</Text>
           </View>
           <View style={s.stepDots}>
-            {[1, 2].map((n) => (
+            {[1, 2, 3].map((n) => (
               <View
                 key={n}
                 style={[
@@ -1028,7 +1351,11 @@ export default function AcademicOnboarding({
           contentContainerStyle={s.scrollContent}
           showsVerticalScrollIndicator={false}
         >
-          {step === 1 ? renderCourseSelection() : renderAcademicSelection()}
+          {step === 1 && renderCourseSelection()}
+          {step === 2 && role === 'class_rep' && renderClassRepConfiguration()}
+          {step === 3 && role === 'student' && renderStudentSelection()}
+          {step === 2 && role === 'student' && renderStudentSelection()}
+          {step === 3 && role === 'class_rep' && renderStudentSelection()}
           <View style={{ height: 120 }} />
         </ScrollView>
 
@@ -1060,6 +1387,7 @@ export default function AcademicOnboarding({
       </LinearGradient>
     </>
   );
+  };
 
   // ── Root ───────────────────────────────────────────────────────────────────
 

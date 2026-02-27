@@ -1,361 +1,253 @@
-// Academic Configuration Service
-// Handles flexible academic structures and configurations
+// Academic Configuration Service v2.0
+// Simplified structure with period management by Class Reps
 
-import { createClient } from '@supabase/supabase-js'
 import { supabase } from './supabase-client'
 
-// Create a non-typed supabase client for this specific query to avoid type recursion
-const supabaseUntyped = createClient(
-  process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co',
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'your-anon-key'
-)
-
-export interface AcademicConfig {
+export interface Course {
   id: string
-  institutionId: string
-  courseId?: string
+  code: string
   name: string
-  type: 'SEMESTER' | 'TRIMESTER' | 'QUARTER' | 'CUSTOM'
-  numberOfPeriods: number
-  periodNames: string[]
-  startMonth: number // 0-11 (January = 0)
-  academicYearStartMonth: number // When academic year starts
-  hasGroups: boolean
-  groupLabel: string // e.g., "Group", "Stream", "Section"
+  description?: string
+  duration: number
 }
 
 export interface AcademicPeriod {
   id: string
-  configId: string
+  courseId: string
+  joiningYear: number
   name: string
+  slug: string
   sequence: number
-  startDate?: Date
-  endDate?: Date
+  startDate?: string
+  endDate?: string
   isActive: boolean
+  isArchived: boolean
+  createdBy: string
+  createdAt: string
 }
 
 export interface AcademicYear {
   id: string
-  year: number
+  courseId: string
   startYear: number
   endYear: number
+  year: number
   isActive: boolean
   periods: AcademicPeriod[]
+}
+
+export interface AcademicConfig {
+  id: string
+  courseId: string
+  institutionId: string
+  name: string
+  type: 'SEMESTER' | 'TRIMESTER' | 'QUARTER'
+  numberOfPeriods: number
+  periodNames: string[]
+  startMonth: number
+  academicYearStartMonth: number
+  hasGroups: boolean
+  groupLabel: string
 }
 
 export interface StudentAcademicInfo {
   joiningYear: number
   currentYear: number
-  currentPeriod: string
+  currentPeriodId?: string
+  currentPeriod?: string
   selectedAcademicYear: string
-  selectedGroup?: string
+  selectedGroup: string
   course: {
     id: string
     name: string
-    duration: number // in years
+    duration: number
   }
 }
 
+export interface Enrollment {
+  id: string
+  userId: string
+  courseId: string
+  joiningYear: number
+  role: 'student' | 'lecturer' | 'class_rep'
+  enrolledAt: string
+}
+
+export interface Unit {
+  id: string
+  courseId: string
+  periodId: string
+  code: string
+  name: string
+  description?: string
+  lecturerId?: string
+  createdAt: string
+}
+
+export interface Channel {
+  id: string
+  name: string
+  type: 'general' | 'unit' | 'announcement'
+  description?: string
+  courseId?: string
+  unitId?: string
+  periodId?: string
+  createdBy: string
+  isActive: boolean
+  createdAt: string
+}
 
 export class AcademicConfigService {
-  private static async resolveCourseUuid(courseId: string): Promise<string | null> {
-    if (!courseId) return null;
-    if (this.isValidUUID(courseId)) return courseId;
 
-    const { data: courseData, error: courseError } = await supabaseUntyped
-      .from('courses')
-      .select('id')
-      .eq('code', courseId)
-      .maybeSingle();
+  // ── Course Management ────────────────────────────────────────────────────────
 
-    if (courseError) {
-      console.error('Course lookup error:', courseError);
+  static async getAllCourses(): Promise<Course[]> {
+    try {
+      const { data, error } = await supabase
+        .from('courses')
+        .select('id, code, name, description, duration')
+        .order('code');
+
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      console.error('Get all courses error:', error);
+      return [];
+    }
+  }
+
+  static async getCourseById(courseId: string): Promise<Course | null> {
+    try {
+      const { data, error } = await supabase
+        .from('courses')
+        .select('id, code, name, description, duration')
+        .eq('id', courseId)
+        .single();
+
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      console.error('Get course by ID error:', error);
       return null;
     }
-
-    return (courseData as any)?.id ?? null;
   }
 
-  /**
-   * Get academic configuration for a course/institution
-   */
-  static async getAcademicConfig(courseId?: string, institutionId?: string): Promise<AcademicConfig | null> {
+  static async getCourseByCode(courseCode: string): Promise<Course | null> {
     try {
-      let query = supabaseUntyped
-        .from('academic_configs')
-        .select('*')
-        .order('created_at', { ascending: false }) // Get most recent first
-        .limit(1); // Limit to 1 result to avoid PGRST116 error
-
-      if (courseId) {
-        const courseUuid = await this.resolveCourseUuid(courseId);
-        if (courseUuid) {
-          query = query.eq('course_id', courseUuid);
-        } else {
-          // If course UUID resolution fails, try without course filter
-          console.warn('Course UUID resolution failed for:', courseId, 'using institution filter only');
-        }
-      }
-
-      if (institutionId) {
-        query = query.eq('institution_id', institutionId);
-      }
-
-      const { data, error } = await query;
-
-      if (error) {
-        console.error('Get academic config error:', error);
-        throw error;
-      }
-
-      if (!data || data.length === 0) {
-        return this.getDefaultConfig();
-      }
-
-      // Take the first (most recent) result
-      const result = data[0];
-      const config: AcademicConfig = {
-        id: result.id,
-        institutionId: result.institution_id,
-        courseId: courseId,
-        name: result.name,
-        type: result.type,
-        numberOfPeriods: result.number_of_periods,
-        periodNames: result.period_names,
-        startMonth: result.start_month,
-        academicYearStartMonth: result.academic_year_start_month,
-        hasGroups: result.has_groups,
-        groupLabel: result.group_label
-      };
-
-      console.log(`✅ Retrieved academic config from database for ${courseId}`);
-      return config;
-    } catch (error) {
-      console.error('Get academic config error:', error);
-      return this.getDefaultConfig();
-    }
-  }
-
-  /**
-   * Get default academic configuration with groups enabled
-   */
-  static getDefaultConfigWithGroups(): AcademicConfig {
-    return {
-      id: 'default',
-      institutionId: 'default',
-      name: 'Semester System',
-      type: 'SEMESTER',
-      numberOfPeriods: 2,
-      periodNames: ['First Semester', 'Second Semester'],
-      startMonth: 8, // September
-      academicYearStartMonth: 8,
-      hasGroups: true, // Enable groups for onboarding
-      groupLabel: 'Group'
-    }
-  }
-
-  /**
-   * Get default academic configuration
-   */
-  static getDefaultConfig(): AcademicConfig {
-    return {
-      id: 'default',
-      institutionId: 'default',
-      name: 'Semester System',
-      type: 'SEMESTER',
-      numberOfPeriods: 2,
-      periodNames: ['First Semester', 'Second Semester'],
-      startMonth: 8, // September
-      academicYearStartMonth: 8,
-      hasGroups: false,
-      groupLabel: 'Group'
-    }
-  }
-
-  /**
-   * Get available academic years for a course
-   * Queries the database for academic years and periods
-   */
-  static async getAcademicYears(courseId?: string): Promise<AcademicYear[]> {
-    try {
-      if (!courseId) {
-        throw new Error('Course ID is required to get academic years');
-      }
-
-      const courseUuid = await this.resolveCourseUuid(courseId);
-      if (!courseUuid) return [];
-
-      // Get academic years with their periods
-      const { data, error } = await supabaseUntyped
-        .from('academic_years')
-        .select(`
-          *,
-          academic_periods(*)
-        `)
-        .eq('course_id', courseUuid)
-        .order('year', { ascending: false });
-
-      if (error) {
-        console.error('Get academic years error:', error);
-        throw error;
-      }
-
-      if (!data || data.length === 0) {
-        console.error('No academic years found for course:', courseId);
-        return [];
-      }
-
-      const years: AcademicYear[] = data.map((year: any) => ({
-        id: year.id,
-        year: year.year,
-        startYear: year.start_year,
-        endYear: year.end_year,
-        isActive: year.is_active,
-        periods: year.academic_periods?.map((period: any) => ({
-          id: period.id,
-          configId: period.config_id,
-          name: period.name,
-          sequence: period.sequence,
-          startDate: period.start_date ? new Date(period.start_date) : undefined,
-          endDate: period.end_date ? new Date(period.end_date) : undefined,
-          isActive: period.is_active
-        })) || []
-      }));
-
-      console.log(`✅ Retrieved ${years.length} academic years from database for ${courseId}`);
-      return years;
-    } catch (error) {
-      console.error('Get academic years error:', error);
-      return [];
-    }
-  }
-
-  /**
-   * Check if a string is a valid UUID
-   */
-  static isValidUUID(uuid: string): boolean {
-    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-    const isValid = uuidRegex.test(uuid);
-    console.log('UUID validation check:', { uuid, isValid });
-    return isValid;
-  }
-
-  /**
-   * Get default academic years
-   */
-  static getDefaultAcademicYears(): AcademicYear[] {
-    const currentYear = new Date().getFullYear();
-    const years: AcademicYear[] = [];
-
-    for (let i = 0; i < 4; i++) {
-      const year = currentYear - i;
-      years.push({
-        id: `year-${year}`,
-        year,
-        startYear: year,
-        endYear: year + 1,
-        isActive: i === 0,
-        periods: [
-          {
-            id: `${year}-sem1`,
-            configId: 'default',
-            name: 'First Semester',
-            sequence: 1,
-            isActive: i === 0,
-          },
-          {
-            id: `${year}-sem2`,
-            configId: 'default',
-            name: 'Second Semester',
-            sequence: 2,
-            isActive: false,
-          },
-        ],
-      });
-    }
-
-    return years;
-  }
-
-  /**
-   * Get available groups for a course/period.
-   * - If course has no groups: returns ['General Class']
-   * - If course has groups enabled but none exist yet: returns [] (prod-safe)
-   */
-  static async getAvailableGroups(courseId?: string, periodId?: string, joiningYear?: number): Promise<string[]> {
-    try {
-      console.log('getAvailableGroups called with:', { courseId, periodId });
-
-      if (!courseId) throw new Error('Course ID is required to get available groups');
-
-      const courseUuid = await this.resolveCourseUuid(courseId);
-      if (!courseUuid) return [];
-
-      const { data: courseData, error: courseError } = await supabaseUntyped
+      const { data, error } = await supabase
         .from('courses')
-        .select('*')
-        .eq('id', courseUuid)
-        .maybeSingle();
+        .select('id, code, name, description, duration')
+        .eq('code', courseCode)
+        .single();
 
-      if (courseError) {
-        console.error('Course lookup error:', courseError);
-        return [];
-      }
-
-      const course = courseData as any;
-      if (!course?.has_groups) return ['General Class'];
-
-      const { data: groupsData, error: groupsError } = await supabaseUntyped
-        .from('course_groups')
-        .select('name')
-        .eq('course_id', course.id)
-        .eq('is_active', true);
-
-      if (groupsError) {
-        console.error('Groups lookup error:', groupsError);
-        return [];
-      }
-
-      if (!groupsData || groupsData.length === 0) return [];
-      return groupsData.map((g: any) => g.name);
+      if (error) throw error;
+      return data;
     } catch (error) {
-      console.error('Get available groups error:', error);
+      console.error('Get course by code error:', error);
+      return null;
+    }
+  }
+
+  // ── Academic Period Management ────────────────────────────────────────────
+
+  static async getAcademicPeriods(courseId: string, joiningYear: number): Promise<AcademicPeriod[]> {
+    try {
+      const { data, error } = await supabase
+        .from('academic_periods')
+        .select('*')
+        .eq('course_id', courseId)
+        .eq('joining_year', joiningYear)
+        .eq('is_active', true)
+        .order('sequence');
+
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      console.error('Get academic periods error:', error);
       return [];
     }
   }
 
-  /**
-   * Save student's academic information
-   */
+  static async createAcademicPeriod(
+    courseId: string,
+    joiningYear: number,
+    name: string,
+    slug: string,
+    sequence: number,
+    createdBy: string,
+    startDate?: string,
+    endDate?: string
+  ): Promise<AcademicPeriod | null> {
+    try {
+      const { data, error } = await supabase
+        .from('academic_periods')
+        .insert({
+          course_id: courseId,
+          joining_year: joiningYear,
+          name,
+          slug,
+          sequence,
+          start_date: startDate,
+          end_date: endDate,
+          is_active: true,
+          is_archived: false,
+          created_by: createdBy
+        })
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      console.error('Create academic period error:', error);
+      return null;
+    }
+  }
+
+  static async archiveAcademicPeriod(periodId: string): Promise<boolean> {
+    try {
+      const { error } = await supabase
+        .from('academic_periods')
+        .update({
+          is_active: false,
+          is_archived: true,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', periodId);
+
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Archive academic period error:', error);
+      return false;
+    }
+  }
+
+  // ── Student Academic Info Management ────────────────────────────────────────
+
   static async saveStudentAcademicInfo(userId: string, academicInfo: StudentAcademicInfo): Promise<boolean> {
     try {
-      const dataToSave = {
-        user_id: userId,
-        joining_year: academicInfo.joiningYear,
-        current_year: academicInfo.currentYear,
-        current_period: academicInfo.currentPeriod,
-        selected_academic_year: academicInfo.selectedAcademicYear,
-        selected_group: academicInfo.selectedGroup,
-        course_id: academicInfo.course.id,
-        updated_at: new Date().toISOString(),
-      };
-
-      console.log('📝 Data to save:', dataToSave);
+      console.log('💾 Saving academic info:', academicInfo);
 
       const { data, error } = await supabase
         .from('student_academic_info')
-        .upsert(dataToSave as any, {
-          onConflict: 'user_id' // Specify the column to use for conflict resolution
+        .upsert({
+          user_id: userId,
+          course_id: academicInfo.course.id,
+          course_code: academicInfo.course.name.split(' ')[0] || academicInfo.course.name, // Extract code for simplicity
+          course_name: academicInfo.course.name,
+          joining_year: academicInfo.joiningYear,
+          current_year: academicInfo.currentYear,
+          current_period_id: academicInfo.currentPeriodId,
+          group_name: academicInfo.selectedGroup,
+          // Store selectedAcademicYear in a metadata field or ignore it since it's not in schema
+          updated_at: new Date().toISOString()
+        }, {
+          onConflict: 'user_id'
         });
 
-      console.log('📊 Upsert result:', { data, error });
-
-      if (error) {
-        console.error('❌ Database error during upsert:', error);
-        throw error;
-      }
-
-      console.log('✅ Successfully saved academic info to database!');
+      if (error) throw error;
+      console.log('✅ Academic info saved successfully');
       return true;
     } catch (error) {
       console.error('❌ Save student academic info error:', error);
@@ -363,9 +255,6 @@ export class AcademicConfigService {
     }
   }
 
-  /**
-   * Get student's academic information
-   */
   static async getStudentAcademicInfo(userId: string): Promise<StudentAcademicInfo | null> {
     try {
       const { data, error } = await supabase
@@ -373,12 +262,14 @@ export class AcademicConfigService {
         .select(`
           id,
           user_id,
+          course_id,
+          course_code,
+          course_name,
           joining_year,
           current_year,
-          current_period,
-          selected_academic_year,
-          selected_group,
-          course_id
+          current_period_id,
+          group_name,
+          created_at
         `)
         .eq('user_id', userId)
         .maybeSingle();
@@ -386,32 +277,29 @@ export class AcademicConfigService {
       if (error) throw error;
       if (!data) return null;
 
-      const academicInfo = data as any;
+      // Get period details if current_period_id exists
+      let currentPeriod = null;
+      if (data.current_period_id) {
+        const { data: periodData } = await supabase
+          .from('academic_periods')
+          .select('name, slug')
+          .eq('id', data.current_period_id)
+          .single();
 
-      // Get course details separately since there's no foreign key relationship
-      let courseDetails = null;
-      if (academicInfo.course_id) {
-        const { data: courseData, error: courseError } = await supabase
-          .from('courses')
-          .select('id, code, name, duration')
-          .eq('id', academicInfo.course_id)
-          .maybeSingle();
-
-        if (!courseError && courseData) {
-          courseDetails = courseData;
-        }
+        currentPeriod = periodData?.name || data.current_period_id;
       }
 
       return {
-        joiningYear: academicInfo.joining_year,
-        currentYear: academicInfo.current_year,
-        currentPeriod: academicInfo.current_period,
-        selectedAcademicYear: academicInfo.selected_academic_year,
-        selectedGroup: academicInfo.selected_group,
+        joiningYear: data.joining_year,
+        currentYear: data.current_year,
+        currentPeriodId: data.current_period_id,
+        currentPeriod: currentPeriod || 'Not Set',
+        selectedAcademicYear: `year-${data.joining_year}`, // Default to joining year
+        selectedGroup: data.group_name || 'General Class',
         course: {
-          id: courseDetails?.id || academicInfo.course_id,
-          name: courseDetails?.name || 'Unknown Course',
-          duration: courseDetails?.duration || 4,
+          id: data.course_id,
+          name: data.course_name,
+          duration: 4, // Default duration
         },
       };
     } catch (error) {
@@ -420,62 +308,348 @@ export class AcademicConfigService {
     }
   }
 
-  /**
-   * Calculate expected academic year based on joining year and current year
-   */
-  static calculateExpectedAcademicYear(joiningYear: number, currentYear: number, courseDuration: number): number {
-    const yearsInCourse = currentYear - joiningYear;
-    return Math.min(Math.max(0, yearsInCourse), courseDuration - 1);
+  // ── Enrollment Management ────────────────────────────────────────────────
+
+  static async enrollUser(
+    userId: string,
+    courseId: string,
+    joiningYear: number,
+    role: 'student' | 'lecturer' | 'class_rep' = 'student'
+  ): Promise<boolean> {
+    try {
+      const { error } = await supabase
+        .from('enrollments')
+        .upsert({
+          user_id: userId,
+          course_id: courseId,
+          joining_year: joiningYear,
+          role
+        }, { onConflict: 'user_id,course_id' });
+
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Enroll user error:', error);
+      return false;
+    }
   }
 
-  /**
-   * Get current academic period based on date configuration
-   */
-  static getCurrentPeriod(config: AcademicConfig, date: Date = new Date()): AcademicPeriod {
-    const currentMonth = date.getMonth();
-    const monthsPerPeriod = 12 / config.numberOfPeriods;
-    const monthsSinceStart = (currentMonth - config.startMonth + 12) % 12;
-    const periodIndex = Math.floor(monthsSinceStart / monthsPerPeriod);
+  static async getUserEnrollments(userId: string): Promise<Enrollment[]> {
+    try {
+      const { data, error } = await supabase
+        .from('enrollments')
+        .select('*')
+        .eq('user_id', userId)
+        .order('enrolled_at', { ascending: false });
 
-    return {
-      id: `current-${periodIndex}`,
-      configId: config.id,
-      name: config.periodNames[periodIndex] || `Period ${periodIndex + 1}`,
-      sequence: periodIndex + 1,
-      isActive: true,
-    };
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      console.error('Get user enrollments error:', error);
+      return [];
+    }
   }
 
-  /**
-   * Generate academic years range for visual representation in "The Tree"
-   */
-  static generateAcademicYearRange(startYear: number, endYear: number, config: AcademicConfig): AcademicYear[] {
-    const years: AcademicYear[] = [];
+  static async getUserRole(userId: string, courseId: string): Promise<string | null> {
+    try {
+      const { data, error } = await supabase
+        .from('enrollments')
+        .select('role')
+        .eq('user_id', userId)
+        .eq('course_id', courseId)
+        .single();
 
-    for (let year = startYear; year <= endYear; year++) {
-      const periods: AcademicPeriod[] = [];
-      for (let i = 0; i < config.numberOfPeriods; i++) {
-        periods.push({
-          id: `${year}-${i}`,
-          configId: config.id,
-          name: config.periodNames[i] || `Period ${i + 1}`,
-          sequence: i + 1,
-          isActive: false,
-        });
+      if (error) throw error;
+      return data?.role || null;
+    } catch (error) {
+      console.error('Get user role error:', error);
+      return null;
+    }
+  }
+
+  // ── Unit Management ────────────────────────────────────────────────────
+
+  static async getUnitsByPeriod(periodId: string): Promise<Unit[]> {
+    try {
+      const { data, error } = await supabase
+        .from('units')
+        .select('*')
+        .eq('period_id', periodId)
+        .order('code');
+
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      console.error('Get units by period error:', error);
+      return [];
+    }
+  }
+
+  static async createUnit(unit: Omit<Unit, 'id' | 'createdAt'>): Promise<Unit | null> {
+    try {
+      const { data, error } = await supabase
+        .from('units')
+        .insert(unit)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      console.error('Create unit error:', error);
+      return null;
+    }
+  }
+
+  // ── Channel Management ──────────────────────────────────────────────────
+
+  static async getChannelsByCourse(courseId: string): Promise<Channel[]> {
+    try {
+      const { data, error } = await supabase
+        .from('channels')
+        .select('*')
+        .eq('course_id', courseId)
+        .eq('is_active', true)
+        .order('created_at');
+
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      console.error('Get channels by course error:', error);
+      return [];
+    }
+  }
+
+  static async getChannelsByPeriod(periodId: string): Promise<Channel[]> {
+    try {
+      const { data, error } = await supabase
+        .from('channels')
+        .select('*')
+        .eq('period_id', periodId)
+        .eq('is_active', true)
+        .order('created_at');
+
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      console.error('Get channels by period error:', error);
+      return [];
+    }
+  }
+
+  static async createChannel(channel: Omit<Channel, 'id' | 'createdAt'>): Promise<Channel | null> {
+    try {
+      const { data, error } = await supabase
+        .from('channels')
+        .insert(channel)
+        .select('*')
+        .single();
+
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      console.error('Create channel error:', error);
+      return null;
+    }
+  }
+
+  // ── Compatibility Methods (for old components) ──────────────────────
+
+  static async getAcademicYears(courseId: string): Promise<AcademicYear[]> {
+    try {
+      // Get all academic periods for this course, grouped by joining year
+      let actualCourseId = courseId;
+
+      // If courseId is not a UUID, try to find the course by code first
+      if (!this.isValidUUID(courseId)) {
+        const course = await this.getCourseByCode(courseId);
+        if (course) {
+          actualCourseId = course.id;
+        }
       }
 
-      years.push({
-        id: `year-${year}`,
-        year,
-        startYear: year,
-        endYear: year + 1,
-        isActive: year === new Date().getFullYear(),
-        periods,
-      });
-    }
+      const { data: periods, error } = await supabase
+        .from('academic_periods')
+        .select('*')
+        .eq('course_id', actualCourseId)
+        .order('joining_year', { ascending: true })
+        .order('sequence', { ascending: true });
 
-    return years;
+      if (error) throw error;
+
+      // Group periods by joining year to create academic years
+      const yearMap = new Map<number, AcademicPeriod[]>();
+      periods?.forEach((period: any) => {
+        if (!yearMap.has(period.joining_year)) {
+          yearMap.set(period.joining_year, []);
+        }
+        yearMap.get(period.joining_year)!.push({
+          id: period.id,
+          courseId: period.course_id,
+          joiningYear: period.joining_year,
+          name: period.name,
+          slug: period.slug,
+          sequence: period.sequence,
+          startDate: period.start_date,
+          endDate: period.end_date,
+          isActive: period.is_active,
+          isArchived: period.is_archived,
+          createdBy: period.created_by,
+          createdAt: period.created_at
+        });
+      });
+
+      // Convert to AcademicYear format
+      const academicYears: AcademicYear[] = [];
+      let yearCounter = 1;
+
+      Array.from(yearMap.entries()).forEach(([joiningYear, yearPeriods]) => {
+        academicYears.push({
+          id: `year-${joiningYear}`,
+          courseId: courseId,
+          startYear: joiningYear,
+          endYear: joiningYear + 1,
+          year: yearCounter++,
+          isActive: joiningYear === new Date().getFullYear(), // Current year is active
+          periods: yearPeriods
+        });
+      });
+
+      // If no academic years exist, create default ones
+      if (academicYears.length === 0) {
+        const currentYear = new Date().getFullYear();
+        for (let i = 0; i < 4; i++) {
+          const year = currentYear - 3 + i;
+          academicYears.push({
+            id: `year-${year}`,
+            courseId: courseId,
+            startYear: year,
+            endYear: year + 1,
+            year: i + 1,
+            isActive: year === currentYear,
+            periods: [
+              {
+                id: `00000000-0000-0000-0000-${year}sem10000`.substring(0, 36),
+                courseId: courseId,
+                joiningYear: year,
+                name: 'First Semester',
+                slug: 'first-semester',
+                sequence: 1,
+                isActive: true,
+                isArchived: false,
+                createdBy: '',
+                createdAt: new Date().toISOString()
+              },
+              {
+                id: `00000000-0000-0000-0000-${year}sem20000`.substring(0, 36),
+                courseId: courseId,
+                joiningYear: year,
+                name: 'Second Semester',
+                slug: 'second-semester',
+                sequence: 2,
+                isActive: true,
+                isArchived: false,
+                createdBy: '',
+                createdAt: new Date().toISOString()
+              }
+            ]
+          });
+        }
+      }
+
+      return academicYears;
+    } catch (error) {
+      console.error('Get academic years error:', error);
+      return [];
+    }
+  }
+
+  static async getAvailableGroups(courseId: string, periodId?: string, joiningYear?: number): Promise<string[]> {
+    try {
+      // In the simplified schema, groups are just strings in student_academic_info
+      // We'll return a default set of groups
+      const defaultGroups = ['Group A', 'Group B', 'Group C', 'Group D', 'Group E'];
+
+      let actualCourseId = courseId;
+
+      // If courseId is not a UUID, try to find the course by code first
+      if (!this.isValidUUID(courseId)) {
+        const course = await this.getCourseByCode(courseId);
+        if (course) {
+          actualCourseId = course.id;
+        }
+      }
+
+      // Try to get existing groups from student academic info
+      let query = supabase
+        .from('student_academic_info')
+        .select('group_name')
+        .eq('course_id', actualCourseId);
+
+      if (joiningYear) {
+        query = query.eq('joining_year', joiningYear);
+      }
+
+      const { data, error } = await query;
+
+      if (error) throw error;
+
+      // Extract unique group names
+      const existingGroups = data?.map((item: any) => item.group_name).filter(Boolean) || [];
+      const uniqueGroups = Array.from(new Set([...existingGroups, ...defaultGroups]));
+
+      return uniqueGroups;
+    } catch (error) {
+      console.error('Get available groups error:', error);
+      return ['Group A', 'Group B', 'Group C', 'Group D', 'Group E'];
+    }
+  }
+
+  static async getAcademicConfig(courseId: string): Promise<any> {
+    try {
+      // For compatibility with old components, return basic config
+      let course = null;
+
+      // Try to get course by ID (UUID) first
+      if (this.isValidUUID(courseId)) {
+        course = await this.getCourseById(courseId);
+      }
+
+      // If not found, try to get by code (for backward compatibility)
+      if (!course) {
+        course = await this.getCourseByCode(courseId);
+      }
+
+      if (!course) return null;
+
+      return {
+        id: courseId,
+        courseId: courseId,
+        institutionId: 'default',
+        name: course.name,
+        type: 'SEMESTER' as const,
+        numberOfPeriods: 2,
+        periodNames: ['First Semester', 'Second Semester'],
+        startMonth: 8, // August
+        academicYearStartMonth: 8, // August
+        hasGroups: false, // Simplified - no complex groups
+        groupLabel: 'Group'
+      };
+    } catch (error) {
+      console.error('Get academic config error:', error);
+      return null;
+    }
+  }
+
+  // ── Utility Functions ────────────────────────────────────────────────────
+
+  static isValidUUID(uuid: string): boolean {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid);
+  }
+
+  static resolveCourseUuid(courseCode: string): string | null {
+    // In the new schema, course codes are simple strings
+    // This function might not be needed anymore
+    return courseCode;
   }
 }
-
-export default AcademicConfigService
