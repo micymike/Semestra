@@ -190,7 +190,7 @@ export class AcademicConfigService {
     try {
       const { data, error } = await supabase
         .from('academic_periods')
-        .insert({
+        .upsert({
           course_id: courseId,
           joining_year: joiningYear,
           name,
@@ -200,7 +200,10 @@ export class AcademicConfigService {
           end_date: endDate,
           is_active: true,
           is_archived: false,
-          created_by: createdBy
+          created_by: createdBy,
+          updated_at: new Date().toISOString()
+        }, {
+          onConflict: 'course_id,joining_year,slug'
         })
         .select('*')
         .single();
@@ -208,7 +211,7 @@ export class AcademicConfigService {
       if (error) throw error;
       return data;
     } catch (error) {
-      console.error('Create academic period error:', error);
+      console.error('Create/Update academic period error:', error);
       return null;
     }
   }
@@ -228,6 +231,27 @@ export class AcademicConfigService {
       return true;
     } catch (error) {
       console.error('Archive academic period error:', error);
+      return false;
+    }
+  }
+
+  static async archiveOtherActivePeriods(courseId: string, joiningYear: number, currentPeriodId: string): Promise<boolean> {
+    try {
+      const { error } = await supabase
+        .from('academic_periods')
+        .update({
+          is_active: false,
+          is_archived: true,
+          updated_at: new Date().toISOString()
+        })
+        .eq('course_id', courseId)
+        .eq('joining_year', joiningYear)
+        .neq('id', currentPeriodId);
+
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Archive other periods error:', error);
       return false;
     }
   }
@@ -264,6 +288,55 @@ export class AcademicConfigService {
       return true;
     } catch (error) {
       console.error('❌ Save student academic info error:', error);
+      return false;
+    }
+  }
+
+  static async updateCohortCurrentYear(courseId: string, joiningYear: number, newYear: number): Promise<boolean> {
+    try {
+      const { error } = await supabase
+        .from('student_academic_info')
+        .update({ current_year: newYear, updated_at: new Date().toISOString() })
+        .eq('course_id', courseId)
+        .eq('joining_year', joiningYear);
+
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Update cohort current year error:', error);
+      return false;
+    }
+  }
+
+  static async updateCohortGroupName(courseId: string, joiningYear: number, oldGroup: string, newGroup: string): Promise<boolean> {
+    try {
+      const { error } = await supabase
+        .from('student_academic_info')
+        .update({ group_name: newGroup, updated_at: new Date().toISOString() })
+        .eq('course_id', courseId)
+        .eq('joining_year', joiningYear)
+        .eq('group_name', oldGroup);
+
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Update cohort group name error:', error);
+      return false;
+    }
+  }
+
+  static async updateCohortCurrentPeriod(courseId: string, joiningYear: number, periodId: string): Promise<boolean> {
+    try {
+      const { error } = await supabase
+        .from('student_academic_info')
+        .update({ current_period_id: periodId, updated_at: new Date().toISOString() })
+        .eq('course_id', courseId)
+        .eq('joining_year', joiningYear);
+
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Update cohort current period error:', error);
       return false;
     }
   }

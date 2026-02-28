@@ -15,6 +15,7 @@ interface OnboardingContextType {
   refreshCourse: () => void;
   switchCourse: (courseId: string) => Promise<void>;
   availableCourses: Course[];
+  userRole: 'student' | 'lecturer' | 'class_rep' | 'admin';
 }
 
 const OnboardingContext = createContext<OnboardingContextType | undefined>(undefined);
@@ -30,6 +31,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [academicInfo, setAcademicInfo] = useState<StudentAcademicInfo | null>(null);
   const [availableCourses, setAvailableCourses] = useState<Course[]>([]);
+  const [userRole, setUserRole] = useState<'student' | 'lecturer' | 'class_rep' | 'admin'>('student');
 
   const loadUserData = useCallback(async () => {
     try {
@@ -83,10 +85,10 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
           const mappedInfo: StudentAcademicInfo = {
             joiningYear: info.joiningYear,
             currentYear: info.currentYear,
-            currentPeriodId: (info as any).currentPeriodId,
+            currentPeriodId: info.currentPeriodId,
             currentPeriod: info.currentPeriod,
             selectedAcademicYear: info.selectedAcademicYear,
-            selectedGroup: (info as any).groupName || (info as any).selectedGroup || 'General Class',
+            selectedGroup: info.groupName || (info as any).selectedGroup || 'General Class',
             course: {
               id: info.course.id,
               name: info.course.name,
@@ -101,6 +103,11 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
             department: (info.course as any).department || (cachedInfo?.course as any)?.department || 'Department',
             duration: info.course.duration,
           });
+          
+          if (onboardingStatus.userProfile?.role) {
+            setUserRole(onboardingStatus.userProfile.role as any);
+          }
+          
           await storage.saveData('ACADEMIC_INFO', mappedInfo);
         }
         setShowOnboarding(false);
@@ -215,6 +222,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     refreshCourse,
     switchCourse,
     availableCourses,
+    userRole,
   }), [
     isLoading,
     showOnboarding,
@@ -223,7 +231,8 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     completeOnboarding,
     refreshCourse,
     switchCourse,
-    availableCourses
+    availableCourses,
+    userRole,
   ]);
 
   return (
