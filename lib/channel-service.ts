@@ -12,6 +12,7 @@ export interface Announcement {
     authorName?: string
     priority: number
     isPinned: boolean
+    imageUrl?: string
     createdAt: string
     updatedAt: string
 }
@@ -25,6 +26,7 @@ export interface CreateAnnouncementDTO {
     channelId?: string
     priority?: number
     isPinned?: boolean
+    imageUrl?: string
 }
 
 export class ChannelService {
@@ -86,6 +88,7 @@ export class ChannelService {
                 authorName: item.author?.full_name || 'Anonymous',
                 priority: item.priority,
                 isPinned: item.is_pinned,
+                imageUrl: item.image_url,
                 createdAt: item.created_at,
                 updatedAt: item.updated_at
             }))
@@ -114,7 +117,8 @@ export class ChannelService {
                     channel_id: announcement.channelId,
                     author_id: user.id,
                     priority: announcement.priority || 0,
-                    is_pinned: announcement.isPinned || false
+                    is_pinned: announcement.isPinned || false,
+                    image_url: announcement.imageUrl
                 })
                 .select()
                 .single()
@@ -133,12 +137,56 @@ export class ChannelService {
                 authorName: user.user_metadata?.full_name || 'Me',
                 priority: data.priority,
                 isPinned: data.is_pinned,
+                imageUrl: data.image_url,
                 createdAt: data.created_at,
                 updatedAt: data.updated_at
             }
         } catch (error) {
             console.error('Error creating announcement:', error)
             return null
+        }
+    }
+
+    /**
+     * Update an announcement
+     */
+    static async updateAnnouncement(id: string, updates: Partial<CreateAnnouncementDTO>): Promise<boolean> {
+        try {
+            const { error } = await supabase
+                .from('announcements')
+                .update({
+                    title: updates.title,
+                    content: updates.content,
+                    priority: updates.priority,
+                    is_pinned: updates.isPinned,
+                    image_url: updates.imageUrl,
+                    updated_at: new Date().toISOString()
+                })
+                .eq('id', id)
+
+            if (error) throw error
+            return true
+        } catch (error) {
+            console.error('Error updating announcement:', error)
+            return false
+        }
+    }
+
+    /**
+     * Delete an announcement
+     */
+    static async deleteAnnouncement(id: string): Promise<boolean> {
+        try {
+            const { error } = await supabase
+                .from('announcements')
+                .delete()
+                .eq('id', id)
+
+            if (error) throw error
+            return true
+        } catch (error) {
+            console.error('Error deleting announcement:', error)
+            return false
         }
     }
 }
