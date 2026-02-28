@@ -16,6 +16,8 @@ interface OnboardingContextType {
   switchCourse: (courseId: string) => Promise<void>;
   availableCourses: Course[];
   userRole: 'student' | 'lecturer' | 'class_rep' | 'admin';
+  viewingPeriodId: string | null;
+  setViewingPeriodId: (id: string | null) => void;
 }
 
 const OnboardingContext = createContext<OnboardingContextType | undefined>(undefined);
@@ -32,6 +34,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
   const [academicInfo, setAcademicInfo] = useState<StudentAcademicInfo | null>(null);
   const [availableCourses, setAvailableCourses] = useState<Course[]>([]);
   const [userRole, setUserRole] = useState<'student' | 'lecturer' | 'class_rep' | 'admin'>('student');
+  const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
 
   const loadUserData = useCallback(async () => {
     try {
@@ -223,6 +226,8 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     switchCourse,
     availableCourses,
     userRole,
+    viewingPeriodId,
+    setViewingPeriodId,
   }), [
     isLoading,
     showOnboarding,
@@ -233,6 +238,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     switchCourse,
     availableCourses,
     userRole,
+    viewingPeriodId,
   ]);
 
   return (

@@ -2,20 +2,21 @@ import { UnitAITab } from '@/components/tabs/unit-ai-tab';
 import { UnitBulletinTab } from '@/components/tabs/unit-bulletin-tab';
 import { VaultTab } from '@/components/tabs/vault-tab';
 import { useAuth } from '@/contexts/auth-context';
+import { useOnboarding } from '@/contexts/onboarding-context';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
-    ActivityIndicator,
-    Animated,
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Animated,
+  Dimensions,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -41,6 +42,7 @@ type AcademicInfo = {
 
 function useUserUnits() {
   const { user } = useAuth();
+  const { viewingPeriodId } = useOnboarding();
   const [units, setUnits] = useState<Unit[]>([]);
   const [academicInfo, setAcademicInfo] = useState<AcademicInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -48,10 +50,10 @@ function useUserUnits() {
 
   useEffect(() => {
     if (!user) return;
-    loadData(user.id);
-  }, [user]);
+    loadData(user.id, viewingPeriodId);
+  }, [user, viewingPeriodId]);
 
-  const loadData = async (userId: string) => {
+  const loadData = async (userId: string, targetPeriodId: string | null) => {
     try {
       setLoading(true);
       setError(null);
@@ -109,19 +111,28 @@ function useUserUnits() {
         }
       }
 
+      const activePeriodId = targetPeriodId || periodId;
+      
+      // Fetch period name for display if viewing archive
+      let activePeriodName = periodName;
+      if (targetPeriodId && targetPeriodId !== periodId) {
+        const { data: p } = await supabase.from('academic_periods').select('name').eq('id', targetPeriodId).maybeSingle();
+        activePeriodName = p?.name || 'Archive';
+      }
+
       const newInfo = {
         courseId: info.course_id,
         courseName: courseName,
         currentYear: info.current_year,
         joiningYear: info.joining_year,
-        periodId,
-        periodName,
+        periodId: activePeriodId,
+        periodName: activePeriodName,
       };
       setAcademicInfo(newInfo);
 
       // 3. Fetch units for this course + period
       let fetchedUnits = [];
-      if (!periodId) {
+      if (!activePeriodId) {
         // No period yet — show all units for the course
         const { data: allUnits, error: unitErr } = await supabase
           .from('units')
@@ -136,7 +147,7 @@ function useUserUnits() {
           .from('units')
           .select('id, name, code')
           .eq('course_id', info.course_id)
-          .eq('period_id', periodId)
+          .eq('period_id', activePeriodId)
           .order('code');
 
         if (unitErr) throw unitErr;
@@ -168,7 +179,7 @@ function useUserUnits() {
   };
 
   const refresh = () => {
-    if (user) loadData(user.id);
+    if (user) loadData(user.id, viewingPeriodId);
   };
 
   return { units, academicInfo, loading, error, refresh };
@@ -193,6 +204,7 @@ function FadeIn({ delay = 0, children, style }: { delay?: number; children: Reac
 function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void }) {
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const { units, academicInfo, loading, error, refresh } = useUserUnits();
+  const { viewingPeriodId, setViewingPeriodId } = useOnboarding();
 
   const periodLabel = academicInfo?.periodName
     ? `${academicInfo.periodName.toUpperCase()} · YEAR ${academicInfo.currentYear}`
@@ -212,22 +224,35 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <FadeIn delay={0} style={styles.header}>
-            {periodLabel ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>◈ {periodLabel}</Text>
-              </View>
-            ) : null}
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <View style={{ flex: 1 }}>
+                {periodLabel ? (
+                  <View style={styles.badge}>
+                    <Text style={styles.badgeText}>◈ {periodLabel}</Text>
+                  </View>
+                ) : null}
 
-            <Text style={styles.title}>
-              {academicInfo?.courseName ?? 'My Units'}
-            </Text>
+                <Text style={styles.title}>
+                  {academicInfo?.courseName ?? 'My Units'}
+                </Text>
+              </View>
+
+              {viewingPeriodId && (
+                <TouchableOpacity 
+                   style={styles.archiveBadge}
+                   onPress={() => setViewingPeriodId(null)}
+                >
+                  <Text style={styles.archiveBadgeText}>EXIT ARCHIVE ✕</Text>
+                </TouchableOpacity>
+              )}
+            </View>
             <View style={styles.titleLine} />
             <Text style={styles.subtitle}>
               {loading
                 ? 'Loading units...'
                 : error
                 ? error
-                : `${units.length} unit${units.length !== 1 ? 's' : ''} this semester`}
+                : `${units.length} unit${units.length !== 1 ? 's' : ''} for this period`}
             </Text>
           </FadeIn>
 
@@ -394,4 +419,6 @@ const styles = StyleSheet.create({
   dashUnitName: { fontSize: 32, fontWeight: '900', color: '#ffffff', letterSpacing: -0.8, lineHeight: 36, marginBottom: 12, paddingHorizontal: 20 },
   unitLine: { width: 36, height: 2, backgroundColor: '#10b981', marginBottom: 8, marginHorizontal: 20 },
   unitSub: { fontSize: 11, color: '#4a4a4a', letterSpacing: 1.5, textTransform: 'uppercase', paddingHorizontal: 20, marginBottom: 4 },
+  archiveBadge: { backgroundColor: '#ef444420', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 4, borderWidth: 1, borderColor: '#ef444440' },
+  archiveBadgeText: { color: '#ef4444', fontSize: 9, fontWeight: '800', letterSpacing: 1 },
 });
