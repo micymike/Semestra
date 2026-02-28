@@ -27,6 +27,7 @@ export interface UserProfile {
 export interface AcademicInfo {
   joiningYear: number
   currentYear: number
+  currentPeriodId?: string
   currentPeriod: string
   selectedAcademicYear: string
   groupName?: string
@@ -97,6 +98,9 @@ export class OnboardingService {
           course_name,
           courses (
             name
+          ),
+          current_period:academic_periods!current_period_id (
+            name
           )
         `)
         .eq('user_id', userId)
@@ -153,14 +157,15 @@ export class OnboardingService {
           id: user.id,
           fullName: user.user_metadata?.full_name || user.email?.split('@')[0] || '',
           email: user.email || '',
-          role: user.user_metadata?.role || 'student',
+          role: (enrollmentData?.role as any) || user.user_metadata?.role || 'student',
           bio: user.user_metadata?.bio
         } : null,
         academicInfo: (academicData as any) ? {
           joiningYear: (academicData as any).joining_year || new Date().getFullYear(),
           currentYear: (academicData as any).current_year || new Date().getFullYear(),
-          currentPeriod: (academicData as any).current_period || 'Semester 1',
-          selectedAcademicYear: (academicData as any).selected_academic_year || new Date().getFullYear().toString(),
+          currentPeriodId: (academicData as any).current_period_id,
+          currentPeriod: (academicData as any).current_period?.name || 'Semester 1',
+          selectedAcademicYear: (academicData as any).selected_academic_year || (academicData as any).joining_year?.toString() || new Date().getFullYear().toString(),
           groupName: (academicData as any).group_name || undefined,
           course: {
             id: (academicData as any).course_id || 'default-course',
