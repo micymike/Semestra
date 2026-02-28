@@ -1,6 +1,9 @@
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
 import { Announcement, ChannelService } from '@/lib/channel-service';
+import { supabase } from '@/lib/supabase-client';
+import * as DocumentPicker from 'expo-document-picker';
+import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -18,7 +21,7 @@ import {
 
 export function UnitBulletinTab({ unitId }: { unitId: string }) {
   const { role, user } = useAuth();
-  const { academicInfo } = useOnboarding();
+  const { academicInfo, viewingPeriodId } = useOnboarding();
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -29,7 +32,11 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
   const [newTitle, setNewTitle] = useState('');
   const [newContent, setNewContent] = useState('');
   const [isPinned, setIsPinned] = useState(false);
+  const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
 
   const fetchAnnouncements = useCallback(async () => {
     try {
@@ -60,7 +67,82 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
     fetchAnnouncements();
   };
 
-  const handleAddAnnouncement = async () => {
+  const handlePickImage = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: 'image/*',
+        copyToCacheDirectory: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        uploadImage(asset);
+      }
+    } catch (err) {
+      console.error('Error picking image:', err);
+      Alert.alert('Error', 'Failed to pick image.');
+    }
+  };
+
+  const uploadImage = async (asset: any) => {
+    if (!academicInfo?.course?.id) return;
+    
+    try {
+      setIsSubmitting(true);
+      setUploadProgress(0.1);
+      
+      // We'll use a simplified version of BaasService.uploadFile for Cloudinary specifically
+      // but without necessarily creating a 'files' record if we just want the URL
+      
+      // 1. Get signed params (we'll re-use BaaS logic if exposed, otherwise fetch directly)
+      const { data: uploadParams, error: paramError } = await supabase.functions.invoke('generate-upload-params', {
+        body: {
+          unitId: unitId,
+          fileName: asset.name,
+          fileType: asset.mimeType || 'image/jpeg',
+          category: 'ANNOUNCEMENT'
+        }
+      });
+
+      if (paramError) throw paramError;
+
+      const formData = new FormData();
+      formData.append('file', {
+        uri: asset.uri,
+        type: asset.mimeType || 'image/jpeg',
+        name: asset.name,
+      } as any);
+
+      Object.entries(uploadParams.params).forEach(([key, value]) => {
+        formData.append(key, value as string);
+      });
+
+      formData.append('api_key', uploadParams.apiKey);
+      formData.append('signature', uploadParams.signature);
+
+      const response = await fetch(uploadParams.uploadUrl, {
+        method: 'POST',
+        body: formData,
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'multipart/form-data',
+        },
+      });
+
+      if (!response.ok) throw new Error('Cloudinary upload failed');
+
+      const cloudinaryData = await response.json();
+      setImageUrl(cloudinaryData.secure_url);
+      setUploadProgress(1);
+    } catch (err) {
+      console.error('Upload failed:', err);
+      Alert.alert('Upload Error', 'Failed to upload image to cloud.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handlePostAnnouncement = async () => {
     if (!newTitle.trim() || !newContent.trim()) {
       Alert.alert('Error', 'Please provide both a title and content.');
       return;
@@ -73,31 +155,98 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
 
     try {
       setIsSubmitting(true);
-      const result = await ChannelService.createAnnouncement({
-        title: newTitle,
-        content: newContent,
-        courseId: academicInfo.course.id,
-        unitId: unitId,
-        periodId: academicInfo.currentPeriodId,
-        isPinned: isPinned,
-        priority: isPinned ? 1 : 0
-      });
+      
+      if (editingAnnouncement) {
+        // Update logic
+        const success = await ChannelService.updateAnnouncement(editingAnnouncement.id, {
+          title: newTitle,
+          content: newContent,
+          isPinned: isPinned,
+          imageUrl: imageUrl,
+          priority: isPinned ? 1 : 0
+        });
 
-      if (result) {
-        setAnnouncements(prev => [result, ...prev]);
-        setShowAddModal(false);
-        setNewTitle('');
-        setNewContent('');
-        setIsPinned(false);
+        if (success) {
+          setAnnouncements(prev => prev.map(a => a.id === editingAnnouncement.id ? {
+            ...a,
+            title: newTitle,
+            content: newContent,
+            isPinned: isPinned,
+            imageUrl: imageUrl,
+            priority: isPinned ? 1 : 0,
+            updatedAt: new Date().toISOString()
+          } : a));
+          closeModal();
+        } else {
+          Alert.alert('Error', 'Failed to update announcement.');
+        }
       } else {
-        Alert.alert('Error', 'Failed to create announcement.');
+        // Create logic
+        const result = await ChannelService.createAnnouncement({
+          title: newTitle,
+          content: newContent,
+          courseId: academicInfo.course.id,
+          unitId: unitId,
+          periodId: viewingPeriodId || academicInfo.currentPeriodId,
+          isPinned: isPinned,
+          imageUrl: imageUrl,
+          priority: isPinned ? 1 : 0
+        });
+
+        if (result) {
+          setAnnouncements(prev => [result, ...prev]);
+          closeModal();
+        } else {
+          Alert.alert('Error', 'Failed to create announcement.');
+        }
       }
     } catch (error) {
-      console.error('Error creating announcement:', error);
+      console.error('Error handling announcement:', error);
       Alert.alert('Error', 'An unexpected error occurred.');
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleDeleteAnnouncement = (id: string) => {
+    Alert.alert(
+      'Delete Announcement',
+      'Are you sure you want to remove this announcement?',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { 
+          text: 'Delete', 
+          style: 'destructive',
+          onPress: async () => {
+            const success = await ChannelService.deleteAnnouncement(id);
+            if (success) {
+              setAnnouncements(prev => prev.filter(a => a.id !== id));
+            } else {
+              Alert.alert('Error', 'Failed to delete announcement.');
+            }
+          }
+        }
+      ]
+    );
+  };
+
+  const openEditModal = (item: Announcement) => {
+    setEditingAnnouncement(item);
+    setNewTitle(item.title);
+    setNewContent(item.content);
+    setIsPinned(item.isPinned);
+    setImageUrl(item.imageUrl);
+    setShowAddModal(true);
+  };
+
+  const closeModal = () => {
+    setShowAddModal(false);
+    setEditingAnnouncement(null);
+    setNewTitle('');
+    setNewContent('');
+    setIsPinned(false);
+    setImageUrl(undefined);
+    setUploadProgress(0);
   };
 
   const getPriorityColor = (priority: number) => {
@@ -140,18 +289,48 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
             ) : (
               announcements.map((item) => (
                 <View key={item.id} style={[styles.notificationCard, item.isPinned && styles.pinnedCard]}>
-                  {item.isPinned && (
-                    <View style={styles.pinnedBadge}>
-                      <Text style={styles.pinnedText}>PINNED</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                    <View style={{ flex: 1 }}>
+                      {item.isPinned && (
+                        <View style={styles.pinnedBadge}>
+                          <Text style={styles.pinnedText}>PINNED</Text>
+                        </View>
+                      )}
+                      <View style={styles.notificationHeader}>
+                        <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(item.priority) }]} />
+                        <Text style={styles.notificationTitle}>{item.title}</Text>
+                      </View>
                     </View>
-                  )}
-                  <View style={styles.notificationHeader}>
-                    <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(item.priority) }]} />
-                    <Text style={styles.notificationTitle}>{item.title}</Text>
+
+                    {isClassRep && (
+                      <View style={styles.adminActions}>
+                        <TouchableOpacity onPress={() => openEditModal(item)} style={styles.actionBtn}>
+                          <Text style={styles.actionIcon}>✎</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => handleDeleteAnnouncement(item.id)} style={[styles.actionBtn, styles.deleteBtn]}>
+                          <Text style={[styles.actionIcon, { color: '#ef4444' }]}>✕</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
+
                   <Text style={styles.authorText}>
                     By {item.authorName} • {formatTimestamp(item.createdAt)}
                   </Text>
+                  
+                  {item.imageUrl && (
+                    <TouchableOpacity 
+                      activeOpacity={0.9} 
+                      onPress={() => setFullscreenImage(item.imageUrl!)}
+                    >
+                      <Image 
+                        source={{ uri: item.imageUrl }} 
+                        style={styles.announcementImage}
+                        contentFit="cover"
+                      />
+                    </TouchableOpacity>
+                  )}
+
                   <Text style={styles.notificationContent}>{item.content}</Text>
                 </View>
               ))
@@ -176,11 +355,13 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
         visible={showAddModal}
         animationType="slide"
         transparent={true}
-        onRequestClose={() => setShowAddModal(false)}
+        onRequestClose={closeModal}
       >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Share Announcement</Text>
+            <Text style={styles.modalTitle}>
+              {editingAnnouncement ? 'Edit Announcement' : 'Share Announcement'}
+            </Text>
             
             <Text style={styles.label}>TITLE</Text>
             <TextInput
@@ -202,6 +383,29 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
               onChangeText={setNewContent}
             />
 
+            <Text style={styles.label}>ATTACHMENT</Text>
+            {imageUrl ? (
+              <View style={styles.imagePreviewWrap}>
+                <Image source={{ uri: imageUrl }} style={styles.imagePreview} />
+                <TouchableOpacity 
+                  style={styles.removeImageBtn} 
+                  onPress={() => setImageUrl(undefined)}
+                >
+                  <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>REMOVE</Text>
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <TouchableOpacity 
+                style={styles.imagePickerBtn} 
+                onPress={handlePickImage}
+                disabled={isSubmitting}
+              >
+                <Text style={styles.imagePickerBtnText}>
+                  {isSubmitting && uploadProgress > 0 ? 'UPLOADING...' : '+ UPLOAD PICTURE'}
+                </Text>
+              </TouchableOpacity>
+            )}
+
             <TouchableOpacity 
               style={styles.checkboxContainer}
               onPress={() => setIsPinned(!isPinned)}
@@ -215,7 +419,7 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
             <View style={styles.modalButtons}>
               <TouchableOpacity 
                 style={[styles.modalButton, styles.cancelButton]} 
-                onPress={() => setShowAddModal(false)}
+                onPress={closeModal}
                 disabled={isSubmitting}
               >
                 <Text style={styles.cancelButtonText}>CANCEL</Text>
@@ -223,17 +427,43 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
               
               <TouchableOpacity 
                 style={[styles.modalButton, styles.submitButton]} 
-                onPress={handleAddAnnouncement}
+                onPress={handlePostAnnouncement}
                 disabled={isSubmitting}
               >
-                {isSubmitting ? (
+                {isSubmitting && !imageUrl ? (
                   <ActivityIndicator size="small" color="#000000" />
                 ) : (
-                  <Text style={styles.submitButtonText}>POST</Text>
+                  <Text style={styles.submitButtonText}>
+                    {editingAnnouncement ? 'UPDATE' : 'POST'}
+                  </Text>
                 )}
               </TouchableOpacity>
             </View>
           </View>
+        </View>
+      </Modal>
+
+      {/* Fullscreen Image Modal */}
+      <Modal
+        visible={!!fullscreenImage}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => setFullscreenImage(null)}
+      >
+        <View style={styles.fullscreenModal}>
+          <TouchableOpacity 
+            style={styles.closeFullscreenBtn}
+            onPress={() => setFullscreenImage(null)}
+          >
+            <Text style={styles.closeFullscreenText}>✕ CLOSE</Text>
+          </TouchableOpacity>
+          {fullscreenImage && (
+            <Image 
+              source={{ uri: fullscreenImage }} 
+              style={styles.fullscreenImageOverlay}
+              contentFit="contain"
+            />
+          )}
         </View>
       </Modal>
     </View>
@@ -263,6 +493,11 @@ const styles = StyleSheet.create({
   emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
   emptyText: { color: '#4a4a4a', fontSize: 16, fontWeight: '700', marginBottom: 8 },
   emptySubtext: { color: '#2a2a2a', fontSize: 13, textAlign: 'center' },
+  adminActions: { flexDirection: 'row', gap: 8 },
+  actionBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#111', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#222' },
+  deleteBtn: { borderColor: '#ef444430' },
+  actionIcon: { fontSize: 14, color: '#10b981' },
+  announcementImage: { width: '100%', height: 180, borderRadius: 8, marginTop: 12, marginBottom: 12, backgroundColor: '#050505' },
   fab: {
     position: 'absolute',
     bottom: 24,
@@ -305,7 +540,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     marginBottom: 20,
   },
-  textArea: { height: 120, textAlignVertical: 'top' },
+  textArea: { height: 100, textAlignVertical: 'top' },
+  imagePreviewWrap: { marginBottom: 20, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: '#1e1e1e' },
+  imagePreview: { width: '100%', height: 120 },
+  removeImageBtn: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(239, 68, 68, 0.8)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4 },
+  imagePickerBtn: { height: 48, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#10b981', alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
+  imagePickerBtnText: { color: '#10b981', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
   checkboxContainer: { flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
   checkbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1, borderColor: '#1e1e1e', marginRight: 12, alignItems: 'center', justifyContent: 'center' },
   checkboxActive: { backgroundColor: '#10b981', borderColor: '#10b981' },
@@ -317,4 +557,8 @@ const styles = StyleSheet.create({
   cancelButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   submitButton: { backgroundColor: '#10b981' },
   submitButtonText: { color: '#000000', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  fullscreenModal: { flex: 1, backgroundColor: '#000000', justifyContent: 'center', alignItems: 'center' },
+  fullscreenImageOverlay: { width: '100%', height: '100%' },
+  closeFullscreenBtn: { position: 'absolute', top: 40, right: 20, zIndex: 10, backgroundColor: 'rgba(20, 20, 20, 0.8)', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 30, borderWidth: 1, borderColor: '#333' },
+  closeFullscreenText: { color: '#ffffff', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
 });

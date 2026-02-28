@@ -10,11 +10,14 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Dimensions,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -205,12 +208,57 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const { units, academicInfo, loading, error, refresh } = useUserUnits();
   const { viewingPeriodId, setViewingPeriodId } = useOnboarding();
+  const { role } = useAuth();
+  
+  const [showAddModal, setShowAddModal] = useState(false);
+  const [newUnitName, setNewUnitName] = useState('');
+  const [newUnitCode, setNewUnitCode] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const periodLabel = academicInfo?.periodName
     ? `${academicInfo.periodName.toUpperCase()} · YEAR ${academicInfo.currentYear}`
     : academicInfo
     ? `YEAR ${academicInfo.currentYear}`
     : '';
+
+  const isClassRep = role?.toLowerCase() === 'class_rep' || role?.toUpperCase() === 'CLASS_REP';
+
+  const handleCreateUnit = async () => {
+    if (!newUnitName.trim() || !newUnitCode.trim()) {
+      Alert.alert('Error', 'Please provide both a name and a code.');
+      return;
+    }
+    
+    if (!academicInfo?.courseId || !academicInfo?.periodId) {
+      Alert.alert('Error', 'Missing academic context (course or period).');
+      return;
+    }
+
+    try {
+      setIsSubmitting(true);
+      const { data, error } = await supabase
+        .from('units')
+        .insert({
+          name: newUnitName,
+          code: newUnitCode.toUpperCase(),
+          course_id: academicInfo.courseId,
+          period_id: academicInfo.periodId
+        })
+        .select()
+        .single();
+        
+      if (error) throw error;
+      
+      setShowAddModal(false);
+      setNewUnitName('');
+      setNewUnitCode('');
+      refresh();
+    } catch (err: any) {
+      Alert.alert('Error', err.message || 'Failed to create unit.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -303,9 +351,74 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             </FadeIn>
           )}
 
-          <View style={{ height: 48 }} />
+          <View style={{ height: 100 }} />
         </ScrollView>
       </LinearGradient>
+
+      {isClassRep && (
+        <TouchableOpacity 
+          style={styles.fab} 
+          onPress={() => setShowAddModal(true)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.fabIcon}>+</Text>
+        </TouchableOpacity>
+      )}
+
+      {/* Add Unit Modal */}
+      <Modal
+        visible={showAddModal}
+        animationType="slide"
+        transparent={true}
+        onRequestClose={() => setShowAddModal(false)}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalContent}>
+            <Text style={styles.modalTitle}>Create New Unit</Text>
+            
+            <Text style={styles.label}>UNIT CODE</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g., CSC 111"
+              placeholderTextColor="#3a3a3a"
+              value={newUnitCode}
+              onChangeText={setNewUnitCode}
+              autoCapitalize="characters"
+            />
+
+            <Text style={styles.label}>UNIT NAME</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g., Introduction to Programming"
+              placeholderTextColor="#3a3a3a"
+              value={newUnitName}
+              onChangeText={setNewUnitName}
+            />
+
+            <View style={styles.modalButtons}>
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.cancelButton]} 
+                onPress={() => setShowAddModal(false)}
+                disabled={isSubmitting}
+              >
+                <Text style={styles.cancelButtonText}>CANCEL</Text>
+              </TouchableOpacity>
+              
+              <TouchableOpacity 
+                style={[styles.modalButton, styles.submitButton]} 
+                onPress={handleCreateUnit}
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? (
+                  <ActivityIndicator size="small" color="#000000" />
+                ) : (
+                  <Text style={styles.submitButtonText}>CREATE</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -421,4 +534,18 @@ const styles = StyleSheet.create({
   unitSub: { fontSize: 11, color: '#4a4a4a', letterSpacing: 1.5, textTransform: 'uppercase', paddingHorizontal: 20, marginBottom: 4 },
   archiveBadge: { backgroundColor: '#ef444420', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 4, borderWidth: 1, borderColor: '#ef444440' },
   archiveBadgeText: { color: '#ef4444', fontSize: 9, fontWeight: '800', letterSpacing: 1 },
+  // Modal & FAB styles
+  fab: { position: 'absolute', bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: '#10b981', alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: '#000', shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 3.84 },
+  fabIcon: { fontSize: 24, color: '#000000', fontWeight: 'bold' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'flex-end' },
+  modalContent: { backgroundColor: '#0a0a0a', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24, borderTopWidth: 1, borderTopColor: '#1e1e1e' },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 24, letterSpacing: -0.5 },
+  label: { fontSize: 10, fontWeight: '700', color: '#10b981', marginBottom: 8, letterSpacing: 1.5 },
+  input: { backgroundColor: '#050505', borderRadius: 8, borderWidth: 1, borderColor: '#1e1e1e', padding: 12, color: '#ffffff', fontSize: 14, marginBottom: 20 },
+  modalButtons: { flexDirection: 'row', gap: 12 },
+  modalButton: { flex: 1, height: 48, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  cancelButton: { backgroundColor: '#1e1e1e' },
+  cancelButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  submitButton: { backgroundColor: '#10b981' },
+  submitButtonText: { color: '#000000', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
 });
