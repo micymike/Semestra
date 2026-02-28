@@ -177,6 +177,23 @@ export class AcademicConfigService {
     }
   }
 
+  static async getAllAcademicPeriods(courseId: string, joiningYear: number): Promise<AcademicPeriod[]> {
+    try {
+      const { data, error } = await supabase
+        .from('academic_periods')
+        .select('*')
+        .eq('course_id', courseId)
+        .eq('joining_year', joiningYear)
+        .order('sequence', { ascending: false });
+
+      if (error) throw error;
+      return data || [];
+    } catch (error) {
+      console.error('Get all academic periods error:', error);
+      return [];
+    }
+  }
+
   static async createAcademicPeriod(
     courseId: string,
     joiningYear: number,

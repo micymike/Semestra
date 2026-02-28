@@ -98,12 +98,13 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { selectedCourse, academicInfo, switchCourse, completeOnboarding, userRole, refreshCourse } = useOnboarding();
+  const { selectedCourse, academicInfo, switchCourse, completeOnboarding, userRole, refreshCourse, viewingPeriodId, setViewingPeriodId } = useOnboarding();
   const { signOut, user } = useAuth();
   const [showCourseSelection, setShowCourseSelection] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [darkMode, setDarkMode] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [periods, setPeriods] = useState<any[]>([]);
   const [promptVisible, setPromptVisible] = useState(false);
   const [promptTitle, setPromptTitle] = useState('');
   const [promptValue, setPromptValue] = useState('');
@@ -116,8 +117,19 @@ export default function SettingsScreen() {
   const [selectionCallback, setSelectionCallback] = useState<(val: string) => void>(() => {});
 
   React.useEffect(() => {
-    // Data is already loaded from onboarding context
-  }, []);
+    if (academicInfo) {
+      fetchPeriods();
+    }
+  }, [academicInfo]);
+
+  const fetchPeriods = async () => {
+    if (!academicInfo) return;
+    const all = await AcademicConfigService.getAllAcademicPeriods(
+      academicInfo.course.id,
+      academicInfo.joiningYear
+    );
+    setPeriods(all || []);
+  };
 
   const handleLogout = () => {
     Alert.alert('Logout', 'Are you sure you want to logout?', [
@@ -370,6 +382,50 @@ export default function SettingsScreen() {
                   )}
                 </Card>
               )}
+            </View>
+          </FadeIn>
+          {/* Archives */}
+          <FadeIn delay={140}>
+            <View style={s.section}>
+              <SectionLabel text="◈ HISTORICAL ARCHIVES" />
+              <Card>
+                <SettingRow
+                  glyph="◈"
+                  label="Currently Viewing"
+                  sub={viewingPeriodId ? periods.find(p => p.id === viewingPeriodId)?.name || 'Archive' : 'Current Semester'}
+                  right={viewingPeriodId && (
+                    <TouchableOpacity 
+                      style={s.exitArchivePill} 
+                      onPress={() => setViewingPeriodId(null)}
+                    >
+                      <Text style={s.exitArchiveText}>RESET TO CURRENT</Text>
+                    </TouchableOpacity>
+                  )}
+                />
+              </Card>
+              <Text style={s.archiveHint}>Select a previous period to view historical units and resources</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.horizontalPeriods}>
+                {periods.map((p) => (
+                  <TouchableOpacity 
+                    key={p.id}
+                    style={[
+                      s.periodCard,
+                      viewingPeriodId === p.id && s.periodCardActive,
+                      !viewingPeriodId && p.is_active && s.periodCardActive
+                    ]}
+                    onPress={() => setViewingPeriodId(p.is_active ? null : p.id)}
+                  >
+                    <Text style={s.periodYear}>JOINING {academicInfo?.joiningYear}</Text>
+                    <Text style={[
+                      s.periodName,
+                      (viewingPeriodId === p.id || (!viewingPeriodId && p.is_active)) && s.periodNameActive
+                    ]}>
+                      {p.name}
+                    </Text>
+                    {p.is_active && <View style={s.activeIndicator} />}
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
             </View>
           </FadeIn>
 
@@ -765,6 +821,29 @@ const s = StyleSheet.create({
   },
   logoutArrow: {
     fontSize: 22, color: 'rgba(239,68,68,0.4)', fontWeight: '300',
+  },
+
+  // Archives
+  exitArchivePill: {
+    paddingHorizontal: 10, paddingVertical: 4,
+    backgroundColor: '#000', borderWidth: 1, borderColor: '#10b981',
+    borderRadius: 2,
+  },
+  exitArchiveText: { fontSize: 8, color: '#10b981', fontWeight: '800' },
+  archiveHint: { fontSize: 10, color: '#333', marginTop: 10, marginBottom: 12, textTransform: 'uppercase', letterSpacing: 1 },
+  horizontalPeriods: { flexDirection: 'row', paddingBottom: 10 },
+  periodCard: {
+    width: 140, padding: 16, backgroundColor: '#080808',
+    borderWidth: 1, borderColor: '#141414', borderRadius: 2,
+    marginRight: 10,
+  },
+  periodCardActive: { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.04)' },
+  periodYear: { fontSize: 8, color: '#333', fontWeight: '800', marginBottom: 4 },
+  periodName: { fontSize: 13, fontWeight: '700', color: '#444' },
+  periodNameActive: { color: '#ffffff' },
+  activeIndicator: { 
+    position: 'absolute', top: 12, right: 12,
+    width: 6, height: 6, borderRadius: 3, backgroundColor: '#10b981'
   },
 
   // Modal / Prompt
