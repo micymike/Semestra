@@ -5,33 +5,27 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "scheme": "semestra",
-    "userInterfaceStyle": "automatic",
-    
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
+    "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.semestra.mobile"
+      "bundleIdentifier": "com.semestra.app"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FF6B35",
-        "foregroundImage": "./assets/images/android-icon-foreground.png"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#000000"
       },
-      "icon": "./assets/images/icon.png",
-      "package": "com.semestra.mobile",
-      "versionCode": 1
+      "package": "com.semestra.app",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
-      "output": "static",
       "favicon": "./assets/favicon.png"
-    },
-    "plugins": [
-      "expo-router",
-      "expo-font"
-    ],
-    "experiments": {
-      "typedRoutes": true,
-      "reactCompiler": true
     }
   }
 }
