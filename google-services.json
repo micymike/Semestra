@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "15295100941",
+    "project_id": "semestra-2026",
+    "storage_bucket": "semestra-2026.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:15295100941:android:c348c958e5646184ab3d44",
+        "android_client_info": {
+          "package_name": "com.semestra.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDaz4Egt9ZzW5r2vxNdZumiZ8HzLO3gmWM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

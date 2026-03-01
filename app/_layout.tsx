@@ -3,9 +3,17 @@ import { OnboardingProvider } from '@/contexts/onboarding-context';
 import { DarkTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { registerAndSavePushToken } from '@/lib/notification-service';
 
 function AppContent() {
   const { user, loading } = useAuth();
+
+  useEffect(() => {
+    if (user) {
+      registerAndSavePushToken();
+    }
+  }, [user]);
 
   // If still loading, show nothing (AuthProvider handles loading state)
   if (loading) {
