@@ -61,39 +61,27 @@ export class BaasService {
 
       console.log('Upload parameters ready for:', fileName)
 
-      // 2. Upload file directly to Cloudinary
-      const formData = new FormData()
-      formData.append('file', {
-        uri,
-        type: mimeType || 'application/octet-stream',
-        name: fileName,
-      } as any)
+      // 2. Upload file directly to S3 / Cloudflare R2 via Presigned URL
+      console.log('Initiating R2 upload to:', uploadParams.uploadUrl)
 
-      Object.entries(uploadParams.params).forEach(([key, value]) => {
-        formData.append(key, value as string)
-      })
+      const localFileResp = await fetch(uri)
+      const blob = await localFileResp.blob()
 
-      formData.append('api_key', uploadParams.apiKey)
-      formData.append('signature', uploadParams.signature)
-
-      console.log('Initiating Cloudinary upload to:', uploadParams.uploadUrl)
       const response = await fetch(uploadParams.uploadUrl, {
-        method: 'POST',
-        body: formData,
+        method: 'PUT',
+        body: blob,
         headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'multipart/form-data',
+          'Content-Type': mimeType || 'application/octet-stream',
         },
       })
 
       if (!response.ok) {
         const errorText = await response.text()
-        console.error('Cloudinary API Error:', errorText)
-        throw new Error(`Cloudinary upload failed: ${errorText}`)
+        console.error('R2 API Error:', errorText)
+        throw new Error(`R2 upload failed: ${response.status} ${errorText}`)
       }
 
-      const cloudinaryResponse = await response.json()
-      console.log('Cloudinary upload successful:', cloudinaryResponse.public_id)
+      console.log('R2 upload successful:', uploadParams.publicId)
 
       // 3. Create database record
       // Get course_id for unitId
@@ -113,11 +101,11 @@ export class BaasService {
           course_id: unitData.course_id,
           uploader_id: user.id,
           title: fileName,
-          file_url: cloudinaryResponse.secure_url,
+          file_url: uploadParams.secureUrl,
           file_type: fileExt.toUpperCase(),
-          file_size: cloudinaryResponse.bytes || size || 0,
+          file_size: size || blob.size || 0,
           category: options.category || this.determineFileCategory(fileName, []),
-          public_id: cloudinaryResponse.public_id,
+          public_id: uploadParams.publicId,
           processing_status: 'pending',
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString()
@@ -129,8 +117,8 @@ export class BaasService {
 
       return {
         fileId: fileRecord.id,
-        fileUrl: cloudinaryResponse.secure_url,
-        publicId: cloudinaryResponse.public_id,
+        fileUrl: uploadParams.secureUrl,
+        publicId: uploadParams.publicId,
         processingStatus: 'pending'
       }
     } catch (error) {

@@ -3,6 +3,8 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { PutObjectCommand, S3Client } from "npm:@aws-sdk/client-s3@3.370.0"
+import { getSignedUrl } from "npm:@aws-sdk/s3-request-presigner@3.370.0"
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -36,15 +38,14 @@ serve(async (req: Request) => {
       )
     }
 
-    // Initialize Supabase admin client (Service Role)
-    const supabaseAdmin = createClient(
+    // Verify user identity by initializing client with their auth header
+    const supabaseClient = createClient(
       Deno.env.get('SUPABASE_URL') ?? '',
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      { global: { headers: { Authorization: authHeader } } }
     )
 
-    // Verify user identity manually with the token
-    const token = authHeader.replace('Bearer ', '')
-    const { data: authData, error: authError } = await supabaseAdmin.auth.getUser(token)
+    const { data: authData, error: authError } = await supabaseClient.auth.getUser()
     const user = authData?.user
 
     if (authError || !user) {
@@ -53,11 +54,16 @@ serve(async (req: Request) => {
         JSON.stringify({
           error: 'Unauthorized',
           details: authError?.message || 'Invalid or expired session',
-          tokenPresent: !!token
         }),
         { status: 401, headers: corsHeaders }
       )
     }
+
+    // Initialize Supabase admin client (Service Role) for database checks
+    const supabaseAdmin = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
+    )
 
     // Now use the same admin client for database checks (bypassing RLS)
     const adminClient = supabaseAdmin
@@ -146,59 +152,45 @@ async function generateSignedUploadParams(
   category?: string,
   metadata?: Record<string, any>
 ) {
-  const timestamp = Math.round(Date.now() / 1000)
-  const cloudName = Deno.env.get('CLOUDINARY_CLOUD_NAME')
-  const apiKey = Deno.env.get('CLOUDINARY_API_KEY')
-  const apiSecret = Deno.env.get('CLOUDINARY_API_SECRET')
+  const accountId = Deno.env.get('R2_ACCOUNT_ID')
+  const accessKeyId = Deno.env.get('R2_ACCESS_KEY_ID')
+  const secretAccessKey = Deno.env.get('R2_SECRET_ACCESS_KEY')
+  const bucketName = Deno.env.get('R2_BUCKET_NAME')
+  const publicUrl = Deno.env.get('R2_PUBLIC_URL')
 
-  if (!cloudName || !apiKey || !apiSecret) {
-    throw new Error('Cloudinary configuration missing')
+  if (!accountId || !accessKeyId || !secretAccessKey || !bucketName || !publicUrl) {
+    throw new Error('Cloudflare R2 configuration missing')
   }
 
-  // Parameters for upload
-  // Note: Only sign the parameters Cloudinary expects to be signed
-  const params: Record<string, any> = {
-    timestamp,
-    folder: `semestra/units/${unitId}`,
-    public_id: `${Date.now()}_${fileName.replace(/[^a-zA-Z0-9]/g, '_')}`,
-    notification_url: `${Deno.env.get('SUPABASE_URL')}/functions/v1/cloudinary-webhook`,
-    context: `unitId=${unitId}|uploaderId=${userId}|category=${category || 'NOTES'}`,
-  }
+  const s3Client = new S3Client({
+    region: "auto",
+    endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId,
+      secretAccessKey,
+    },
+  })
 
-  // Generate signature
-  const signature = await generateSignature(params, apiSecret)
+  // Create a clean key for the object
+  const sanitizedFileName = fileName.replace(/[^a-zA-Z0-9.\-_]/g, '_')
+  const fileKey = `semestra/units/${unitId}/${Date.now()}_${sanitizedFileName}`
+
+  const command = new PutObjectCommand({
+    Bucket: bucketName,
+    Key: fileKey,
+    ContentType: fileType || 'application/octet-stream',
+  })
+
+  // Presign URL valid for 1 hour
+  const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 3600 })
+
+  // Format the public access URL
+  const secureUrl = `${publicUrl.replace(/\/$/, '')}/${fileKey}`
 
   return {
-    signature,
-    timestamp,
-    apiKey,
-    cloudName,
-    uploadUrl: `https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`,
-    params,
+    uploadUrl,
+    secureUrl,
+    fileKey,
+    publicId: fileKey, // Legacy compatibility mapping
   }
-}
-
-async function generateSignature(params: Record<string, any>, apiSecret: string): Promise<string> {
-  // 1. Sort parameters alphabetically by key
-  const sortedKeys = Object.keys(params).sort()
-
-  // 2. Create the signature string: key1=value1&key2=value2...
-  // Do NOT include api_key, resource_type, or file
-  const paramString = sortedKeys
-    .map(key => `${key}=${params[key]}`)
-    .join('&')
-
-  // 3. Append api_secret
-  const signatureString = `${paramString}${apiSecret}`
-
-  // 4. Generate SHA-1 hash
-  const encoder = new TextEncoder()
-  const data = encoder.encode(signatureString)
-  const hashBuffer = await crypto.subtle.digest('SHA-1', data)
-
-  // 5. Convert to hex
-  const hashArray = Array.from(new Uint8Array(hashBuffer))
-  const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
-
-  return hashHex
 }

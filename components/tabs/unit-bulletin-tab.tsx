@@ -95,7 +95,7 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
       // but without necessarily creating a 'files' record if we just want the URL
       
       // 1. Get signed params (we'll re-use BaaS logic if exposed, otherwise fetch directly)
-      const { data: uploadParams, error: paramError } = await supabase.functions.invoke('generate-upload-params', {
+      const paramData = await supabase.functions.invoke('generate-upload-params', {
         body: {
           unitId: unitId,
           fileName: asset.name,
@@ -104,39 +104,33 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
         }
       });
 
-      if (paramError) throw paramError;
+      if (paramData.error) throw paramData.error;
+      const uploadParams = paramData.data;
 
-      const formData = new FormData();
-      formData.append('file', {
-        uri: asset.uri,
-        type: asset.mimeType || 'image/jpeg',
-        name: asset.name,
-      } as any);
+      // 2. Fetch local file to Blob
+      const localFileResp = await fetch(asset.uri);
+      const blob = await localFileResp.blob();
 
-      Object.entries(uploadParams.params).forEach(([key, value]) => {
-        formData.append(key, value as string);
-      });
-
-      formData.append('api_key', uploadParams.apiKey);
-      formData.append('signature', uploadParams.signature);
-
+      // 3. Upload file directly to S3 / Cloudflare R2 via Presigned URL
       const response = await fetch(uploadParams.uploadUrl, {
-        method: 'POST',
-        body: formData,
+        method: 'PUT',
+        body: blob,
         headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'multipart/form-data',
+          'Content-Type': asset.mimeType || 'image/jpeg',
         },
       });
 
-      if (!response.ok) throw new Error('Cloudinary upload failed');
+      if (!response.ok) {
+        const errText = await response.text();
+        throw new Error(`R2 upload failed: ${response.status} ${errText}`);
+      }
 
-      const cloudinaryData = await response.json();
-      setImageUrl(cloudinaryData.secure_url);
+      // 4. Save URL to state
+      setImageUrl(uploadParams.secureUrl);
       setUploadProgress(1);
     } catch (err) {
       console.error('Upload failed:', err);
-      Alert.alert('Upload Error', 'Failed to upload image to cloud.');
+      Alert.alert('Upload Error', 'Failed to upload image to cloud storage.');
     } finally {
       setIsSubmitting(false);
     }

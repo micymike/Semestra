@@ -5,12 +5,15 @@ import { ChannelService } from '@/lib/channel-service';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Sharing from 'expo-sharing';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Linking,
   Modal,
   RefreshControl,
   ScrollView,
@@ -468,7 +471,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
       setNewTitle('');
       setNewDescription('');
       setSelectedFile(null);
-      Alert.alert('Success', 'Resource uploaded and being processed by AI');
+      Alert.alert('Success', 'Resource uploaded successfully');
       fetchResources(true);
     } catch (error) {
       console.error('Error adding resource:', error);
@@ -476,6 +479,58 @@ export function VaultTab({ unitId }: VaultTabProps) {
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleOpenWith = async (resource: ResourceItem, safeUrl: string) => {
+    try {
+      const urlParts = safeUrl.split('/');
+      let fileName = urlParts[urlParts.length - 1] || 'document';
+      if (!fileName.includes('.')) {
+        fileName += '.pdf'; 
+      }
+      const localUri = FileSystem.cacheDirectory + fileName;
+
+      const fileInfo = await FileSystem.getInfoAsync(localUri);
+      if (fileInfo.exists) {
+        await Sharing.shareAsync(localUri, { dialogTitle: 'Open ' + resource.title });
+        return;
+      }
+
+      const { uri } = await FileSystem.downloadAsync(safeUrl, localUri);
+      await Sharing.shareAsync(uri, { dialogTitle: 'Open ' + resource.title });
+      
+    } catch (error) {
+      console.error('Failed to open file:', error);
+      Alert.alert('Error', 'Could not fetch and open this file.');
+    }
+  };
+
+  const handleOpenFile = (resource: ResourceItem) => {
+    if (!resource.downloadUrl) {
+      Alert.alert('Error', 'File URL is not available.');
+      return;
+    }
+
+    const safeUrl = resource.downloadUrl;
+
+    Alert.alert(
+      'Open Document',
+      'How would you like to open this file?',
+      [
+        {
+          text: 'View in Browser',
+          onPress: () => Linking.openURL(safeUrl).catch(() => Alert.alert('Error', 'Could not open browser.')),
+        },
+        {
+          text: 'Open With...',
+          onPress: () => handleOpenWith(resource, safeUrl),
+        },
+        {
+          text: 'Cancel',
+          style: 'cancel',
+        }
+      ]
+    );
   };
 
   const getCategoryColor = (category: string) => {
@@ -570,7 +625,12 @@ export function VaultTab({ unitId }: VaultTabProps) {
             </View>
           }
           renderItem={({ item: resource }) => (
-            <View key={resource.id} style={styles.resourceCard}>
+            <TouchableOpacity 
+              key={resource.id} 
+              style={styles.resourceCard} 
+              activeOpacity={0.8}
+              onPress={() => handleOpenFile(resource)}
+            >
               <View style={styles.resourceHeader}>
                 <Text style={styles.resourceTitle}>{resource.title}</Text>
                 <View style={styles.actionButtons}>
@@ -595,16 +655,6 @@ export function VaultTab({ unitId }: VaultTabProps) {
                     {resource.category}
                   </Text>
                 </View>
-                
-                {resource.processingStatus && resource.processingStatus !== 'completed' && (
-                  <View style={[styles.categoryBadge, { borderColor: '#3b82f6', backgroundColor: '#3b82f610' }]}>
-                    <Text style={[styles.categoryText, { color: '#3b82f6' }]}>
-                      {resource.processingStatus === 'pending' || resource.processingStatus === 'processing' 
-                        ? 'AI Processing...' 
-                        : 'AI Failed'}
-                    </Text>
-                  </View>
-                )}
 
                 <View style={styles.resourceInfo}>
                   <Text style={styles.infoText}>{resource.size}</Text>
@@ -612,7 +662,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
                   <Text style={styles.infoText}>{resource.uploadDate}</Text>
                 </View>
               </View>
-            </View>
+            </TouchableOpacity>
           )}
           ListEmptyComponent={
             loading ? (

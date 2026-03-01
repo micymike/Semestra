@@ -7,7 +7,6 @@
     "icon": "./assets/icon.png",
     "scheme": "semestra",
     "userInterfaceStyle": "automatic",
-    
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.semestra.mobile"
@@ -32,6 +31,12 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "6bf7392a-75b1-45ea-a5bc-11c11b59038b"
+      }
     }
   }
 }
