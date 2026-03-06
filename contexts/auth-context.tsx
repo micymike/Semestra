@@ -1,5 +1,6 @@
 import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
 import { supabase } from '@/lib/supabase-client';
+import { registerAndSavePushToken } from '@/lib/notification-service';
 import { User as SupabaseUser } from '@supabase/supabase-js';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Loader from '../components/ui/SemestraLoader';
@@ -129,6 +130,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const dbRole = await syncProfile(sessionUser);
       safeSetState(setRole, dbRole);
       await runOnboardingCheck(sessionUser.id);
+      
+      // Register push notifications
+      try {
+        await registerAndSavePushToken();
+      } catch (error) {
+        console.error('[Auth] Failed to register push token:', error);
+      }
     } else {
       safeSetState(setRole, null);
       safeSetState(setRequiresOnboarding, false);

@@ -2,9 +2,11 @@ import { useAuth } from '@/contexts/auth-context';
 import { AcademicConfigService } from '@/lib/academic-config-service';
 import { AdminService } from '@/lib/admin-service';
 import { GroupService } from '@/lib/group-service';
+import { PushNotificationService } from '@/lib/push-notification-service';
+import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Dimensions, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Dimensions, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
@@ -70,18 +72,15 @@ export default function BulletinManagement() {
 
   const handlePost = async () => {
     if (!canPost) {
-      Alert.alert('Not allowed', 'Only the class representative can post announcements.');
       return;
     }
     if (!title.trim() || !content.trim()) {
-      Alert.alert('Error', 'Please fill in both title and content');
       return;
     }
 
     try {
       setPosting(true);
       
-      // Create announcement via admin service
       const newBulletin = await AdminService.createAnnouncement(
         periodId as string,
         groupId as string,
@@ -92,21 +91,26 @@ export default function BulletinManagement() {
         isPinned ? 'high' : 'normal'
       );
 
-      // Add to local state
+      const academicInfo = await AcademicConfigService.getStudentAcademicInfo(user!.id);
+      if (academicInfo?.course?.id) {
+        await PushNotificationService.sendToCourse(
+          academicInfo.course.id,
+          `📢 ${title.trim()}`,
+          content.trim().substring(0, 100),
+          { type: 'announcement', id: newBulletin.id }
+        );
+      }
+
       setBulletins([{
         ...newBulletin,
         author_name: 'You'
       }, ...bulletins]);
       
-      // Reset form
       setTitle('');
       setContent('');
       setIsPinned(false);
-      
-      Alert.alert('Success', 'Announcement posted successfully');
     } catch (err) {
       console.error('Failed to post announcement:', err);
-      Alert.alert('Error', 'Failed to post announcement');
     } finally {
       setPosting(false);
     }
@@ -125,7 +129,6 @@ export default function BulletinManagement() {
       ));
     } catch (err) {
       console.error('Failed to toggle pin:', err);
-      Alert.alert('Error', 'Failed to update announcement');
     }
   };
 

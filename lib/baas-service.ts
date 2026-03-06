@@ -1,4 +1,4 @@
-// Complete BaaS Service - Supabase + Cloudinary Integration
+// Complete BaaS Service - Supabase + Cloudflare R2 Integration
 // No backend required - everything works from React Native
 
 import { supabase, SupabaseHelper } from './supabase-client'
@@ -20,7 +20,7 @@ interface UploadResult {
 
 export class BaasService {
   /**
-   * Upload file directly to Cloudinary and create database record
+   * Upload file directly to Cloudflare R2 and create database record
    * Supports PDF, DOCX, PPTX, TXT via DocumentPicker
    */
   static async uploadFile(
@@ -35,8 +35,8 @@ export class BaasService {
       const fileExt = name.split('.').pop()?.toLowerCase() || ''
       const fileName = name
 
-      // 1. Generate Cloudinary signed upload parameters
-      let uploadParams = await this.generateCloudinaryUploadParams({
+      // 1. Generate R2 signed upload parameters
+      let uploadParams = await this.generateR2UploadParams({
         unitId: options.unitId,
         fileName,
         fileType: mimeType || 'application/octet-stream',
@@ -128,11 +128,21 @@ export class BaasService {
   }
 
   /**
-   * Generate signed upload parameters for Cloudinary
+   * Generate signed upload parameters for Cloudflare R2
    */
-  private static async generateCloudinaryUploadParams(options: FileUploadOptions) {
-    // Call Supabase Edge Function to generate signed params
+  private static async generateR2UploadParams(options: FileUploadOptions) {
+    // Get current session to include JWT token
+    const { data: { session } } = await supabase.auth.getSession()
+    
+    if (!session?.access_token) {
+      throw new Error('No authentication token available')
+    }
+
+    // Call Supabase Edge Function to generate signed params with JWT
     const { data, error } = await supabase.functions.invoke('generate-upload-params', {
+      headers: {
+        Authorization: `Bearer ${session.access_token}`
+      },
       body: {
         unitId: options.unitId,
         fileName: options.fileName,
@@ -154,10 +164,10 @@ export class BaasService {
   }
 
   /**
-   * Trigger processing via webhook (Cloudinary does this automatically)
+   * Trigger processing via webhook (R2 does this automatically)
    */
   private static async triggerProcessing(fileId: string, unitId: string) {
-    // This is handled automatically by Cloudinary webhook
+    // This is handled automatically by R2 webhook
     // But we can add manual triggering if needed
     console.log(`Processing triggered for file ${fileId} in unit ${unitId}`)
   }
@@ -302,8 +312,8 @@ export class BaasService {
         throw new Error('Insufficient permissions to delete file')
       }
 
-      // Delete from Cloudinary
-      await this.deleteFromCloudinary(file.public_id)
+      // Delete from R2
+      await this.deleteFromR2(file.public_id)
 
       // Delete from database (cascades to embeddings)
       const { error: deleteError } = await supabase
@@ -334,15 +344,18 @@ export class BaasService {
   }
 
   /**
-   * Delete file from Cloudinary
+   * Delete file from Cloudflare R2
    */
-  private static async deleteFromCloudinary(publicId: string) {
-    const { data, error } = await supabase.functions.invoke('delete-cloudinary-file', {
+  private static async deleteFromR2(publicId: string) {
+    const { data, error } = await supabase.functions.invoke('delete-r2-file', {
+      headers: {
+        Authorization: `Bearer ${(await supabase.auth.getSession()).data.session?.access_token}`
+      },
       body: { publicId }
     })
 
     if (error) {
-      console.warn('Failed to delete from Cloudinary:', error)
+      console.warn('Failed to delete from R2:', error)
     }
   }
 

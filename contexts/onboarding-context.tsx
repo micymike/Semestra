@@ -91,7 +91,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
             currentPeriodId: info.currentPeriodId,
             currentPeriod: info.currentPeriod,
             selectedAcademicYear: info.selectedAcademicYear,
-            selectedGroup: info.groupName || (info as any).selectedGroup || 'General Class',
+            selectedGroup: 'selectedGroup' in info ? (info as any).selectedGroup : (info.groupName || 'General Class'),
             course: {
               id: info.course.id,
               name: info.course.name,

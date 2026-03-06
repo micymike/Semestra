@@ -1,15 +1,39 @@
+import SplashScreen from '@/components/splash-screen';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import { OnboardingProvider } from '@/contexts/onboarding-context';
+import { useNotificationHandler } from '@/hooks/use-notification-handler';
 import { DarkTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
+import * as ExpoSplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
+import { useEffect, useState } from 'react';
+
+// Keep the native splash screen visible while we initialize the app
+ExpoSplashScreen.preventAutoHideAsync();
 
 function AppContent() {
-  const { user, loading } = useAuth();
+  const { loading } = useAuth();
+  const [appReady, setAppReady] = useState(false);
+  const [showCustomSplash, setShowCustomSplash] = useState(true);
+  useNotificationHandler();
 
-  // If still loading, show nothing (AuthProvider handles loading state)
-  if (loading) {
-    return null;
+  useEffect(() => {
+    // Mark app as ready when auth is loaded
+    if (!loading) {
+      // Keep native splash for a bit longer, then show custom splash
+      setTimeout(() => {
+        ExpoSplashScreen.hideAsync();
+        setTimeout(() => {
+          setAppReady(true);
+          setTimeout(() => setShowCustomSplash(false), 2000); // Show custom splash for 2 seconds
+        }, 100);
+      }, 500);
+    }
+  }, [loading]);
+
+  // Show custom splash screen while app is loading or during the initial delay
+  if (!appReady || showCustomSplash) {
+    return <SplashScreen />;
   }
 
   return (
