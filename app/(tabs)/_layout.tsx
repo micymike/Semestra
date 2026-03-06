@@ -3,12 +3,12 @@ import { useAuth } from '@/contexts/auth-context';
 import { Redirect, Tabs } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import {
-  Animated,
-  Dimensions,
-  Pressable,
-  StyleSheet,
-  Text,
-  View
+    Animated,
+    Dimensions,
+    Pressable,
+    StyleSheet,
+    Text,
+    View
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -154,7 +154,6 @@ export default function TabLayout() {
           <Tabs.Screen name="unit-dashboard" />
           <Tabs.Screen name="ai-tutor" />
           <Tabs.Screen name="settings" />
-          <Tabs.Screen name="unit-dashboard-new" options={{ href: null }} />
           <Tabs.Screen name="explore" options={{ href: null }} />
         </Tabs>
       </OnboardingGuard>

@@ -7,6 +7,7 @@ import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Notifications from 'expo-notifications';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -215,6 +216,40 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const [newUnitCode, setNewUnitCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Test push notification function
+  const testPushNotification = async () => {
+    try {
+      // Check if Notifications API is available
+      if (!Notifications || typeof Notifications.requestPermissionsAsync !== 'function') {
+        Alert.alert('Error', 'Push notifications are not available on this device');
+        return;
+      }
+
+      // Request permissions
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Failed to get push notification permissions');
+        return;
+      }
+
+      // Send a test notification
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Semestra',
+          body: 'Semestra is ready',
+          data: { type: 'test', timestamp: Date.now() },
+          sound: 'default',
+        },
+        trigger: null, // Show immediately
+      });
+
+      Alert.alert('Success', 'Test notification sent!');
+    } catch (error) {
+      console.error('Push notification test error:', error);
+      Alert.alert('Error', 'Failed to send test notification: ' + (error as Error).message);
+    }
+  };
+
   const periodLabel = academicInfo?.periodName
     ? `${academicInfo.periodName.toUpperCase()} · YEAR ${academicInfo.currentYear}`
     : academicInfo
@@ -295,6 +330,16 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
               )}
             </View>
             <View style={styles.titleLine} />
+            
+            {/* Push Notification Test Button */}
+            <TouchableOpacity 
+              style={styles.headerTestBtn} 
+              onPress={testPushNotification}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.headerTestBtnText}>🔔 Test Push Notification</Text>
+            </TouchableOpacity>
+            
             <Text style={styles.subtitle}>
               {loading
                 ? 'Loading units...'
@@ -548,4 +593,22 @@ const styles = StyleSheet.create({
   cancelButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   submitButton: { backgroundColor: '#10b981' },
   submitButtonText: { color: '#000000', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  // Header push notification test button styles
+  headerTestBtn: { 
+    backgroundColor: 'rgba(16,185,129,0.15)', 
+    borderWidth: 1, 
+    borderColor: 'rgba(16,185,129,0.4)', 
+    borderRadius: 6, 
+    paddingVertical: 10, 
+    paddingHorizontal: 16, 
+    alignItems: 'center', 
+    marginTop: 12,
+    marginBottom: 8
+  },
+  headerTestBtnText: { 
+    color: '#10b981', 
+    fontSize: 11, 
+    fontWeight: '700', 
+    letterSpacing: 1 
+  },
 });

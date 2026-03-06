@@ -9,19 +9,17 @@
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.semestra.mobile"
+      "bundleIdentifier": "com.semestra.app"
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#FF6B35",
-        "foregroundImage": "./assets/images/android-icon-foreground.png"
+        "foregroundImage": "./assets/images/adaptive-icon.png",
+        "backgroundColor": "#000000"
       },
-      "icon": "./assets/images/icon.png",
-      "package": "com.semestra.mobile",
-      "versionCode": 1
+      "package": "com.semestra.app",
+      "googleServicesFile": "./google-services.json"
     },
     "web": {
-      "output": "static",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [

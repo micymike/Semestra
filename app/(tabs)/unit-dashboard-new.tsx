@@ -7,8 +7,9 @@ import { VaultTab } from '@/components/tabs/vault-tab';
 import { ScreenWrapper, SectionHeader, colors, spacing, typography } from '@/components/ui';
 import { UNITS } from '@/lib/units';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
-import React, { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import * as Notifications from 'expo-notifications';
+import { useState } from 'react';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 const Tab = createMaterialTopTabNavigator();
 
@@ -33,10 +34,54 @@ const styles = StyleSheet.create({
   tabsContainer: {
     flex: 1,
   },
+  testButtonContainer: {
+    paddingHorizontal: spacing.xl,
+    paddingBottom: spacing.lg,
+  },
+  testButton: {
+    backgroundColor: colors.primary,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  testButtonText: {
+    color: '#ffffff',
+    fontWeight: '600',
+    fontSize: 14,
+  },
 });
 
 export default function UnitDashboard() {
   const [showAITutor, setShowAITutor] = useState(false);
+
+  // Test push notification function
+  const testPushNotification = async () => {
+    try {
+      // Request permissions
+      const { status } = await Notifications.requestPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Failed to get push notification permissions');
+        return;
+      }
+
+      // Send a test notification
+      await Notifications.scheduleNotificationAsync({
+        content: {
+          title: 'Test Notification',
+          body: 'This is a test push notification from Semestra!',
+          data: { type: 'test', timestamp: Date.now() },
+          sound: 'default',
+        },
+        trigger: null, // Show immediately
+      });
+
+      Alert.alert('Success', 'Test notification sent!');
+    } catch (error) {
+      console.error('Push notification test error:', error);
+      Alert.alert('Error', 'Failed to send test notification');
+    }
+  };
 
   return (
     <ScreenWrapper>
@@ -44,6 +89,13 @@ export default function UnitDashboard() {
         <SectionHeader title="UNITS" symbol="◈" />
         <Text style={styles.title}>Unit Dashboard</Text>
         <Text style={styles.subtitle}>Your current academic units</Text>
+      </View>
+
+      {/* Push Notification Test Button */}
+      <View style={styles.testButtonContainer}>
+        <TouchableOpacity style={styles.testButton} onPress={testPushNotification}>
+          <Text style={styles.testButtonText}>🔔 Test Push Notification</Text>
+        </TouchableOpacity>
       </View>
 
       <Tab.Navigator
@@ -74,7 +126,7 @@ export default function UnitDashboard() {
         />
         <Tab.Screen
           name="Vault"
-          component={VaultTab}
+          component={() => <VaultTab unitId="default" />}
           options={{
             tabBarLabel: 'Vault',
           }}
