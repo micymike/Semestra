@@ -28,10 +28,17 @@ export class BaasService {
     options: { unitId: string, category?: string, metadata?: Record<string, any> }
   ): Promise<UploadResult> {
     try {
+      console.log('Starting file upload process...')
       const user = await SupabaseHelper.getCurrentUser()
       if (!user) throw new Error('User not authenticated')
 
-      const { uri, name, size, type: mimeType } = pickerResult
+      const { uri, name, size, mimeType } = pickerResult
+      if (!uri || !name) {
+        throw new Error('Invalid file data: missing uri or name')
+      }
+      
+      console.log('File details:', { name, size, mimeType, unitId: options.unitId })
+      
       const fileExt = name.split('.').pop()?.toLowerCase() || ''
       const fileName = name
 
@@ -62,10 +69,15 @@ export class BaasService {
       console.log('Upload parameters ready for:', fileName)
 
       // 2. Upload file directly to S3 / Cloudflare R2 via Presigned URL
-      console.log('Initiating R2 upload to:', uploadParams.uploadUrl)
+      console.log('Initiating R2 upload...')
 
       const localFileResp = await fetch(uri)
+      if (!localFileResp.ok) {
+        throw new Error(`Failed to read local file: ${localFileResp.status}`)
+      }
+      
       const blob = await localFileResp.blob()
+      console.log('File blob size:', blob.size, 'bytes')
 
       const response = await fetch(uploadParams.uploadUrl, {
         method: 'PUT',
@@ -77,13 +89,14 @@ export class BaasService {
 
       if (!response.ok) {
         const errorText = await response.text()
-        console.error('R2 API Error:', errorText)
-        throw new Error(`R2 upload failed: ${response.status} ${errorText}`)
+        console.error('R2 API Error:', response.status, errorText)
+        throw new Error(`R2 upload failed: ${response.status} - ${errorText || 'Unknown error'}`)
       }
 
       console.log('R2 upload successful:', uploadParams.publicId)
 
       // 3. Create database record
+      console.log('Creating database record...')
       // Get course_id for unitId
       const { data: unitData } = await supabase
         .from('units')
@@ -114,6 +127,8 @@ export class BaasService {
         .single()
 
       if (fileError) throw fileError
+
+      console.log('File record created successfully:', fileRecord.id)
 
       return {
         fileId: fileRecord.id,
