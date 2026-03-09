@@ -459,11 +459,22 @@ export function VaultTab({ unitId }: VaultTabProps) {
 
     setIsUploading(true);
     try {
-      await BaasService.uploadFile(selectedFile.assets[0], {
+      const fileAsset = selectedFile.assets[0];
+      
+      // Prepare file data in the format expected by BaasService
+      const fileData = {
+        uri: fileAsset.uri,
+        name: newTitle.trim() + '.' + (fileAsset.name.split('.').pop() || 'pdf'),
+        size: fileAsset.size,
+        mimeType: fileAsset.mimeType || 'application/octet-stream'
+      };
+
+      await BaasService.uploadFile(fileData, {
         unitId,
         category: newCategory,
         metadata: {
           description: newDescription,
+          originalName: fileAsset.name
         }
       });
 
@@ -475,7 +486,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
       fetchResources(true);
     } catch (error) {
       console.error('Error adding resource:', error);
-      Alert.alert('Error', 'Failed to upload resource');
+      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to upload resource');
     } finally {
       setIsUploading(false);
     }

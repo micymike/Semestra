@@ -28,6 +28,14 @@ serve(async (req: Request) => {
     const body: UploadParamsRequest = await req.json()
     const { unitId, fileName, fileType, metadata } = body
 
+    // Validate required fields
+    if (!unitId || !fileName) {
+      return new Response(
+        JSON.stringify({ error: 'Missing required fields: unitId and fileName are required' }),
+        { status: 400, headers: corsHeaders }
+      )
+    }
+
     // Initialize Supabase client
     // Verify user authentication
     const authHeader = req.headers.get('Authorization')
@@ -55,7 +63,7 @@ serve(async (req: Request) => {
           error: 'Unauthorized',
           details: authError?.message || 'Invalid or expired session',
         }),
-        { status: 401, headers: corsHeaders }
+        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
@@ -79,7 +87,7 @@ serve(async (req: Request) => {
       console.error('Unit fetch error:', unitError)
       return new Response(
         JSON.stringify({ error: 'Database error fetching unit', details: unitError.message }),
-        { status: 500, headers: corsHeaders }
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
@@ -87,7 +95,7 @@ serve(async (req: Request) => {
       console.error(`Unit not found: ${unitId}`)
       return new Response(
         JSON.stringify({ error: `Unit not found: ${unitId}` }),
-        { status: 404, headers: corsHeaders }
+        { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
@@ -103,7 +111,7 @@ serve(async (req: Request) => {
       console.error('Enrollment check error:', enrollError)
       return new Response(
         JSON.stringify({ error: 'Database error checking enrollment', details: enrollError.message }),
-        { status: 500, headers: corsHeaders }
+        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
@@ -111,7 +119,7 @@ serve(async (req: Request) => {
       console.error(`User ${user.id} not enrolled in course ${unitData.course_id}`)
       return new Response(
         JSON.stringify({ error: 'Not enrolled in the course associated with this unit', userId: user.id }),
-        { status: 403, headers: corsHeaders }
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       )
     }
 
@@ -139,7 +147,7 @@ serve(async (req: Request) => {
         error: 'Internal server error',
         message: error instanceof Error ? error.message : String(error)
       }),
-      { status: 500, headers: corsHeaders }
+      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     )
   }
 })
