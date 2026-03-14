@@ -1,6 +1,5 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useOnboarding } from '@/contexts/onboarding-context';
-import { queryAI } from '@/lib/services/ai-service';
 import { supabase } from '@/lib/supabase-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -19,6 +18,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { queryAI } from '../../lib/services/ai-service';
 import { vaultAIContext } from '../../lib/vault-ai-context.service';
 
 interface AITutorScreenProps {
