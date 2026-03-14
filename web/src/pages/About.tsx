@@ -26,10 +26,10 @@ const TEAM = {
     },
     {
       name: 'Kennedy Ngige',
-      role: 'Design Contributor',
-      tag: 'Admin Interface',
+      role: 'Dev Ops',
+      tag: 'Infrastructure',
       image: '/Kennedy_Nginge.jpeg',
-      description: 'Supported design discussions for the administrative interface.',
+      description: 'Handled deployment and infrastructure setup for the platform.',
     },
   ]
 }
