@@ -1,53 +1,66 @@
-// Production-ready Supabase Client Configuration
-// Centralized configuration for React Native app
-
+// supabaseClient.ts
+import 'react-native-url-polyfill/auto'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { createClient } from '@supabase/supabase-js'
+import Constants from 'expo-constants'
 
-// Environment variables - these should be set in your app environment
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://your-project.supabase.co'
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'your-anon-key'
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
 
-// AsyncStorage adapter for React Native
+console.log('EXPO_PUBLIC_SUPABASE_URL:', supabaseUrl)
+console.log('EXPO_PUBLIC_SUPABASE_ANON_KEY:', supabaseAnonKey ? '***' : 'undefined')
+
+if (!supabaseUrl || !supabaseAnonKey) {
+  throw new Error('Missing Supabase credentials in environment variables')
+}
+
 const AsyncStorageAdapter = {
   getItem: (key: string) => AsyncStorage.getItem(key),
   setItem: (key: string, value: string) => AsyncStorage.setItem(key, value),
   removeItem: (key: string) => AsyncStorage.removeItem(key),
 }
 
-// Create Supabase client with proper configuration
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
-    detectSessionInUrl: false, // Important for React Native
-    storage: AsyncStorageAdapter, // Use AsyncStorage for session persistence
+    detectSessionInUrl: false,
+    storage: AsyncStorageAdapter,
   },
   realtime: {
     params: {
       eventsPerSecond: 10,
     },
   },
-}) as any
+})
 
+// Optional: quick test to see network and env variables
+export async function testSupabaseConnection() {
+  console.log("Running Supabase connection test...")
+  const { data, error } = await supabase.from('users').select('*').limit(1)
+  console.log('Supabase Test Data:', data)
+  console.log('Supabase Test Error:', error)
+}
 // Helper functions for common operations
 export class SupabaseHelper {
   /**
    * Get current authenticated user
    */
-  static async getCurrentUser() {
-    try {
-      const { data: { user }, error } = await supabase.auth.getUser()
-      if (error) {
-        console.warn('Auth session missing:', error.message);
-        return null;
-      }
-      return user;
-    } catch (err) {
-      console.error('Error getting current user:', err);
-      return null;
+static async getCurrentUser() {
+  try {
+    const { data: { session }, error } = await supabase.auth.getSession()
+
+    if (error) {
+      console.warn("Session error:", error.message)
+      return null
     }
+
+    return session?.user ?? null
+  } catch (err) {
+    console.error("Error getting current user:", err)
+    return null
   }
+}
 
   /**
    * Check if user has specific role
