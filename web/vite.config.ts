@@ -6,6 +6,12 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 3000,
+    host: '0.0.0.0',
+    allowedHosts: [
+      'semestra.onrender.com',
+      'localhost',
+      '127.0.0.1'
+    ]
   },
   publicDir: 'images',
   build: {
@@ -14,6 +20,11 @@ export default defineConfig({
       output: {
         assetFileNames: 'assets/[name].[hash].[ext]'
       }
+    }
+  },
+  resolve: {
+    alias: {
+      '@': '/src'
     }
   }
 })
