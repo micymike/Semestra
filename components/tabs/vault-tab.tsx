@@ -24,6 +24,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+import { vaultAIContext } from '../../lib/vault-ai-context.service';
 
 interface ResourceItem {
   id: string;
@@ -956,13 +957,14 @@ export function VaultTab({ unitId }: VaultTabProps) {
             size: `${((options.fileSize || 0) / (1024 * 1024)).toFixed(1)} MB`,
             uploadDate: 'Today',
             starred: false,
-            star_type: 'everyone',
+            star_type: 'everyone' as 'everyone' | 'me',
             pinned: false,
-            pin_type: 'everyone',
+            pin_type: 'everyone' as 'everyone' | 'me',
             cached: false,
             downloadUrl: publicUrl,
             uploaderName: 'You',
             public_id: path,
+            processingStatus: undefined,
           },
           ...prev,
         ];
@@ -1325,7 +1327,24 @@ export function VaultTab({ unitId }: VaultTabProps) {
     }
   };
 
-  // ── Render ─────────────────────────────────────────────────────────────────
+  // ── Effects ───────────────────────────────────────────────────────────────
+  useEffect(() => {
+    fetchResources();
+  }, [fetchResources]);
+
+  useEffect(() => {
+    // Initialize AI context service when component mounts
+    if (user) {
+      vaultAIContext.initialize(user.id);
+    }
+  }, [user]);
+
+  useEffect(() => {
+    // Sync AI context when resources change
+    if (user && resources.length > 0) {
+      vaultAIContext.updateContext(resources);
+    }
+  }, [resources, user]);
 
   const renderResource = ({ item: resource }: { item: ResourceItem }) => {
     const catConfig = CATEGORY_CONFIG[resource.category] || CATEGORY_CONFIG.OTHER;
