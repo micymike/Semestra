@@ -1,5 +1,5 @@
-import { createClient } from '@supabase/supabase-js';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient } from '@supabase/supabase-js';
 
 interface VaultNote {
   id: string;
@@ -79,14 +79,14 @@ export class VaultAIContextService {
     notes.forEach(note => {
       categories[note.category] = (categories[note.category] || 0) + 1;
     });
-
+    
     // Extract content from notes (OCR text, description, or title)
     const processedNotes = notes.map(note => ({
       ...note,
       content: note.ocr_text || note.description || note.title,
       summary: this.generateNoteSummary(note)
     }));
-
+    
     this.contextCache = {
       notes: processedNotes,
       recentNotes,
@@ -94,7 +94,7 @@ export class VaultAIContextService {
       categories,
       lastSync: new Date().toISOString()
     };
-
+    
     await this.saveContext();
   }
 
