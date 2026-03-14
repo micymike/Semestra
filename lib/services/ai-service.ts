@@ -300,38 +300,28 @@ function trimContext(context: any): any {
   // Limit announcements to 10
   if (trimmed.announcements && trimmed.announcements.length > 10) {
     trimmed.announcements = trimmed.announcements.slice(0, 10);
+  }
+
+  return trimmed;
+}
+
+// ─── Retry with exponential backoff ───────────────────────────────────────────
 async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<Response> {
-  const retryableStatuses = [429, 502, 503, 504];
-  
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const response = await fetch(url, options);
-      
-      // If response is successful, return it immediately
-      if (response.ok) {
-        return response;
-      }
-      
-      // If response is retryable and we have retries left, wait and retry
-      if (retryableStatuses.includes(response.status) && attempt < retries) {
+      if (response.status === 429 && attempt < retries) {
+        // Rate limited — wait and retry
         const waitMs = Math.pow(2, attempt) * 1000;
         await new Promise(resolve => setTimeout(resolve, waitMs));
         continue;
       }
-      
-      // If response is not retryable or we've exhausted retries, return the response
       return response;
-      
     } catch (err) {
-      // Only throw on the final attempt after exhausting all retries
-      if (attempt === retries) {
-        throw err;
-      }
-      // For other attempts, just continue the loop
+      if (attempt === retries) throw err;
       await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
     }
   }
-  
   throw new Error('Max retries exceeded');
 }
 
@@ -372,12 +362,10 @@ export async function queryAI(query: string, context: any): Promise<string> {
   // Build message array
   const messages: { role: string; content: string }[] = [
     { role: 'system', content: systemPrompt },
-    ...(safeContext.conversationHistory || [])
-      .map((m: any) => {
-        const role = m.role === 'user' ? 'user' : m.role === 'assistant' ? 'assistant' : m.role === 'system' ? 'system' : 'assistant';
-        return role ? { role, content: m.content } : null;
-      })
-      .filter((m): m is not null => m !== null),
+    ...(safeContext.conversationHistory || []).map((m: any) => ({
+      role: m.role === 'user' ? 'user' : 'assistant',
+      content: m.content,
+    })),
     { role: 'user', content: query },
   ];
 
@@ -438,7 +426,7 @@ export async function queryAI(query: string, context: any): Promise<string> {
     if (!response.ok) {
       const errorText = await response.text();
       console.error(`[AI Service] Error ${response.status}:`, errorText);
-      throw new Error(getFriendlyError(response.status));
+      return getFriendlyError(response.status);
     }
 
     const data = await response.json();
