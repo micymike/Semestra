@@ -112,7 +112,9 @@ export default function About() {
                    <img src={member.image} alt={member.name} className="w-full h-full object-cover grayscale group-hover:grayscale-0 group-hover:scale-110 transition-all duration-700" />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center bg-zinc-800">
-                    <member.icon className="w-12 h-12 text-zinc-600" />
+                    <div className="w-12 h-12 bg-zinc-700 rounded-full flex items-center justify-center">
+                      <span className="text-zinc-500 text-xl font-bold">{member.name.charAt(0)}</span>
+                    </div>
                   </div>
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-black via-black/20 to-transparent opacity-80" />
