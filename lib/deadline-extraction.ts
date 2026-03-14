@@ -315,6 +315,7 @@ export class DeadlineExtractionService {
       }
 
       return data?.map((item: any) => ({
+        deadlineId: item.deadline_id,
         id: item.id,
         title: item.title,
         description: item.description,

@@ -1,4 +1,3 @@
-import { UnitAITab } from '@/components/tabs/unit-ai-tab';
 import { UnitBulletinTab } from '@/components/tabs/unit-bulletin-tab';
 import { VaultTab } from '@/components/tabs/vault-tab';
 import { useAuth } from '@/contexts/auth-context';
@@ -10,17 +9,17 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Dimensions,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    ActivityIndicator,
+    Alert,
+    Animated,
+    Dimensions,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -508,10 +507,6 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         >
           <Tab.Screen name="Bulletin" children={() => <UnitBulletinTab unitId={unit.id} />} />
           <Tab.Screen name="Vault" children={() => <VaultTab unitId={unit.id} />} />
-          <Tab.Screen 
-            name="AI" 
-            children={() => <UnitAITab unitId={unit.id} unitName={unit.name} />} 
-          />
         </Tab.Navigator>
       </LinearGradient>
     </SafeAreaView>
