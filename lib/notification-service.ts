@@ -1,6 +1,7 @@
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+import { PushNotificationService } from './push-notification-service';
 import { supabase } from './supabase-client';
 
 Notifications.setNotificationHandler({
@@ -94,64 +95,112 @@ export async function sendDocumentUploadNotification(
   try {
     console.log('[NotificationService] 📡 Sending document upload notification...');
     
-    // Get all users enrolled in the unit
-    const { data: unitEnrollments, error: unitError } = await supabase
-      .from('unit_enrollments')
-      .select('user_id')
-      .eq('unit_id', unitId);
+    // Get the unit details to find the course and period
+    const { data: unitData, error: unitError } = await supabase
+      .from('units')
+      .select('course_id, period_id, name')
+      .eq('id', unitId)
+      .single();
     
     if (unitError) {
-      console.error('[NotificationService] ❌ Error fetching unit enrollments:', unitError);
+      console.error('[NotificationService] ❌ Error fetching unit details:', unitError);
       return;
     }
     
-    // Get all users enrolled in the course (if courseId exists)
-    let courseEnrollments = [];
-    if (courseId) {
-      const { data: courseData, error: courseError } = await supabase
-        .from('course_enrollments')
-        .select('user_id')
-        .eq('course_id', courseId);
-      
-      if (!courseError && courseData) {
-        courseEnrollments = courseData;
-      }
+    console.log('[NotificationService] 📋 Unit data:', { unitData, periodId: unitData.period_id });
+    
+    // Get the academic period details to find the joining_year
+    const { data: periodData, error: periodError } = await supabase
+      .from('academic_periods')
+      .select('joining_year')
+      .eq('id', unitData.period_id)
+      .single();
+    
+    if (periodError) {
+      console.error('[NotificationService] ❌ Error fetching period details:', periodError);
+      return;
     }
     
-    // Combine all unique user IDs
-    const allUserIds = [...new Set([
-      ...unitEnrollments.map(e => e.user_id),
-      ...courseEnrollments.map(e => e.user_id)
-    ])];
+    console.log('[NotificationService] 📅 Period data:', { periodData, joiningYear: periodData.joining_year, typeof: typeof periodData.joining_year });
+    
+    // Get all users enrolled in the course (simpler approach - just by course)
+    const { data: enrollments, error: enrollmentsError } = await supabase
+      .from('enrollments')
+      .select('user_id')
+      .eq('course_id', unitData.course_id);
+    
+    if (enrollmentsError) {
+      console.error('[NotificationService] ❌ Error fetching enrollments:', enrollmentsError);
+      return;
+    }
+    
+    const allUserIds = enrollments?.map(e => e.user_id) || [];
     
     console.log('[NotificationService] 👥 Found', allUserIds.length, 'users to notify');
     
-    // Get push tokens for all users
     if (allUserIds.length > 0) {
-      const { data: tokens, error: tokensError } = await supabase
-        .from('push_tokens')
-        .select('token')
-        .in('user_id', allUserIds);
+      const notificationTitle = '📄 New Document Uploaded';
+      const notificationBody = `${uploaderName} uploaded "${fileName}" to ${unitData.name}`;
       
-      if (!tokensError && tokens && tokens.length > 0) {
-        console.log('[NotificationService] 📱 Found', tokens.length, 'push tokens');
-        
-        // Send notifications via FCM
-        const notificationTitle = '📄 New Document Uploaded';
-        const notificationBody = `${uploaderName} uploaded "${fileName}"`;
-        
-        // Here you would integrate with your FCM service
-        // For now, we'll just log the notification
-        console.log('[NotificationService] 📬 Notification details:', {
-          title: notificationTitle,
-          body: notificationBody,
-          recipients: tokens.length,
-          unitId,
-          courseId
+      // Check if users have FCM tokens first
+      const { data: usersWithTokens, error: tokenError } = await supabase
+        .from('users')
+        .select('id, fcm_token')
+        .in('id', allUserIds)
+        .not('fcm_token', 'is', null);
+      
+      console.log('[NotificationService] 📱 Users with FCM tokens:', usersWithTokens?.length || 0);
+      
+      if (tokenError) {
+        console.error('[NotificationService] ❌ Error checking FCM tokens:', tokenError);
+      }
+      
+      // Only try push notifications if users have tokens
+      if (usersWithTokens && usersWithTokens.length > 0) {
+        try {
+          await PushNotificationService.sendToUsers(
+            allUserIds,
+            notificationTitle,
+            notificationBody,
+            {
+              type: 'document_upload',
+              unitId,
+              courseId: unitData.course_id,
+              fileName,
+              uploaderName,
+              unitName: unitData.name
+            }
+          );
+          
+          console.log('[NotificationService] ✅ Push notifications sent successfully');
+        } catch (pushError) {
+          console.error('[NotificationService] ❌ Error sending push notifications:', pushError);
+          console.log('[NotificationService] 📬 Notification details:', {
+            title: notificationTitle,
+            body: notificationBody,
+            recipients: allUserIds.length,
+            unitId,
+            courseId: unitData.course_id,
+            unitName: unitData.name
+          });
+        }
+      } else {
+        console.log('[NotificationService] ⚠️ No FCM tokens found, skipping push notifications');
+      }
+      
+      // Also send a local notification to the current user as confirmation
+      try {
+        await Notifications.scheduleNotificationAsync({
+          content: {
+            title: '✅ Upload Complete',
+            body: `"${fileName}" has been uploaded to ${unitData.name}`,
+            data: { type: 'upload_complete', unitId, fileName, unitName: unitData.name },
+            sound: 'default',
+          },
+          trigger: null, // Show immediately
         });
-        
-        // TODO: Integrate with FCM service
-        // await sendFCMNotifications(tokens.map(t => t.token), notificationTitle, notificationBody);
+      } catch (localError) {
+        console.error('[NotificationService] ❌ Error sending local notification:', localError);
       }
     }
     
