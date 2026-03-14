@@ -7,28 +7,28 @@ const TEAM = {
     role: 'Founder & Lead Engineer',
     tag: 'AI Engineer • Full-Stack Developer',
     description: 'Architect and primary builder of Semestra. Designed and developed the platform across frontend, backend, and AI systems, focusing on creating intelligent tools that enhance the academic experience.',
-    image: '/images/Michael_Moses.png',
+    image: '/Michael_Moses.png',
   },
   contributors: [
     {
       name: 'Sheila Wafula',
       role: 'Frontend Contributor',
       tag: 'Student Interface',
-      image: '/images/Sheila_wafula.jpeg',
+      image: '/Sheila_wafula.jpeg',
       description: 'Contributed to early UI work and student-facing interface ideas.',
     },
     {
       name: 'Purity Cherono',
       role: 'Frontend Contributor',
       tag: 'Student Experience',
-      image: '/images/Purity_cherono.jpeg',
+      image: '/Purity_cherono.jpeg',
       description: 'Participated in early development discussions and interface concepts.',
     },
     {
       name: 'Kennedy Ngige',
       role: 'Design Contributor',
       tag: 'Admin Interface',
-      image: '/images/Kennedy_Nginge.jpeg',
+      image: '/Kennedy_Nginge.jpeg',
       description: 'Supported design discussions for the administrative interface.',
     },
   ]
