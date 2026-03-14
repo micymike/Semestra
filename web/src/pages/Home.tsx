@@ -68,18 +68,18 @@ export default function Home() {
         <div className="absolute top-1/4 left-1/2 -translate-x-1/2 w-[800px] h-[400px] rounded-full bg-emerald-500/5 blur-[120px] pointer-events-none" />
         <div className="absolute bottom-0 right-0 w-[500px] h-[500px] rounded-full bg-emerald-900/20 blur-[100px] pointer-events-none" />
 
-        <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8 pt-32 pb-24">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 sm:pt-32 pb-16 sm:pb-24">
           {/* Badge */}
-          <div className="flex justify-center mb-10">
-            <div className="inline-flex items-center gap-2 border border-emerald-500/30 bg-emerald-500/5 px-4 py-2 rounded-full">
+          <div className="flex justify-center mb-8 sm:mb-10">
+            <div className="inline-flex items-center gap-2 border border-emerald-500/30 bg-emerald-500/5 px-3 sm:px-4 py-2 rounded-full">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-emerald-400 text-xs font-bold tracking-[0.2em]">NOW AVAILABLE ON IOS & ANDROID</span>
+              <span className="text-emerald-400 text-xs sm:text-sm font-bold tracking-[0.2em]">NOW AVAILABLE ON IOS & ANDROID</span>
             </div>
           </div>
 
           {/* Heading */}
-          <div className="text-center max-w-5xl mx-auto">
-            <h1 className="text-6xl lg:text-8xl font-black leading-[0.95] tracking-tighter mb-8"
+          <div className="text-center max-w-4xl sm:max-w-5xl lg:max-w-6xl mx-auto mb-8 sm:mb-10">
+            <h1 className="text-4xl sm:text-5xl lg:text-7xl lg:text-8xl font-black leading-[0.95] tracking-tighter mb-6 sm:mb-8"
               style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
               <span className="block text-white">Academic</span>
               <span className="block" style={{ WebkitTextStroke: '1.5px #10b981', color: 'transparent' }}>
@@ -88,32 +88,32 @@ export default function Home() {
               <span className="block text-white">Reimagined</span>
             </h1>
 
-            <p className="text-gray-400 text-lg lg:text-xl leading-relaxed max-w-2xl mx-auto mb-10"
+            <p className="text-gray-400 text-base sm:text-lg lg:text-xl leading-relaxed max-w-xl sm:max-w-2xl lg:max-w-3xl mx-auto mb-8 sm:mb-10"
               style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
               Semestra unifies your courses, documents, and AI tutoring into one seamless platform — 
               built for students who demand more from their tools.
             </p>
 
             {/* CTAs */}
-            <div className="flex flex-col sm:flex-row gap-4 justify-center mb-16">
+            <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center mb-12 sm:mb-16">
               <Link to="/about"
-                className="group inline-flex items-center justify-center gap-3 px-8 py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_32px_rgba(16,185,129,0.4)] text-sm tracking-wide">
+                className="group inline-flex items-center justify-center gap-2 sm:gap-3 px-6 sm:px-8 py-3 sm:py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_32px_rgba(16,185,129,0.4)] text-xs sm:text-sm tracking-wide w-full sm:w-auto">
                 Explore the Platform
-                <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
+                <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
               <a href="#features"
-                className="inline-flex items-center justify-center gap-3 px-8 py-4 border border-emerald-500/40 text-emerald-400 font-bold rounded-xl hover:bg-emerald-500/8 hover:border-emerald-500/70 transition-all duration-200 text-sm tracking-wide">
+                className="inline-flex items-center justify-center gap-2 sm:gap-3 px-6 sm:px-8 py-3 sm:py-4 border border-emerald-500/40 text-emerald-400 font-bold rounded-xl hover:bg-emerald-500/8 hover:border-emerald-500/70 transition-all duration-200 text-xs sm:text-sm tracking-wide w-full sm:w-auto">
                 See Features
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-3 h-3 sm:w-4 sm:h-4" />
               </a>
             </div>
 
             {/* Stats row */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-px bg-emerald-500/10 rounded-2xl overflow-hidden border border-emerald-500/10">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-px bg-emerald-500/10 rounded-2xl overflow-hidden border border-emerald-500/10">
               {STATS.map((s, i) => (
-                <div key={i} className="bg-black/80 px-6 py-6 text-center">
-                  <div className="text-3xl font-black text-emerald-400 mb-1 tracking-tight">{s.value}</div>
-                  <div className="text-gray-500 text-xs font-semibold tracking-[0.15em] uppercase">{s.label}</div>
+                <div key={i} className="bg-black/80 px-4 sm:px-6 py-4 sm:py-6 text-center">
+                  <div className="text-2xl sm:text-3xl font-black text-emerald-400 mb-1 tracking-tight">{s.value}</div>
+                  <div className="text-xs sm:text-sm font-semibold tracking-[0.15em] uppercase text-gray-500">{s.label}</div>
                 </div>
               ))}
             </div>
@@ -192,26 +192,25 @@ export default function Home() {
         <div className="absolute right-0 top-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-900/15 rounded-full blur-[120px] pointer-events-none" />
 
         <div className="relative z-10 max-w-7xl mx-auto px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-16 items-center">
-            <div>
-              <div className="flex items-center gap-3 mb-7">
-                <div className="h-px w-8 bg-emerald-500/40" />
-                <span className="text-emerald-500 text-xs font-bold tracking-[0.25em]">THE AI TUTOR</span>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
+            <div className="text-center lg:text-left order-2 lg:order-1">
+              <div className="flex items-center gap-3 mb-4 sm:mb-6 lg:mb-7 justify-center lg:justify-start">
+                <div className="h-px w-6 sm:w-8 bg-emerald-500/40" />
+                <span className="text-emerald-500 text-xs sm:text-sm font-bold tracking-[0.25em]">THE AI TUTOR</span>
               </div>
-              <h2 className="text-4xl lg:text-5xl font-black tracking-tight mb-6 leading-tight"
+              <h2 className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight mb-4 sm:mb-6 leading-tight text-center lg:text-left"
                 style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
                 An AI that actually
                 <br />
                 <span className="text-emerald-400">knows your material</span>
               </h2>
-              <p className="text-gray-400 text-lg leading-relaxed mb-8"
+              <p className="text-gray-400 text-base sm:text-lg leading-relaxed mb-6 sm:mb-8 text-center lg:text-left"
                 style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
                 Semestra AI reads your vault notes and uploaded documents, so every answer is grounded in 
-                your actual course content — not just the internet. Ask it to quiz you, explain a concept, 
-                or build a study plan for tomorrow's exam.
+                your actual course content — not just the internet.
               </p>
 
-              <div className="space-y-4">
+              <div className="space-y-3 sm:space-y-4">
                 {[
                   { icon: Sparkles, label: 'Intent detection — knows if you need help, quizzing, or just encouragement' },
                   { icon: BookOpen, label: 'RAG-powered answers sourced from your own vault files' },
@@ -219,11 +218,11 @@ export default function Home() {
                 ].map((item, i) => {
                   const Icon = item.icon
                   return (
-                    <div key={i} className="flex items-start gap-4">
-                      <div className="w-8 h-8 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5">
-                        <Icon className="w-4 h-4 text-emerald-400" />
+                    <div key={i} className="flex items-center gap-3 lg:items-start">
+                      <div className="w-6 h-6 sm:w-8 sm:h-8 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                        <Icon className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-400" />
                       </div>
-                      <p className="text-gray-300 text-sm leading-relaxed"
+                      <p className="text-gray-300 text-xs sm:text-sm leading-relaxed text-center lg:text-left"
                         style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
                         {item.label}
                       </p>
@@ -234,37 +233,37 @@ export default function Home() {
             </div>
 
             {/* Faux chat preview */}
-            <div className="relative">
-              <div className="absolute inset-0 bg-emerald-500/5 rounded-3xl blur-xl" />
-              <div className="relative bg-[#080808] border border-[#0f1f17] rounded-2xl overflow-hidden">
+            <div className="relative order-1 lg:order-2">
+              <div className="absolute inset-0 bg-emerald-500/5 rounded-2xl sm:rounded-3xl blur-xl" />
+              <div className="relative bg-[#080808] border border-[#0f1f17] rounded-xl sm:rounded-2xl overflow-hidden">
                 {/* Chat header */}
-                <div className="flex items-center gap-3 px-5 py-4 border-b border-[#0f1f17]">
-                  <div className="w-8 h-8 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-center">
-                    <Sparkles className="w-4 h-4 text-emerald-400" />
+                <div className="flex items-center gap-3 px-4 sm:px-5 py-3 sm:py-4 border-b border-[#0f1f17]">
+                  <div className="w-6 h-6 sm:w-8 sm:h-8 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-center">
+                    <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-400" />
                   </div>
                   <div>
-                    <div className="text-white text-sm font-bold">Semestra AI</div>
+                    <div className="text-white text-sm sm:text-base font-bold">Semestra AI</div>
                     <div className="flex items-center gap-1.5">
                       <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                      <div className="text-emerald-400 text-[10px] font-semibold tracking-wider">ONLINE</div>
+                      <div className="text-emerald-400 text-[10px] sm:text-xs font-semibold tracking-wider">ONLINE</div>
                     </div>
                   </div>
                 </div>
 
                 {/* Messages */}
-                <div className="p-5 space-y-4 min-h-[280px]">
+                <div className="p-4 sm:p-5 space-y-3 sm:space-y-4 min-h-[200px] sm:min-h-[280px]">
                   <div className="flex justify-end">
-                    <div className="bg-emerald-500 text-black text-sm px-4 py-2.5 rounded-xl rounded-br-sm max-w-[70%] font-medium"
+                    <div className="bg-emerald-500 text-black text-xs sm:text-sm px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl rounded-br-sm max-w-[70%] font-medium"
                       style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
                       Summarise my notes for Unit 3
                     </div>
                   </div>
 
                   <div className="flex items-start gap-3">
-                    <div className="w-7 h-7 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                    <div className="w-6 h-6 sm:w-7 sm:h-7 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                      <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
                     </div>
-                    <div className="bg-[#0d0d0d] border border-[#161616] text-sm px-4 py-3 rounded-xl rounded-bl-sm max-w-[80%]"
+                    <div className="bg-[#0d0d0d] border border-[#161616] text-xs sm:text-sm px-3 sm:px-4 py-2 sm:py-3 rounded-xl rounded-bl-sm max-w-[80%]"
                       style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
                       <div className="text-[#d1fae5] leading-relaxed">
                         <div className="text-emerald-400 font-bold text-xs mb-2 tracking-wider">🔑 KEY POINTS</div>
@@ -273,20 +272,20 @@ export default function Home() {
                           <div>• ATP synthesis occurs in mitochondria</div>
                           <div>• DNA replication is semi-conservative</div>
                         </div>
-                        <div className="text-gray-500 text-xs mt-3">Want me to quiz you on these? 🎯</div>
+                        <div className="text-gray-500 text-xs mt-2 sm:mt-3">Want me to quiz you on these? 🎯</div>
                       </div>
                     </div>
                   </div>
 
                   {/* Typing indicator */}
                   <div className="flex items-center gap-3">
-                    <div className="w-7 h-7 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
-                      <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
+                    <div className="w-6 h-6 sm:w-7 sm:h-7 bg-emerald-500/10 border border-emerald-500/20 rounded-lg flex items-center justify-center flex-shrink-0">
+                      <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-emerald-400" />
                     </div>
-                    <div className="bg-[#0d0d0d] border border-[#161616] px-4 py-3 rounded-xl rounded-bl-sm">
+                    <div className="bg-[#0d0d0d] border border-[#161616] px-3 sm:px-4 py-2 sm:py-3 rounded-xl rounded-bl-sm">
                       <div className="flex gap-1.5 items-center">
                         {[0, 150, 300].map(d => (
-                          <div key={d} className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-bounce"
+                          <div key={d} className="w-1 h-1 sm:w-1.5 sm:h-1.5 rounded-full bg-emerald-500 animate-bounce"
                             style={{ animationDelay: `${d}ms` }} />
                         ))}
                       </div>
@@ -295,13 +294,13 @@ export default function Home() {
                 </div>
 
                 {/* Input bar mock */}
-                <div className="px-5 py-4 border-t border-[#0f1f17] flex items-center gap-3">
-                  <div className="flex-1 bg-[#0d0d0d] border border-[#1a1a1a] rounded-xl px-4 py-2.5 text-gray-600 text-sm"
+                <div className="px-4 sm:px-5 py-3 sm:py-4 border-t border-[#0f1f17] flex items-center gap-3">
+                  <div className="flex-1 bg-[#0d0d0d] border border-[#1a1a1a] rounded-xl px-3 sm:px-4 py-2 sm:py-2.5 text-gray-600 text-xs sm:text-sm"
                     style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
                     Ask anything…
                   </div>
-                  <div className="w-9 h-9 bg-emerald-500 rounded-xl flex items-center justify-center flex-shrink-0">
-                    <ArrowRight className="w-4 h-4 text-black" />
+                  <div className="w-8 h-8 sm:w-9 sm:h-9 bg-emerald-500 rounded-xl flex items-center justify-center flex-shrink-0">
+                    <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 text-black" />
                   </div>
                 </div>
               </div>
