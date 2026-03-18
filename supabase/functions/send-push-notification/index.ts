@@ -89,13 +89,21 @@ serve(async (req) => {
     let tokens: string[] = [];
 
     if (userIds && userIds.length > 0) {
-      const { data: users } = await supabaseClient
+      console.log('Fetching users for IDs:', userIds);
+      const { data: users, error: userError } = await supabaseClient
         .from('users')
         .select('fcm_token')
         .in('id', userIds)
         .not('fcm_token', 'is', null);
 
+      if (userError) {
+        console.error('Error fetching users:', userError);
+        throw userError;
+      }
+      
+      console.log('Found users:', users);
       tokens = users?.map((u: any) => u.fcm_token).filter(Boolean) || [];
+      console.log('Extracted tokens:', tokens);
     } else if (courseId) {
       const query = supabaseClient
         .from('enrollments')
@@ -128,28 +136,57 @@ serve(async (req) => {
     const results = [];
 
     for (const token of tokens) {
-      const message = {
-        message: {
-          token,
-          notification: { title, body },
+      let response;
+      
+      // Check if it's an Expo token (starts with "ExponentPushToken[")
+      if (token.startsWith('ExponentPushToken[')) {
+        // Send via Expo Push Service
+        const expoMessage = {
+          to: token,
+          title,
+          body,
           data: data || {},
-          android: { priority: 'high' },
-        },
-      };
+          sound: 'default',
+          priority: 'high',
+        };
 
-      const response = await fetch(
-        `https://fcm.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/messages:send`,
-        {
+        response = await fetch('https://exp.host/--/api/v2/push/send', {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${accessToken}`,
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify(message),
-        }
-      );
+          body: JSON.stringify(expoMessage),
+        });
+      } else {
+        // Send via Firebase FCM
+        const fcmMessage = {
+          message: {
+            token,
+            notification: { title, body },
+            data: data || {},
+            android: { priority: 'high' },
+          },
+        };
 
-      results.push({ token: token.slice(-10), status: response.status, success: response.ok });
+        response = await fetch(
+          `https://fcm.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/messages:send`,
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(fcmMessage),
+          }
+        );
+      }
+
+      results.push({ 
+        token: token.slice(-10), 
+        type: token.startsWith('ExponentPushToken[') ? 'Expo' : 'FCM',
+        status: response.status, 
+        success: response.ok 
+      });
     }
 
     return new Response(
