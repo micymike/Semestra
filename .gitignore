@@ -53,3 +53,5 @@ scripts/create-courses-table.js
 node_modules
 google-services.json
 semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
+.env
+google-services.json

@@ -1,8 +1,8 @@
-import { UnitAITab } from '@/components/tabs/unit-ai-tab';
 import { UnitBulletinTab } from '@/components/tabs/unit-bulletin-tab';
 import { VaultTab } from '@/components/tabs/vault-tab';
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
+import { PushNotificationService } from '@/lib/push-notification-service';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
@@ -14,6 +14,7 @@ import {
   Alert,
   Animated,
   Dimensions,
+  KeyboardAvoidingView,
   Modal,
   ScrollView,
   StyleSheet,
@@ -209,46 +210,12 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
   const { units, academicInfo, loading, error, refresh } = useUserUnits();
   const { viewingPeriodId, setViewingPeriodId } = useOnboarding();
-  const { role } = useAuth();
+  const { user, role } = useAuth();
   
   const [showAddModal, setShowAddModal] = useState(false);
   const [newUnitName, setNewUnitName] = useState('');
   const [newUnitCode, setNewUnitCode] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Test push notification function
-  const testPushNotification = async () => {
-    try {
-      // Check if Notifications API is available
-      if (!Notifications || typeof Notifications.requestPermissionsAsync !== 'function') {
-        Alert.alert('Error', 'Push notifications are not available on this device');
-        return;
-      }
-
-      // Request permissions
-      const { status } = await Notifications.requestPermissionsAsync();
-      if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Failed to get push notification permissions');
-        return;
-      }
-
-      // Send a test notification
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Semestra',
-          body: 'Semestra is ready',
-          data: { type: 'test', timestamp: Date.now() },
-          sound: 'default',
-        },
-        trigger: null, // Show immediately
-      });
-
-      Alert.alert('Success', 'Test notification sent!');
-    } catch (error) {
-      console.error('Push notification test error:', error);
-      Alert.alert('Error', 'Failed to send test notification: ' + (error as Error).message);
-    }
-  };
 
   const periodLabel = academicInfo?.periodName
     ? `${academicInfo.periodName.toUpperCase()} · YEAR ${academicInfo.currentYear}`
@@ -257,6 +224,100 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     : '';
 
   const isClassRep = role?.toLowerCase() === 'class_rep' || role?.toUpperCase() === 'CLASS_REP';
+
+  // Send unit creation notification to users in course
+  const sendUnitCreationNotification = async (unitId: string, courseId: string, unitName: string, creatorName: string) => {
+    try {
+      console.log('[UnitDashboard] 📡 Sending unit creation notification...');
+      
+      // Get all users enrolled in the course
+      const { data: enrollments, error: enrollmentsError } = await supabase
+        .from('enrollments')
+        .select('user_id')
+        .eq('course_id', courseId);
+      
+      if (enrollmentsError) {
+        console.error('[UnitDashboard] ❌ Error fetching enrollments:', enrollmentsError);
+        return;
+      }
+      
+      const allUserIds = enrollments?.map(e => e.user_id) || [];
+      
+      console.log('[UnitDashboard] 👥 Found', allUserIds.length, 'users to notify');
+      
+      if (allUserIds.length > 0) {
+        const notificationTitle = '🏛️ New Unit Created';
+        const notificationBody = `${creatorName} created unit "${unitName}" for ${academicInfo?.courseName || 'Course'} ${academicInfo?.currentYear || ''}${academicInfo?.periodName ? ` - ${academicInfo.periodName}` : ''}`;
+        
+        // Check if users have FCM tokens first
+        const { data: usersWithTokens, error: tokenError } = await supabase
+          .from('users')
+          .select('id, fcm_token')
+          .in('id', allUserIds)
+          .not('fcm_token', 'is', null);
+        
+        console.log('[UnitDashboard] 📱 Users with FCM tokens:', usersWithTokens?.length || 0);
+        
+        if (tokenError) {
+          console.error('[UnitDashboard] ❌ Error checking FCM tokens:', tokenError);
+        }
+        
+        // Only try push notifications if users have tokens
+        if (usersWithTokens && usersWithTokens.length > 0) {
+          try {
+            await PushNotificationService.sendToUsers(
+              allUserIds,
+              notificationTitle,
+              notificationBody,
+              {
+                type: 'unit_creation',
+                unitId,
+                courseId,
+                unitName,
+                creatorName,
+                courseName: academicInfo?.courseName,
+                currentYear: academicInfo?.currentYear,
+                periodName: academicInfo?.periodName
+              }
+            );
+            
+            console.log('[UnitDashboard] ✅ Push notifications sent successfully');
+          } catch (pushError) {
+            console.error('[UnitDashboard] ❌ Error sending push notifications:', pushError);
+            console.log('[UnitDashboard] 📬 Notification details:', {
+              title: notificationTitle,
+              body: notificationBody,
+              recipients: allUserIds.length,
+              unitId,
+              courseId
+            });
+          }
+        } else {
+          console.log('[UnitDashboard] ⚠️ No FCM tokens found, skipping push notifications');
+        }
+        
+        // Also send a local notification to current user as confirmation
+        try {
+          await Notifications.scheduleNotificationAsync({
+            content: {
+              title: '✅ Unit Created',
+              body: `"${unitName}" has been created for ${academicInfo?.courseName || 'Course'} ${academicInfo?.currentYear || ''}${academicInfo?.periodName ? ` - ${academicInfo.periodName}` : ''}`,
+              data: { type: 'unit_complete', unitId, unitName, courseName: academicInfo?.courseName, currentYear: academicInfo?.currentYear, periodName: academicInfo?.periodName },
+              sound: 'default',
+            },
+            trigger: null, // Show immediately
+          });
+        } catch (localError) {
+          console.error('[UnitDashboard] ❌ Error sending local notification:', localError);
+        }
+      }
+      
+      console.log('[UnitDashboard] ✅ Unit creation notification processed');
+      
+    } catch (error) {
+      console.error('[UnitDashboard] ❌ Error sending unit creation notification:', error);
+    }
+  };
 
   const handleCreateUnit = async () => {
     if (!newUnitName.trim() || !newUnitCode.trim()) {
@@ -283,6 +344,19 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         .single();
         
       if (error) throw error;
+      
+      // Send notification to enrolled students about new unit
+      try {
+        await sendUnitCreationNotification(
+          data.id,
+          academicInfo.courseId,
+          newUnitName,
+          user?.user_metadata?.full_name || user?.email || 'Class Representative'
+        );
+      } catch (notificationError) {
+        console.error('Error sending unit creation notification:', notificationError);
+        // Don't fail the unit creation if notification fails
+      }
       
       setShowAddModal(false);
       setNewUnitName('');
@@ -330,15 +404,6 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
               )}
             </View>
             <View style={styles.titleLine} />
-            
-            {/* Push Notification Test Button */}
-            <TouchableOpacity 
-              style={styles.headerTestBtn} 
-              onPress={testPushNotification}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.headerTestBtnText}>🔔 Test Push Notification</Text>
-            </TouchableOpacity>
             
             <Text style={styles.subtitle}>
               {loading
@@ -417,52 +482,54 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         transparent={true}
         onRequestClose={() => setShowAddModal(false)}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Create New Unit</Text>
-            
-            <Text style={styles.label}>UNIT CODE</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., CSC 111"
-              placeholderTextColor="#3a3a3a"
-              value={newUnitCode}
-              onChangeText={setNewUnitCode}
-              autoCapitalize="characters"
-            />
-
-            <Text style={styles.label}>UNIT NAME</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., Introduction to Programming"
-              placeholderTextColor="#3a3a3a"
-              value={newUnitName}
-              onChangeText={setNewUnitName}
-            />
-
-            <View style={styles.modalButtons}>
-              <TouchableOpacity 
-                style={[styles.modalButton, styles.cancelButton]} 
-                onPress={() => setShowAddModal(false)}
-                disabled={isSubmitting}
-              >
-                <Text style={styles.cancelButtonText}>CANCEL</Text>
-              </TouchableOpacity>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>Create New Unit</Text>
               
-              <TouchableOpacity 
-                style={[styles.modalButton, styles.submitButton]} 
-                onPress={handleCreateUnit}
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#000000" />
-                ) : (
-                  <Text style={styles.submitButtonText}>CREATE</Text>
-                )}
-              </TouchableOpacity>
+              <Text style={styles.label}>UNIT CODE</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g., CSC 111"
+                placeholderTextColor="#3a3a3a"
+                value={newUnitCode}
+                onChangeText={setNewUnitCode}
+                autoCapitalize="characters"
+              />
+
+              <Text style={styles.label}>UNIT NAME</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g., Introduction to Programming"
+                placeholderTextColor="#3a3a3a"
+                value={newUnitName}
+                onChangeText={setNewUnitName}
+              />
+
+              <View style={styles.modalButtons}>
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.cancelButton]} 
+                  onPress={() => setShowAddModal(false)}
+                  disabled={isSubmitting}
+                >
+                  <Text style={styles.cancelButtonText}>CANCEL</Text>
+                </TouchableOpacity>
+                
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.submitButton]} 
+                  onPress={handleCreateUnit}
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? (
+                    <ActivityIndicator size="small" color="#000000" />
+                  ) : (
+                    <Text style={styles.submitButtonText}>CREATE</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             </View>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );
@@ -508,10 +575,6 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         >
           <Tab.Screen name="Bulletin" children={() => <UnitBulletinTab unitId={unit.id} />} />
           <Tab.Screen name="Vault" children={() => <VaultTab unitId={unit.id} />} />
-          <Tab.Screen 
-            name="AI" 
-            children={() => <UnitAITab unitId={unit.id} unitName={unit.name} />} 
-          />
         </Tab.Navigator>
       </LinearGradient>
     </SafeAreaView>
@@ -593,22 +656,4 @@ const styles = StyleSheet.create({
   cancelButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   submitButton: { backgroundColor: '#10b981' },
   submitButtonText: { color: '#000000', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  // Header push notification test button styles
-  headerTestBtn: { 
-    backgroundColor: 'rgba(16,185,129,0.15)', 
-    borderWidth: 1, 
-    borderColor: 'rgba(16,185,129,0.4)', 
-    borderRadius: 6, 
-    paddingVertical: 10, 
-    paddingHorizontal: 16, 
-    alignItems: 'center', 
-    marginTop: 12,
-    marginBottom: 8
-  },
-  headerTestBtnText: { 
-    color: '#10b981', 
-    fontSize: 11, 
-    fontWeight: '700', 
-    letterSpacing: 1 
-  },
 });

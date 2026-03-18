@@ -5,6 +5,11 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/images/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#000000"
+    },
     "scheme": "semestra",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -34,7 +39,12 @@
       "router": {},
       "eas": {
         "projectId": "6bf7392a-75b1-45ea-a5bc-11c11b59038b"
-      }
+      },
+      "R2_ACCOUNT_ID": "46e10faec67ce10a66ee4def08a0b646",
+      "R2_ACCESS_KEY_ID": "a14ba3a1e30ad0725e63bee64e99611f",
+      "R2_SECRET_ACCESS_KEY": "7c9c003ddf0b83416d4bedfaafe11ecf841c6793441c72389e95c4970d246261",
+      "R2_BUCKET_NAME": "learninghub",
+      "R2_PUBLIC_URL": "https://pub-597c32ee0b6c4a699226e89f97fb7a40.r2.dev"
     }
   }
 }
