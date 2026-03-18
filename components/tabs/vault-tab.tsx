@@ -319,9 +319,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
   const fetchResources = useCallback(async (isSilent = false) => {
     if (!isSilent) setLoading(true);
     try {
-      if (user && unitId) {
-        // Find course_id for unitId (simplification: assume we can get it or just filter by unitId)
-        // Actually BaasService.getUnitFiles(unitId) is enough.
+      if (user?.id && unitId) {
         const result = await BaasService.getUnitFiles(unitId);
         
         const mapped: ResourceItem[] = result.files.map((f: any) => ({
@@ -343,7 +341,6 @@ export function VaultTab({ unitId }: VaultTabProps) {
         await storage.saveData(`VAULT_${unitId}`, mapped);
 
         // Check if class rep
-        // We need courseId for isClassRep. Let's find it.
         const { data: unitData } = await supabase
           .from('units')
           .select('course_id')
@@ -361,27 +358,36 @@ export function VaultTab({ unitId }: VaultTabProps) {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [user, unitId]);
+  }, [user?.id, unitId]);
 
   useEffect(() => {
+    let isMounted = true;
+    
     // Load from cache first
     const loadCache = async () => {
-      const cached = await storage.getData<ResourceItem[]>(`VAULT_${unitId}`);
-      if (cached && cached.length > 0) {
-        setResources(cached);
-        setLoading(false);
+      try {
+        const cached = await storage.getData<ResourceItem[]>(`VAULT_${unitId}`);
+        if (cached && cached.length > 0 && isMounted) {
+          setResources(cached);
+          setLoading(false);
+        }
+      } catch (error) {
+        console.error('Error loading cache:', error);
       }
     };
-    loadCache();
     
+    loadCache();
     fetchResources();
 
     // Subscribe to changes
     const subscription = BaasService.subscribeToFiles(unitId, () => {
-      fetchResources(true);
+      if (isMounted) {
+        fetchResources(true);
+      }
     });
 
     return () => {
+      isMounted = false;
       subscription.unsubscribe();
     };
   }, [fetchResources, unitId]);
@@ -429,7 +435,8 @@ export function VaultTab({ unitId }: VaultTabProps) {
           'application/pdf',
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-          'text/plain'
+          'text/plain',
+          'image/*'
         ],
         copyToCacheDirectory: true
       });
@@ -717,7 +724,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
               ) : (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <IconSymbol name="plus" size={20} color="#6b7280" />
-                  <Text style={{ color: '#6b7280', fontSize: 13 }}>Select Document (PDF, DOCX, PPTX, TXT)</Text>
+                  <Text style={{ color: '#6b7280', fontSize: 13 }}>Select File (PDF, DOCX, PPTX, TXT, Images)</Text>
                 </View>
               )}
             </TouchableOpacity>
