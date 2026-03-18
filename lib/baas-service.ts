@@ -410,6 +410,12 @@ export class BaasService {
    */
   private static determineFileCategory(filename: string, tags: string[]): string {
     const name = filename.toLowerCase()
+    const ext = name.split('.').pop() || ''
+
+    // Image files
+    if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'].includes(ext)) {
+      return 'REFERENCES'
+    }
 
     if (name.includes('exam') || name.includes('test') || name.includes('cat')) {
       return 'CATS'
