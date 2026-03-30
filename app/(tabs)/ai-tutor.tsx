@@ -6,16 +6,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
-  Animated,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Animated,
+    Keyboard,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { queryAI } from '../../lib/services/ai-service';
@@ -150,16 +150,26 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       const keys = await AsyncStorage.getAllKeys();
       const vaultKeys = keys.filter(key => key.startsWith('VAULT_'));
       if (vaultKeys.length > 0) {
-        const allVaultData = [];
+        const allVaultData: any[] = [];
         for (const key of vaultKeys) {
           const vaultData = await AsyncStorage.getItem(key);
           if (vaultData) {
-            const notes = JSON.parse(vaultData);
-            allVaultData.push(...notes);
+            try {
+              const notes = JSON.parse(vaultData);
+              // Ensure notes is an array before spreading
+              if (Array.isArray(notes)) {
+                allVaultData.push(...notes);
+              } else if (notes && typeof notes === 'object') {
+                // If it's a single object, wrap it in an array
+                allVaultData.push(notes);
+              }
+            } catch (parseError) {
+              console.warn(`[AITutor] Failed to parse vault data for key ${key}:`, parseError);
+            }
           }
         }
         if (allVaultData.length > 0) {
-          await vaultAIContext.updateContext(allVaultData.flat());
+          await vaultAIContext.updateContext(allVaultData);
         }
       }
     } catch (error) {

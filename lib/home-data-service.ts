@@ -2,6 +2,7 @@
 // Fetches real-time data for the home screen from Supabase
 
 import { supabase, SupabaseHelper } from './supabase-client'
+import { getVisibilityContext, getVisibleUnits } from './visibility.utils'
 
 export interface HomeStats {
   activeUnits: number
@@ -75,29 +76,25 @@ export class HomeDataService {
    */
   static async getHomeStats(userId: string): Promise<HomeStats> {
     try {
-      // Get user's enrolled course
+      // Get user's enrolled course — active only
       const { data: enrollment } = await supabase
         .from('enrollments')
         .select('course_id, joining_year')
         .eq('user_id', userId)
+        .eq('is_active', true)
         .maybeSingle()
 
       if (!enrollment) return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 }
 
-      // Get units for this course and joining year (simplified: units for current period)
-      // First get student academic info to find current period
-      const { data: academicInfo } = await supabase
-        .from('student_academic_info')
-        .select('current_period_id')
-        .eq('user_id', userId)
-        .maybeSingle()
+      // Get student visibility context to count all visible units (not just current period)
+      const visCtx = await getVisibilityContext(userId)
 
       let activeUnits = 0
-      if (academicInfo?.current_period_id) {
+      if (visCtx && visCtx.visiblePeriodIds.length > 0) {
         const { count } = await supabase
           .from('units')
           .select('*', { count: 'exact', head: true })
-          .eq('period_id', academicInfo.current_period_id)
+          .in('period_id', visCtx.visiblePeriodIds)
 
         activeUnits = count || 0
       }
@@ -131,11 +128,12 @@ export class HomeDataService {
    */
   static async getRecentActivities(userId: string, limit: number = 10): Promise<ActivityItem[]> {
     try {
-      // Get recent announcements for the course
+      // Get recent announcements for the course — active enrollment only
       const { data: enrollment } = await supabase
         .from('enrollments')
         .select('course_id')
         .eq('user_id', userId)
+        .eq('is_active', true)
         .maybeSingle()
 
       if (!enrollment) return []
@@ -188,34 +186,16 @@ export class HomeDataService {
    */
   static async getEnrolledUnits(userId: string) {
     try {
-      const { data: info } = await supabase
-        .from('student_academic_info')
-        .select('current_period_id')
-        .eq('user_id', userId)
-        .maybeSingle()
+      // Use the visibility utils so students see current + all past periods, not just current
+      const units = await getVisibleUnits(userId)
 
-      if (!info?.current_period_id) return []
-
-      const { data: units } = await supabase
-        .from('units')
-        .select(`
-          id,
-          name,
-          code,
-          academic_periods (
-            name,
-            is_active
-          )
-        `)
-        .eq('period_id', info.current_period_id)
-
-      return units?.map((unit: any) => ({
+      return units.map((unit: any) => ({
         id: unit.id,
         name: unit.name,
         code: unit.code,
         semester: unit.academic_periods?.name || 'Current Semester',
-        isCurrent: unit.academic_periods?.is_active || true
-      })) || []
+        isCurrent: unit.academic_periods?.is_active || false,
+      }))
     } catch (error) {
       console.error('Get enrolled units error:', error)
       return []

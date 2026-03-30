@@ -19,6 +19,9 @@ interface CourseSelectionScreenProps {
   visible: boolean;
   onComplete: () => void;
   isInitialSetup?: boolean;
+  /** Called with picked course data when isInitialSetup=false so
+   * the caller can show a role-aware confirmation modal before committing. */
+  onCourseSelected?: (courseId: string, courseName: string, joiningYear: number) => void;
 }
 
 const { width, height } = Dimensions.get('window');
@@ -44,7 +47,8 @@ function FadeInView({ delay = 0, children, style }: { delay?: number; children: 
 export function CourseSelectionScreen({ 
   visible, 
   onComplete, 
-  isInitialSetup = true 
+  isInitialSetup = true,
+  onCourseSelected,
 }: CourseSelectionScreenProps) {
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [dropdownOpen, setDropdownOpen] = useState(false);
@@ -69,6 +73,17 @@ export function CourseSelectionScreen({
     }
     setIsLoading(true);
     try {
+      if (!isInitialSetup && onCourseSelected) {
+        // For course changes: bubble up selection so the caller can show a warning modal
+        // before performing any database writes
+        setIsLoading(false);
+        onCourseSelected(
+          selectedCourse.id,
+          selectedCourse.name,
+          new Date().getFullYear() // default joining year; caller can override
+        );
+        return;
+      }
       await storage.setSelectedCourse(selectedCourse);
       await storage.setOnboardingCompleted(true);
       if (dontShowAgain) {

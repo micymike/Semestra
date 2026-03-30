@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { supabase, SupabaseHelper } from "./supabase-client";
+import { getVisibleFilesForUnit } from './visibility.utils';
 
 // Create service role client only for file operations (bypasses RLS)
 const fileServiceRoleClient = createClient(
@@ -199,7 +200,61 @@ export class BaasService {
         totalPages: Math.ceil((count || 0) / pageSizeNum),
       };
     } catch (error) {
-      console.error("getUnitFiles error:", error);
+      console.error('[BaasService] Error in getUnitFiles:', error);
+      throw error;
+    }
+  }
+
+  static async getVisibleUnitFiles(
+    userId: string,
+    unitId: string,
+    options: {
+      page?: number;
+      pageSize?: number;
+      category?: string;
+      search?: string;
+    } = {},
+  ) {
+    try {
+      console.log('[BaasService] 📡 Fetching visible unit files for:', { userId, unitId });
+      console.log('[BaasService] 📋 Options:', options);
+
+      // Get visibility-filtered files first
+      let files = await getVisibleFilesForUnit(userId, unitId);
+      
+      // Apply client-side filters
+      if (options.category) {
+        console.log('[BaasService] 🏷️ Applying category filter:', options.category);
+        files = files.filter(file => file.category === options.category);
+      }
+
+      if (options.search) {
+        console.log('[BaasService] 🔍 Applying search filter:', options.search);
+        const searchLower = options.search.toLowerCase();
+        files = files.filter(file => 
+          file.title.toLowerCase().includes(searchLower) ||
+          (file.description && file.description.toLowerCase().includes(searchLower))
+        );
+      }
+
+      // Apply pagination
+      const pageNum = options.page || 1;
+      const pageSizeNum = options.pageSize || 20;
+      const from = (pageNum - 1) * pageSizeNum;
+      const to = from + pageSizeNum;
+      const paginatedFiles = files.slice(from, to);
+
+      console.log(`[BaasService] ✅ Fetched ${paginatedFiles.length} visible files, total: ${files.length}`);
+      
+      return {
+        files: paginatedFiles,
+        total: files.length,
+        page: pageNum,
+        pageSize: pageSizeNum,
+        totalPages: Math.ceil(files.length / pageSizeNum),
+      };
+    } catch (error) {
+      console.error('[BaasService] Error in getVisibleUnitFiles:', error);
       throw error;
     }
   }
