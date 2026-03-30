@@ -6,6 +6,7 @@ import { useOnboarding } from '@/contexts/onboarding-context';
 import { AcademicConfigService } from '@/lib/academic-config-service';
 import { storage } from '@/lib/storage';
 import { LinearGradient } from 'expo-linear-gradient';
+import { PushNotificationService } from '@/lib/push-notification-service';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -610,6 +611,40 @@ export default function SettingsScreen() {
             </View>
           </FadeIn>
 
+          {/* Test Notification */}
+          <FadeIn delay={360}>
+            <View style={s.section}>
+              <TouchableOpacity 
+                style={s.testNotificationBtn}
+                onPress={async () => {
+                  if (!user?.id) {
+                    Alert.alert('Error', 'You must be logged in to test notifications');
+                    return;
+                  }
+                  try {
+                    Alert.alert('Testing', 'Sending test notification...');
+                    await PushNotificationService.sendToUsers(
+                      [user.id],
+                      'Test Notification',
+                      'Push notifications are working!',
+                      { type: 'test' }
+                    );
+                    Alert.alert('Success', 'Test notification sent!');
+                  } catch (error) {
+                    console.error('Test notification error:', error);
+                    Alert.alert('Error', 'Failed to send test notification');
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={s.testNotificationGlyph}>
+                  <Text style={s.testNotificationGlyphText}>◉</Text>
+                </View>
+                <Text style={s.testNotificationLabel}>TEST NOTIFICATION</Text>
+              </TouchableOpacity>
+            </View>
+          </FadeIn>
+
           {/* Logout */}
           <FadeIn delay={380}>
             <View style={s.section}>
@@ -888,6 +923,24 @@ const s = StyleSheet.create({
   },
   logoutArrow: {
     fontSize: 22, color: 'rgba(239,68,68,0.4)', fontWeight: '300',
+  },
+
+  // Test Notification
+  testNotificationBtn: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#0a1a0a', borderWidth: 1, borderColor: '#10b981',
+    borderRadius: 2, padding: 14,
+  },
+  testNotificationGlyph: {
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: '#10b981', alignItems: 'center', justifyContent: 'center',
+    marginRight: 12,
+  },
+  testNotificationGlyphText: {
+    fontSize: 14, color: '#000', fontWeight: '800',
+  },
+  testNotificationLabel: {
+    fontSize: 11, fontWeight: '700', color: '#10b981', letterSpacing: 1.5,
   },
 
   // Archives
