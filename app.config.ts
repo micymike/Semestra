@@ -13,7 +13,7 @@ export default {
       backgroundColor: '#000000'
     },
     android: {
-      package: 'com.micymike.semestra',
+      package: 'com.semestra.app',
       adaptiveIcon: {
         foregroundImage: './assets/images/adaptive-icon.png',
         backgroundColor: '#000000'
@@ -26,7 +26,19 @@ export default {
       navigationBar: {
         backgroundColor: '#000000',
         barStyle: 'light-content'
-      }
+      },
+      intentFilters: [
+        {
+          action: 'VIEW',
+          autoVerify: true,
+          data: [
+            {
+              scheme: 'semestra',
+            },
+          ],
+          category: ['BROWSABLE', 'DEFAULT'],
+        },
+      ],
     },
     ios: {
       bundleIdentifier: 'com.micymike.semestra',
