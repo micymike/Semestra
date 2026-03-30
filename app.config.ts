@@ -6,6 +6,43 @@ export default {
     slug: 'semestra',
     version: '1.0.0',
     scheme: 'semestra',
+    icon: './assets/icon.png',
+    splash: {
+      image: './assets/images/splash-icon.png',
+      resizeMode: 'contain',
+      backgroundColor: '#000000'
+    },
+    android: {
+      package: 'com.micymike.semestra',
+      adaptiveIcon: {
+        foregroundImage: './assets/images/adaptive-icon.png',
+        backgroundColor: '#000000'
+      },
+      statusBar: {
+        backgroundColor: '#000000',
+        translucent: false,
+        barStyle: 'light-content'
+      },
+      navigationBar: {
+        backgroundColor: '#000000',
+        barStyle: 'light-content'
+      }
+    },
+    ios: {
+      bundleIdentifier: 'com.micymike.semestra',
+      buildNumber: '1.0.0'
+    },
+    androidStatusBar: {
+      backgroundColor: '#000000',
+      barStyle: 'light-content',
+      translucent: false
+    },
+    updates: {
+      url: 'https://u.expo.dev/6bf7392a-75b1-45ea-a5bc-11c11b59038b'
+    },
+    runtimeVersion: {
+      policy: 'appVersion'
+    },
     extra: {
       supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL,
       supabaseAnonKey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
@@ -14,6 +51,9 @@ export default {
       R2_SECRET_ACCESS_KEY: process.env.EXPO_PUBLIC_R2_SECRET_ACCESS_KEY,
       R2_BUCKET_NAME: process.env.EXPO_PUBLIC_R2_BUCKET_NAME,
       R2_PUBLIC_URL: process.env.EXPO_PUBLIC_R2_PUBLIC_URL,
+      eas: {
+        projectId: '6bf7392a-75b1-45ea-a5bc-11c11b59038b'
+      }
     },
   },
 }

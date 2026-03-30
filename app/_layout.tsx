@@ -18,8 +18,17 @@ function AppContent() {
   useNotificationHandler();
 
   useEffect(() => {
+    // Safety timeout to prevent splash screen from hanging
+    const safetyTimeout = setTimeout(() => {
+      console.warn('[Splash] Auth loading taking too long, forcing app start');
+      ExpoSplashScreen.hideAsync();
+      setAppReady(true);
+      setShowCustomSplash(false);
+    }, 10000); // 10 second safety timeout
+
     // Mark app as ready when auth is loaded
     if (!loading) {
+      clearTimeout(safetyTimeout);
       // Keep native splash for a bit longer, then show custom splash
       setTimeout(() => {
         ExpoSplashScreen.hideAsync();
@@ -29,6 +38,8 @@ function AppContent() {
         }, 100);
       }, 500);
     }
+
+    return () => clearTimeout(safetyTimeout);
   }, [loading]);
 
   // Show custom splash screen while app is loading or during the initial delay

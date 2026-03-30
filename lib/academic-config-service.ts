@@ -279,24 +279,50 @@ export class AcademicConfigService {
     try {
       console.log('💾 Saving academic info:', academicInfo);
 
-      const { data, error } = await supabase
+      // First check if there's existing active academic info for this user
+      const { data: existingInfo, error: checkError } = await supabase
         .from('student_academic_info')
-        .upsert({
-          user_id: userId,
-          course_id: academicInfo.course.id,
-          course_code: academicInfo.course.name.split(' ')[0] || academicInfo.course.name, // Extract code for simplicity
-          course_name: academicInfo.course.name,
-          joining_year: academicInfo.joiningYear,
-          current_year: academicInfo.currentYear,
-          current_period_id: academicInfo.currentPeriodId,
-          group_name: academicInfo.selectedGroup,
-          // Store selectedAcademicYear in a metadata field or ignore it since it's not in schema
-          updated_at: new Date().toISOString()
-        }, {
-          onConflict: 'user_id'
-        });
+        .select('id')
+        .eq('user_id', userId)
+        .eq('is_archived', false)
+        .maybeSingle();
 
-      if (error) throw error;
+      if (checkError) throw checkError;
+
+      let result;
+      if (existingInfo) {
+        // Update existing record
+        result = await supabase
+          .from('student_academic_info')
+          .update({
+            course_id: academicInfo.course.id,
+            course_code: academicInfo.course.name.split(' ')[0] || academicInfo.course.name,
+            course_name: academicInfo.course.name,
+            joining_year: academicInfo.joiningYear,
+            current_year: academicInfo.currentYear,
+            current_period_id: academicInfo.currentPeriodId,
+            group_name: academicInfo.selectedGroup,
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', existingInfo.id);
+      } else {
+        // Insert new record
+        result = await supabase
+          .from('student_academic_info')
+          .insert({
+            user_id: userId,
+            course_id: academicInfo.course.id,
+            course_code: academicInfo.course.name.split(' ')[0] || academicInfo.course.name,
+            course_name: academicInfo.course.name,
+            joining_year: academicInfo.joiningYear,
+            current_year: academicInfo.currentYear,
+            current_period_id: academicInfo.currentPeriodId,
+            group_name: academicInfo.selectedGroup,
+            is_archived: false,
+          });
+      }
+
+      if (result.error) throw result.error;
 
       // Save to storage for offline use
       await storage.saveData('ACADEMIC_INFO', academicInfo);
@@ -375,6 +401,7 @@ export class AcademicConfigService {
           created_at
         `)
         .eq('user_id', userId)
+        .eq('is_archived', false)  // ← only active academic info
         .maybeSingle();
 
       if (error) throw error;
@@ -429,16 +456,28 @@ export class AcademicConfigService {
     role: 'student' | 'lecturer' | 'class_rep' = 'student'
   ): Promise<boolean> {
     try {
+      // NOTE: Do NOT use upsert here.
+      // Upsert would silently overwrite the is_active / lifecycle fields.
+      // For NEW enrollments (first time or after course change via CourseChangeService),
+      // we always INSERT a fresh row. CourseChangeService handles the soft-end of the old row.
       const { error } = await supabase
         .from('enrollments')
-        .upsert({
+        .insert({
           user_id: userId,
           course_id: courseId,
           joining_year: joiningYear,
-          role
-        }, { onConflict: 'user_id,course_id' });
+          role,
+          is_active: true,
+        });
 
-      if (error) throw error;
+      if (error) {
+        // Handle duplicate active enrollment gracefully
+        if (error.code === '23505') {
+          console.warn('[AcademicConfig] enrollUser: active enrollment already exists, skipping insert.');
+          return true;
+        }
+        throw error;
+      }
       return true;
     } catch (error) {
       console.error('Enroll user error:', error);

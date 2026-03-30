@@ -1,3 +1,5 @@
+import { ClassRepCourseChangeModal } from '@/components/course-change/ClassRepCourseChangeModal';
+import { StudentCourseChangeModal } from '@/components/course-change/StudentCourseChangeModal';
 import { CourseSelectionScreen } from '@/components/onboarding/course-selection-screen';
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
@@ -98,7 +100,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { selectedCourse, academicInfo, switchCourse, completeOnboarding, userRole, refreshCourse, viewingPeriodId, setViewingPeriodId } = useOnboarding();
+  const { selectedCourse, academicInfo, switchCourse, completeOnboarding, userRole, refreshCourse, viewingPeriodId, setViewingPeriodId, needsAcademicSetup } = useOnboarding();
   const { signOut, user } = useAuth();
   const [showCourseSelection, setShowCourseSelection] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
@@ -109,6 +111,13 @@ export default function SettingsScreen() {
   const [promptTitle, setPromptTitle] = useState('');
   const [promptValue, setPromptValue] = useState('');
   const [promptCallback, setPromptCallback] = useState<(val: string) => void>(() => {});
+
+  // Course-change modal state
+  const [pendingCourseId, setPendingCourseId] = useState<string | null>(null);
+  const [pendingCourseName, setPendingCourseName] = useState('');
+  const [pendingJoiningYear, setPendingJoiningYear] = useState(new Date().getFullYear());
+  const [showStudentChangeModal, setShowStudentChangeModal] = useState(false);
+  const [showClassRepChangeModal, setShowClassRepChangeModal] = useState(false);
 
   // Selection Modal
   const [selectionVisible, setSelectionVisible] = useState(false);
@@ -157,6 +166,42 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  };
+
+  // Called when the course-selection screen picks a course
+  // We intercept here and show the appropriate role-aware warning modal
+  const handleCourseSelected = (courseId: string, courseName: string, joiningYear: number) => {
+    setShowCourseSelection(false);
+    setPendingCourseId(courseId);
+    setPendingCourseName(courseName);
+    setPendingJoiningYear(joiningYear);
+    if (userRole === 'class_rep') {
+      setShowClassRepChangeModal(true);
+    } else {
+      setShowStudentChangeModal(true);
+    }
+  };
+
+  // Final confirmation — runs the actual course change
+  const handleCourseChangeConfirm = async () => {
+    if (!pendingCourseId) return;
+    setIsProcessing(true);
+    const result = await switchCourse(pendingCourseId, pendingJoiningYear);
+    setIsProcessing(false);
+    setShowStudentChangeModal(false);
+    setShowClassRepChangeModal(false);
+    setPendingCourseId(null);
+    if (result.success) {
+      Alert.alert('Course Changed', 'Your course has been updated. Please complete academic setup for your new course.');
+    } else {
+      Alert.alert('Error', result.error || 'Course change failed. Please try again.');
+    }
+  };
+
+  const handleCourseChangeCancel = () => {
+    setShowStudentChangeModal(false);
+    setShowClassRepChangeModal(false);
+    setPendingCourseId(null);
   };
 
   const handleUpdateCohortYear = () => {
@@ -584,8 +629,30 @@ export default function SettingsScreen() {
 
       <CourseSelectionScreen
         visible={showCourseSelection}
-        onComplete={() => { setShowCourseSelection(false); loadUserData(); }}
+        onComplete={() => setShowCourseSelection(false)}
+        onCourseSelected={(courseId, courseName, joiningYear) => {
+          handleCourseSelected(courseId, courseName, joiningYear);
+        }}
         isInitialSetup={false}
+      />
+
+      {/* Course change warning modals */}
+      <StudentCourseChangeModal
+        visible={showStudentChangeModal}
+        currentCourseName={selectedCourse?.name || ''}
+        newCourseName={pendingCourseName}
+        isLoading={isProcessing}
+        onConfirm={handleCourseChangeConfirm}
+        onCancel={handleCourseChangeCancel}
+      />
+
+      <ClassRepCourseChangeModal
+        visible={showClassRepChangeModal}
+        currentCourseName={selectedCourse?.name || ''}
+        newCourseName={pendingCourseName}
+        isLoading={isProcessing}
+        onConfirm={handleCourseChangeConfirm}
+        onCancel={handleCourseChangeCancel}
       />
 
       <Modal

@@ -14,6 +14,7 @@ interface AuthContextType {
   onboardingStep: OnboardingStep;
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signUp: (email: string, password: string, fullName?: string) => Promise<{ success: boolean; error?: string }>;
+  signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
   checkOnboardingStatus: () => Promise<void>;
   markOnboardingComplete: () => void;
@@ -33,15 +34,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const mountedRef = useRef(true);
   const checkingOnboardingRef = useRef(false);
 
-  // Helper for safe state updates to prevent "memory leak" warnings
   const safeSetState = useCallback((setter: any, value: any) => {
     if (mountedRef.current) setter(value);
   }, []);
 
-  /**
-   * Sync Auth User with Public Profile table
-   * Ensures every authenticated user has a 'student' row by default
-   */
   const syncProfile = useCallback(async (authUser: SupabaseUser): Promise<string | null> => {
     try {
       const { data, error } = await supabase
@@ -53,7 +49,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
 
       if (!data) {
-        // Check if user with this email already exists
         const { data: existingUser, error: checkError } = await supabase
           .from('users')
           .select('id, role')
@@ -63,11 +58,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (checkError) throw checkError;
 
         if (existingUser) {
-          // User with this email exists, use their existing role
           console.log('[Auth] Found existing user with same email, using existing record');
           return existingUser.role;
         } else {
-          // No existing user, create new one
           const { data: inserted, error: insError } = await supabase
             .from('users')
             .insert({
@@ -92,9 +85,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  /**
-   * Check Onboarding Progress
-   */
   const runOnboardingCheck = useCallback(async (userId: string) => {
     if (checkingOnboardingRef.current) return;
     checkingOnboardingRef.current = true;
@@ -112,7 +102,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setOnboardingStep, status.currentStep);
     } catch (error) {
       console.error('[Auth] Onboarding check error:', error);
-      // Default to showing onboarding if check fails to be safe
       safeSetState(setRequiresOnboarding, true);
     } finally {
       safeSetState(setOnboardingLoading, false);
@@ -120,9 +109,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [safeSetState]);
 
-  /**
-   * Main Application Logic for Auth Changes
-   */
   const handleAuthChange = useCallback(async (sessionUser: SupabaseUser | null) => {
     safeSetState(setUser, sessionUser);
 
@@ -131,7 +117,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setRole, dbRole);
       await runOnboardingCheck(sessionUser.id);
       
-      // Register push notifications
       try {
         await registerAndSavePushToken();
       } catch (error) {
@@ -143,9 +128,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [syncProfile, runOnboardingCheck, safeSetState]);
 
-  /**
-   * Manual Refresh Session
-   */
   const refreshSession = useCallback(async (): Promise<boolean> => {
     try {
       const { data, error } = await supabase.auth.refreshSession();
@@ -163,9 +145,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [handleAuthChange]);
 
-  /**
-   * Sign In
-   */
   const signIn = async (email: string, password: string) => {
     try {
       const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -176,9 +155,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  /**
-   * Sign Up
-   */
   const signUp = async (email: string, password: string, fullName?: string) => {
     try {
       console.log('[Auth] Starting signup for:', email);
@@ -210,7 +186,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       console.log('[Auth] Signup successful for user:', data.user.id);
 
-      // Insert into public.users manually (no trigger)
       try {
         const { error: insertError } = await supabase
           .from('users')
@@ -226,7 +201,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (insertError) {
           console.error('[Auth] Failed to insert into public.users:', insertError);
-          // Don't throw error to user, but log it
         }
       } catch (err) {
         console.error('[Auth] Unexpected error inserting user row:', err);
@@ -244,9 +218,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  /**
-   * Sign Out
-   */
+  const signInWithGoogle = async () => {
+    try {
+      console.log('[Auth] Starting Google sign in...');
+      
+      const { data, error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: {
+          redirectTo: 'semestra://auth/callback',
+        },
+      });
+
+      if (error) {
+        console.error('[Auth] Google OAuth error:', error);
+        return { success: false, error: error.message || 'Google sign in failed' };
+      }
+
+      console.log('[Auth] Google OAuth initiated, URL:', data?.url);
+      return { success: true };
+    } catch (error: any) {
+      console.error('[Auth] Unexpected Google sign in error:', error);
+      return { success: false, error: error.message || 'An unexpected error occurred during Google sign in' };
+    }
+  };
+
   const signOut = async () => {
     try {
       await supabase.auth.signOut();
@@ -256,9 +251,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  /**
-   * INITIALIZATION
-   */
   useEffect(() => {
     mountedRef.current = true;
 
@@ -292,7 +284,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [handleAuthChange, safeSetState]);
 
-  // Memoize context value for performance
   const value = useMemo(() => ({
     user,
     role,
@@ -302,9 +293,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     onboardingStep,
     signIn,
     signUp,
+    signInWithGoogle,
     signOut,
     checkOnboardingStatus: async () => { if (user) await runOnboardingCheck(user.id); },
-    // Immediately marks onboarding as done — bypasses the ref-lock on runOnboardingCheck
     markOnboardingComplete: () => {
       safeSetState(setRequiresOnboarding, false);
       safeSetState(setOnboardingStep, OnboardingStep.COMPLETE);

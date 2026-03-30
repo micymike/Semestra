@@ -2,7 +2,6 @@
 // Handles batch processing, retries, and vector storage
 
 import { PrismaClient } from '@prisma/client';
-import { azureOpenAI } from './azure-openai';
 import { ChunkingResult, TextChunk } from './text-chunking';
 
 const prisma = new PrismaClient();
@@ -181,12 +180,12 @@ class EmbeddingService {
         reject(new Error('Embedding generation timeout'));
       }, this.config.timeoutMs);
 
-      azureOpenAI.createEmbedding(text)
+      hfEmbeddings.generateEmbedding(text)
         .then(result => {
           clearTimeout(timeout);
-          resolve(result);
+          resolve({ data: [{ embedding: result }] });
         })
-        .catch(error => {
+        .catch((error: any) => {
           clearTimeout(timeout);
           reject(error);
         });
@@ -309,7 +308,7 @@ class EmbeddingService {
   }>> {
     try {
       // Generate query embedding
-      const queryEmbedding = await azureOpenAI.createEmbedding(query);
+      const queryEmbedding = await this.generateEmbedding(query);
       const queryVector = queryEmbedding.data[0].embedding;
 
       // Perform similarity search using pgvector

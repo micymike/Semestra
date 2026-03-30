@@ -1,7 +1,5 @@
-const AZURE_ENDPOINT   = process.env.EXPO_PUBLIC_AZURE_OPENAI_ENDPOINT        || process.env.AZURE_OPENAI_ENDPOINT;
-const AZURE_KEY        = process.env.EXPO_PUBLIC_AZURE_OPENAI_API_KEY          || process.env.AZURE_OPENAI_API_KEY;
-const AZURE_DEPLOYMENT = process.env.EXPO_PUBLIC_AZURE_OPENAI_DEPLOYMENT_NAME  || process.env.AZURE_OPENAI_DEPLOYMENT_NAME  || 'gpt-4.1';
-const AZURE_VERSION    = process.env.EXPO_PUBLIC_AZURE_OPENAI_API_VERSION      || process.env.AZURE_OPENAI_API_VERSION      || '2025-01-01-preview';
+// Import simple free AI providers
+import { IntentType, simpleFreeAI } from '../simple-free-ai';
 
 // ─── Intent classifier ────────────────────────────────────────────────────────
 type QueryIntent =
@@ -343,21 +341,11 @@ function getFriendlyError(status?: number): string {
 
 // ─── Main export ──────────────────────────────────────────────────────────────
 export async function queryAI(query: string, context: any): Promise<string> {
-  if (!AZURE_KEY || !AZURE_ENDPOINT) {
-    console.error('[AI Service] Azure OpenAI configuration missing');
-    throw new Error('AI service is not configured. Please contact support.');
-  }
-
   // Trim context to avoid token limits
   const safeContext = trimContext(context);
 
   // Build the full system prompt with intent detection
   const systemPrompt = buildSystemPrompt(query, safeContext);
-
-  // Construct URL
-  const url = AZURE_ENDPOINT.includes('/openai/deployments/')
-    ? AZURE_ENDPOINT
-    : `${AZURE_ENDPOINT.replace(/\/$/, '')}/openai/deployments/${AZURE_DEPLOYMENT}/chat/completions?api-version=${AZURE_VERSION}`;
 
   // Build message array
   const messages: { role: string; content: string }[] = [
@@ -371,10 +359,10 @@ export async function queryAI(query: string, context: any): Promise<string> {
 
   // Estimate token usage for logging
   const estimatedTokens = messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
-  console.log(`[AI Service] Intent: ${classifyIntent(query)} | Est. tokens: ${estimatedTokens} | Messages: ${messages.length}`);
-
-  // Dynamic temperature based on intent
   const intent = classifyIntent(query);
+  console.log(`[AI Service] Intent: ${intent} | Est. tokens: ${estimatedTokens} | Messages: ${messages.length}`);
+
+  // Dynamic settings based on intent
   const temperatureMap: Record<QueryIntent, number> = {
     deadline:        0.1,  // Factual — low creativity
     summarise:       0.3,
@@ -387,9 +375,6 @@ export async function queryAI(query: string, context: any): Promise<string> {
     vault_search:    0.2,  // Precise
     general:         0.6,
   };
-  const temperature = temperatureMap[intent] ?? 0.6;
-
-  // Dynamic max_tokens based on intent
   const maxTokensMap: Record<QueryIntent, number> = {
     deadline:        600,
     summarise:       900,
@@ -402,35 +387,19 @@ export async function queryAI(query: string, context: any): Promise<string> {
     vault_search:    800,
     general:         800,
   };
-  const maxTokens = maxTokensMap[intent] ?? 800;
 
   try {
-    const response = await fetchWithRetry(
-      url,
+    // Use simpleFreeAI with intent-based routing
+    const response = await simpleFreeAI.chatCompletion(
+      messages,
+      intent as IntentType,
       {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'api-key': AZURE_KEY!,
-        },
-        body: JSON.stringify({
-          messages,
-          temperature,
-          max_tokens: maxTokens,
-          frequency_penalty: 0.1,  // Reduce repetition
-          presence_penalty: 0.1,   // Encourage topic variety
-        }),
+        temperature: temperatureMap[intent] ?? 0.6,
+        maxTokens: maxTokensMap[intent] ?? 800,
       }
     );
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`[AI Service] Error ${response.status}:`, errorText);
-      return getFriendlyError(response.status);
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content;
+    const content = response.choices?.[0]?.message?.content;
 
     if (!content) {
       console.warn('[AI Service] Empty response from model');
@@ -438,40 +407,45 @@ export async function queryAI(query: string, context: any): Promise<string> {
     }
 
     // Log token usage if available
-    if (data.usage) {
-      console.log(`[AI Service] Tokens used — prompt: ${data.usage.prompt_tokens}, completion: ${data.usage.completion_tokens}, total: ${data.usage.total_tokens}`);
+    if (response.usage) {
+      console.log(`[AI Service] Tokens used — prompt: ${response.usage.prompt_tokens}, completion: ${response.usage.completion_tokens}, total: ${response.usage.total_tokens}`);
     }
 
     return content.trim();
 
   } catch (error) {
     console.error('[AI Service] queryAI error:', error);
-    throw error;
+    
+    // Return friendly error message
+    if (error instanceof Error) {
+      if (error.message.includes('rate limit')) {
+        return "I'm getting a lot of questions right now! Give me a moment and try again in a few seconds ⏳. You're not alone in being curious! 😄";
+      }
+      if (error.message.includes('unavailable')) {
+        return "I'm having a quick moment of difficulty 😅. Please try again shortly — I'll be back to full power in no time! 🔋";
+      }
+    }
+    
+    return "Something went wrong on my end, but don't let that stop you! 😊 Try again or check the Vault for your notes directly.";
   }
 }
 
 // ─── Utility: quick single-turn AI call (for background tasks) ────────────────
 export async function quickAI(prompt: string, maxTokens = 300): Promise<string> {
-  if (!AZURE_KEY || !AZURE_ENDPOINT) return '';
-
-  const url = AZURE_ENDPOINT.includes('/openai/deployments/')
-    ? AZURE_ENDPOINT
-    : `${AZURE_ENDPOINT.replace(/\/$/, '')}/openai/deployments/${AZURE_DEPLOYMENT}/chat/completions?api-version=${AZURE_VERSION}`;
-
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'api-key': AZURE_KEY! },
-      body: JSON.stringify({
-        messages: [{ role: 'user', content: prompt }],
+    // Use simpleFreeAI for quick tasks
+    const response = await simpleFreeAI.chatCompletion(
+      [{ role: 'user', content: prompt }],
+      'general',
+      {
         temperature: 0.3,
-        max_tokens: maxTokens,
-      }),
-    });
-    if (!response.ok) return '';
-    const data = await response.json();
-    return data.choices?.[0]?.message?.content?.trim() || '';
-  } catch {
+        maxTokens,
+      }
+    );
+    
+    return response.choices?.[0]?.message?.content?.trim() || '';
+  } catch (error) {
+    console.error('[AI Service] quickAI error:', error);
     return '';
   }
 }
