@@ -1,0 +1,44 @@
+#!/bin/bash
+
+# Firebase Private Key for Supabase Edge Functions
+# Extract this from your Firebase service account key
+
+echo "Setting up Firebase environment variables for Supabase..."
+
+# The private key needs to be properly escaped for environment variables
+FIREBASE_PRIVATE_KEY='-----BEGIN PRIVATE KEY-----
+MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQCyOmJjM1bmOtjp
++ROnthF/M+Guk6wdvGJLXiJAkUHceG/bYySyuejXuv9XCL8R6PLVngYcbFma3spt
+ldPM8tIoVTaWsGfWd6DiJsxQs6oICzXO2JY6+zQhjxcvDDTi2+dGtnUQkYBu0gDD
+vqTYZNffmODulz3zVMeO+S+S/aDjo/11gArU3A2y/Kuu0GSNrWt+heWp9ehgHz1m
+4HE3NJ8NCrxVPY3qL/LE7DuUv9T+sllBBEoES6mf8Wjr4b3uLY/aZ76L0e85ezp2
+9CkhyB8xpLp1TJRF1bj/qxEO3DzloqbnmBRZeV5lQZ3x22Giqsppwa+a+XfGJIzg
+jT9E/ewLAgMBAAECggEAQR5V3lresEXmBS6tQMSkBe7l0UxBQagX3eOp7h9kifIz
+JFxIB0knytKXAqy+awPK3cPcBbyMzKoEGh/4/9PkdzoTNOGFPvX8gUSduAq84C2A
+XnACC9DGjlBirxztocmo6cw2X3RaEaOHBf386teFjDumS2ZVCzf5pcJj4Hfstd8T
+Ej9+qUbZkdQSMmJWQ6HcB8ys/HMWAGfn/igvkpHIlKRHF80x2XO3Y/VoepOozOec
+8oLewDE/YycFwI2okpA7hJEDMYVfwdRuMJiK5w65FN5MT95QJ1e3uRm8VRP0QqYh
+ulCliHm6DELCZcBgQMWQYoMfEixkzLAT8Pa3/RxEKQKBgQDsbmzNhmHBSPNChp7S
+3oGBrDChltqdK9WmmgzOLjvQ5yqYjIrhQf+ZdqQonrIyzlVnfxyC12VjR56YoFF/
+nebo4jCfQPqamUNeEWskVnCQHUIWXmfEkP6fOhxBahBJqwmsagku2UN5yf2fai1uF
+agX90Z5SmBK1EUS2yo2vED73ZwKBgQDA+rtDSQ1FiFQkSlMnXyLZ0hGlhfYHvNt/
+ncy3qfJqPnxfwmASaxkHPKHKZTne9RjjaQcYQ4+vvVgVAEK7MSBLXeTj5Nh+g4lng
+wb7HtF2KcIohpaCb9TQCWK+x9+N/VrZPP4W83OsUCFpkclkCLF9LU5ozOiNAYV3x
+S2TEMvJzvQKBgQDANK0jECIcXc/Uv1gSmWyzHGaUluy2ZVJVFFtgqllaZPNN/MNS
+iLLf8YFWvFylzPPFJaLqA22bHjgiYAKhHTZ0jgw30Rbtkj8CjEN42+y2PZG9Qxq0
+m0MyNL7otwG55L/pVw9x8aBFeKnXEv+eICkqxORuxM5AgP9ZkqVIMm7d9QKBgDVe
+4p14PahmTMcAm0C/Sfct5t19UA7Rx27XHvLD5UclO8y5bkST4i11xUPq9KivHBgY
+qruPHXhCtQ8DziQHJtba2svpkRPAphTH4IiAtIIOH9WwZdvcE7c2adjxcsSL6b2/
+FrCl9InEyaMQENfOB8jgZTwXrxomE4IhVMwCPxWNAoGAVWSmeWRk1OjQo4yRODon
+bT5aQnXutFc4QgXX6B8tIDdcN2egm+usXTr5CJc9M+CMUGSMnFpXhUoeTHqFr7Dx
+3sQ68ExtkdL5QeiPTtLXlNk9fnAg+olV4rGfDXp2uuNLnf5Wo+vyDSIw3TTTtytF
+woOADTTP+nVG72cZ74nZNec=
+-----END PRIVATE KEY-----'
+
+# Set the environment variable for Supabase
+echo "Setting FIREBASE_PRIVATE_KEY for Supabase..."
+npx supabase secrets set FIREBASE_PRIVATE_KEY="$FIREBASE_PRIVATE_KEY"
+
+echo "Firebase environment variable set successfully!"
+echo "You may need to redeploy the edge function:"
+echo "supabase functions deploy send-push-notification"

@@ -66,8 +66,19 @@ export class VaultAIContextService {
 
   async updateContext(notes: VaultNote[]): Promise<void> {
     if (!this.userId) return;
+    
+    // Add null check for notes
+    if (!notes || !Array.isArray(notes)) {
+      console.warn('[VaultAIContext] Notes parameter is null or not an array');
+      return;
+    }
 
     // Process notes for AI context
+    if (!notes || notes.length === 0) {
+      console.warn('[VaultAIContext] No notes to process');
+      return;
+    }
+    
     const recentNotes = notes
       .sort((a, b) => new Date(b.uploadDate).getTime() - new Date(a.uploadDate).getTime())
       .slice(0, 10); // Last 10 notes
@@ -77,7 +88,9 @@ export class VaultAIContextService {
     // Count by category
     const categories: { [key: string]: number } = {};
     notes.forEach(note => {
-      categories[note.category] = (categories[note.category] || 0) + 1;
+      if (note && note.category) {
+        categories[note.category] = (categories[note.category] || 0) + 1;
+      }
     });
     
     // Extract content from notes (OCR text, description, or title)
@@ -99,8 +112,13 @@ export class VaultAIContextService {
   }
 
   private generateNoteSummary(note: VaultNote): string {
+    // Add null check for note
+    if (!note) {
+      return 'Unknown note';
+    }
+    
     // Create a concise summary for AI context
-    const content = note.ocr_text || note.description || note.title;
+    const content = note.ocr_text || note.description || note.title || 'Untitled note';
     const maxLength = 200;
     
     if (content.length <= maxLength) return content;
