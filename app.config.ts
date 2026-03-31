@@ -12,8 +12,19 @@ export default {
       resizeMode: 'contain',
       backgroundColor: '#000000'
     },
+    plugins: [
+      [
+        'expo-notifications',
+        {
+          icon: './assets/icon.png',
+          color: '#10b981',
+          sounds: [],
+        },
+      ],
+    ],
     android: {
       package: 'com.semestra.app',
+      // googleServicesFile removed - using Expo's push service instead of direct Firebase
       adaptiveIcon: {
         foregroundImage: './assets/images/adaptive-icon.png',
         backgroundColor: '#000000'

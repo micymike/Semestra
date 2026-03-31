@@ -52,8 +52,6 @@ class MonitoringService {
       this.updateMetricsCache(fullMetric)
     } catch (error) {
       console.error('[Monitoring] Error recording metric:', error)
-    } catch (error) {
-      console.error('[Monitoring] Error recording metric:', error)
     }
   }
 
