@@ -53,7 +53,9 @@ export interface AcademicConfig {
 
 export interface StudentAcademicInfo {
   joiningYear: number
+  intakeMonth: string
   currentYear: number
+  currentSemester: string
   currentPeriodId?: string
   currentPeriod?: string
   selectedAcademicYear: string
@@ -386,10 +388,9 @@ export class AcademicConfigService {
 
   static async getStudentAcademicInfo(userId: string): Promise<StudentAcademicInfo | null> {
     try {
-      const { data, error } = await supabase
+      const { data } = await supabase
         .from('student_academic_info')
         .select(`
-          id,
           user_id,
           course_id,
           course_code,
@@ -398,13 +399,16 @@ export class AcademicConfigService {
           current_year,
           current_period_id,
           group_name,
-          created_at
+          created_at,
+          academic_periods!inner(
+            intake_month,
+            semester
+          )
         `)
         .eq('user_id', userId)
         .eq('is_archived', false)  // ← only active academic info
         .maybeSingle();
 
-      if (error) throw error;
       if (!data) {
         // Try fallback if no data from DB (could be offline or just no info)
         return await storage.getData<StudentAcademicInfo>('ACADEMIC_INFO');
@@ -424,7 +428,9 @@ export class AcademicConfigService {
 
       const info: StudentAcademicInfo = {
         joiningYear: data.joining_year,
+        intakeMonth: data.academic_periods?.[0]?.intake_month || 'January', // Default for backward compatibility
         currentYear: data.current_year,
+        currentSemester: data.academic_periods?.[0]?.semester || 'First Semester', // Default for backward compatibility
         currentPeriodId: data.current_period_id,
         currentPeriod: currentPeriod || 'Not Set',
         selectedAcademicYear: `year-${data.joining_year}`, // Default to joining year

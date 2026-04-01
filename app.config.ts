@@ -24,7 +24,7 @@ export default {
     ],
     android: {
       package: 'com.semestra.app',
-      // googleServicesFile removed - using Expo's push service instead of direct Firebase
+      googleServicesFile: './google-services.json',
       adaptiveIcon: {
         foregroundImage: './assets/images/adaptive-icon.png',
         backgroundColor: '#000000'

@@ -170,12 +170,14 @@ export default function AcademicOnboarding({
   const [availableCourses, setAvailableCourses] = useState<Course[]>([]);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [joiningYear, setJoiningYear] = useState(new Date().getFullYear());
+  const [intakeMonth, setIntakeMonth] = useState('January');
+  const [currentYearLevel, setCurrentYearLevel] = useState(1);
+  const [currentSemester, setCurrentSemester] = useState('First Semester');
   const [academicConfig, setAcademicConfig] = useState<AcademicConfig | null>(null);
   const [academicYears, setAcademicYears] = useState<AcademicYear[]>([]);
   const [selectedYear, setSelectedYear] = useState('');
   const [selectedPeriod, setSelectedPeriod] = useState('');
   const [selectedPeriods, setSelectedPeriods] = useState<string[]>([]);
-  const [currentYearLevel, setCurrentYearLevel] = useState(1);
   const [availableGroups, setAvailableGroups] = useState<string[]>([]);
   const [selectedGroup, setSelectedGroup] = useState('');
 
@@ -417,14 +419,16 @@ export default function AcademicOnboarding({
 
     const academicInfo: StudentAcademicInfo = {
       joiningYear,
+      intakeMonth,
       currentYear: currentYearLevel,
+      currentSemester,
       currentPeriod: periodToUse,
       selectedAcademicYear: selectedYear || academicYears[0]?.id || '',
       selectedGroup: resolvedGroupName,
       course: {
         id: courseUuid,
         name: selectedCourse.name,
-        duration: selectedCourse.duration ?? 4,
+        duration: selectedCourse.duration || 4,
       },
     };
 
@@ -530,21 +534,27 @@ export default function AcademicOnboarding({
         throw new Error('Academic information not found. Please complete onboarding first.');
       }
 
-      // Determine the semester/period name — use the first selected period or fallback
-      const periodName = selectedPeriods[0] ?? selectedPeriod ?? 'First Semester';
-      const periodSlug = periodName.toLowerCase().replace(/\s+/g, '-');
+      // Determine the period name using the new cohort structure
+      const periodName = `${joiningYear} ${intakeMonth} Intake - ${currentYearLevel}${currentYearLevel === 1 ? 'st' : currentYearLevel === 2 ? 'nd' : currentYearLevel === 3 ? 'rd' : 'th'} Year - ${currentSemester}`;
+      const periodSlug = `${joiningYear}-${intakeMonth.toLowerCase()}-intake-${currentYearLevel}-year-${currentSemester.toLowerCase().replace(/\s+/g, '-')}`;
       const courseId = savedAcademicInfo.course.id;
 
       console.log('📅 Ensuring academic period exists:', periodName, 'for course:', courseId);
 
-      // Find or create the academic_period row for this (course, joiningYear, semester)
-      const { data: existingPeriod } = await supabase
+      // Find or create the academic_period row using the new structure
+      const periodQuery = supabase
         .from('academic_periods')
         .select('id')
         .eq('course_id', courseId)
-        .eq('joining_year', joiningYear)
-        .eq('slug', periodSlug)
-        .maybeSingle();
+        .eq('joining_year', joiningYear);
+
+      // Use the new fields for precise matching if available
+      periodQuery
+        .eq('intake_month', intakeMonth)
+        .eq('current_year', currentYearLevel)
+        .eq('semester', currentSemester);
+
+      const { data: existingPeriod } = await periodQuery.maybeSingle();
 
       let periodUuid: string;
 
@@ -558,9 +568,12 @@ export default function AcademicOnboarding({
           .insert({
             course_id: courseId,
             joining_year: joiningYear,
+            intake_month: intakeMonth,
+            current_year: currentYearLevel,
+            semester: currentSemester,
             name: periodName,
             slug: periodSlug,
-            sequence: periodSlug.includes('second') ? 2 : 1,
+            sequence: currentSemester === 'Second Semester' ? 2 : 1,
             is_active: true,
             is_archived: false,
             created_by: currentUser.id,
@@ -673,7 +686,9 @@ export default function AcademicOnboarding({
 
       const academicInfo: StudentAcademicInfo = {
         joiningYear,
+        intakeMonth,
         currentYear: currentYearLevel,
+        currentSemester,
         currentPeriod: periodToUse || 'First Semester',
         selectedAcademicYear: selectedYear || academicYears[0]?.id || '',
         selectedGroup: resolvedGroupName,
@@ -776,6 +791,51 @@ export default function AcademicOnboarding({
                   {y}
                 </Text>
               </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {/* Intake Month */}
+        <View style={s.inputGroup}>
+          <SectionLabel text="◇ INTAKE MONTH" />
+          <View style={s.pillRow}>
+            {['January', 'May', 'September'].map((month) => (
+              <PillChip
+                key={month}
+                label={month}
+                selected={intakeMonth === month}
+                onPress={() => setIntakeMonth(month)}
+              />
+            ))}
+          </View>
+        </View>
+
+        {/* Current Year Level */}
+        <View style={s.inputGroup}>
+          <SectionLabel text="◇ CURRENT YEAR LEVEL" />
+          <View style={s.pillRow}>
+            {[1, 2, 3, 4].map((year) => (
+              <PillChip
+                key={year}
+                label={`${year}${year === 1 ? 'st' : year === 2 ? 'nd' : year === 3 ? 'rd' : 'th'} Year`}
+                selected={currentYearLevel === year}
+                onPress={() => setCurrentYearLevel(year)}
+              />
+            ))}
+          </View>
+        </View>
+
+        {/* Current Semester */}
+        <View style={s.inputGroup}>
+          <SectionLabel text="◇ CURRENT SEMESTER" />
+          <View style={s.pillRow}>
+            {['First Semester', 'Second Semester'].map((semester) => (
+              <PillChip
+                key={semester}
+                label={semester}
+                selected={currentSemester === semester}
+                onPress={() => setCurrentSemester(semester)}
+              />
             ))}
           </View>
         </View>
@@ -1103,6 +1163,21 @@ export default function AcademicOnboarding({
         </View>
       </View>
 
+      {/* Intake Month */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◇ INTAKE MONTH" />
+        <View style={s.pillRow}>
+          {['January', 'May', 'September'].map((month) => (
+            <PillChip
+              key={month}
+              label={month}
+              selected={intakeMonth === month}
+              onPress={() => setIntakeMonth(month)}
+            />
+          ))}
+        </View>
+      </View>
+
       {/* Current Year Level */}
       <View style={s.inputGroup}>
         <SectionLabel text="◉ CURRENT YEAR LEVEL" />
@@ -1113,6 +1188,21 @@ export default function AcademicOnboarding({
               label={`Y${y}`}
               selected={currentYearLevel === y}
               onPress={() => setCurrentYearLevel(y)}
+            />
+          ))}
+        </View>
+      </View>
+
+      {/* Current Semester */}
+      <View style={s.inputGroup}>
+        <SectionLabel text="◇ CURRENT SEMESTER" />
+        <View style={s.pillRow}>
+          {['First Semester', 'Second Semester'].map((semester) => (
+            <PillChip
+              key={semester}
+              label={semester}
+              selected={currentSemester === semester}
+              onPress={() => setCurrentSemester(semester)}
             />
           ))}
         </View>
