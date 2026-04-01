@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
@@ -32,46 +33,26 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
       });
     }
 
-    console.log('[Semestra-Push] Trying alternative token methods...');
+    // Get the EAS Project ID from app.config.ts
+    const projectId = Constants?.expoConfig?.extra?.eas?.projectId ?? 
+                      Constants?.easConfig?.projectId;
 
-    let token: string | null = null;
-
-    // Try getDevicePushTokenAsync - this might give us a raw device token
-    try {
-      const deviceToken = await Notifications.getDevicePushTokenAsync();
-      console.log('[Semestra-Push] Device token type:', deviceToken.type);
-      if (deviceToken.data) {
-        token = deviceToken.data as string;
-        console.log('[Semestra-Push] ✅ Got device push token');
-      }
-    } catch (e) {
-      console.log('[Semestra-Push] getDevicePushTokenAsync failed:', (e as Error).message);
+    if (!projectId) {
+      console.error('[Semestra-Push] ❌ EAS Project ID not found in app.config.ts');
+      return null;
     }
 
-    // Fallback: try getExpoPushTokenAsync with different approaches
-    if (!token) {
-      const approaches = [
-        () => Notifications.getExpoPushTokenAsync({ projectId: 'dev' }),
-        () => Notifications.getExpoPushTokenAsync({ experienceId: '@micymike/semestra' }),
-        () => Notifications.getExpoPushTokenAsync(),
-      ];
+    console.log('[Semestra-Push] 🎯 Using EAS Project ID:', projectId);
 
-      for (let i = 0; i < approaches.length; i++) {
-        try {
-          const result = await approaches[i]();
-          token = result.data;
-          console.log(`[Semestra-Push] ✅ Approach ${i + 1} worked`);
-          break;
-        } catch (e) {
-          console.log(`[Semestra-Push] Approach ${i + 1} failed:`, (e as Error).message);
-        }
-      }
-    }
+    // Get the Expo Push Token using the EAS Project ID
+    const tokenResponse = await Notifications.getExpoPushTokenAsync({
+      projectId: projectId,
+    });
 
+    const token = tokenResponse.data;
+    
     if (!token) {
-      console.log('[Semestra-Push] ⚠️ All token methods failed.');
-      console.log('[Semestra-Push] This app will use LOCAL notifications only.');
-      console.log('[Semestra-Push] For push notifications, upload FCM to Expo Dashboard.');
+      console.error('[Semestra-Push] ❌ Failed to get Expo push token');
       return null;
     }
 
