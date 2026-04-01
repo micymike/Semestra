@@ -127,7 +127,30 @@ function useUserUnits() {
 
   useEffect(() => {
     if (!user) return;
-    loadData(user.id, viewingPeriodId);
+
+    // Initial load from cache to show data immediately
+    const loadFromCache = async () => {
+      try {
+        const [cachedUnits, cachedInfo] = await Promise.all([
+          storage.getData<Unit[]>("USER_UNITS"),
+          storage.getData<AcademicInfo>("ACADEMIC_INFO"),
+        ]);
+
+        if (cachedUnits) setUnits(cachedUnits);
+        if (cachedInfo) setAcademicInfo(cachedInfo);
+
+        // If we have cached units, we can set loading to false early
+        if (cachedUnits && cachedUnits.length > 0) {
+          setLoading(false);
+        }
+      } catch (e) {
+        console.warn("Error loading from cache:", e);
+      }
+    };
+
+    loadFromCache().then(() => {
+      loadData(user.id, viewingPeriodId);
+    });
   }, [user, viewingPeriodId]);
 
   const loadData = async (userId: string, targetPeriodId: string | null) => {
@@ -135,7 +158,10 @@ function useUserUnits() {
     let timeout: ReturnType<typeof setTimeout> | null = null;
 
     try {
-      setLoading(true);
+      // Only show full loading if we don't have units yet
+      if (units.length === 0) {
+        setLoading(true);
+      }
       setError(null);
 
       timeout = setTimeout(() => {
@@ -174,15 +200,8 @@ function useUserUnits() {
       let periodId: string | null = info.current_period_id ?? null;
       let periodName: string | null = null;
 
-      if (periodId) {
-        const { data: period } = await supabase
-          .from("academic_periods")
-          .select("id, name")
-          .eq("id", periodId)
-          .maybeSingle();
-        periodName = period?.name ?? null;
-      } else {
-        const { data: period } = await supabase
+      const resolveActivePeriod = async () => {
+        const { data: activePeriod, error: activePeriodError } = await supabase
           .from("academic_periods")
           .select("id, name")
           .eq("course_id", info.course_id)
@@ -192,10 +211,41 @@ function useUserUnits() {
           .limit(1)
           .maybeSingle();
 
-        if (period) {
-          periodId = period.id;
-          periodName = period.name;
+        if (activePeriodError) {
+          console.error(
+            "[UnitDashboard] Error resolving active period:",
+            activePeriodError,
+          );
+          return null;
         }
+
+        if (activePeriod) {
+          periodId = activePeriod.id;
+          periodName = activePeriod.name;
+          return activePeriod;
+        }
+
+        return null;
+      };
+
+      if (periodId) {
+        const { data: period } = await supabase
+          .from("academic_periods")
+          .select("id, name")
+          .eq("id", periodId)
+          .maybeSingle();
+
+        if (period) {
+          periodName = period.name;
+        } else {
+          console.warn(
+            "[UnitDashboard] student_academic_info.current_period_id is stale; falling back to active period",
+            periodId,
+          );
+          await resolveActivePeriod();
+        }
+      } else {
+        await resolveActivePeriod();
       }
 
       const activePeriodId = targetPeriodId || periodId;
@@ -328,8 +378,6 @@ function CurrentUnitsView({
   const [newUnitName, setNewUnitName] = useState("");
   const [newUnitCode, setNewUnitCode] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isTestNotifying, setIsTestNotifying] = useState(false);
-  const [isAnonTestNotifying, setIsAnonTestNotifying] = useState(false);
 
   // Period creation modal state
   const [showPeriodModal, setShowPeriodModal] = useState(false);
@@ -349,6 +397,7 @@ function CurrentUnitsView({
     courseId: string,
     unitName: string,
     creatorName: string,
+    periodName: string | null = academicInfo?.periodName,
   ) => {
     try {
       const { data: enrollments, error: enrollmentsError } = await supabase
@@ -369,7 +418,7 @@ function CurrentUnitsView({
       if (allUserIds.length === 0) return;
 
       const notificationTitle = "🏛️ New Unit Created";
-      const notificationBody = `${creatorName} created unit "${unitName}" for ${academicInfo?.courseName || "Course"} ${academicInfo?.currentYear || ""}${academicInfo?.periodName ? ` - ${academicInfo.periodName}` : ""}`;
+      const notificationBody = `${creatorName} created unit "${unitName}" for ${academicInfo?.courseName || "Course"} ${academicInfo?.currentYear || ""}${periodName ? ` - ${periodName}` : ""}`;
 
       const { data: usersWithTokens, error: tokenError } = await supabase
         .from("users")
@@ -394,7 +443,7 @@ function CurrentUnitsView({
               creatorName,
               courseName: academicInfo?.courseName,
               currentYear: academicInfo?.currentYear,
-              periodName: academicInfo?.periodName,
+              periodName,
             },
           );
         } catch (pushError) {
@@ -410,14 +459,14 @@ function CurrentUnitsView({
         await Notifications.scheduleNotificationAsync({
           content: {
             title: "✅ Unit Created",
-            body: `"${unitName}" has been created for ${academicInfo?.courseName || "Course"} ${academicInfo?.currentYear || ""}${academicInfo?.periodName ? ` - ${academicInfo.periodName}` : ""}`,
+            body: `"${unitName}" has been created for ${academicInfo?.courseName || "Course"} ${academicInfo?.currentYear || ""}${periodName ? ` - ${periodName}` : ""}`,
             data: {
               type: "unit_complete",
               unitId,
               unitName,
               courseName: academicInfo?.courseName,
               currentYear: academicInfo?.currentYear,
-              periodName: academicInfo?.periodName,
+              periodName,
             },
             sound: "default",
           },
@@ -434,105 +483,6 @@ function CurrentUnitsView({
         "[UnitDashboard] Error sending unit creation notification:",
         error,
       );
-    }
-  };
-
-  const handleSendTestNotification = async () => {
-    if (!academicInfo?.courseId) {
-      Alert.alert("Error", "Academic context missing. Refresh and try again.");
-      return;
-    }
-
-    setIsTestNotifying(true);
-    try {
-      const { data: users, error } = await supabase
-        .from("users")
-        .select("id, fcm_token")
-        .not("fcm_token", "is", null)
-        .limit(5);
-
-      if (error) {
-        console.error("[UnitDashboard] Test notification query failed:", error);
-        throw error;
-      }
-
-      if (!users || users.length === 0) {
-        Alert.alert(
-          "No device tokens",
-          "No users with FCM tokens found in Supabase.",
-        );
-        return;
-      }
-
-      const userIds = users.map((u: any) => u.id);
-      await PushNotificationService.sendToUsers(
-        userIds,
-        "🧪 Test Notification",
-        "This is a Supabase test notification from Unit Dashboard.",
-        {
-          type: "test_notification",
-          source: "unit_dashboard",
-          courseId: academicInfo.courseId,
-        },
-      );
-
-      Alert.alert(
-        "Success",
-        `Test notification sent to ${userIds.length} user(s).`,
-      );
-    } catch (error: any) {
-      console.error("[UnitDashboard] Test notification failed:", error);
-      Alert.alert(
-        "Failed",
-        error?.message || "Could not send test notification.",
-      );
-    } finally {
-      setIsTestNotifying(false);
-    }
-  };
-
-  const handleSendTestNotificationAnon = async () => {
-    if (!academicInfo?.courseId) {
-      Alert.alert('Error', 'Academic context missing. Refresh and try again.');
-      return;
-    }
-
-    setIsAnonTestNotifying(true);
-    try {
-      const { data: users, error } = await supabase
-        .from('users')
-        .select('id, fcm_token')
-        .not('fcm_token', 'is', null)
-        .limit(5);
-
-      if (error) {
-        console.error('[UnitDashboard] Anon test notification query failed:', error);
-        throw error;
-      }
-
-      if (!users || users.length === 0) {
-        Alert.alert('No device tokens', 'No users with FCM tokens found in Supabase.');
-        return;
-      }
-
-      const userIds = users.map((u: any) => u.id);
-      await PushNotificationService.sendViaAnon({
-        userIds,
-        title: '🧪 Test Notification (anon key)',
-        body: 'This is a Supabase test notification from Unit Dashboard (anon flow).',
-        data: {
-          type: 'test_notification',
-          source: 'unit_dashboard_anon',
-          courseId: academicInfo.courseId,
-        },
-      });
-
-      Alert.alert('Success', `Anon test notification sent to ${userIds.length} user(s).`);
-    } catch (error: any) {
-      console.error('[UnitDashboard] Anon test notification failed:', error);
-      Alert.alert('Failed', error?.message || 'Could not send anon test notification.');
-    } finally {
-      setIsAnonTestNotifying(false);
     }
   };
 
@@ -631,6 +581,21 @@ function CurrentUnitsView({
         await refresh();
       }
 
+      // Persist the current period on student_academic_info so subsequent unit creations skip the modal.
+      if (user?.id) {
+        const { error: updatePeriodError } = await supabase
+          .from("student_academic_info")
+          .update({ current_period_id: periodIdToUse })
+          .eq("user_id", user.id);
+
+        if (updatePeriodError) {
+          console.warn(
+            "[UnitDashboard] Warning: failed to update student_academic_info.current_period_id:",
+            updatePeriodError,
+          );
+        }
+      }
+
       // Now create the unit with the new period
       const { data: unitData, error: unitError } = await supabase
         .from("units")
@@ -709,13 +674,138 @@ function CurrentUnitsView({
     }
 
     let periodIdToUse = academicInfo?.periodId;
+    let periodNameToUse = academicInfo?.periodName ?? null;
+
+    const lookupActivePeriodForCourse = async () => {
+      // Primary lookup: active period matching course and academic joining year
+      const periodQuery = supabase
+        .from("academic_periods")
+        .select("id, name")
+        .eq("course_id", academicInfo.courseId)
+        .eq("is_active", true)
+        .order("sequence", { ascending: false });
+
+      if (academicInfo.joiningYear) {
+        periodQuery.eq("joining_year", academicInfo.joiningYear);
+      }
+
+      let { data: activePeriod, error: activePeriodError } = await periodQuery
+        .limit(1)
+        .maybeSingle();
+
+      if (activePeriodError) {
+        console.error(
+          "[UnitDashboard] Error fetching active period fallback:",
+          activePeriodError,
+        );
+        return null;
+      }
+
+      // If no active period found for joining year, fall back to any active period on course.
+      if (!activePeriod && academicInfo.joiningYear) {
+        const fallback = await supabase
+          .from("academic_periods")
+          .select("id, name")
+          .eq("course_id", academicInfo.courseId)
+          .eq("is_active", true)
+          .order("sequence", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (fallback.error) {
+          console.error(
+            "[UnitDashboard] Fallback active period check failed:",
+            fallback.error,
+          );
+          return null;
+        }
+
+        activePeriod = fallback.data;
+      }
+
+      // Final fallback: any period for the course.
+      if (!activePeriod) {
+        const anyPeriod = await supabase
+          .from("academic_periods")
+          .select("id, name")
+          .eq("course_id", academicInfo.courseId)
+          .order("sequence", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (anyPeriod.error) {
+          console.error(
+            "[UnitDashboard] Any period fallback check failed:",
+            anyPeriod.error,
+          );
+          return null;
+        }
+
+        activePeriod = anyPeriod.data;
+      }
+
+      if (activePeriod) {
+        periodIdToUse = activePeriod.id;
+        periodNameToUse = activePeriod.name;
+        console.log(
+          "[UnitDashboard] Reusing active period from DB:",
+          activePeriod.id,
+        );
+
+        if (user?.id) {
+          const { error: updatePeriodError } = await supabase
+            .from("student_academic_info")
+            .update({ current_period_id: activePeriod.id })
+            .eq("user_id", user.id);
+
+          if (updatePeriodError) {
+            console.warn(
+              "[UnitDashboard] Warning: failed to sync current_period_id on student_academic_info:",
+              updatePeriodError,
+            );
+          }
+        }
+      }
+
+      return activePeriod;
+    };
+
+    if (periodIdToUse) {
+      const { data: period, error: periodCheckError } = await supabase
+        .from("academic_periods")
+        .select("id, name")
+        .eq("id", periodIdToUse)
+        .maybeSingle();
+
+      if (periodCheckError) {
+        console.error(
+          "[UnitDashboard] Error checking existing period:",
+          periodCheckError,
+        );
+      }
+
+      if (period) {
+        periodIdToUse = period.id;
+        periodNameToUse = period.name;
+      } else {
+        console.warn(
+          "[UnitDashboard] Current period ID no longer exists, falling back to active period",
+          periodIdToUse,
+        );
+        await lookupActivePeriodForCourse();
+      }
+    } else {
+      console.log(
+        "[UnitDashboard] academicInfo has no period, checking active period from database",
+      );
+      await lookupActivePeriodForCourse();
+    }
 
     if (!periodIdToUse) {
       console.log(
-        "[UnitDashboard] No period found, showing period creation modal",
+        "[UnitDashboard] No period found or stale period ID, showing period creation modal",
       );
 
-      // Show period creation modal instead of auto-creating
       setShowPeriodModal(true);
       return; // Don't proceed with unit creation yet
     }
@@ -770,6 +860,7 @@ function CurrentUnitsView({
           user?.user_metadata?.full_name ||
             user?.email ||
             "Class Representative",
+          periodNameToUse,
         );
       } catch (notificationError) {
         console.error(
@@ -842,43 +933,6 @@ function CurrentUnitsView({
                   ? error
                   : `${units.length} unit${units.length !== 1 ? "s" : ""} for this period`}
             </Text>
-
-            {isClassRep && (
-              <TouchableOpacity
-                style={[
-                  styles.testButton,
-                  isTestNotifying && styles.testButtonDisabled,
-                ]}
-                onPress={handleSendTestNotification}
-                disabled={isTestNotifying}
-                testID="unit-dashboard-test-notification"
-              >
-                {isTestNotifying ? (
-                  <ActivityIndicator color="#000000" />
-                ) : (
-                  <Text style={styles.testButtonText}>TEST NOTIFICATION</Text>
-                )}
-              </TouchableOpacity>
-            )}
-
-            {isClassRep && (
-              <TouchableOpacity
-                style={[
-                  styles.testButton,
-                  isAnonTestNotifying && styles.testButtonDisabled,
-                  { marginTop: 8 },
-                ]}
-                onPress={handleSendTestNotificationAnon}
-                disabled={isAnonTestNotifying}
-                testID="unit-dashboard-test-notification-anon"
-              >
-                {isAnonTestNotifying ? (
-                  <ActivityIndicator color="#000000" />
-                ) : (
-                  <Text style={styles.testButtonText}>TEST NOTIFICATION (ANON KEY)</Text>
-                )}
-              </TouchableOpacity>
-            )}
           </FadeIn>
 
           {loading ? (

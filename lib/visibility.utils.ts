@@ -10,81 +10,123 @@
  *   supabase.from('units').in('period_id', ids)
  */
 
-import { supabase } from './supabase-client'
+import { supabase } from "./supabase-client";
 
 export interface VisibilityContext {
-  courseId: string
-  joiningYear: number
-  currentPeriodId: string | null
-  currentSequence: number
-  visiblePeriodIds: string[]
+  courseId: string;
+  joiningYear: number;
+  currentPeriodId: string | null;
+  currentSequence: number;
+  visiblePeriodIds: string[];
 }
 
 /**
  * Derive the full visibility context for a student.
  * Returns null if the user has no active academic info (needs setup).
  */
-export async function getVisibilityContext(userId: string): Promise<VisibilityContext | null> {
+export async function getVisibilityContext(
+  userId: string,
+): Promise<VisibilityContext | null> {
   try {
     // 1. Fetch active (non-archived) academic info
     const { data: info, error: infoErr } = await supabase
-      .from('student_academic_info')
-      .select('course_id, joining_year, current_period_id')
-      .eq('user_id', userId)
-      .eq('is_archived', false)
-      .maybeSingle()
+      .from("student_academic_info")
+      .select("course_id, joining_year, current_period_id")
+      .eq("user_id", userId)
+      .eq("is_archived", false)
+      .maybeSingle();
 
-    if (infoErr) throw infoErr
-    if (!info) return null
+    if (infoErr) throw infoErr;
+    if (!info) return null;
 
-    const { course_id, joining_year, current_period_id } = info
+    const { course_id, joining_year, current_period_id } = info;
 
-    // 2. If no current period set yet, return an empty context (student needs setup)
+    // 2. Determine the current period to use
+    let effectiveCurrentPeriodId = current_period_id;
+    let effectiveCurrentSequence = 0;
+
     if (!current_period_id) {
-      return {
-        courseId: course_id,
-        joiningYear: joining_year,
-        currentPeriodId: null,
-        currentSequence: 0,
-        visiblePeriodIds: [],
+      // Fallback: find the most recent active period for this course and joining year
+      const { data: activePeriod, error: activeErr } = await supabase
+        .from("academic_periods")
+        .select("id, sequence")
+        .eq("course_id", course_id)
+        .eq("joining_year", joining_year)
+        .eq("is_active", true)
+        .order("sequence", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (activeErr) throw activeErr;
+      if (activePeriod) {
+        effectiveCurrentPeriodId = activePeriod.id;
+        effectiveCurrentSequence = activePeriod.sequence;
+      } else {
+        // No active period found, return empty context
+        return {
+          courseId: course_id,
+          joiningYear: joining_year,
+          currentPeriodId: null,
+          currentSequence: 0,
+          visiblePeriodIds: [],
+        };
+      }
+    } else {
+      // 3. Get the sequence number of the current period
+      const { data: currentPeriod, error: periodErr } = await supabase
+        .from("academic_periods")
+        .select("sequence")
+        .eq("id", current_period_id)
+        .single();
+
+      if (periodErr) throw periodErr;
+      if (!currentPeriod) {
+        // Current period doesn't exist, fallback to active period
+        const { data: activePeriod, error: activeErr } = await supabase
+          .from("academic_periods")
+          .select("id, sequence")
+          .eq("course_id", course_id)
+          .eq("joining_year", joining_year)
+          .eq("is_active", true)
+          .order("sequence", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (activeErr) throw activeErr;
+        if (activePeriod) {
+          effectiveCurrentPeriodId = activePeriod.id;
+          effectiveCurrentSequence = activePeriod.sequence;
+        } else {
+          return null;
+        }
+      } else {
+        effectiveCurrentSequence = currentPeriod.sequence;
       }
     }
 
-    // 3. Get the sequence number of the current period
-    const { data: currentPeriod, error: periodErr } = await supabase
-      .from('academic_periods')
-      .select('sequence')
-      .eq('id', current_period_id)
-      .single()
-
-    if (periodErr) throw periodErr
-    if (!currentPeriod) return null
-
-    const currentSequence = currentPeriod.sequence
-
-    // 4. Get all periods in this cohort with sequence <= currentSequence
+    // 4. Get all periods in this cohort with sequence <= effectiveCurrentSequence
     const { data: periods, error: periodsErr } = await supabase
-      .from('academic_periods')
-      .select('id')
-      .eq('course_id', course_id)
-      .eq('joining_year', joining_year)
-      .lte('sequence', currentSequence)
-      .order('sequence', { ascending: true })
+      .from("academic_periods")
+      .select("id")
+      .eq("course_id", course_id)
+      .eq("joining_year", joining_year)
+      .lte("sequence", effectiveCurrentSequence)
+      .order("sequence", { ascending: true });
 
-    if (periodsErr) throw periodsErr
+    if (periodsErr) throw periodsErr;
 
-    const visiblePeriodIds = (periods || []).map((p: any) => p.id)
+    const visiblePeriodIds = (periods || []).map((p: any) => p.id);
 
     return {
       courseId: course_id,
       joiningYear: joining_year,
-      currentPeriodId: current_period_id,
-      currentSequence,
+      currentPeriodId: effectiveCurrentPeriodId,
+      currentSequence: effectiveCurrentSequence,
       visiblePeriodIds,
-    }
+    };
   } catch (error) {
-    console.error('[visibility] getVisibilityContext error:', error)
-    return null
+    console.error("[visibility] getVisibilityContext error:", error);
+    return null;
   }
 }
 
@@ -93,8 +135,8 @@ export async function getVisibilityContext(userId: string): Promise<VisibilityCo
  * Returns [] if user has no academic info or no current period set.
  */
 export async function getVisiblePeriodIds(userId: string): Promise<string[]> {
-  const ctx = await getVisibilityContext(userId)
-  return ctx?.visiblePeriodIds ?? []
+  const ctx = await getVisibilityContext(userId);
+  return ctx?.visiblePeriodIds ?? [];
 }
 
 /**
@@ -105,11 +147,11 @@ export async function getVisiblePeriodIds(userId: string): Promise<string[]> {
  */
 export async function isViewingPeriodAllowed(
   userId: string,
-  viewingPeriodId: string
+  viewingPeriodId: string,
 ): Promise<boolean> {
-  const ctx = await getVisibilityContext(userId)
-  if (!ctx) return false
-  return ctx.visiblePeriodIds.includes(viewingPeriodId)
+  const ctx = await getVisibilityContext(userId);
+  if (!ctx) return false;
+  return ctx.visiblePeriodIds.includes(viewingPeriodId);
 }
 
 /**
@@ -119,27 +161,30 @@ export async function isViewingPeriodAllowed(
  */
 export async function getVisibleUnits(
   userId: string,
-  viewingPeriodId?: string | null
+  viewingPeriodId?: string | null,
 ): Promise<any[]> {
   try {
-    const ctx = await getVisibilityContext(userId)
-    if (!ctx || ctx.visiblePeriodIds.length === 0) return []
+    const ctx = await getVisibilityContext(userId);
+    if (!ctx || ctx.visiblePeriodIds.length === 0) return [];
 
-    let targetPeriodIds = ctx.visiblePeriodIds
+    let targetPeriodIds = ctx.visiblePeriodIds;
 
     // If viewing a specific period from the archive, scope to that one only
     // (but validate it's within range first)
     if (viewingPeriodId) {
       if (!ctx.visiblePeriodIds.includes(viewingPeriodId)) {
-        console.warn('[visibility] Blocked access to out-of-range viewingPeriodId')
-        return []
+        console.warn(
+          "[visibility] Blocked access to out-of-range viewingPeriodId",
+        );
+        return [];
       }
-      targetPeriodIds = [viewingPeriodId]
+      targetPeriodIds = [viewingPeriodId];
     }
 
     const { data, error } = await supabase
-      .from('units')
-      .select(`
+      .from("units")
+      .select(
+        `
         id,
         code,
         name,
@@ -154,16 +199,17 @@ export async function getVisibleUnits(
           is_active,
           joining_year
         )
-      `)
-      .in('period_id', targetPeriodIds)
-      .eq('course_id', ctx.courseId)
-      .order('code', { ascending: true })
+      `,
+      )
+      .in("period_id", targetPeriodIds)
+      .eq("course_id", ctx.courseId)
+      .order("code", { ascending: true });
 
-    if (error) throw error
-    return data || []
+    if (error) throw error;
+    return data || [];
   } catch (error) {
-    console.error('[visibility] getVisibleUnits error:', error)
-    return []
+    console.error("[visibility] getVisibleUnits error:", error);
+    return [];
   }
 }
 
@@ -173,29 +219,32 @@ export async function getVisibleUnits(
  */
 export async function getVisibleFilesForUnit(
   userId: string,
-  unitId: string
+  unitId: string,
 ): Promise<any[]> {
   try {
-    const ctx = await getVisibilityContext(userId)
-    if (!ctx) return []
+    const ctx = await getVisibilityContext(userId);
+    if (!ctx) return [];
 
     // Validate the unit belongs to a visible period
     const { data: unit, error: unitErr } = await supabase
-      .from('units')
-      .select('period_id, course_id')
-      .eq('id', unitId)
-      .single()
+      .from("units")
+      .select("period_id, course_id")
+      .eq("id", unitId)
+      .single();
 
-    if (unitErr || !unit) return []
+    if (unitErr || !unit) return [];
 
     if (!ctx.visiblePeriodIds.includes(unit.period_id)) {
-      console.warn('[visibility] Blocked access to files in out-of-range period')
-      return []
+      console.warn(
+        "[visibility] Blocked access to files in out-of-range period",
+      );
+      return [];
     }
 
     const { data, error } = await supabase
-      .from('files')
-      .select(`
+      .from("files")
+      .select(
+        `
         id,
         title,
         description,
@@ -219,15 +268,16 @@ export async function getVisibleFilesForUnit(
           full_name,
           role
         )
-      `)
-      .eq('unit_id', unitId)
-      .order('created_at', { ascending: false })
+      `,
+      )
+      .eq("unit_id", unitId)
+      .order("created_at", { ascending: false });
 
-    if (error) throw error
-    return data || []
+    if (error) throw error;
+    return data || [];
   } catch (error) {
-    console.error('[visibility] getVisibleFilesForUnit error:', error)
-    return []
+    console.error("[visibility] getVisibleFilesForUnit error:", error);
+    return [];
   }
 }
 
@@ -239,12 +289,13 @@ export async function getVisibleFilesForUnit(
  */
 export async function getVisibleAnnouncements(userId: string): Promise<any[]> {
   try {
-    const ctx = await getVisibilityContext(userId)
-    if (!ctx) return []
+    const ctx = await getVisibilityContext(userId);
+    if (!ctx) return [];
 
     const { data, error } = await supabase
-      .from('announcements')
-      .select(`
+      .from("announcements")
+      .select(
+        `
         id,
         title,
         content,
@@ -261,17 +312,16 @@ export async function getVisibleAnnouncements(userId: string): Promise<any[]> {
           full_name,
           role
         )
-      `)
-      .eq('course_id', ctx.courseId)
-      .or(
-        `period_id.is.null,period_id.in.(${ctx.visiblePeriodIds.join(',')})`
+      `,
       )
-      .order('created_at', { ascending: false })
+      .eq("course_id", ctx.courseId)
+      .or(`period_id.is.null,period_id.in.(${ctx.visiblePeriodIds.join(",")})`)
+      .order("created_at", { ascending: false });
 
-    if (error) throw error
-    return data || []
+    if (error) throw error;
+    return data || [];
   } catch (error) {
-    console.error('[visibility] getVisibleAnnouncements error:', error)
-    return []
+    console.error("[visibility] getVisibleAnnouncements error:", error);
+    return [];
   }
 }
