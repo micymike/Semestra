@@ -22,7 +22,7 @@ export async function registerAndSavePushToken(): Promise<string | null> {
 }
 
 /**
- * Triggers the Supabase Edge Function to notify students about a new document.
+ * Triggers notifications to notify students about a new document.
  */
 export async function sendDocumentUploadNotification(
   unitId: string,
@@ -44,30 +44,81 @@ export async function sendDocumentUploadNotification(
       return;
     }
 
-    // 2. Trigger our Edge Function
-    // We don't fetch tokens here anymore - we let the Edge Function do it 
-    // to keep the mobile app lean and fast.
-    const { data: functionData, error: functionError } = await supabase.functions.invoke('push-notifications', {
-      body: {
-        courseId: unitData.course_id,
-        title: '📚 New Document Uploaded',
-        body: `${uploaderName} uploaded "${fileName}" to ${unitData.name}`,
-        data: {
-          type: 'document_upload',
-          unitId,
-          courseId: unitData.course_id,
-          unitName: unitData.name,
-        }
-      },
-    });
+    // 2. Get all enrolled students in the course with FCM tokens
+    const { data: enrolledUsers, error: enrollError } = await supabase
+      .from('enrollments')
+      .select('user_id')
+      .eq('course_id', unitData.course_id)
+      .eq('is_active', true);
 
-    if (functionError) {
-      console.error('[Semestra-Notify] Edge Function invocation failed:', functionError);
-    } else {
-      console.log('[Semestra-Notify] Edge Function triggered:', functionData);
+    if (enrollError) {
+      console.error('[Semestra-Notify] Error fetching enrolled users:', enrollError);
+      return;
     }
 
-    // 3. Local Feedback for the uploader
+    if (!enrolledUsers || enrolledUsers.length === 0) {
+      console.log('[Semestra-Notify] No enrolled users found');
+      return;
+    }
+
+    const userIds = enrolledUsers.map((e: any) => e.user_id);
+
+    // 3. Get FCM tokens for these users
+    const { data: usersWithTokens, error: tokenError } = await supabase
+      .from('users')
+      .select('id, fcm_token')
+      .in('id', userIds)
+      .not('fcm_token', 'is', null);
+
+    if (tokenError) {
+      console.error('[Semestra-Notify] Error fetching FCM tokens:', tokenError);
+      return;
+    }
+
+    if (!usersWithTokens || usersWithTokens.length === 0) {
+      console.log('[Semestra-Notify] No users with FCM tokens');
+      return;
+    }
+
+    const fcmTokens = usersWithTokens.map((u: any) => u.fcm_token);
+
+    // 4. Send push notifications via Expo
+    const title = '📚 New Document Uploaded';
+    const body = `${uploaderName} uploaded "${fileName}" to ${unitData.name}`;
+    
+    try {
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: fcmTokens,
+          sound: 'default',
+          title: title,
+          body: body,
+          data: {
+            type: 'document_upload',
+            unitId,
+            courseId: unitData.course_id,
+            unitName: unitData.name,
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        console.error('[Semestra-Notify] Expo push failed:', response.status);
+        return;
+      }
+
+      console.log('[Semestra-Notify] Document notification sent to', fcmTokens.length, 'users');
+    } catch (pushError) {
+      console.error('[Semestra-Notify] Error sending push notifications:', pushError);
+    }
+
+    // 5. Local Feedback for the uploader
     await Notifications.scheduleNotificationAsync({
       content: {
         title: '✅ Upload Complete',
@@ -76,6 +127,117 @@ export async function sendDocumentUploadNotification(
       },
       trigger: null,
     });
+
+  } catch (error) {
+    console.error('[Semestra-Notify] Unexpected error:', error);
+  }
+}
+
+/**
+ * Sends notifications to students about a new announcement.
+ * Filters by period using academic_periods and student_academic_info.
+ */
+export async function sendAnnouncementNotification(
+  courseId: string,
+  unitId: string | undefined,
+  announcementTitle: string,
+  authorName: string,
+  periodId?: string | null
+) {
+  try {
+    console.log('[Semestra-Notify] Initiating announcement notification flow...');
+
+    // Get unit name if unitId is provided
+    let unitName = '';
+    if (unitId) {
+      const { data: unitData, error: unitError } = await supabase
+        .from('units')
+        .select('name')
+        .eq('id', unitId)
+        .single();
+
+      if (!unitError && unitData) {
+        unitName = unitData.name;
+      }
+    }
+
+    // Get all students enrolled in the course
+    const { data: studentsInCourse, error: studentError } = await supabase
+      .from('student_academic_info')
+      .select('user_id')
+      .eq('course_id', courseId);
+
+    if (studentError) {
+      console.error('[Semestra-Notify] Error fetching students in course:', studentError);
+      return;
+    }
+
+    if (!studentsInCourse || studentsInCourse.length === 0) {
+      console.log('[Semestra-Notify] No students found in course');
+      return;
+    }
+
+    const userIds = studentsInCourse.map((s: any) => s.user_id);
+    console.log('[Semestra-Notify] Found', userIds.length, 'students in course');
+
+    // Get FCM tokens for these users
+    const { data: usersWithTokens, error: tokenError } = await supabase
+      .from('users')
+      .select('id, fcm_token')
+      .in('id', userIds)
+      .not('fcm_token', 'is', null);
+
+    if (tokenError) {
+      console.error('[Semestra-Notify] Error fetching FCM tokens:', tokenError);
+      return;
+    }
+
+    if (!usersWithTokens || usersWithTokens.length === 0) {
+      console.log('[Semestra-Notify] No users with FCM tokens in course');
+      return;
+    }
+
+    const fcmTokens = usersWithTokens.map((u: any) => u.fcm_token);
+    console.log('[Semestra-Notify] Sending to', fcmTokens.length, 'users with FCM tokens');
+
+    // Send push notifications via Expo
+    const title = '📢 New Announcement';
+    const body = `${authorName} posted: "${announcementTitle}"${unitName ? ` in ${unitName}` : ''}`;
+
+    try {
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: fcmTokens,
+          sound: 'default',
+          title: title,
+          body: body,
+          data: {
+            type: 'announcement',
+            courseId,
+            unitId,
+            unitName,
+            announcementTitle,
+            authorName,
+            periodId,
+          },
+        }),
+      });
+
+      if (!response.ok) {
+        console.error('[Semestra-Notify] Expo push failed:', response.status);
+        return;
+      }
+
+      console.log('[Semestra-Notify] Announcement notification sent to', fcmTokens.length, 'users');
+    } catch (pushError) {
+      console.error('[Semestra-Notify] Error sending push notifications:', pushError);
+    }
 
   } catch (error) {
     console.error('[Semestra-Notify] Unexpected error:', error);

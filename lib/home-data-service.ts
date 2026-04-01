@@ -96,7 +96,8 @@ export class HomeDataService {
         .limit(1)
         .maybeSingle();
 
-      if (!currentPeriod) return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
+      if (!currentPeriod)
+        return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
 
       // Count units in current period
       const { count: unitCount } = await supabase
@@ -222,8 +223,6 @@ export class HomeDataService {
       return [];
     }
   }
-
-
 
   /**
    * Format relative time (e.g., "2h ago", "1d ago")
