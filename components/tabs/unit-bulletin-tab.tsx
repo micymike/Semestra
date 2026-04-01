@@ -1,6 +1,7 @@
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
 import { Announcement, ChannelService } from '@/lib/channel-service';
+import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
@@ -40,7 +41,10 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
 
   const fetchAnnouncements = useCallback(async () => {
     try {
-      setLoading(true);
+      // Only show full loading if we don't have announcements in state yet
+      if (announcements.length === 0) {
+        setLoading(true);
+      }
       
       const filters: any = { unitId };
       const [annData, repData] = await Promise.all([
@@ -50,17 +54,34 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
       
       setAnnouncements(annData);
       setIsClassRep(repData);
+      
+      // Cache the announcements
+      await storage.saveRawData(`ANNOUNCEMENTS_${unitId}`, annData);
     } catch (error) {
       console.error('Error fetching announcements:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [unitId, user, academicInfo?.course?.id]);
+  }, [unitId, user, academicInfo?.course?.id, announcements.length]);
 
   useEffect(() => {
-    fetchAnnouncements();
-  }, [fetchAnnouncements]);
+    const loadCached = async () => {
+      try {
+        const cached = await storage.getRawData<Announcement[]>(`ANNOUNCEMENTS_${unitId}`);
+        if (cached && cached.length > 0) {
+          setAnnouncements(cached);
+          setLoading(false);
+        }
+      } catch (err) {
+        console.warn('Error loading cached announcements:', err);
+      }
+    };
+    
+    loadCached().then(() => {
+      fetchAnnouncements();
+    });
+  }, [unitId]); // Run when unit changes
 
   const onRefresh = () => {
     setRefreshing(true);
