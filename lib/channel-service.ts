@@ -1,4 +1,8 @@
 import { supabase } from './supabase-client'
+import { getVisibleAnnouncements } from './visibility.utils'
+
+// Re-export for backward compatibility
+export { getVisibleAnnouncements }
 
 export interface Announcement {
     id: string
@@ -51,7 +55,7 @@ export class ChannelService {
     }
 
     /**
-     * Get announcements for a course or unit
+     * Get announcements for a course or unit (with visibility filtering)
      */
     static async getAnnouncements(filters: {
         courseId?: string
@@ -94,6 +98,35 @@ export class ChannelService {
             }))
         } catch (error) {
             console.error('Error fetching announcements:', error)
+            return []
+        }
+    }
+
+    /**
+     * Get visibility-filtered announcements for current user
+     */
+    static async getVisibleAnnouncementsForUser(userId: string): Promise<Announcement[]> {
+        try {
+            const announcements = await getVisibleAnnouncements(userId)
+            
+            return announcements.map((item: any) => ({
+                id: item.id,
+                title: item.title,
+                content: item.content,
+                courseId: item.course_id,
+                unitId: item.unit_id,
+                periodId: item.period_id,
+                channelId: item.channel_id,
+                authorId: item.author_id,
+                authorName: item.author?.full_name || 'Anonymous',
+                priority: item.priority,
+                isPinned: item.is_pinned,
+                imageUrl: item.image_url,
+                createdAt: item.created_at,
+                updatedAt: item.updated_at
+            }))
+        } catch (error) {
+            console.error('Error fetching visible announcements:', error)
             return []
         }
     }

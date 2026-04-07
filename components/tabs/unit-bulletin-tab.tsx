@@ -1,6 +1,8 @@
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
 import { Announcement, ChannelService } from '@/lib/channel-service';
+import { sendAnnouncementNotification } from '@/lib/notification-service';
+import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
@@ -9,6 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
     Alert,
+    KeyboardAvoidingView,
     Modal,
     RefreshControl,
     ScrollView,
@@ -40,7 +43,10 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
 
   const fetchAnnouncements = useCallback(async () => {
     try {
-      setLoading(true);
+      // Only show full loading if we don't have announcements in state yet
+      if (announcements.length === 0) {
+        setLoading(true);
+      }
       
       const filters: any = { unitId };
       const [annData, repData] = await Promise.all([
@@ -50,17 +56,34 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
       
       setAnnouncements(annData);
       setIsClassRep(repData);
+      
+      // Cache the announcements
+      await storage.saveRawData(`ANNOUNCEMENTS_${unitId}`, annData);
     } catch (error) {
       console.error('Error fetching announcements:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [unitId, user, academicInfo?.course?.id]);
+  }, [unitId, user, academicInfo?.course?.id, announcements.length]);
 
   useEffect(() => {
-    fetchAnnouncements();
-  }, [fetchAnnouncements]);
+    const loadCached = async () => {
+      try {
+        const cached = await storage.getRawData<Announcement[]>(`ANNOUNCEMENTS_${unitId}`);
+        if (cached && cached.length > 0) {
+          setAnnouncements(cached);
+          setLoading(false);
+        }
+      } catch (err) {
+        console.warn('Error loading cached announcements:', err);
+      }
+    };
+    
+    loadCached().then(() => {
+      fetchAnnouncements();
+    });
+  }, [unitId]); // Run when unit changes
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -91,46 +114,49 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
       setIsSubmitting(true);
       setUploadProgress(0.1);
       
-      // We'll use a simplified version of BaasService.uploadFile for Cloudinary specifically
-      // but without necessarily creating a 'files' record if we just want the URL
-      
-      // 1. Get signed params (we'll re-use BaaS logic if exposed, otherwise fetch directly)
-      const paramData = await supabase.functions.invoke('generate-upload-params', {
-        body: {
-          unitId: unitId,
-          fileName: asset.name,
-          fileType: asset.mimeType || 'image/jpeg',
-          category: 'ANNOUNCEMENT'
-        }
-      });
-
-      if (paramData.error) throw paramData.error;
-      const uploadParams = paramData.data;
-
-      // 2. Fetch local file to Blob
       const localFileResp = await fetch(asset.uri);
       const blob = await localFileResp.blob();
-
-      // 3. Upload file directly to S3 / Cloudflare R2 via Presigned URL
-      const response = await fetch(uploadParams.uploadUrl, {
+      
+      setUploadProgress(0.2);
+      
+      const fileName = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}.jpg`;
+      const filePath = `announcements/${unitId}/${fileName}`;
+      
+      // Get upload URL from cloud function
+      const tokenResponse = await fetch('https://xhwpzcqgjfhimxhozzxj.supabase.co/functions/v1/create-upload-url', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhod3B6Y3FnamZoaW14aG96enhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzExNDQwNzAsImV4cCI6MjA4NjcyMDA3MH0.U6S4n5XDPjh8n3dkWCBTTV6IwH_ttyZlEyQLLJ5sMSg`,
+        },
+        body: JSON.stringify({
+          fileName: fileName,
+          unitId: unitId,
+          fileSize: asset.size,
+          contentType: asset.mimeType || 'image/jpeg',
+        }),
+      });
+      
+      if (!tokenResponse.ok) throw new Error(`Failed to get upload URL: ${tokenResponse.status}`);
+      const { uploadUrl, publicUrl } = await tokenResponse.json();
+      
+      setUploadProgress(0.4);
+      
+      // Upload to presigned URL
+      const uploadResponse = await fetch(uploadUrl, {
         method: 'PUT',
         body: blob,
-        headers: {
-          'Content-Type': asset.mimeType || 'image/jpeg',
-        },
+        headers: { 'Content-Type': asset.mimeType || 'image/jpeg' },
       });
-
-      if (!response.ok) {
-        const errText = await response.text();
-        throw new Error(`R2 upload failed: ${response.status} ${errText}`);
-      }
-
-      // 4. Save URL to state
-      setImageUrl(uploadParams.secureUrl);
+      
+      if (!uploadResponse.ok) throw new Error(`Upload failed: ${uploadResponse.status}`);
+      
+      setUploadProgress(0.8);
+      setImageUrl(publicUrl);
       setUploadProgress(1);
     } catch (err) {
       console.error('Upload failed:', err);
-      Alert.alert('Upload Error', 'Failed to upload image to cloud storage.');
+      Alert.alert('Upload Error', 'Failed to upload image. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -189,6 +215,19 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
 
         if (result) {
           setAnnouncements(prev => [result, ...prev]);
+          
+          try {
+            await sendAnnouncementNotification(
+              academicInfo.course.id,
+              unitId,
+              newTitle,
+              user?.user_metadata?.full_name || user?.email || 'Class Representative',
+              viewingPeriodId || academicInfo.currentPeriodId
+            );
+          } catch (notificationError) {
+            console.error('Error sending announcement notification:', notificationError);
+          }
+          
           closeModal();
         } else {
           Alert.alert('Error', 'Failed to create announcement.');
@@ -351,90 +390,92 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
         transparent={true}
         onRequestClose={closeModal}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>
-              {editingAnnouncement ? 'Edit Announcement' : 'Share Announcement'}
-            </Text>
-            
-            <Text style={styles.label}>TITLE</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="e.g., Assignment 3 Resources"
-              placeholderTextColor="#3a3a3a"
-              value={newTitle}
-              onChangeText={setNewTitle}
-            />
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
+          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
+            <View style={styles.modalContent}>
+              <Text style={styles.modalTitle}>
+                {editingAnnouncement ? 'Edit Announcement' : 'Share Announcement'}
+              </Text>
+              
+              <Text style={styles.label}>TITLE</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g., Assignment 3 Resources"
+                placeholderTextColor="#3a3a3a"
+                value={newTitle}
+                onChangeText={setNewTitle}
+              />
 
-            <Text style={styles.label}>CONTENT</Text>
-            <TextInput
-              style={[styles.input, styles.textArea]}
-              placeholder="Share notes, news, or updates..."
-              placeholderTextColor="#3a3a3a"
-              multiline
-              numberOfLines={4}
-              value={newContent}
-              onChangeText={setNewContent}
-            />
+              <Text style={styles.label}>CONTENT</Text>
+              <TextInput
+                style={[styles.input, styles.textArea]}
+                placeholder="Share notes, news, or updates..."
+                placeholderTextColor="#3a3a3a"
+                multiline
+                numberOfLines={4}
+                value={newContent}
+                onChangeText={setNewContent}
+              />
 
-            <Text style={styles.label}>ATTACHMENT</Text>
-            {imageUrl ? (
-              <View style={styles.imagePreviewWrap}>
-                <Image source={{ uri: imageUrl }} style={styles.imagePreview} />
+              <Text style={styles.label}>ATTACHMENT</Text>
+              {imageUrl ? (
+                <View style={styles.imagePreviewWrap}>
+                  <Image source={{ uri: imageUrl }} style={styles.imagePreview} />
+                  <TouchableOpacity 
+                    style={styles.removeImageBtn} 
+                    onPress={() => setImageUrl(undefined)}
+                  >
+                    <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>REMOVE</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
                 <TouchableOpacity 
-                  style={styles.removeImageBtn} 
-                  onPress={() => setImageUrl(undefined)}
+                  style={styles.imagePickerBtn} 
+                  onPress={handlePickImage}
+                  disabled={isSubmitting}
                 >
-                  <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>REMOVE</Text>
+                  <Text style={styles.imagePickerBtnText}>
+                    {isSubmitting && uploadProgress > 0 ? 'UPLOADING...' : '+ UPLOAD PICTURE'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+
+              <TouchableOpacity 
+                style={styles.checkboxContainer}
+                onPress={() => setIsPinned(!isPinned)}
+              >
+                <View style={[styles.checkbox, isPinned && styles.checkboxActive]}>
+                  {isPinned && <Text style={styles.checkboxCheck}>✓</Text>}
+                </View>
+                <Text style={styles.checkboxLabel}>Pin this announcement</Text>
+              </TouchableOpacity>
+
+              <View style={styles.modalButtons}>
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.cancelButton]} 
+                  onPress={closeModal}
+                  disabled={isSubmitting}
+                >
+                  <Text style={styles.cancelButtonText}>CANCEL</Text>
+                </TouchableOpacity>
+                
+                <TouchableOpacity 
+                  style={[styles.modalButton, styles.submitButton]} 
+                  onPress={handlePostAnnouncement}
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting && !imageUrl ? (
+                    <ActivityIndicator size="small" color="#000000" />
+                  ) : (
+                    <Text style={styles.submitButtonText}>
+                      {editingAnnouncement ? 'UPDATE' : 'POST'}
+                    </Text>
+                  )}
                 </TouchableOpacity>
               </View>
-            ) : (
-              <TouchableOpacity 
-                style={styles.imagePickerBtn} 
-                onPress={handlePickImage}
-                disabled={isSubmitting}
-              >
-                <Text style={styles.imagePickerBtnText}>
-                  {isSubmitting && uploadProgress > 0 ? 'UPLOADING...' : '+ UPLOAD PICTURE'}
-                </Text>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity 
-              style={styles.checkboxContainer}
-              onPress={() => setIsPinned(!isPinned)}
-            >
-              <View style={[styles.checkbox, isPinned && styles.checkboxActive]}>
-                {isPinned && <Text style={styles.checkboxCheck}>✓</Text>}
-              </View>
-              <Text style={styles.checkboxLabel}>Pin this announcement</Text>
-            </TouchableOpacity>
-
-            <View style={styles.modalButtons}>
-              <TouchableOpacity 
-                style={[styles.modalButton, styles.cancelButton]} 
-                onPress={closeModal}
-                disabled={isSubmitting}
-              >
-                <Text style={styles.cancelButtonText}>CANCEL</Text>
-              </TouchableOpacity>
-              
-              <TouchableOpacity 
-                style={[styles.modalButton, styles.submitButton]} 
-                onPress={handlePostAnnouncement}
-                disabled={isSubmitting}
-              >
-                {isSubmitting && !imageUrl ? (
-                  <ActivityIndicator size="small" color="#000000" />
-                ) : (
-                  <Text style={styles.submitButtonText}>
-                    {editingAnnouncement ? 'UPDATE' : 'POST'}
-                  </Text>
-                )}
-              </TouchableOpacity>
             </View>
-          </View>
-        </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Fullscreen Image Modal */}

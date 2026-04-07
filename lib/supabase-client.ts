@@ -1,85 +1,69 @@
-// supabaseClient.ts
-import 'react-native-url-polyfill/auto'
-import AsyncStorage from '@react-native-async-storage/async-storage'
-import { createClient } from '@supabase/supabase-js'
-import Constants from 'expo-constants'
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { createClient } from "@supabase/supabase-js";
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
-
-console.log('EXPO_PUBLIC_SUPABASE_URL:', supabaseUrl)
-console.log('EXPO_PUBLIC_SUPABASE_ANON_KEY:', supabaseAnonKey ? '***' : 'undefined')
-
-if (!supabaseUrl || !supabaseAnonKey) {
-  throw new Error('Missing Supabase credentials in environment variables')
-}
-
-const AsyncStorageAdapter = {
-  getItem: (key: string) => AsyncStorage.getItem(key),
-  setItem: (key: string, value: string) => AsyncStorage.setItem(key, value),
-  removeItem: (key: string) => AsyncStorage.removeItem(key),
-}
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
+export const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
-    persistSession: true,
+    storage: AsyncStorage,
     autoRefreshToken: true,
-    detectSessionInUrl: false,
-    storage: AsyncStorageAdapter,
+    persistSession: true,
+    detectSessionInUrl: false, // important for React Native
   },
-  realtime: {
-    params: {
-      eventsPerSecond: 10,
-    },
-  },
-})
+});
 
 // Optional: quick test to see network and env variables
 export async function testSupabaseConnection() {
-  console.log("Running Supabase connection test...")
-  const { data, error } = await supabase.from('users').select('*').limit(1)
-  console.log('Supabase Test Data:', data)
-  console.log('Supabase Test Error:', error)
+  console.log("Running Supabase connection test...");
+  const { data, error } = await supabase.from("users").select("*").limit(1);
+  console.log("Supabase Test Data:", data);
+  console.log("Supabase Test Error:", error);
 }
 // Helper functions for common operations
 export class SupabaseHelper {
   /**
    * Get current authenticated user
    */
-static async getCurrentUser() {
-  try {
-    const { data: { session }, error } = await supabase.auth.getSession()
+  static async getCurrentUser() {
+    try {
+      const {
+        data: { session },
+        error,
+      } = await supabase.auth.getSession();
 
-    if (error) {
-      console.warn("Session error:", error.message)
-      return null
+      if (error) {
+        console.warn("Session error:", error.message);
+        return null;
+      }
+
+      return session?.user ?? null;
+    } catch (err) {
+      console.error("Error getting current user:", err);
+      return null;
     }
-
-    return session?.user ?? null
-  } catch (err) {
-    console.error("Error getting current user:", err)
-    return null
   }
-}
 
   /**
    * Check if user has specific role
    */
-  static async hasRole(role: 'student' | 'class_rep' | 'lecturer' | 'admin'): Promise<boolean> {
+  static async hasRole(
+    role: "student" | "class_rep" | "lecturer" | "admin",
+  ): Promise<boolean> {
     try {
-      const user = await this.getCurrentUser()
-      if (!user) return false
+      const user = await this.getCurrentUser();
+      if (!user) return false;
 
       const { data } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .single()
+        .from("users")
+        .select("role")
+        .eq("id", user.id)
+        .single();
 
-      return data?.role === role
+      return data?.role === role;
     } catch (error) {
-      console.error('Role check error:', error)
-      return false
+      console.error("Role check error:", error);
+      return false;
     }
   }
 
@@ -88,12 +72,13 @@ static async getCurrentUser() {
    */
   static async getUserUnits() {
     try {
-      const user = await this.getCurrentUser()
-      if (!user) return []
+      const user = await this.getCurrentUser();
+      if (!user) return [];
 
       const { data } = await supabase
-        .from('unit_enrollments')
-        .select(`
+        .from("unit_enrollments")
+        .select(
+          `
           unit_id,
           role,
           units (
@@ -107,13 +92,14 @@ static async getCurrentUser() {
               is_archived
             )
           )
-        `)
-        .eq('user_id', user.id)
+        `,
+        )
+        .eq("user_id", user.id);
 
-      return data || []
+      return data || [];
     } catch (error) {
-      console.error('Get user units error:', error)
-      return []
+      console.error("Get user units error:", error);
+      return [];
     }
   }
 
@@ -122,20 +108,20 @@ static async getCurrentUser() {
    */
   static async isEnrolledInUnit(unitId: string): Promise<boolean> {
     try {
-      const user = await this.getCurrentUser()
-      if (!user) return false
+      const user = await this.getCurrentUser();
+      if (!user) return false;
 
       const { data } = await supabase
-        .from('unit_enrollments')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('unit_id', unitId)
-        .single()
+        .from("unit_enrollments")
+        .select("id")
+        .eq("user_id", user.id)
+        .eq("unit_id", unitId)
+        .single();
 
-      return !!data
+      return !!data;
     } catch (error) {
-      console.error('Enrollment check error:', error)
-      return false
+      console.error("Enrollment check error:", error);
+      return false;
     }
   }
 
@@ -144,60 +130,60 @@ static async getCurrentUser() {
    */
   static async getUnitPermissions(unitId: string) {
     try {
-      const user = await this.getCurrentUser()
-      if (!user) return null
+      const user = await this.getCurrentUser();
+      if (!user) return null;
 
       const { data } = await supabase
-        .from('unit_enrollments')
-        .select('role')
-        .eq('user_id', user.id)
-        .eq('unit_id', unitId)
-        .single()
+        .from("unit_enrollments")
+        .select("role")
+        .eq("user_id", user.id)
+        .eq("unit_id", unitId)
+        .single();
 
-      return data
+      return data;
     } catch (error) {
-      console.error('Unit permissions error:', error)
-      return null
+      console.error("Unit permissions error:", error);
+      return null;
     }
   }
 
   /**
    * Subscribe to real-time updates for a unit
    */
-  static subscribeToUnit(
-    unitId: string,
-    callback: (payload: any) => void
-  ) {
+  static subscribeToUnit(unitId: string, callback: (payload: any) => void) {
     return supabase
       .channel(`unit-${unitId}`)
-      .on('postgres_changes', 
-        { 
-          event: '*', 
-          schema: 'public', 
-          table: 'announcements',
-          filter: `unit_id=eq.${unitId}`
-        }, 
-        callback
-      )
-      .on('postgres_changes',
+      .on(
+        "postgres_changes",
         {
-          event: '*',
-          schema: 'public',
-          table: 'discussions', 
-          filter: `unit_id=eq.${unitId}`
+          event: "*",
+          schema: "public",
+          table: "announcements",
+          filter: `unit_id=eq.${unitId}`,
         },
-        callback
+        callback,
       )
-      .on('postgres_changes',
+      .on(
+        "postgres_changes",
         {
-          event: '*',
-          schema: 'public',
-          table: 'files',
-          filter: `unit_id=eq.${unitId}`
+          event: "*",
+          schema: "public",
+          table: "discussions",
+          filter: `unit_id=eq.${unitId}`,
         },
-        callback
+        callback,
       )
-      .subscribe()
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "files",
+          filter: `unit_id=eq.${unitId}`,
+        },
+        callback,
+      )
+      .subscribe();
   }
 
   /**
@@ -206,17 +192,18 @@ static async getCurrentUser() {
   static async subscribeToUserUpdates(callback: (payload: any) => void) {
     const user = await this.getCurrentUser();
     return supabase
-      .channel('user-updates')
-      .on('postgres_changes',
+      .channel("user-updates")
+      .on(
+        "postgres_changes",
         {
-          event: '*',
-          schema: 'public',
-          table: 'unit_enrollments',
-          filter: `user_id=eq.${user?.id}`
+          event: "*",
+          schema: "public",
+          table: "unit_enrollments",
+          filter: `user_id=eq.${user?.id}`,
         },
-        callback
+        callback,
       )
-      .subscribe()
+      .subscribe();
   }
 
   /**
@@ -225,14 +212,14 @@ static async getCurrentUser() {
   static async uploadFile(
     file: File | Blob,
     path: string,
-    metadata: Record<string, any> = {}
+    metadata: Record<string, any> = {},
   ) {
     try {
-      const user = await this.getCurrentUser()
-      if (!user) throw new Error('User not authenticated')
+      const user = await this.getCurrentUser();
+      if (!user) throw new Error("User not authenticated");
 
       const { data, error } = await supabase.storage
-        .from('files')
+        .from("files")
         .upload(path, file, {
           metadata: {
             ...metadata,
@@ -240,14 +227,14 @@ static async getCurrentUser() {
             uploaded_at: new Date().toISOString(),
           },
           upsert: false,
-        })
+        });
 
-      if (error) throw error
+      if (error) throw error;
 
-      return data
+      return data;
     } catch (error) {
-      console.error('File upload error:', error)
-      throw error
+      console.error("File upload error:", error);
+      throw error;
     }
   }
 
@@ -255,11 +242,9 @@ static async getCurrentUser() {
    * Get public URL for file
    */
   static getFileUrl(path: string): string {
-    const { data } = supabase.storage
-      .from('files')
-      .getPublicUrl(path)
-    
-    return data.publicUrl
+    const { data } = supabase.storage.from("files").getPublicUrl(path);
+
+    return data.publicUrl;
   }
 
   /**
@@ -267,14 +252,12 @@ static async getCurrentUser() {
    */
   static async deleteFile(path: string) {
     try {
-      const { error } = await supabase.storage
-        .from('files')
-        .remove([path])
+      const { error } = await supabase.storage.from("files").remove([path]);
 
-      if (error) throw error
+      if (error) throw error;
     } catch (error) {
-      console.error('File deletion error:', error)
-      throw error
+      console.error("File deletion error:", error);
+      throw error;
     }
   }
 
@@ -282,24 +265,24 @@ static async getCurrentUser() {
    * Handle authentication state changes
    */
   static onAuthStateChange(callback: (event: string, session: any) => void) {
-    return supabase.auth.onAuthStateChange(callback)
+    return supabase.auth.onAuthStateChange(callback);
   }
 
   /**
    * Sign out user
    */
   static async signOut() {
-    const { error } = await supabase.auth.signOut()
-    if (error) throw error
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
   }
 
   /**
    * Refresh session
    */
   static async refreshSession() {
-    const { data, error } = await supabase.auth.refreshSession()
-    if (error) throw error
-    return data
+    const { data, error } = await supabase.auth.refreshSession();
+    if (error) throw error;
+    return data;
   }
 
   /**
@@ -307,15 +290,15 @@ static async getCurrentUser() {
    */
   static async rpc<T = any>(
     functionName: string,
-    params: Record<string, any> = {}
+    params: Record<string, any> = {},
   ): Promise<T> {
     try {
-      const { data, error } = await supabase.rpc(functionName, params)
-      if (error) throw error
-      return data
+      const { data, error } = await supabase.rpc(functionName, params);
+      if (error) throw error;
+      return data;
     } catch (error) {
-      console.error(`RPC ${functionName} error:`, error)
-      throw error
+      console.error(`RPC ${functionName} error:`, error);
+      throw error;
     }
   }
 
@@ -327,34 +310,34 @@ static async getCurrentUser() {
     page: number = 1,
     pageSize: number = 20,
     options: {
-      select?: string
-      filter?: Record<string, any>
-      orderBy?: Record<string, 'asc' | 'desc'>
-    } = {}
+      select?: string;
+      filter?: Record<string, any>;
+      orderBy?: Record<string, "asc" | "desc">;
+    } = {},
   ) {
     try {
-      const from = (page - 1) * pageSize
-      const to = from + pageSize - 1
+      const from = (page - 1) * pageSize;
+      const to = from + pageSize - 1;
 
       let query = supabase
         .from(table)
-        .select(options.select || '*', { count: 'exact' })
+        .select(options.select || "*", { count: "exact" });
 
       if (options.filter) {
         Object.entries(options.filter).forEach(([key, value]) => {
-          query = query.eq(key, value)
-        })
+          query = query.eq(key, value);
+        });
       }
 
       if (options.orderBy) {
         Object.entries(options.orderBy).forEach(([key, direction]) => {
-          query = query.order(key, { ascending: direction === 'asc' })
-        })
+          query = query.order(key, { ascending: direction === "asc" });
+        });
       }
 
-      const { data, error, count } = await query.range(from, to)
+      const { data, error, count } = await query.range(from, to);
 
-      if (error) throw error
+      if (error) throw error;
 
       return {
         data: data as T[],
@@ -364,11 +347,10 @@ static async getCurrentUser() {
         totalPages: Math.ceil((count || 0) / pageSize),
         hasNextPage: from + pageSize < (count || 0),
         hasPreviousPage: page > 1,
-      }
+      };
     } catch (error) {
-      console.error('Paginated query error:', error)
-      throw error
+      console.error("Paginated query error:", error);
+      throw error;
     }
   }
 }
-

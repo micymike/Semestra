@@ -57,7 +57,18 @@ export class OnboardingService {
       const { data: { user }, error: authError } = await supabase.auth.getUser()
 
       if (authError || !user) {
-        console.error('Error getting user from auth:', authError)
+        // Detect a stale/orphaned JWT — the token exists on-device but the
+        // corresponding auth.users row was deleted (e.g. account recreated).
+        // Force sign-out so the stale session is cleared and the user lands on login.
+        if (
+          authError?.message?.includes('User from sub claim in JWT does not exist') ||
+          authError?.status === 403
+        ) {
+          console.warn('[Onboarding] Stale JWT detected — forcing sign-out to clear session.')
+          await supabase.auth.signOut()
+        } else {
+          console.error('Error getting user from auth:', authError)
+        }
         return {
           hasCompletedOnboarding: false,
           currentStep: OnboardingStep.WELCOME,
@@ -80,13 +91,16 @@ export class OnboardingService {
       }
 
       // Check enrollment first — an enrollment row is the simplest proof onboarding finished
+      // Filter to ACTIVE enrollment only (is_active = true) to exclude course-change history rows
       const { data: enrollmentData } = await db
         .from('enrollments')
         .select('course_id, role, joining_year')
         .eq('user_id', userId)
+        .eq('is_active', true)
         .maybeSingle()
 
       // Check academic information
+      // Filter to non-archived rows (is_archived = false) to exclude course-change history
       const { data: academicData, error: academicError } = await db
         .from('student_academic_info')
         .select(`
@@ -104,6 +118,7 @@ export class OnboardingService {
           )
         `)
         .eq('user_id', userId)
+        .eq('is_archived', false)
         .maybeSingle()
 
       if (academicError && academicError.code !== 'PGRST116') {

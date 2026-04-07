@@ -2,17 +2,18 @@ import { useAuth } from '@/contexts/auth-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-    Alert,
-    Animated,
-    Dimensions,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  Alert,
+  Animated,
+  Dimensions,
+  KeyboardAvoidingView,
+  Linking,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -136,8 +137,9 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
   const [fullName, setFullName] = useState('');
   const [loading, setLoading] = useState(false);
   const [isSignUp, setIsSignUp] = useState(initialMode === 'signup');
+  const [googleLoading, setGoogleLoading] = useState(false);
 
-  const { signIn, signUp } = useAuth();
+  const { signIn, signUp, signInWithGoogle } = useAuth();
 
   const handleAuth = async () => {
     if (!email.trim() || !password) {
@@ -192,6 +194,27 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
       Alert.alert('Error', 'An unexpected error occurred');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleGoogleSignIn = async () => {
+    if (googleLoading) return; // Prevent multiple calls
+    
+    setGoogleLoading(true);
+    try {
+      const result = await signInWithGoogle();
+      
+      if (result.success) {
+        // Google OAuth flow initiated - user will be redirected
+        // Don't show success alert here as the flow continues
+        console.log('[LoginScreen] Google sign in initiated');
+      } else {
+        Alert.alert('Error', result.error || 'Google sign in failed');
+      }
+    } catch (error) {
+      Alert.alert('Error', 'An unexpected error occurred');
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -307,6 +330,32 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
               </TouchableOpacity>
             </FadeIn>
 
+            {/* ── Divider ── */}
+            <FadeIn delay={180} style={s.dividerRow}>
+              <View style={s.divider} />
+              <Text style={s.dividerText}>OR</Text>
+              <View style={s.divider} />
+            </FadeIn>
+
+            {/* ── Google Sign In ── */}
+            <FadeIn delay={200} style={s.googleSection}>
+              <TouchableOpacity
+                style={[s.googleBtn, (loading || googleLoading) && s.googleBtnDisabled]}
+                onPress={handleGoogleSignIn}
+                disabled={loading || googleLoading}
+                activeOpacity={0.85}
+              >
+                <View style={s.googleBtnContent}>
+                  <View style={s.googleIconContainer}>
+                    <Text style={s.googleIconSymbol}>G</Text>
+                  </View>
+                  <Text style={[s.googleText, (loading || googleLoading) && s.googleTextDisabled]}>
+                    {(loading || googleLoading) ? 'CONNECTING...' : 'CONTINUE WITH GOOGLE'}
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </FadeIn>
+
             {/* ── Toggle sign in / sign up ── */}
             <FadeIn delay={260} style={s.toggleRow}>
               <Text style={s.toggleText}>
@@ -321,9 +370,25 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
 
             {/* ── Footnote ── */}
             <FadeIn delay={340}>
-              <Text style={s.footnote}>
-                By continuing you agree to Semestra's Terms of Service and Privacy Policy.
-              </Text>
+              <View style={s.footnoteContainer}>
+                <Text style={s.footnote}>
+                  By continuing you agree to Semestra's{' '}
+                </Text>
+                <TouchableOpacity 
+                  onPress={() => Linking.openURL('https://semestra.onrender.com/terms')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={s.footnoteLink}>Terms of Service</Text>
+                </TouchableOpacity>
+                <Text style={s.footnote}> and </Text>
+                <TouchableOpacity 
+                  onPress={() => Linking.openURL('https://semestra.onrender.com/privacy')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={s.footnoteLink}>Privacy Policy</Text>
+                </TouchableOpacity>
+                <Text style={s.footnote}>.</Text>
+              </View>
             </FadeIn>
 
           </ScrollView>
@@ -337,7 +402,7 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
 
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000000' },
-  gradient:  { flex: 1 },
+  gradient:  { flex: 1, backgroundColor: '#000000' },
 
   // Background
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
@@ -428,24 +493,110 @@ const s = StyleSheet.create({
   },
   submitBtnDisabled: { opacity: 0.5 },
   submitGradient: {
-    paddingVertical: 16, alignItems: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
   },
   submitText: {
-    fontSize: 11, fontWeight: '800', color: '#000000', letterSpacing: 2,
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#ffffff',
+    textAlign: 'center',
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
   },
-  submitTextDisabled: { color: '#4a4a4a' },
+  submitTextDisabled: {
+    opacity: 0.7,
+  },
+
+  // Divider
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: 24,
+  },
+  divider: {
+    flex: 1,
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  dividerText: {
+    marginHorizontal: 16,
+    fontSize: 11,
+    color: '#4a4a4a',
+    fontWeight: '600',
+    letterSpacing: 1,
+  },
+
+  // Google Sign In
+  googleSection: {
+    marginBottom: 24,
+  },
+  googleBtn: {
+    borderRadius: 2,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: '#080808',
+  },
+  googleBtnDisabled: {
+    opacity: 0.5,
+  },
+  googleBtnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    paddingHorizontal: 24,
+  },
+  googleIconContainer: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 12,
+  },
+  googleIconSymbol: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#000000',
+  },
+  googleText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#ffffff',
+    letterSpacing: 0.5,
+  },
+  googleTextDisabled: {
+    opacity: 0.7,
+  },
 
   // Toggle
   toggleRow: {
-    flexDirection: 'row', justifyContent: 'center',
-    alignItems: 'center', gap: 8, marginBottom: 24,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 32,
   },
   toggleText: { fontSize: 13, color: '#4a4a4a' },
   toggleLink: { fontSize: 13, fontWeight: '700', color: '#10b981' },
 
   // Footnote
+  footnoteContainer: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+  },
   footnote: {
     fontSize: 10, color: '#1e1e1e',
+    textAlign: 'center', lineHeight: 16,
+    letterSpacing: 0.2,
+  },
+  footnoteLink: {
+    fontSize: 10, color: '#10b981',
+    textDecorationLine: 'underline',
     textAlign: 'center', lineHeight: 16,
     letterSpacing: 0.2,
   },
