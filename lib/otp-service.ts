@@ -1,4 +1,5 @@
 import { Resend } from 'resend';
+import { supabase } from './supabase-client';
 
 const resend = new Resend(process.env.EXPO_PUBLIC_RESEND_API_KEY);
 
@@ -41,16 +42,19 @@ class ResendOTPService implements OTPService {
 
   async verifyOTP(email: string, code: string): Promise<{ success: boolean; error?: string }> {
     try {
-      // For Resend, we need to verify the code was sent
-      // Since Resend doesn't have a direct verify endpoint, we'll use a simple validation
-      // In production, you'd integrate with your backend to verify the code
-      
-      // Simple validation for demo - in real app, this would call your backend
-      if (code.length === 6 && /^\d{6}$/.test(code)) {
-        return { success: true };
-      } else {
-        return { success: false, error: 'Invalid verification code' };
+      // In production, this should call your backend API to verify the OTP
+      // For now, we'll use Supabase to verify the email confirmation
+      const { data, error } = await supabase.auth.verifyOtp({
+        email,
+        token: code,
+        type: 'signup'
+      });
+
+      if (error) {
+        return { success: false, error: error.message };
       }
+
+      return { success: true };
     } catch (error) {
       return { success: false, error: 'Failed to verify code' };
     }

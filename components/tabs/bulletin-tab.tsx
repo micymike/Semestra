@@ -3,6 +3,7 @@ import { colors, spacing, typography } from '@/constants/design-system-simple';
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
 import { Announcement, ChannelService } from '@/lib/channel-service';
+import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { useCallback, useEffect, useState } from 'react';
 import {
     ActivityIndicator,
@@ -20,11 +21,9 @@ import {
 export function BulletinTab() {
   const { role, user } = useAuth();
   const { academicInfo, availableCourses } = useOnboarding();
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [isClassRep, setIsClassRep] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   // New announcement state
   const [newTitle, setNewTitle] = useState('');
@@ -32,32 +31,32 @@ export function BulletinTab() {
   const [isPinned, setIsPinned] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const fetchAnnouncements = useCallback(async () => {
-    if (!academicInfo?.course?.id) return;
-    try {
-      setLoading(true);
-      const [annData, repData] = await Promise.all([
-        ChannelService.getAnnouncements({ courseId: academicInfo.course.id }),
-        user ? ChannelService.isClassRep(user.id, academicInfo.course.id) : Promise.resolve(false)
-      ]);
-      setAnnouncements(annData);
-      setIsClassRep(repData);
-    } catch (error) {
-      console.error('Error fetching bulletins:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [academicInfo?.course?.id, user]);
+  // Cache-first data loading
+  const { data: announcements = [], loading } = useDataWithCache({
+    cacheKey: `@cache_bulletins_${academicInfo?.course?.id}`,
+    fetchFn: async () => {
+      if (!academicInfo?.course?.id) return [];
+      return ChannelService.getAnnouncements({ courseId: academicInfo.course.id });
+    },
+  });
 
+  // Check if user is class rep
   useEffect(() => {
-    fetchAnnouncements();
-  }, [fetchAnnouncements]);
+    if (!user || !academicInfo?.course?.id) return;
+    
+    ChannelService.isClassRep(user.id, academicInfo.course.id)
+      .then(setIsClassRep)
+      .catch(console.error);
+  }, [user, academicInfo?.course?.id]);
 
-  const onRefresh = () => {
+  const onRefresh = useCallback(() => {
     setRefreshing(true);
-    fetchAnnouncements();
-  };
+    if (academicInfo?.course?.id) {
+      ChannelService.getAnnouncements({ courseId: academicInfo.course.id })
+        .then(() => setRefreshing(false))
+        .catch(() => setRefreshing(false));
+    }
+  }, [academicInfo?.course?.id]);
 
   const handleAddAnnouncement = async () => {
     if (!newTitle.trim() || !newContent.trim()) {
@@ -82,11 +81,11 @@ export function BulletinTab() {
       });
 
       if (result) {
-        setAnnouncements(prev => [result, ...prev]);
         setShowAddModal(false);
         setNewTitle('');
         setNewContent('');
         setIsPinned(false);
+        onRefresh();
       } else {
         Alert.alert('Error', 'Failed to create announcement.');
       }

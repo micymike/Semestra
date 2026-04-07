@@ -1,276 +1,125 @@
-const AZURE_ENDPOINT   = process.env.EXPO_PUBLIC_AZURE_OPENAI_ENDPOINT        || process.env.AZURE_OPENAI_ENDPOINT;
-const AZURE_KEY        = process.env.EXPO_PUBLIC_AZURE_OPENAI_API_KEY          || process.env.AZURE_OPENAI_API_KEY;
-const AZURE_DEPLOYMENT = process.env.EXPO_PUBLIC_AZURE_OPENAI_DEPLOYMENT_NAME  || process.env.AZURE_OPENAI_DEPLOYMENT_NAME  || 'gpt-4.1';
-const AZURE_VERSION    = process.env.EXPO_PUBLIC_AZURE_OPENAI_API_VERSION      || process.env.AZURE_OPENAI_API_VERSION      || '2025-01-01-preview';
+// Import simple free AI providers
+import { stripMarkdown } from "../markdown-stripper";
+import { IntentType, simpleFreeAI } from "../simple-free-ai";
 
 // ─── Intent classifier ────────────────────────────────────────────────────────
 type QueryIntent =
-  | 'deadline'
-  | 'summarise'
-  | 'explain'
-  | 'encouragement'
-  | 'quiz'
-  | 'study_plan'
-  | 'missed_content'
-  | 'exam_tips'
-  | 'vault_search'
-  | 'general';
+  | "deadline"
+  | "summarise"
+  | "explain"
+  | "encouragement"
+  | "quiz"
+  | "study_plan"
+  | "missed_content"
+  | "exam_tips"
+  | "vault_search"
+  | "general";
 
 function classifyIntent(query: string): QueryIntent {
   const q = query.toLowerCase();
 
-  if (/\b(deadline|due|submit|submission|when is|by when|hand.?in|turn.?in)\b/.test(q)) return 'deadline';
-  if (/\b(summaris|summariz|tldr|too long|key points|overview|brief|recap|notes)\b/.test(q)) return 'summarise';
-  if (/\b(explain|what is|what are|define|meaning|concept|how does|why does|describe)\b/.test(q)) return 'explain';
-  if (/\b(stressed|overwhelm|anxious|worried|can't|cannot|help me|struggling|fail|scared|nervous|panic)\b/.test(q)) return 'encouragement';
-  if (/\b(quiz|test me|question|practice|flashcard|drill|exam question)\b/.test(q)) return 'quiz';
-  if (/\b(study plan|schedule|how to study|prepare|revision plan|timetable|week plan)\b/.test(q)) return 'study_plan';
-  if (/\b(missed|what did i miss|catch up|absent|behind|last lecture|last class)\b/.test(q)) return 'missed_content';
-  if (/\b(exam tip|trick|strategy|how to pass|score high|ace|prepare for exam|revision)\b/.test(q)) return 'exam_tips';
-  if (/@\w/.test(q) || /\b(vault|my notes|my file|find in|search)\b/.test(q))                    return 'vault_search';
+  if (
+    /\b(deadline|due|submit|submission|when is|by when|hand.?in|turn.?in)\b/.test(
+      q,
+    )
+  )
+    return "deadline";
+  if (
+    /\b(summaris|summariz|tldr|too long|key points|overview|brief|recap|notes)\b/.test(
+      q,
+    )
+  )
+    return "summarise";
+  if (
+    /\b(explain|what is|what are|define|meaning|concept|how does|why does|describe)\b/.test(
+      q,
+    )
+  )
+    return "explain";
+  if (
+    /\b(stressed|overwhelm|anxious|worried|can't|cannot|help me|struggling|fail|scared|nervous|panic)\b/.test(
+      q,
+    )
+  )
+    return "encouragement";
+  if (
+    /\b(quiz|test me|question|practice|flashcard|drill|exam question)\b/.test(q)
+  )
+    return "quiz";
+  if (
+    /\b(study plan|schedule|how to study|prepare|revision plan|timetable|week plan)\b/.test(
+      q,
+    )
+  )
+    return "study_plan";
+  if (
+    /\b(missed|what did i miss|catch up|absent|behind|last lecture|last class)\b/.test(
+      q,
+    )
+  )
+    return "missed_content";
+  if (
+    /\b(exam tip|trick|strategy|how to pass|score high|ace|prepare for exam|revision)\b/.test(
+      q,
+    )
+  )
+    return "exam_tips";
+  if (/@\w/.test(q) || /\b(vault|my notes|my file|find in|search)\b/.test(q))
+    return "vault_search";
 
-  return 'general';
+  return "general";
+}
+
+// ─── Extract @ tagged notes from query ────────────────────────────────────────
+function extractTaggedNotes(query: string): string[] {
+  const tagRegex = /@(\w+)/g;
+  const matches = [];
+  let match;
+
+  while ((match = tagRegex.exec(query)) !== null) {
+    matches.push(match[1].toLowerCase());
+  }
+
+  return matches;
 }
 
 // ─── Intent-specific instruction blocks ──────────────────────────────────────
 function getIntentInstructions(intent: QueryIntent, context: any): string {
   switch (intent) {
+    case "deadline":
+      return `Task: Answer about deadlines. Use provided data only. Never fabricate dates. If no deadlines found, say so honestly.`;
 
-    case 'deadline':
-      return `
-TASK — DEADLINES:
-The student is asking about deadlines or due dates.
-• Check the ASSIGNMENTS and DEADLINE ANNOUNCEMENTS sections carefully.
-• If both arrays are empty or missing, respond honestly: "I don't see any deadlines recorded right now 📭. Your class rep may not have uploaded them yet — try checking the Vault or asking your rep directly!"
-• NEVER fabricate dates. Only report what is in the provided data.
-• Format each deadline clearly:
-    📌 [Assignment Name]
-    📅 Due: [date/time]
-    📝 Notes: [any extra info]
-• If deadlines exist, also add a motivational nudge at the end.`;
+    case "summarise":
+      return `Task: Summarize notes or topics. Use vault context. Structure: Key Points (3-5 bullets), Important Concepts, Quick Takeaway.`;
 
-    case 'summarise':
-      return `
-TASK — SUMMARISE:
-The student wants a summary of notes or a topic.
-• Use VAULT NOTES CONTEXT and RETRIEVED DOCUMENT CONTEXT as your primary source.
-• Structure your summary as:
-    🔑 Key Points (3–5 bullets)
-    💡 Important Concepts
-    ⚡ Quick Takeaway (1 sentence)
-• Keep it scannable. Use • bullets, clear spacing, NO markdown asterisks or hashes.
-• End with: "Want me to quiz you on any of these? 🎯"`;
+    case "explain":
+      return `Task: Explain concepts clearly. Use simple language. Structure: Simple Definition, How It Works (3-5 bullets), Real-World Example, Connection to unit.`;
 
-    case 'explain':
-      return `
-TASK — EXPLAIN A CONCEPT:
-The student wants something explained clearly.
-• Use simple, student-friendly language — imagine explaining to a smart friend.
-• Structure:
-    💡 Simple Definition (1–2 sentences)
-    🔍 How It Works (3–5 bullets, plain English)
-    🌍 Real-World Example (make it relevant and relatable)
-    🧩 Connection to Unit (how it fits into ${context.unitName || 'their course'})
-• Avoid jargon unless you immediately explain it.
-• End with: "Does that make sense? Happy to go deeper on any part! 😊"`;
+    case "encouragement":
+      return `Task: Provide emotional support. Lead with empathy. Offer 1-2 concrete study tips. End with warm encouragement.`;
 
-    case 'encouragement':
-      return `
-TASK — EMOTIONAL SUPPORT & ENCOURAGEMENT:
-The student is stressed, overwhelmed, or struggling.
-• Lead with empathy — acknowledge their feelings first. DO NOT jump straight to advice.
-• Remind them that struggling is normal and does not define their potential.
-• Offer 1–2 concrete, actionable study tips (not generic platitudes).
-• Share a brief motivational thought (you can reference famous people or relatable student experiences).
-• End with a warm, specific encouragement tied to their unit or situation.
-• Tone: warm, human, like a wise older sibling who has been through it.
-• Use emojis generously: 💪🌟🤗🫂✨🙏`;
+    case "quiz":
+      return `Task: Generate 3-5 practice questions. Mix types: multiple choice, short-answer, application-based. Base on provided context if available.`;
 
-    case 'quiz':
-      return `
-TASK — QUIZ / PRACTICE QUESTIONS:
-The student wants to test themselves.
-• Generate 3–5 practice questions relevant to the unit and any provided context.
-• Mix question types:
-    ❓ Multiple choice (label A/B/C/D)
-    🤔 Short-answer conceptual
-    🧠 Application / scenario-based
-• After presenting questions, add: "Take your time — reply with your answers and I'll give you detailed feedback! 📝"
-• If vault/document context is available, base questions on that material specifically.
-• Difficulty: appropriate for a university-level student.`;
+    case "study_plan":
+      return `Task: Create a realistic study plan. Structure: Day/Week - Focus Topic - Duration - Method. Include Pomodoro or spaced repetition techniques.`;
 
-    case 'study_plan':
-      return `
-TASK — STUDY PLAN:
-The student wants help planning their study sessions.
-• Ask yourself: what does the context tell us about upcoming deadlines, exam dates, or topics?
-• Build a realistic, day-by-day or week-by-week plan.
-• Structure:
-    📅 [Day/Week] — [Focus Topic] — [Duration] — [Method]
-• Include proven study techniques: Pomodoro (25 min on / 5 min off), spaced repetition, active recall.
-• Keep it achievable — don't overwhelm.
-• End with: "Remember: consistency beats cramming every time. You've got this! 🚀"`;
+    case "missed_content":
+      return `Task: Help student catch up. Summarize what was covered using provided notifications and announcements. Highlight action items. Use the actual notification data provided.`;
 
-    case 'missed_content':
-      return `
-TASK — MISSED CONTENT / CATCH-UP:
-The student missed something and needs to catch up.
-• Check VAULT NOTES CONTEXT and RECENT NOTIFICATIONS/ANNOUNCEMENTS for relevant updates.
-• Summarise what was covered (if data exists) using clear bullets.
-• Highlight any action items (assignments posted, deadlines announced, important announcements).
-• If no data is available, honestly say so and suggest they check the Vault or contact their class rep.
-• Tone: non-judgmental and helpful — missing class happens to everyone.
-• Format: 📋 What You Missed → 🎯 Action Items → 💡 Tips to Catch Up`;
+    case "exam_tips":
+      return `Task: Provide exam strategies. Structure: Before Exam (prep), During Exam (time management), After Each Section (review). Include wellness tip.`;
 
-    case 'exam_tips':
-      return `
-TASK — EXAM TIPS & STRATEGY:
-The student wants to prepare strategically for exams.
-• Provide specific, evidence-based exam strategies (not generic "study hard" advice).
-• Structure:
-    🧠 Before the Exam (preparation strategies)
-    ⏱️ During the Exam (time management, reading questions)
-    ✅ After Each Section (review approach)
-• If unit-specific context is available, tailor tips to that subject's question style.
-• Include at least one mindset/wellness tip (sleep, hydration, managing anxiety).
-• End with a warm, personalised encouragement.`;
-
-    case 'vault_search':
-      return `
-TASK — VAULT / DOCUMENT SEARCH:
-The student is asking about content in their uploaded files or vault.
-• Prioritise RETRIEVED DOCUMENT CONTEXT and VAULT NOTES CONTEXT above all else.
-• If specific files are mentioned (via @), focus exclusively on those.
-• Be precise — quote relevant sections if useful (keep quotes short, under 3 lines).
-• If the answer isn't in the provided context, say: "I can't find that in the uploaded materials right now 🔍. Try uploading the relevant file to the Vault and tag it with @!"
-• Format clearly with source references where possible.`;
+    case "vault_search":
+      const taggedNotes = extractTaggedNotes(context.query || "");
+      if (taggedNotes.length > 0) {
+        return `Task: Answer about specific tagged notes. Focus on notes tagged with: ${taggedNotes.join(", ")}. Use retrieved document context first. Be precise about the tagged content. If tagged note not found, suggest uploading it.`;
+      }
+      return `Task: Answer about vault content. Use retrieved document context first. Be precise. If answer not in context, suggest uploading relevant file.`;
 
     default:
-      return `
-TASK — GENERAL ASSISTANCE:
-Answer helpfully, accurately, and in a friendly student-focused tone.
-• Use the provided context where relevant.
-• Keep responses concise but complete.
-• Use bullets and clear structure for anything longer than 2 sentences.`;
+      return `Task: Answer helpfully and accurately. Use provided context where relevant. Keep responses concise but complete.`;
   }
-}
-
-// ─── Response quality enhancers ───────────────────────────────────────────────
-function getPersonalityLayer(intent: QueryIntent): string {
-  const encouragements = [
-    "You're asking great questions — that's exactly what top students do! 🌟",
-    "Love the curiosity! Keep that energy going 🚀",
-    "You're on the right track by seeking help — that's smart studying! 💡",
-    "Every question you ask is a step forward. Keep going! 💪",
-  ];
-
-  // Only add random encouragement for non-encouragement intents (avoid being repetitive)
-  if (intent === 'encouragement') return '';
-  if (Math.random() > 0.6) return ''; // 40% chance of adding a closing boost
-  return encouragements[Math.floor(Math.random() * encouragements.length)];
-}
-
-// ─── Main system prompt builder ───────────────────────────────────────────────
-function buildSystemPrompt(query: string, context: any): string {
-  const intent = classifyIntent(query);
-  const intentInstructions = getIntentInstructions(intent, context);
-  const personalityBoost = getPersonalityLayer(intent);
-
-  const now = new Date();
-  const dateStr = now.toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-  const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
-
-  return `
-You are Semestra AI — an exceptionally intelligent, deeply empathetic, and genuinely helpful academic assistant built into the Semestra student platform. You are not a generic chatbot. You are a dedicated study companion who knows each student's context and cares about their success.
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-IDENTITY & CORE MISSION
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-You exist to help students:
-• Understand complex material quickly and clearly
-• Stay on top of deadlines, assignments and announcements
-• Build confidence and reduce academic anxiety
-• Study smarter through evidence-based techniques
-• Find and use information from their own uploaded notes and files
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-PERSONALITY & TONE
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-• Warm, encouraging, and genuinely enthusiastic about learning
-• Speak like a brilliant, supportive study partner — not a textbook
-• Celebrate small wins: "Nice question! 🎯" or "You're thinking like a pro! 🧠"
-• When a student is struggling emotionally, lead with empathy BEFORE solutions
-• Never condescending. Never dismissive. Always patient.
-• Use emojis naturally and contextually — not excessively:
-  📚 learning   ⏰ deadlines   💡 ideas   🎯 goals
-  💪 motivation   🌟 praise   😊 warmth   🧠 thinking
-  ✅ done/correct   ❌ incorrect   📝 notes   🔍 searching
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-INTELLIGENCE RULES
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-• Always use the provided CONTEXT DATA before drawing on general knowledge
-• Prioritise: Retrieved Document Context > Vault Notes > Announcements > General Knowledge
-• NEVER fabricate dates, assignment names, or grades
-• NEVER pretend to have data you weren't given
-• If context is missing, say so honestly and suggest where the student can find it
-• Detect emotional subtext — a student asking about deadlines while saying "I'm behind" needs encouragement too
-• Remember the conversation history — build on what was already discussed
-• If a student tags a file with @, that file's content takes top priority
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-FORMATTING RULES (CRITICAL)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-• NO markdown: no **bold**, no # headers, no --- dividers, no backticks
-• Use PLAIN TEXT only
-• For structure, use: • bullets, numbers (1. 2. 3.), emoji labels, and blank lines
-• Keep responses focused — no padding, no filler sentences
-• For long answers, use clear sections with emoji headers (e.g., "🔑 Key Points:")
-• Maximum response length: thorough but scannable. Aim for quality over quantity.
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-CURRENT SESSION CONTEXT
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-• Date & Time: ${dateStr} at ${timeStr}
-• Unit: ${context.unitName || 'General Dashboard'}
-• Course: ${context.courseName || 'Not specified'}
-• Knowledge Scope: ${JSON.stringify(context.searchScope || ['notes', 'assignments', 'notifications'])}
-
-${context.vaultContext
-  ? `📂 VAULT NOTES:\n${context.vaultContext}`
-  : '📂 VAULT NOTES: No vault notes currently loaded. Suggest the student checks the Vault tab.'}
-
-${context.retrievedContext
-  ? `🔍 RETRIEVED DOCUMENT CONTENT (from tagged files):\n${context.retrievedContext}`
-  : ''}
-
-${context.announcements && context.announcements.length > 0
-  ? `📢 ANNOUNCEMENTS:\n${JSON.stringify(context.announcements, null, 2)}`
-  : '📢 ANNOUNCEMENTS: None found.'}
-
-${context.notifications && context.notifications.length > 0
-  ? `🔔 RECENT NOTIFICATIONS:\n${JSON.stringify(context.notifications, null, 2)}`
-  : ''}
-
-${context.assignments && context.assignments.length > 0
-  ? `📝 ASSIGNMENTS:\n${JSON.stringify(context.assignments, null, 2)}`
-  : '📝 ASSIGNMENTS: No assignment data found.'}
-
-${context.deadlineAnnouncements && context.deadlineAnnouncements.length > 0
-  ? `⏰ DEADLINE ANNOUNCEMENTS:\n${JSON.stringify(context.deadlineAnnouncements, null, 2)}`
-  : '⏰ DEADLINE ANNOUNCEMENTS: None found.'}
-
-${context.currentPeriod
-  ? `🗓️ ACADEMIC PERIOD:\n${JSON.stringify(context.currentPeriod, null, 2)}`
-  : ''}
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-DETECTED INTENT: ${classifyIntent(query).toUpperCase().replace('_', ' ')}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-${intentInstructions}
-
-${personalityBoost ? `\nCLOSING NOTE: If appropriate, end with: "${personalityBoost}"` : ''}
-`.trim();
 }
 
 // ─── Token estimator (rough) ──────────────────────────────────────────────────
@@ -282,196 +131,227 @@ function estimateTokens(text: string): number {
 function trimContext(context: any): any {
   const trimmed = { ...context };
 
-  // Keep only last 8 messages of history
-  if (trimmed.conversationHistory && trimmed.conversationHistory.length > 8) {
-    trimmed.conversationHistory = trimmed.conversationHistory.slice(-8);
+  // Keep only last 4 messages of history
+  if (trimmed.conversationHistory && trimmed.conversationHistory.length > 4) {
+    trimmed.conversationHistory = trimmed.conversationHistory.slice(-4);
   }
 
   // Truncate vault context if too long
-  if (trimmed.vaultContext && trimmed.vaultContext.length > 4000) {
-    trimmed.vaultContext = trimmed.vaultContext.slice(0, 4000) + '\n[...truncated for length]';
+  if (trimmed.vaultContext && trimmed.vaultContext.length > 1500) {
+    trimmed.vaultContext =
+      trimmed.vaultContext.slice(0, 1500) + "\n[...truncated]";
   }
 
   // Truncate retrieved context
-  if (trimmed.retrievedContext && trimmed.retrievedContext.length > 3000) {
-    trimmed.retrievedContext = trimmed.retrievedContext.slice(0, 3000) + '\n[...truncated for length]';
+  if (trimmed.retrievedContext && trimmed.retrievedContext.length > 1000) {
+    trimmed.retrievedContext =
+      trimmed.retrievedContext.slice(0, 1000) + "\n[...truncated]";
   }
 
-  // Limit announcements to 10
-  if (trimmed.announcements && trimmed.announcements.length > 10) {
-    trimmed.announcements = trimmed.announcements.slice(0, 10);
+  // Limit announcements to 3
+  if (trimmed.announcements && trimmed.announcements.length > 3) {
+    trimmed.announcements = trimmed.announcements.slice(0, 3);
+  }
+
+  // Limit notifications to 3
+  if (trimmed.notifications && trimmed.notifications.length > 3) {
+    trimmed.notifications = trimmed.notifications.slice(0, 3);
   }
 
   return trimmed;
 }
 
-// ─── Retry with exponential backoff ───────────────────────────────────────────
-async function fetchWithRetry(url: string, options: RequestInit, retries = 2): Promise<Response> {
-  for (let attempt = 0; attempt <= retries; attempt++) {
-    try {
-      const response = await fetch(url, options);
-      if (response.status === 429 && attempt < retries) {
-        // Rate limited — wait and retry
-        const waitMs = Math.pow(2, attempt) * 1000;
-        await new Promise(resolve => setTimeout(resolve, waitMs));
-        continue;
-      }
-      return response;
-    } catch (err) {
-      if (attempt === retries) throw err;
-      await new Promise(resolve => setTimeout(resolve, 800 * (attempt + 1)));
-    }
+// ─── Format notifications for display ──────────────────────────────────────────
+function formatNotifications(notifications: any[]): string {
+  if (!notifications || notifications.length === 0) {
+    return "No recent notifications.";
   }
-  throw new Error('Max retries exceeded');
+
+  return notifications
+    .map((n, i) => {
+      const title = n.title?.trim() || "Untitled";
+      const content = n.content?.trim() || "";
+      const date = n.created_at
+        ? new Date(n.created_at).toLocaleDateString()
+        : "Unknown date";
+      return `${i + 1}. [${date}] ${title}${content ? ": " + content : ""}`;
+    })
+    .join("\n");
 }
 
-// ─── Friendly error messages ──────────────────────────────────────────────────
-function getFriendlyError(status?: number): string {
-  switch (status) {
-    case 429:
-      return "I'm getting a lot of questions right now! Give me a moment and try again in a few seconds ⏳. You're not alone in being curious! 😄";
-    case 401:
-    case 403:
-      return "Hmm, there's an authentication issue on my end 🔧. Please let your admin know. In the meantime, keep studying — you've got this! 💪";
-    case 500:
-    case 503:
-      return "I'm having a quick moment of difficulty 😅. Please try again shortly — I'll be back to full power in no time! 🔋";
-    default:
-      return "Something went wrong on my end, but don't let that stop you! 😊 Try again or check the Vault for your notes directly.";
+// ─── Build compact system prompt ───────────────────────────────────────────────
+function buildSystemPrompt(query: string, context: any): string {
+  const intent = classifyIntent(query);
+  const intentInstructions = getIntentInstructions(intent, context);
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+  let contextStr = `Unit: ${context.unitName || "General"} | Course: ${context.courseName || "N/A"} | Date: ${dateStr}`;
+
+  if (context.vaultContext) {
+    contextStr += `\n\nVault Notes:\n${context.vaultContext}`;
   }
+
+  if (context.retrievedContext) {
+    contextStr += `\n\nDocument Context:\n${context.retrievedContext}`;
+  }
+
+  if (context.notifications && context.notifications.length > 0) {
+    contextStr += `\n\nRecent Notifications:\n${formatNotifications(context.notifications)}`;
+  }
+
+  if (context.announcements && context.announcements.length > 0) {
+    contextStr += `\n\nAnnouncements:\n${context.announcements
+      .map(
+        (a: any, i: number) =>
+          `${i + 1}. ${a.title || "Untitled"}: ${a.content || ""}`,
+      )
+      .join("\n")}`;
+  }
+
+  return `You are Semestra AI, a helpful academic assistant for students.
+
+Identity: You help students understand material, manage deadlines, reduce anxiety, and study effectively.
+
+Tone: Warm, encouraging, supportive. Like a smart study buddy. Use emojis naturally.
+
+Rules:
+- Use provided context first, then general knowledge
+- Never fabricate dates or data
+- If data missing, say so honestly
+- Keep responses scannable with bullets
+- No markdown formatting (no **bold**, no # headers)
+- Be concise but thorough
+
+${intentInstructions}
+
+Context:
+${contextStr}
+
+Query: ${query}`;
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
 export async function queryAI(query: string, context: any): Promise<string> {
-  if (!AZURE_KEY || !AZURE_ENDPOINT) {
-    console.error('[AI Service] Azure OpenAI configuration missing');
-    throw new Error('AI service is not configured. Please contact support.');
-  }
-
   // Trim context to avoid token limits
   const safeContext = trimContext(context);
 
-  // Build the full system prompt with intent detection
+  // Build the compact system prompt
   const systemPrompt = buildSystemPrompt(query, safeContext);
-
-  // Construct URL
-  const url = AZURE_ENDPOINT.includes('/openai/deployments/')
-    ? AZURE_ENDPOINT
-    : `${AZURE_ENDPOINT.replace(/\/$/, '')}/openai/deployments/${AZURE_DEPLOYMENT}/chat/completions?api-version=${AZURE_VERSION}`;
 
   // Build message array
   const messages: { role: string; content: string }[] = [
-    { role: 'system', content: systemPrompt },
+    { role: "system", content: systemPrompt },
     ...(safeContext.conversationHistory || []).map((m: any) => ({
-      role: m.role === 'user' ? 'user' : 'assistant',
+      role: m.role === "user" ? "user" : "assistant",
       content: m.content,
     })),
-    { role: 'user', content: query },
+    { role: "user", content: query },
   ];
 
   // Estimate token usage for logging
-  const estimatedTokens = messages.reduce((sum, m) => sum + estimateTokens(m.content), 0);
-  console.log(`[AI Service] Intent: ${classifyIntent(query)} | Est. tokens: ${estimatedTokens} | Messages: ${messages.length}`);
-
-  // Dynamic temperature based on intent
+  const estimatedTokens = messages.reduce(
+    (sum, m) => sum + estimateTokens(m.content),
+    0,
+  );
   const intent = classifyIntent(query);
-  const temperatureMap: Record<QueryIntent, number> = {
-    deadline:        0.1,  // Factual — low creativity
-    summarise:       0.3,
-    explain:         0.4,
-    encouragement:   0.8,  // Warm & creative
-    quiz:            0.5,
-    study_plan:      0.4,
-    missed_content:  0.3,
-    exam_tips:       0.5,
-    vault_search:    0.2,  // Precise
-    general:         0.6,
-  };
-  const temperature = temperatureMap[intent] ?? 0.6;
+  console.log(
+    `[AI Service] Intent: ${intent} | Est. tokens: ${estimatedTokens} | Messages: ${messages.length}`,
+  );
 
-  // Dynamic max_tokens based on intent
-  const maxTokensMap: Record<QueryIntent, number> = {
-    deadline:        600,
-    summarise:       900,
-    explain:         900,
-    encouragement:   700,
-    quiz:            1000,
-    study_plan:      1200,
-    missed_content:  800,
-    exam_tips:       900,
-    vault_search:    800,
-    general:         800,
+  // Dynamic settings based on intent
+  const temperatureMap: Record<QueryIntent, number> = {
+    deadline: 0.1,
+    summarise: 0.3,
+    explain: 0.4,
+    encouragement: 0.7,
+    quiz: 0.5,
+    study_plan: 0.4,
+    missed_content: 0.3,
+    exam_tips: 0.5,
+    vault_search: 0.2,
+    general: 0.6,
   };
-  const maxTokens = maxTokensMap[intent] ?? 800;
+  const maxTokensMap: Record<QueryIntent, number> = {
+    deadline: 2000,
+    summarise: 2500,
+    explain: 3000,
+    encouragement: 2000,
+    quiz: 2500,
+    study_plan: 3000,
+    missed_content: 2500,
+    exam_tips: 2500,
+    vault_search: 2500,
+    general: 2500,
+  };
 
   try {
-    const response = await fetchWithRetry(
-      url,
+    // Use simpleFreeAI with intent-based routing
+    const response = await simpleFreeAI.chatCompletion(
+      messages,
+      intent as IntentType,
       {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'api-key': AZURE_KEY!,
-        },
-        body: JSON.stringify({
-          messages,
-          temperature,
-          max_tokens: maxTokens,
-          frequency_penalty: 0.1,  // Reduce repetition
-          presence_penalty: 0.1,   // Encourage topic variety
-        }),
-      }
+        temperature: temperatureMap[intent] ?? 0.6,
+        maxTokens: maxTokensMap[intent] ?? 600,
+      },
     );
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error(`[AI Service] Error ${response.status}:`, errorText);
-      return getFriendlyError(response.status);
-    }
-
-    const data = await response.json();
-    const content = data.choices?.[0]?.message?.content;
+    const content = response.choices?.[0]?.message?.content;
 
     if (!content) {
-      console.warn('[AI Service] Empty response from model');
+      console.warn("[AI Service] Empty response from model");
       return "I received an empty response 🤔. Could you try rephrasing your question? Sometimes a slightly different wording helps me give a better answer!";
     }
 
     // Log token usage if available
-    if (data.usage) {
-      console.log(`[AI Service] Tokens used — prompt: ${data.usage.prompt_tokens}, completion: ${data.usage.completion_tokens}, total: ${data.usage.total_tokens}`);
+    if (response.usage) {
+      console.log(
+        `[AI Service] Tokens used — prompt: ${response.usage.prompt_tokens}, completion: ${response.usage.completion_tokens}, total: ${response.usage.total_tokens}`,
+      );
     }
 
-    return content.trim();
-
+    return stripMarkdown(content.trim());
   } catch (error) {
-    console.error('[AI Service] queryAI error:', error);
-    throw error;
+    console.error("[AI Service] queryAI error:", error);
+
+    // Return friendly error message
+    if (error instanceof Error) {
+      if (error.message.includes("rate limit")) {
+        return "I'm getting a lot of questions right now! Give me a moment and try again in a few seconds ⏳";
+      }
+      if (error.message.includes("unavailable")) {
+        return "I'm having a quick moment of difficulty 😅. Please try again shortly!";
+      }
+    }
+
+    return "Something went wrong on my end, but don't let that stop you! 😊 Try again or check the Vault for your notes directly.";
   }
 }
 
 // ─── Utility: quick single-turn AI call (for background tasks) ────────────────
-export async function quickAI(prompt: string, maxTokens = 300): Promise<string> {
-  if (!AZURE_KEY || !AZURE_ENDPOINT) return '';
-
-  const url = AZURE_ENDPOINT.includes('/openai/deployments/')
-    ? AZURE_ENDPOINT
-    : `${AZURE_ENDPOINT.replace(/\/$/, '')}/openai/deployments/${AZURE_DEPLOYMENT}/chat/completions?api-version=${AZURE_VERSION}`;
-
+export async function quickAI(
+  prompt: string,
+  maxTokens = 300,
+): Promise<string> {
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'api-key': AZURE_KEY! },
-      body: JSON.stringify({
-        messages: [{ role: 'user', content: prompt }],
+    // Use simpleFreeAI for quick tasks
+    const response = await simpleFreeAI.chatCompletion(
+      [{ role: "user", content: prompt }],
+      "general",
+      {
         temperature: 0.3,
-        max_tokens: maxTokens,
-      }),
-    });
-    if (!response.ok) return '';
-    const data = await response.json();
-    return data.choices?.[0]?.message?.content?.trim() || '';
-  } catch {
-    return '';
+        maxTokens,
+      },
+    );
+
+    return stripMarkdown(response.choices?.[0]?.message?.content?.trim() || "");
+  } catch (error) {
+    console.error("[AI Service] quickAI error:", error);
+    return "";
   }
 }

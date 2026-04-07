@@ -1,5 +1,6 @@
 import { AVAILABLE_COURSES } from '@/constants/courses';
 import { AcademicConfigService, StudentAcademicInfo } from '@/lib/academic-config-service';
+import { CourseChangeService } from '@/lib/course-change.service';
 import { Course } from '@/lib/course-service';
 import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
 import { storage } from '@/lib/storage';
@@ -13,11 +14,12 @@ interface OnboardingContextType {
   academicInfo: StudentAcademicInfo | null;
   completeOnboarding: (studentInfo?: StudentAcademicInfo) => void;
   refreshCourse: () => void;
-  switchCourse: (courseId: string) => Promise<void>;
+  switchCourse: (courseId: string, joiningYear: number) => Promise<{ success: boolean; error?: string }>;
   availableCourses: Course[];
   userRole: 'student' | 'lecturer' | 'class_rep' | 'admin';
   viewingPeriodId: string | null;
   setViewingPeriodId: (id: string | null) => void;
+  needsAcademicSetup: boolean;
 }
 
 const OnboardingContext = createContext<OnboardingContextType | undefined>(undefined);
@@ -35,6 +37,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
   const [availableCourses, setAvailableCourses] = useState<Course[]>([]);
   const [userRole, setUserRole] = useState<'student' | 'lecturer' | 'class_rep' | 'admin'>('student');
   const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
+  const [needsAcademicSetup, setNeedsAcademicSetup] = useState(false);
 
   const loadUserData = useCallback(async () => {
     try {
@@ -107,9 +110,14 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
             duration: info.course.duration,
           });
           
-          if (onboardingStatus.userProfile?.role) {
-            setUserRole(onboardingStatus.userProfile.role as any);
-          }
+          // Derive role from ACTIVE enrollment (not auth metadata)
+          // This ensures a downgraded class rep sees 'student' immediately.
+          const activeEnrollment = await CourseChangeService.getActiveEnrollment(user.id);
+          const derivedRole = (activeEnrollment?.role as any) || onboardingStatus.userProfile?.role || 'student';
+          setUserRole(derivedRole);
+
+          // Check if this student needs to complete academic setup (post course-change)
+          setNeedsAcademicSetup(!info?.currentPeriodId);
           
           await storage.saveData('ACADEMIC_INFO', mappedInfo);
         }
@@ -168,53 +176,29 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     await loadUserData();
   }, [loadUserData]);
 
-  const switchCourse = useCallback(async (courseId: string) => {
-    try {
-      if (!user) return;
-      
-      // Find course from available courses (which now come from DB)
-      let newCourse = availableCourses.find(course => course.id === courseId);
-      
-      // If not found in current state, try to fetch from DB directly
-      if (!newCourse) {
-        const dbCourse = await AcademicConfigService.getCourseById(courseId);
-        if (dbCourse) {
-          newCourse = {
-            ...dbCourse,
-            faculty: (dbCourse as any).faculty || 'Academic Faculty',
-            department: (dbCourse as any).department || 'Department'
-          } as Course;
-        }
-      }
-      
-      if (newCourse && academicInfo) {
-        // Update academic info with new course
-        const updatedInfo: StudentAcademicInfo = {
-          ...academicInfo,
-          course: {
-            id: newCourse.id,
-            name: newCourse.name,
-            duration: newCourse.duration || 4,
-          }
-        };
-        
-        await AcademicConfigService.saveStudentAcademicInfo(user.id, updatedInfo);
-        setSelectedCourse({
-          id: newCourse.id,
-          name: newCourse.name,
-          faculty: newCourse.faculty,
-          department: newCourse.department,
-          duration: newCourse.duration,
-        });
-        setAcademicInfo(updatedInfo);
-        
-        // Re-check onboarding status
-        await checkOnboardingStatus();
-      }
-    } catch (error) {
-      console.error('Error switching course:', error);
+  const switchCourse = useCallback(async (
+    courseId: string,
+    joiningYear: number
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!user) return { success: false, error: 'Not authenticated' };
+
+    // Determine which flow to use based on current role
+    let result: { success: boolean; error?: string };
+    if (userRole === 'class_rep') {
+      result = await CourseChangeService.executeClassRepCourseChange(user.id, courseId, joiningYear);
+    } else {
+      result = await CourseChangeService.executeStudentCourseChange(user.id, courseId, joiningYear);
     }
-  }, [user, availableCourses, academicInfo, checkOnboardingStatus]);
+
+    if (result.success) {
+      // Reset viewing period — student is now in a new course
+      setViewingPeriodId(null);
+      // Reload all user data to reflect new enrollment/academic state
+      await loadUserData();
+    }
+
+    return result;
+  }, [user, userRole, loadUserData]);
 
   const value = useMemo(() => ({
     isLoading,
@@ -228,6 +212,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     userRole,
     viewingPeriodId,
     setViewingPeriodId,
+    needsAcademicSetup,
   }), [
     isLoading,
     showOnboarding,
@@ -239,6 +224,7 @@ export function OnboardingProvider({ children }: OnboardingProviderProps) {
     availableCourses,
     userRole,
     viewingPeriodId,
+    needsAcademicSetup,
   ]);
 
   return (

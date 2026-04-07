@@ -1,9 +1,12 @@
+import { ClassRepCourseChangeModal } from '@/components/course-change/ClassRepCourseChangeModal';
+import { StudentCourseChangeModal } from '@/components/course-change/StudentCourseChangeModal';
 import { CourseSelectionScreen } from '@/components/onboarding/course-selection-screen';
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
 import { AcademicConfigService } from '@/lib/academic-config-service';
 import { storage } from '@/lib/storage';
 import { LinearGradient } from 'expo-linear-gradient';
+import { PushNotificationService } from '@/lib/push-notification-service';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -98,7 +101,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { selectedCourse, academicInfo, switchCourse, completeOnboarding, userRole, refreshCourse, viewingPeriodId, setViewingPeriodId } = useOnboarding();
+  const { selectedCourse, academicInfo, switchCourse, completeOnboarding, userRole, refreshCourse, viewingPeriodId, setViewingPeriodId, needsAcademicSetup } = useOnboarding();
   const { signOut, user } = useAuth();
   const [showCourseSelection, setShowCourseSelection] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
@@ -109,6 +112,13 @@ export default function SettingsScreen() {
   const [promptTitle, setPromptTitle] = useState('');
   const [promptValue, setPromptValue] = useState('');
   const [promptCallback, setPromptCallback] = useState<(val: string) => void>(() => {});
+
+  // Course-change modal state
+  const [pendingCourseId, setPendingCourseId] = useState<string | null>(null);
+  const [pendingCourseName, setPendingCourseName] = useState('');
+  const [pendingJoiningYear, setPendingJoiningYear] = useState(new Date().getFullYear());
+  const [showStudentChangeModal, setShowStudentChangeModal] = useState(false);
+  const [showClassRepChangeModal, setShowClassRepChangeModal] = useState(false);
 
   // Selection Modal
   const [selectionVisible, setSelectionVisible] = useState(false);
@@ -157,6 +167,42 @@ export default function SettingsScreen() {
         },
       },
     ]);
+  };
+
+  // Called when the course-selection screen picks a course
+  // We intercept here and show the appropriate role-aware warning modal
+  const handleCourseSelected = (courseId: string, courseName: string, joiningYear: number) => {
+    setShowCourseSelection(false);
+    setPendingCourseId(courseId);
+    setPendingCourseName(courseName);
+    setPendingJoiningYear(joiningYear);
+    if (userRole === 'class_rep') {
+      setShowClassRepChangeModal(true);
+    } else {
+      setShowStudentChangeModal(true);
+    }
+  };
+
+  // Final confirmation — runs the actual course change
+  const handleCourseChangeConfirm = async () => {
+    if (!pendingCourseId) return;
+    setIsProcessing(true);
+    const result = await switchCourse(pendingCourseId, pendingJoiningYear);
+    setIsProcessing(false);
+    setShowStudentChangeModal(false);
+    setShowClassRepChangeModal(false);
+    setPendingCourseId(null);
+    if (result.success) {
+      Alert.alert('Course Changed', 'Your course has been updated. Please complete academic setup for your new course.');
+    } else {
+      Alert.alert('Error', result.error || 'Course change failed. Please try again.');
+    }
+  };
+
+  const handleCourseChangeCancel = () => {
+    setShowStudentChangeModal(false);
+    setShowClassRepChangeModal(false);
+    setPendingCourseId(null);
   };
 
   const handleUpdateCohortYear = () => {
@@ -565,6 +611,40 @@ export default function SettingsScreen() {
             </View>
           </FadeIn>
 
+          {/* Test Notification */}
+          <FadeIn delay={360}>
+            <View style={s.section}>
+              <TouchableOpacity 
+                style={s.testNotificationBtn}
+                onPress={async () => {
+                  if (!user?.id) {
+                    Alert.alert('Error', 'You must be logged in to test notifications');
+                    return;
+                  }
+                  try {
+                    Alert.alert('Testing', 'Sending test notification...');
+                    await PushNotificationService.sendToUsers(
+                      [user.id],
+                      'Test Notification',
+                      'Push notifications are working!',
+                      { type: 'test' }
+                    );
+                    Alert.alert('Success', 'Test notification sent!');
+                  } catch (error) {
+                    console.error('Test notification error:', error);
+                    Alert.alert('Error', 'Failed to send test notification');
+                  }
+                }}
+                activeOpacity={0.7}
+              >
+                <View style={s.testNotificationGlyph}>
+                  <Text style={s.testNotificationGlyphText}>◉</Text>
+                </View>
+                <Text style={s.testNotificationLabel}>TEST NOTIFICATION</Text>
+              </TouchableOpacity>
+            </View>
+          </FadeIn>
+
           {/* Logout */}
           <FadeIn delay={380}>
             <View style={s.section}>
@@ -584,8 +664,30 @@ export default function SettingsScreen() {
 
       <CourseSelectionScreen
         visible={showCourseSelection}
-        onComplete={() => { setShowCourseSelection(false); loadUserData(); }}
+        onComplete={() => setShowCourseSelection(false)}
+        onCourseSelected={(courseId, courseName, joiningYear) => {
+          handleCourseSelected(courseId, courseName, joiningYear);
+        }}
         isInitialSetup={false}
+      />
+
+      {/* Course change warning modals */}
+      <StudentCourseChangeModal
+        visible={showStudentChangeModal}
+        currentCourseName={selectedCourse?.name || ''}
+        newCourseName={pendingCourseName}
+        isLoading={isProcessing}
+        onConfirm={handleCourseChangeConfirm}
+        onCancel={handleCourseChangeCancel}
+      />
+
+      <ClassRepCourseChangeModal
+        visible={showClassRepChangeModal}
+        currentCourseName={selectedCourse?.name || ''}
+        newCourseName={pendingCourseName}
+        isLoading={isProcessing}
+        onConfirm={handleCourseChangeConfirm}
+        onCancel={handleCourseChangeCancel}
       />
 
       <Modal
@@ -821,6 +923,24 @@ const s = StyleSheet.create({
   },
   logoutArrow: {
     fontSize: 22, color: 'rgba(239,68,68,0.4)', fontWeight: '300',
+  },
+
+  // Test Notification
+  testNotificationBtn: {
+    flexDirection: 'row', alignItems: 'center',
+    backgroundColor: '#0a1a0a', borderWidth: 1, borderColor: '#10b981',
+    borderRadius: 2, padding: 14,
+  },
+  testNotificationGlyph: {
+    width: 28, height: 28, borderRadius: 14,
+    backgroundColor: '#10b981', alignItems: 'center', justifyContent: 'center',
+    marginRight: 12,
+  },
+  testNotificationGlyphText: {
+    fontSize: 14, color: '#000', fontWeight: '800',
+  },
+  testNotificationLabel: {
+    fontSize: 11, fontWeight: '700', color: '#10b981', letterSpacing: 1.5,
   },
 
   // Archives

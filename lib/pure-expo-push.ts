@@ -1,0 +1,86 @@
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
+import { supabase } from './supabase-client';
+
+export async function registerForPushNotificationsAsync(): Promise<string | null> {
+  if (!Device.isDevice) {
+    console.log('[Semestra-Push] 📱 Push notifications require a physical device.');
+    return null;
+  }
+
+  try {
+    const { status: existingStatus } = await Notifications.getPermissionsAsync();
+    let finalStatus = existingStatus;
+    
+    if (existingStatus !== 'granted') {
+      const { status } = await Notifications.requestPermissionsAsync();
+      finalStatus = status;
+    }
+    
+    if (finalStatus !== 'granted') {
+      console.log('[Semestra-Push] ❌ Permission denied.');
+      return null;
+    }
+
+    if (Platform.OS === 'android') {
+      await Notifications.setNotificationChannelAsync('default', {
+        name: 'Semestra Announcements',
+        importance: Notifications.AndroidImportance.MAX,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#10b981',
+      });
+    }
+
+    // Get the EAS Project ID from app.config.ts
+    const projectId = Constants?.expoConfig?.extra?.eas?.projectId ?? 
+                      Constants?.easConfig?.projectId;
+
+    if (!projectId) {
+      console.error('[Semestra-Push] ❌ EAS Project ID not found in app.config.ts');
+      return null;
+    }
+
+    console.log('[Semestra-Push] 🎯 Using EAS Project ID:', projectId);
+
+    // Get the Expo Push Token using the EAS Project ID
+    const tokenResponse = await Notifications.getExpoPushTokenAsync({
+      projectId: projectId,
+    });
+
+    const token = tokenResponse.data;
+    
+    if (!token) {
+      console.error('[Semestra-Push] ❌ Failed to get Expo push token');
+      return null;
+    }
+
+    console.log('[Semestra-Push] ✅ Token:', token.substring(0, 30) + '...');
+
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user) {
+      await saveExpoPushToken(user.id, token);
+    }
+    
+    return token;
+
+  } catch (error: any) {
+    console.error('[Semestra-Push] ❌ Error:', error.message);
+    return null;
+  }
+}
+
+export async function saveExpoPushToken(userId: string, token: string) {
+  const { error } = await supabase
+    .from('users')
+    .update({ fcm_token: token })
+    .eq('id', userId);
+
+  if (error) throw error;
+  console.log('[Semestra-Push] 💾 Token saved to Supabase.');
+}
+
+export async function registerAndSavePureExpoToken(): Promise<string | null> {
+  return await registerForPushNotificationsAsync();
+}

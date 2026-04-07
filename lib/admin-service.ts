@@ -99,28 +99,34 @@ export class AdminService {
   // ==================== ANNOUNCEMENTS ====================
 
   /**
-   * Get announcements scoped to a (period_id, group_id).
-   * Pass unitId = null for the General channel (not linked to any unit).
+   * Get announcements scoped to a course + optional period + optional unit.
+   * The announcements table has no group_id column — scope is course_id + period_id.
    */
-  static async getGroupAnnouncements(periodId: string, groupId: string, unitId: string | null): Promise<Announcement[]> {
+  static async getGroupAnnouncements(courseId: string, periodId: string | null, unitId: string | null): Promise<Announcement[]> {
     try {
-      const { data, error } = await supabase
+      let query = (supabase as any)
         .from('announcements')
         .select(`
           *,
-          users!announcements_author_id_fkey(full_name)
+          users!announcements_author_id_public_fkey(full_name)
         `)
-        .eq('period_id', periodId)
-        .eq('group_id', groupId)
-        .is('unit_id', unitId)
+        .eq('course_id', courseId)
         .order('created_at', { ascending: false });
 
+      if (periodId) {
+        query = query.eq('period_id', periodId);
+      }
+      if (unitId !== undefined) {
+        query = query.is('unit_id', unitId);
+      }
+
+      const { data, error } = await query;
       if (error) throw error;
 
       return (data || []).map((announcement: any) => ({
         id: announcement.id,
         period_id: announcement.period_id,
-        group_id: announcement.group_id,
+        group_id: '',
         unit_id: announcement.unit_id ?? null,
         author_id: announcement.author_id,
         title: announcement.title,
