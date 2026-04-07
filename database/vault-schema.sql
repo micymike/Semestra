@@ -39,11 +39,11 @@ CREATE TABLE IF NOT EXISTS embedding_jobs (
 -- Vector Embeddings for AI
 CREATE TABLE IF NOT EXISTS document_embeddings (
     id TEXT PRIMARY KEY,
-    file_id TEXT REFERENCES files(id) ON DELETE CASCADE,
-    unit_id UUID REFERENCES units(id) ON DELETE CASCADE,
+    file_id TEXT NOT NULL,
+    unit_id UUID NOT NULL,
     chunk_text TEXT NOT NULL,
     chunk_index INTEGER NOT NULL,
-    embedding vector(768), -- Dimension for Gemini text-embedding-004
+    embedding TEXT, -- JSON string for embeddings (nullable for now)
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
@@ -88,6 +88,37 @@ CREATE POLICY "Users can view course embeddings" ON document_embeddings
             WHERE e.user_id = auth.uid() 
             AND e.course_id = (SELECT course_id FROM units WHERE id = document_embeddings.unit_id)
         )
+    );
+
+-- Allow anon/authenticated to read embeddings (for AI context)
+CREATE POLICY "Anyone can read document embeddings" ON document_embeddings
+    FOR SELECT USING (
+        auth.role() IN ('authenticated', 'anon', 'service_role')
+    );
+
+-- Allow service role to insert embeddings
+CREATE POLICY "Service can insert document embeddings" ON document_embeddings
+    FOR INSERT WITH CHECK (
+        auth.role() = 'service_role'
+    );
+
+-- Embedding Jobs RLS
+-- Allow all roles to read embedding jobs
+CREATE POLICY "Anyone can read embedding jobs" ON embedding_jobs
+    FOR SELECT USING (
+        auth.role() IN ('authenticated', 'anon', 'service_role')
+    );
+
+-- Allow authenticated and service role to insert
+CREATE POLICY "Users can create embedding jobs" ON embedding_jobs
+    FOR INSERT WITH CHECK (
+        auth.role() IN ('authenticated', 'service_role')
+    );
+
+-- Allow service role to update/delete
+CREATE POLICY "Service can manage embedding jobs" ON embedding_jobs
+    FOR ALL USING (
+        auth.role() = 'service_role'
     );
 
 -- Public users join for display names (matching ChannelService fix)

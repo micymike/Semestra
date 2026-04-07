@@ -1,5 +1,6 @@
 import { useOnboarding } from '@/contexts/onboarding-context';
 import HomeDataService, { HomeData } from '@/lib/home-data-service';
+import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { SupabaseHelper } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -75,56 +76,44 @@ function PulsingDot() {
 
 export default function HomeScreen() {
   const { selectedCourse, refreshCourse, switchCourse, availableCourses, academicInfo } = useOnboarding();
-  const [homeData, setHomeData] = useState<HomeData | null>(null);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showCourseSwitcher, setShowCourseSwitcher] = useState(false);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
-  const loadHomeData = useCallback(async () => {
-    try {
-      const user = await SupabaseHelper.getCurrentUser();
-      if (!user) {
-        setLoading(false);
-        return;
-      }
-
-      const data = await HomeDataService.getHomeData();
-      setHomeData(data);
-    } catch (error) {
-      console.error('Failed to load home data:', error);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+  // Cache-first data loading: shows cached data immediately, syncs fresh data in background
+  const { data: homeData, loading } = useDataWithCache({
+    cacheKey: '@cache_home_data',
+    fetchFn: () => HomeDataService.getHomeData(false),
+  });
 
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
-    loadHomeData();
-    refreshCourse();
-  }, [loadHomeData, refreshCourse]);
+    HomeDataService.getHomeData(false).then(() => {
+      setRefreshing(false);
+      refreshCourse();
+    });
+  }, [refreshCourse]);
 
   useEffect(() => {
-    loadHomeData();
     refreshCourse();
-  }, [loadHomeData, refreshCourse]);
+  }, [refreshCourse]);
 
   useEffect(() => {
-    // Set up real-time subscriptions
-    const setupSubscriptions = async () => {
-      const user = await SupabaseHelper.getCurrentUser();
-      if (!user) return;
+    // Set up real-time subscriptions after initial data loads
+    const user = SupabaseHelper.getCurrentUser();
+    if (!user) return;
+
+    user.then((currentUser) => {
+      if (!currentUser) return;
 
       unsubscribeRef.current = HomeDataService.subscribeToHomeUpdates(
-        user.id,
-        (updatedData) => {
-          setHomeData(prev => prev ? { ...prev, ...updatedData } : null);
+        currentUser.id,
+        () => {
+          // Refresh data when real-time updates arrive
+          HomeDataService.getHomeData(false).catch(console.error);
         }
       );
-    };
-
-    setupSubscriptions();
+    });
 
     return () => {
       if (unsubscribeRef.current) {
@@ -345,7 +334,6 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  // ... rest of the styles ...
   container: {
     flex: 1,
     backgroundColor: '#000000',
@@ -387,8 +375,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
   },
-
-  // Header
   header: {
     paddingTop: 16,
     paddingBottom: 36,
@@ -457,8 +443,6 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     fontWeight: '500',
   },
-
-  // Course Card
   courseCard: {
     borderRadius: 2,
     marginBottom: 32,
@@ -537,8 +521,6 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
-
-  // No Course Card
   noCourseCard: {
     borderRadius: 2,
     padding: 32,
@@ -568,22 +550,6 @@ const styles = StyleSheet.create({
     marginBottom: 24,
     lineHeight: 20,
   },
-  selectCourseButton: {
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
-  selectCourseGradient: {
-    paddingHorizontal: 28,
-    paddingVertical: 14,
-  },
-  selectCourseButtonText: {
-    color: '#000000',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 2,
-  },
-
-  // Sections
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -601,8 +567,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: 'rgba(16,185,129,0.12)',
   },
-
-  // Stats
   statsSection: {
     marginBottom: 32,
   },
@@ -639,8 +603,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
-
-  // Activity
   activitySection: {
     marginBottom: 16,
   },

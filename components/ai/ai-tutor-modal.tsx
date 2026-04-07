@@ -1,7 +1,8 @@
-import { queryAI } from '@/lib/services/ai-service';
-import { supabase } from '@/lib/supabase-client';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { queryAI } from "@/lib/services/ai-service";
+import { supabase } from "@/lib/supabase-client";
+import { vaultAIContext } from "@/lib/vault-ai-context.service";
+import { LinearGradient } from "expo-linear-gradient";
+import { useEffect, useRef, useState } from "react";
 import {
     Animated,
     Dimensions,
@@ -14,8 +15,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
-} from 'react-native';
-
+} from "react-native";
 
 interface AITutorModalProps {
   isVisible: boolean;
@@ -27,7 +27,7 @@ interface AITutorModalProps {
   lastSync?: Date | null;
 }
 
-type Message = { role: 'user' | 'ai'; content: string; timestamp: Date };
+type Message = { role: "user" | "ai"; content: string; timestamp: Date };
 
 function TypingDots() {
   const dot1 = useRef(new Animated.Value(0.3)).current;
@@ -38,16 +38,31 @@ function TypingDots() {
     const pulse = (dot: Animated.Value, delay: number) =>
       Animated.loop(
         Animated.sequence([
-          Animated.timing(dot, { toValue: 1, duration: 400, delay, useNativeDriver: true }),
-          Animated.timing(dot, { toValue: 0.3, duration: 400, useNativeDriver: true }),
+          Animated.timing(dot, {
+            toValue: 1,
+            duration: 400,
+            delay,
+            useNativeDriver: true,
+          }),
+          Animated.timing(dot, {
+            toValue: 0.3,
+            duration: 400,
+            useNativeDriver: true,
+          }),
           Animated.delay(400),
-        ])
+        ]),
       );
     const a1 = pulse(dot1, 0);
     const a2 = pulse(dot2, 150);
     const a3 = pulse(dot3, 300);
-    a1.start(); a2.start(); a3.start();
-    return () => { a1.stop(); a2.stop(); a3.stop(); };
+    a1.start();
+    a2.start();
+    a3.start();
+    return () => {
+      a1.stop();
+      a2.stop();
+      a3.stop();
+    };
   }, []);
 
   return (
@@ -59,8 +74,6 @@ function TypingDots() {
   );
 }
 
-// dynamic mention suggestions
-
 export function AITutorModal({
   isVisible,
   onClose,
@@ -69,10 +82,9 @@ export function AITutorModal({
   onRequest,
   isConnected,
 }: AITutorModalProps) {
-  const [input, setInput] = useState('');
+  const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [userUnits, setUserUnits] = useState<any[]>([]);
   const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [quickPrompts, setQuickPrompts] = useState<any[]>([]);
@@ -87,51 +99,77 @@ export function AITutorModal({
         friction: 11,
         useNativeDriver: true,
       }).start();
-      fetchMentions();
+      fetchFiles();
       loadQuickPrompts();
     } else {
       slideAnim.setValue(300);
     }
   }, [isVisible]);
 
-  const fetchMentions = async () => {
+  const fetchFiles = async () => {
     try {
-      const { data: units } = await supabase.from('units').select('id, name');
-      if (units) setUserUnits(units.map((u: any) => ({ label: `@${u.name}`, id: u.id, type: 'unit' })));
-
-      const { data: files } = await supabase.from('files').select('id, title');
-      if (files) setUserFiles(files.map((f: any) => ({ label: `@${f.title}`, id: f.id, type: 'file' })));
+      const { data: files } = await supabase
+        .from("files")
+        .select("id, title")
+        .limit(50);
+      
+      if (files) {
+        setUserFiles(
+          files
+            .filter((f: any) => f.title) // Filter out files with null/empty titles
+            .map((f: any) => ({
+              label: `@${f.title}`,
+              id: f.id,
+              type: "file",
+              title: f.title,
+            })),
+        );
+        console.log(`[AI] Loaded ${files.length} files for @ mentions`);
+      }
     } catch (error) {
-      console.error('Error fetching mentions:', error);
+      console.error("Error fetching files:", error);
     }
   };
 
   const loadQuickPrompts = () => {
     setQuickPrompts([
-      { icon: '◷', label: 'Missed this week?', text: 'What did I miss this week? Summarize recent announcements.' },
-      { icon: '◈', label: 'Deadlines', text: 'Tell me about any upcoming deadlines.' },
-      { icon: '◉', label: 'Summarise', text: 'Can you summarize @ ' },
-      { icon: '◇', label: 'Support', text: 'I am feeling a bit stressed about my exams.' },
+      {
+        icon: "◷",
+        label: "Missed this week?",
+        text: "What did I miss this week? Summarize recent announcements.",
+      },
+      {
+        icon: "◈",
+        label: "Deadlines",
+        text: "Tell me about any upcoming deadlines.",
+      },
+      { icon: "◉", label: "Summarise", text: "Can you summarize @ " },
+      {
+        icon: "◇",
+        label: "Support",
+        text: "I am feeling a bit stressed about my exams.",
+      },
     ]);
   };
 
   const updateSuggestions = (text: string) => {
-    const atIndex = text.lastIndexOf('@');
+    const atIndex = text.lastIndexOf("@");
     if (atIndex !== -1) {
       const query = text.slice(atIndex + 1).toLowerCase();
-      const allOptions = [...userUnits, ...userFiles];
-      const filtered = allOptions
-        .filter(opt => opt.label.toLowerCase().includes(query))
-        .map(opt => opt.label);
-      setSuggestions(filtered.slice(0, 5));
+      const filtered = userFiles
+        .filter((f) => f.title && f.title.toLowerCase().includes(query))
+        .map((f) => f.label)
+        .slice(0, 5);
+      setSuggestions(filtered);
+      console.log(`[AI] @ suggestions: query="${query}", found=${filtered.length}`);
     } else {
       setSuggestions([]);
     }
   };
 
   const applySuggestion = (suggestion: string) => {
-    const atIndex = input.lastIndexOf('@');
-    const newText = input.slice(0, atIndex) + suggestion + ' ';
+    const atIndex = input.lastIndexOf("@");
+    const newText = input.slice(0, atIndex) + suggestion + " ";
     setInput(newText);
     setSuggestions([]);
   };
@@ -140,73 +178,107 @@ export function AITutorModal({
     const content = (text || input).trim();
     if (!content || isLoading) return;
 
-    const userMsg: Message = { role: 'user', content, timestamp: new Date() };
-    setMessages(prev => [...prev, userMsg]);
-    setInput('');
+    const userMsg: Message = { role: "user", content, timestamp: new Date() };
+    setMessages((prev) => [...prev, userMsg]);
+    setInput("");
     setSuggestions([]);
     setIsLoading(true);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
     try {
       let extraContext = {};
-      
-      if (content.toLowerCase().includes('deadline') || content.toLowerCase().includes('when is')) {
-        // Try to find if a unit was mentioned
-        const mentionedUnit = userUnits.find((u: any) => content.toLowerCase().includes(u.label.toLowerCase().slice(1)));
+
+      // Check for @ mentions and fetch embedded file content
+      const mentionedFiles = userFiles.filter((f) => content.includes(f.label));
+      if (mentionedFiles.length > 0) {
+        console.log(`[AI] Found ${mentionedFiles.length} mentioned files`);
+        const fileContents: string[] = [];
         
-        let query = supabase.from('announcements').select('*');
-        if (mentionedUnit) {
-          query = query.eq('unit_id', mentionedUnit.id);
-        } else if (unitId) {
-          query = query.eq('unit_id', unitId);
+        for (const file of mentionedFiles) {
+          try {
+            // Get file metadata
+            const { data: fileData } = await supabase
+              .from("files")
+              .select("title, description, file_url, file_type, category")
+              .eq("id", file.id)
+              .single();
+            
+            // Get embedded content from document_embeddings
+            const embeddedContent = await vaultAIContext.getEmbeddedContent(file.id);
+            
+            if (fileData) {
+              let content = `File: ${fileData.title}\nType: ${fileData.file_type || 'Document'}\nCategory: ${fileData.category}\n`;
+              
+              if (embeddedContent && embeddedContent.length > 0) {
+                content += `Content:\n${embeddedContent}\n`;
+              } else if (fileData.description) {
+                content += `Description: ${fileData.description}\n`;
+              } else {
+                content += `Link: ${fileData.file_url || 'N/A'}\n`;
+              }
+              
+              fileContents.push(content);
+            }
+          } catch (err) {
+            console.error(`Failed to fetch file ${file.id}:`, err);
+          }
         }
 
-        const { data: announcements } = await query
-          .order('created_at', { ascending: false })
+        if (fileContents.length > 0) {
+          extraContext = {
+            ...extraContext,
+            retrievedContext: fileContents.join("\n---\n"),
+          };
+        }
+      }
+
+      if (
+        content.toLowerCase().includes("deadline") ||
+        content.toLowerCase().includes("when is")
+      ) {
+        const { data: announcements } = await supabase
+          .from("announcements")
+          .select("*")
+          .order("created_at", { ascending: false })
           .limit(10);
         extraContext = { ...extraContext, announcements };
       }
 
-      if (content.toLowerCase().includes('missed') || content.toLowerCase().includes('notification') || content.toLowerCase().includes('announcement')) {
+      if (
+        content.toLowerCase().includes("missed") ||
+        content.toLowerCase().includes("notification") ||
+        content.toLowerCase().includes("announcement")
+      ) {
         const { data: notifications } = await supabase
-          .from('announcements')
-          .select('*')
-          .order('created_at', { ascending: false })
+          .from("announcements")
+          .select("*")
+          .order("created_at", { ascending: false })
           .limit(15);
         extraContext = { ...extraContext, notifications };
-      }
-
-      const taggedFiles = userFiles.filter(f => content.includes(f.label));
-      if (taggedFiles.length > 0) {
-        const { data: embeddings } = await supabase
-          .from('document_embeddings')
-          .select('chunk_text')
-          .in('file_id', taggedFiles.map((f: any) => f.id))
-          .limit(5);
-        
-        if (embeddings) {
-          extraContext = { 
-            ...extraContext, 
-            retrievedContext: embeddings.map((e: any) => e.chunk_text).join('\n---\n') 
-          };
-        }
       }
 
       const response = await queryAI(content, {
         currentUnit: unitId || unitName,
         unitName: unitName,
-        searchScope: ['notifications', 'notes', 'pdfs', 'assignments'],
-        ...extraContext
+        searchScope: ["notifications", "notes", "pdfs", "assignments"],
+        ...extraContext,
       });
-      setMessages(prev => [...prev, { role: 'ai', content: response, timestamp: new Date() }]);
+      
+      setMessages((prev) => [
+        ...prev,
+        { role: "ai", content: response, timestamp: new Date() },
+      ]);
       if (onRequest) await onRequest(content);
     } catch (error) {
-      console.error('AI error:', error);
-      setMessages(prev => [...prev, {
-        role: 'ai',
-        content: 'Sorry, I encountered an error. Please try again.',
-        timestamp: new Date(),
-      }]);
+      console.error("AI error:", error);
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "ai",
+          content: "Sorry, I encountered an error. Please try again.",
+          timestamp: new Date(),
+        },
+      ]);
     } finally {
       setIsLoading(false);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
@@ -216,30 +288,47 @@ export function AITutorModal({
   if (!isVisible) return null;
 
   return (
-    <Modal visible={isVisible} animationType="none" transparent statusBarTranslucent onRequestClose={onClose}>
+    <Modal
+      visible={isVisible}
+      animationType="none"
+      transparent
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
       <View style={styles.overlay}>
-        {/* Tap-outside to close */}
-        <TouchableOpacity style={StyleSheet.absoluteFill} onPress={onClose} activeOpacity={1} />
+        <TouchableOpacity
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          activeOpacity={1}
+        />
 
-        <Animated.View style={[styles.sheet, { transform: [{ translateY: slideAnim }], }]}>
-          {/* Background grid */}
+        <Animated.View
+          style={[styles.sheet, { transform: [{ translateY: slideAnim }] }]}
+        >
           <View style={styles.gridOverlay} pointerEvents="none">
             {Array.from({ length: 6 }).map((_, i) => (
-              <View key={i} style={[styles.gridLine, { left: (Dimensions.get('window').width / 6) * i }]} />
+              <View
+                key={i}
+                style={[
+                  styles.gridLine,
+                  { left: (Dimensions.get("window").width / 6) * i },
+                ]}
+              />
             ))}
           </View>
 
-          <LinearGradient colors={['#060606', '#030a03']} style={styles.sheetInner}>
-            {/* Handle */}
+          <LinearGradient
+            colors={["#060606", "#030a03"]}
+            style={styles.sheetInner}
+          >
             <View style={styles.handle} />
 
-            {/* Header */}
             <View style={styles.header}>
               <View style={styles.headerLeft}>
                 <View style={styles.aiBadge}>
                   <Text style={styles.aiBadgeText}>◉ AI TUTOR</Text>
                 </View>
-                <Text style={styles.title}>Semestra{'\n'}AI</Text>
+                <Text style={styles.title}>Semestra{"\n"}AI</Text>
                 {unitName && (
                   <Text style={styles.unitContext}>↳ {unitName}</Text>
                 )}
@@ -248,15 +337,14 @@ export function AITutorModal({
                 <Text style={styles.closeBtnText}>✕</Text>
               </TouchableOpacity>
             </View>
- 
+
             <View style={styles.headerDivider} />
 
             <KeyboardAvoidingView
-              behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+              behavior={Platform.OS === "ios" ? "padding" : "height"}
               style={styles.body}
-              keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 20}
+              keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
             >
-              {/* Chat history */}
               <ScrollView
                 ref={scrollRef}
                 style={styles.chatScroll}
@@ -268,7 +356,7 @@ export function AITutorModal({
                     <Text style={styles.emptyGlyph}>◎</Text>
                     <Text style={styles.emptyTitle}>Ask me anything</Text>
                     <Text style={styles.emptySubtitle}>
-                      Use @ to mention units or PDFs
+                      Use @ to mention notes or files
                     </Text>
                   </View>
                 )}
@@ -278,26 +366,37 @@ export function AITutorModal({
                     key={i}
                     style={[
                       styles.messageRow,
-                      msg.role === 'user' ? styles.messageRowUser : styles.messageRowAI,
+                      msg.role === "user"
+                        ? styles.messageRowUser
+                        : styles.messageRowAI,
                     ]}
                   >
-                    {msg.role === 'ai' && (
+                    {msg.role === "ai" && (
                       <View style={styles.aiAvatar}>
                         <Text style={styles.aiAvatarText}>◉</Text>
                       </View>
                     )}
-                    <View style={[
-                      styles.bubble,
-                      msg.role === 'user' ? styles.bubbleUser : styles.bubbleAI,
-                    ]}>
-                      <Text style={[
-                        styles.bubbleText,
-                        msg.role === 'user' && styles.bubbleTextUser,
-                      ]}>
+                    <View
+                      style={[
+                        styles.bubble,
+                        msg.role === "user"
+                          ? styles.bubbleUser
+                          : styles.bubbleAI,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.bubbleText,
+                          msg.role === "user" && styles.bubbleTextUser,
+                        ]}
+                      >
                         {msg.content}
                       </Text>
                       <Text style={styles.bubbleTime}>
-                        {msg.timestamp.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}
+                        {msg.timestamp.toLocaleTimeString("en-US", {
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
                       </Text>
                     </View>
                   </View>
@@ -315,7 +414,6 @@ export function AITutorModal({
                 )}
               </ScrollView>
 
-              {/* Quick prompts */}
               {messages.length === 0 && (
                 <ScrollView
                   horizontal
@@ -336,7 +434,6 @@ export function AITutorModal({
                 </ScrollView>
               )}
 
-              {/* @ Suggestions */}
               {suggestions.length > 0 && (
                 <ScrollView
                   horizontal
@@ -356,30 +453,47 @@ export function AITutorModal({
                 </ScrollView>
               )}
 
-              {/* Input row */}
               <View style={styles.inputRow}>
                 <TextInput
                   style={styles.input}
-                  placeholder={unitName ? `Ask about ${unitName}...` : 'Ask anything...'}
+                  placeholder={
+                    unitName ? `Ask about ${unitName}...` : "Ask anything..."
+                  }
                   placeholderTextColor="#2a2a2a"
                   value={input}
-                  onChangeText={text => { setInput(text); updateSuggestions(text); }}
+                  onChangeText={(text) => {
+                    setInput(text);
+                    updateSuggestions(text);
+                  }}
                   multiline
                   maxLength={1000}
                 />
                 <TouchableOpacity
-                  style={[styles.sendBtn, (!input.trim() || isLoading) && styles.sendBtnDisabled]}
+                  style={[
+                    styles.sendBtn,
+                    (!input.trim() || isLoading) && styles.sendBtnDisabled,
+                  ]}
                   onPress={() => sendMessage()}
                   disabled={!input.trim() || isLoading}
                 >
                   <LinearGradient
-                    colors={input.trim() && !isLoading ? ['#10b981', '#059669'] : ['#141414', '#141414']}
+                    colors={
+                      input.trim() && !isLoading
+                        ? ["#10b981", "#059669"]
+                        : ["#141414", "#141414"]
+                    }
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
                     style={styles.sendBtnGradient}
                   >
-                    <Text style={[styles.sendBtnText, (!input.trim() || isLoading) && styles.sendBtnTextDisabled]}>
-                      {isLoading ? '◷' : '↑'}
+                    <Text
+                      style={[
+                        styles.sendBtnText,
+                        (!input.trim() || isLoading) &&
+                          styles.sendBtnTextDisabled,
+                      ]}
+                    >
+                      {isLoading ? "◷" : "↑"}
                     </Text>
                   </LinearGradient>
                 </TouchableOpacity>
@@ -393,207 +507,265 @@ export function AITutorModal({
 }
 
 const typingStyles = StyleSheet.create({
-  wrap: { flexDirection: 'row', gap: 4, alignItems: 'center', paddingVertical: 4 },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#10b981' },
+  wrap: {
+    flexDirection: "row",
+    gap: 4,
+    alignItems: "center",
+    paddingVertical: 4,
+  },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
 });
 
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "flex-end",
   },
   sheet: {
-    height: Dimensions.get('window').height * 0.85,
+    height: Dimensions.get("window").height * 0.85,
     borderTopLeftRadius: 2,
     borderTopRightRadius: 2,
-    overflow: 'hidden',
+    overflow: "hidden",
   },
   sheetInner: {
-    height: Dimensions.get('window').height * 0.85,
+    height: Dimensions.get("window").height * 0.85,
   },
   gridOverlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0,
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    zIndex: 0,
   },
   gridLine: {
-    position: 'absolute', top: 0, bottom: 0, width: 1,
-    backgroundColor: 'rgba(16,185,129,0.03)',
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    width: 1,
+    backgroundColor: "rgba(16,185,129,0.03)",
   },
-
   handle: {
-    width: 32, height: 3, borderRadius: 2,
-    backgroundColor: '#1e1e1e',
-    alignSelf: 'center',
-    marginTop: 12, marginBottom: 4,
+    width: 32,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: "#1e1e1e",
+    alignSelf: "center",
+    marginTop: 12,
+    marginBottom: 4,
   },
-
-  // Header
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
     paddingHorizontal: 20,
     paddingTop: 16,
     paddingBottom: 16,
   },
   headerLeft: { flex: 1 },
   aiBadge: {
-    alignSelf: 'flex-start',
-    borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)',
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 2, marginBottom: 10,
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.35)",
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 2,
+    marginBottom: 10,
   },
   aiBadgeText: {
-    fontSize: 9, color: '#10b981', fontWeight: '700', letterSpacing: 2.5,
+    fontSize: 9,
+    color: "#10b981",
+    fontWeight: "700",
+    letterSpacing: 2.5,
   },
   title: {
-    fontSize: 36, fontWeight: '900', color: '#ffffff',
-    letterSpacing: -1, lineHeight: 38, marginBottom: 6,
+    fontSize: 36,
+    fontWeight: "900",
+    color: "#ffffff",
+    letterSpacing: -1,
+    lineHeight: 38,
+    marginBottom: 6,
   },
   unitContext: {
-    fontSize: 11, color: '#10b981', letterSpacing: 0.5,
-    fontWeight: '600',
+    fontSize: 11,
+    color: "#10b981",
+    letterSpacing: 0.5,
+    fontWeight: "600",
   },
   closeBtn: {
-    width: 32, height: 32, borderRadius: 2,
-    borderWidth: 1, borderColor: '#1e1e1e',
-    backgroundColor: '#0a0a0a',
-    alignItems: 'center', justifyContent: 'center',
+    width: 32,
+    height: 32,
+    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: "#1e1e1e",
+    backgroundColor: "#0a0a0a",
+    alignItems: "center",
+    justifyContent: "center",
     marginTop: 4,
   },
   closeBtnText: {
-    fontSize: 12, color: '#4a4a4a', fontWeight: '700',
+    fontSize: 12,
+    color: "#4a4a4a",
+    fontWeight: "700",
   },
   headerDivider: {
-    height: 1, backgroundColor: '#0f0f0f', marginHorizontal: 20,
+    height: 1,
+    backgroundColor: "#0f0f0f",
+    marginHorizontal: 20,
   },
-
-  // Body
   body: {
     flex: 1,
     paddingHorizontal: 16,
     paddingTop: 12,
     minHeight: 0,
   },
-
-  // Chat
   chatScroll: { flex: 1 },
   chatContent: { paddingBottom: 12, gap: 12 },
-
   emptyState: {
-    alignItems: 'center',
+    alignItems: "center",
     paddingVertical: 40,
   },
   emptyGlyph: {
-    fontSize: 40, color: '#1a1a1a', marginBottom: 16,
+    fontSize: 40,
+    color: "#1a1a1a",
+    marginBottom: 16,
   },
   emptyTitle: {
-    fontSize: 18, fontWeight: '800', color: '#3a3a3a', marginBottom: 6,
+    fontSize: 18,
+    fontWeight: "800",
+    color: "#3a3a3a",
+    marginBottom: 6,
   },
   emptySubtitle: {
-    fontSize: 12, color: '#2a2a2a', letterSpacing: 0.3,
+    fontSize: 12,
+    color: "#2a2a2a",
+    letterSpacing: 0.3,
   },
-
   messageRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
+    flexDirection: "row",
+    alignItems: "flex-end",
     gap: 8,
   },
-  messageRowUser: { justifyContent: 'flex-end' },
-  messageRowAI: { justifyContent: 'flex-start' },
-
+  messageRowUser: { justifyContent: "flex-end" },
+  messageRowAI: { justifyContent: "flex-start" },
   aiAvatar: {
-    width: 28, height: 28, borderRadius: 2,
-    backgroundColor: 'rgba(16,185,129,0.1)',
-    borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)',
-    alignItems: 'center', justifyContent: 'center',
+    width: 28,
+    height: 28,
+    borderRadius: 2,
+    backgroundColor: "rgba(16,185,129,0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.25)",
+    alignItems: "center",
+    justifyContent: "center",
     flexShrink: 0,
   },
-  aiAvatarText: { fontSize: 12, color: '#10b981' },
-
+  aiAvatarText: { fontSize: 12, color: "#10b981" },
   bubble: {
-    maxWidth: '75%', borderRadius: 2, padding: 12,
+    maxWidth: "75%",
+    borderRadius: 2,
+    padding: 12,
   },
   bubbleUser: {
-    backgroundColor: '#10b981',
+    backgroundColor: "#10b981",
   },
   bubbleAI: {
-    backgroundColor: '#0a0a0a',
-    borderWidth: 1, borderColor: '#161616',
+    backgroundColor: "#0a0a0a",
+    borderWidth: 1,
+    borderColor: "#161616",
   },
   bubbleText: {
-    fontSize: 13, color: '#e0e0e0', lineHeight: 19,
+    fontSize: 13,
+    color: "#e0e0e0",
+    lineHeight: 19,
   },
   bubbleTextUser: {
-    color: '#000000', fontWeight: '500',
+    color: "#000000",
+    fontWeight: "500",
   },
   bubbleTime: {
-    fontSize: 9, color: 'rgba(255,255,255,0.2)',
-    marginTop: 6, textAlign: 'right',
+    fontSize: 9,
+    color: "rgba(255,255,255,0.2)",
+    marginTop: 6,
+    textAlign: "right",
     letterSpacing: 0.5,
   },
-
-  // Quick prompts
   quickScroll: { marginBottom: 8 },
   quickContent: { gap: 4, paddingRight: 0 },
   quickChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: 4,
-    backgroundColor: '#080808',
-    borderWidth: 1, borderColor: '#181818',
-    paddingHorizontal: 8, paddingVertical: 4, borderRadius: 2,
+    backgroundColor: "#080808",
+    borderWidth: 1,
+    borderColor: "#181818",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 2,
   },
-  quickIcon: { fontSize: 10, color: '#10b981' },
+  quickIcon: { fontSize: 10, color: "#10b981" },
   quickLabel: {
-    fontSize: 9, color: '#6a6a6a', fontWeight: '600', letterSpacing: 0.2,
+    fontSize: 9,
+    color: "#6a6a6a",
+    fontWeight: "600",
+    letterSpacing: 0.2,
   },
-
-  // Suggestions
   suggestScroll: { marginBottom: 4 },
   suggestContent: { gap: 4, paddingRight: 0 },
   suggestChip: {
-    backgroundColor: '#080808',
-    paddingHorizontal: 8, paddingVertical: 3, borderRadius: 2,
-    borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)',
+    backgroundColor: "#080808",
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 2,
+    borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.25)",
   },
   suggestText: {
-    fontSize: 9, color: '#10b981', fontWeight: '600',
+    fontSize: 9,
+    color: "#10b981",
+    fontWeight: "600",
   },
-
-  // Input
   inputRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
+    flexDirection: "row",
+    alignItems: "flex-end",
     gap: 10,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: '#0f0f0f',
+    borderTopColor: "#0f0f0f",
   },
   input: {
     flex: 1,
-    backgroundColor: '#080808',
+    backgroundColor: "#080808",
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#181818',
+    borderColor: "#181818",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: '#ffffff',
+    color: "#ffffff",
     fontSize: 13,
     minHeight: 46,
     maxHeight: 120,
-    textAlignVertical: 'top',
+    textAlignVertical: "top",
   },
   sendBtn: {
-    width: 46, height: 46, borderRadius: 2, overflow: 'hidden', flexShrink: 0,
+    width: 46,
+    height: 46,
+    borderRadius: 2,
+    overflow: "hidden",
+    flexShrink: 0,
   },
   sendBtnDisabled: { opacity: 0.4 },
   sendBtnGradient: {
-    flex: 1, alignItems: 'center', justifyContent: 'center',
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   sendBtnText: {
-    fontSize: 18, color: '#000000', fontWeight: '900',
+    fontSize: 18,
+    color: "#000000",
+    fontWeight: "900",
   },
   sendBtnTextDisabled: {
-    color: '#3a3a3a',
+    color: "#3a3a3a",
   },
 });

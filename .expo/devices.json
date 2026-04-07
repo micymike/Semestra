@@ -2,7 +2,7 @@
   "devices": [
     {
       "installationId": "42f53363-b729-4b76-be83-41841b3daba3",
-      "lastUsed": 1775046190509
+      "lastUsed": 1775476479317
     },
     {
       "installationId": "11fb3c64-4b83-4ecd-8c2d-36c2a146d92e",
@@ -27,10 +27,6 @@
     {
       "installationId": "00e92079-008c-4a47-8320-175ba1fa472d",
       "lastUsed": 1773325720704
-    },
-    {
-      "installationId": "c207b0a3-41ce-4738-97ea-e39d0bff84a4",
-      "lastUsed": 1772720769474
     }
   ]
 }

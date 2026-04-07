@@ -1,6 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { registerAndSavePureExpoToken } from './pure-expo-push';
 import { supabase } from './supabase-client';
+import * as Linking from 'expo-linking';
 
 // Configure how the app behaves when a notification is received while the app is open
 Notifications.setNotificationHandler({
@@ -44,24 +45,23 @@ export async function sendDocumentUploadNotification(
       return;
     }
 
-    // 2. Get all enrolled students in the course with FCM tokens
-    const { data: enrolledUsers, error: enrollError } = await supabase
-      .from('enrollments')
+    // 2. Get all students enrolled in the course
+    const { data: studentsInCourse, error: studentError } = await supabase
+      .from('student_academic_info')
       .select('user_id')
-      .eq('course_id', unitData.course_id)
-      .eq('is_active', true);
+      .eq('course_id', unitData.course_id);
 
-    if (enrollError) {
-      console.error('[Semestra-Notify] Error fetching enrolled users:', enrollError);
+    if (studentError) {
+      console.error('[Semestra-Notify] Error fetching students in course:', studentError);
       return;
     }
 
-    if (!enrolledUsers || enrolledUsers.length === 0) {
-      console.log('[Semestra-Notify] No enrolled users found');
+    if (!studentsInCourse || studentsInCourse.length === 0) {
+      console.log('[Semestra-Notify] No students found in course');
       return;
     }
 
-    const userIds = enrolledUsers.map((e: any) => e.user_id);
+    const userIds = studentsInCourse.map((s: any) => s.user_id);
 
     // 3. Get FCM tokens for these users
     const { data: usersWithTokens, error: tokenError } = await supabase
@@ -82,7 +82,7 @@ export async function sendDocumentUploadNotification(
 
     const fcmTokens = usersWithTokens.map((u: any) => u.fcm_token);
 
-    // 4. Send push notifications via Expo
+    // 4. Send push notifications via Expo with deep link
     const title = '📚 New Document Uploaded';
     const body = `${uploaderName} uploaded "${fileName}" to ${unitData.name}`;
     
@@ -105,6 +105,7 @@ export async function sendDocumentUploadNotification(
             courseId: unitData.course_id,
             unitName: unitData.name,
           },
+          _displayInForeground: true,
         }),
       });
 
@@ -135,7 +136,7 @@ export async function sendDocumentUploadNotification(
 
 /**
  * Sends notifications to students about a new announcement.
- * Filters by period using academic_periods and student_academic_info.
+ * Includes deep link to navigate to the unit when tapped.
  */
 export async function sendAnnouncementNotification(
   courseId: string,
@@ -200,7 +201,7 @@ export async function sendAnnouncementNotification(
     const fcmTokens = usersWithTokens.map((u: any) => u.fcm_token);
     console.log('[Semestra-Notify] Sending to', fcmTokens.length, 'users with FCM tokens');
 
-    // Send push notifications via Expo
+    // Send push notifications via Expo with deep link
     const title = '📢 New Announcement';
     const body = `${authorName} posted: "${announcementTitle}"${unitName ? ` in ${unitName}` : ''}`;
 
@@ -226,6 +227,7 @@ export async function sendAnnouncementNotification(
             authorName,
             periodId,
           },
+          _displayInForeground: true,
         }),
       });
 
@@ -241,5 +243,26 @@ export async function sendAnnouncementNotification(
 
   } catch (error) {
     console.error('[Semestra-Notify] Unexpected error:', error);
+  }
+}
+
+/**
+ * Handle notification response (when user taps notification)
+ */
+export async function handleNotificationResponse(response: Notifications.NotificationResponse) {
+  const data = response.notification.request.content.data;
+  
+  try {
+    if (data.type === 'announcement' && data.unitId) {
+      // Navigate to the unit bulletin tab
+      const deepLink = `semestra://unit/${data.unitId}/bulletin`;
+      await Linking.openURL(deepLink);
+    } else if (data.type === 'document_upload' && data.unitId) {
+      // Navigate to the unit vault tab
+      const deepLink = `semestra://unit/${data.unitId}/vault`;
+      await Linking.openURL(deepLink);
+    }
+  } catch (error) {
+    console.error('[Semestra-Notify] Error handling notification response:', error);
   }
 }

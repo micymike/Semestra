@@ -147,13 +147,19 @@ class FastFileUploadService {
       }
 
       // Step 4: Create file record in database
-      await this.createFileRecord({
+      const fileRecordId = await this.createFileRecord({
         path,
         fileName: options.fileName,
         unitId: options.unitId,
         fileSize: fileInfo.size,
         fileType: options.fileType,
         publicUrl,
+      });
+
+      // Step 5: Trigger AI processing (Edge Function)
+      // This extracts text and populates description for immediate context
+      this.triggerAIProcessing(fileRecordId, options.fileName, options.unitId, publicUrl).catch(err => {
+        console.error('[FastUpload] AI trigger failed:', err);
       });
 
       return {
@@ -208,13 +214,18 @@ class FastFileUploadService {
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
               // Create file record in database
-              await this.createFileRecord({
+              const fileRecordId = await this.createFileRecord({
                 path,
                 fileName: options.fileName,
                 unitId: options.unitId,
                 fileSize: fileInfo.size,
                 fileType: options.fileType,
                 publicUrl,
+              });
+
+              // Trigger AI processing (Edge Function)
+              this.triggerAIProcessing(fileRecordId, options.fileName, options.unitId, publicUrl).catch(err => {
+                console.error('[FastUpload] AI trigger failed:', err);
               });
 
               resolve({
@@ -293,7 +304,7 @@ class FastFileUploadService {
     fileSize: number;
     fileType?: string;
     publicUrl: string;
-  }): Promise<void> {
+  }): Promise<string> {
     try {
       const { data: { user } } = await supabase.auth.getUser();
       
@@ -303,11 +314,12 @@ class FastFileUploadService {
 
       // Determine file category based on file name or type
       const category = this.determineFileCategory(data.fileName, data.fileType);
+      const fileId = `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
       const { error } = await supabase
         .from('files')
         .insert({
-          id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+          id: fileId,
           unit_id: data.unitId,
           uploader_id: user.id,
           title: data.fileName,
@@ -325,9 +337,44 @@ class FastFileUploadService {
         console.error('Error creating file record:', error);
         throw error;
       }
+
+      return fileId;
     } catch (error) {
       console.error('Error creating file record:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Trigger AI processing (Edge Function)
+   */
+  private async triggerAIProcessing(fileId: string, fileName: string, unitId: string, fileUrl: string) {
+    try {
+      console.log('[FastUpload] Triggering AI processing for:', fileId);
+      
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) return;
+
+      const response = await fetch(`${this.supabaseUrl}/functions/v1/process-embeddings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({
+          fileId,
+          unitId,
+          fileName,
+          fileUrl,
+          text: '', // Edge function will extract from URL
+        }),
+      });
+
+      if (!response.ok) {
+        console.error('[FastUpload] AI Trigger failed status:', response.status);
+      }
+    } catch (error) {
+      console.error('[FastUpload] AI Trigger error:', error);
     }
   }
 

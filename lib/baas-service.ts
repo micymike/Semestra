@@ -122,6 +122,30 @@ export class BaasService {
 
       console.log("[BaasService] Upload successful:", fileRecord.id);
 
+      // Trigger embedding processing asynchronously (fire and forget)
+      fetch(
+        `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/process-embeddings`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY}`,
+            apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
+          },
+          body: JSON.stringify({
+            fileId: fileRecord.id,
+            fileName: name,
+            fileUrl: publicUrl,
+            unitId: options.unitId,
+            text: options.metadata?.description || "",
+          }),
+        },
+      ).then(() => {
+        console.log("[BaasService] Background embedding triggered for:", fileRecord.id);
+      }).catch((embedError) => {
+        console.error("[BaasService] Embedding trigger failed:", embedError);
+      });
+
       return {
         fileId: fileRecord.id,
         fileUrl: publicUrl,

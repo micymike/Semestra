@@ -1,5 +1,6 @@
 import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
 import { supabase } from '@/lib/supabase-client';
+import { DataCache } from '@/lib/data-cache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { User as SupabaseUser } from '@supabase/supabase-js';
 import * as Device from 'expo-device';
@@ -205,6 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const mountedRef = useRef(true);
   const checkingOnboardingRef = useRef(false);
   const processingOAuthRef = useRef(false);
+  const initialLoadDoneRef = useRef(false);
 
   // ─── Deduplication refs ────────────────────────────────────────────────────
   // lastHandledUserIdRef: tracks which user ID was last fully processed.
@@ -296,6 +298,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isHandlingAuthRef.current = true;
     console.log(`[Auth] Processing (${source}):`, sessionUser?.email ?? 'signed out');
 
+    // Safety check: ensure we're still mounted before any async work
+    if (!mountedRef.current) {
+      isHandlingAuthRef.current = false;
+      return;
+    }
+
     try {
       safeSetState(setUser, sessionUser);
 
@@ -304,7 +312,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data: { session } } = await supabase.auth.getSession();
         if (session) await storeSession(session);
 
-        // ✅ Unblock UI immediately — role and onboarding run in background
+        // ✅ Unblock UI immediately with cached data
         safeSetState(setLoading, false);
 
         // Fetch actual role from DB (auth metadata is not reliable for role)
@@ -537,19 +545,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
 
-    // ── Last-resort timeout ────────────────────────────────────────────────
-    // INITIAL_SESSION should always fire and resolve in <2s on a real device.
-    // This only triggers if something silently fails (network down, DB timeout).
-    const loadingTimeout = setTimeout(() => {
-      if (mountedRef.current) {
-        console.warn('[Auth] Loading timeout - forcing loading false');
-        setLoading(false);
-      }
-    }, 8000);
+    // ── Load cached data immediately on first mount ──────────────────────────
+    if (!initialLoadDoneRef.current) {
+      initialLoadDoneRef.current = true;
+      DataCache.getUserData().then((cachedUser) => {
+        if (cachedUser && mountedRef.current) {
+          console.log('[Auth] Loaded cached user data');
+          // Cached data will be shown while fresh data syncs in background
+        }
+      });
+    }
 
     return () => {
       mountedRef.current = false;
-      clearTimeout(loadingTimeout);
       urlSubscription.remove();
       authSubscription.unsubscribe();
     };

@@ -1,8 +1,10 @@
 // Home Screen Data Service
 // Fetches real-time data for the home screen from Supabase
+// Uses cache-first strategy to prevent race conditions on app startup
 
 import { supabase, SupabaseHelper } from "./supabase-client";
 import { getVisibleUnits } from "./visibility.utils";
+import { DataCache } from "./data-cache";
 
 export interface HomeStats {
   activeUnits: number;
@@ -36,46 +38,70 @@ export interface HomeData {
 export class HomeDataService {
   /**
    * Get comprehensive home screen data
+   * Uses cache-first strategy: return cached data immediately, sync fresh data in background
    */
-  static async getHomeData(): Promise<HomeData> {
+  static async getHomeData(useCache = true): Promise<HomeData> {
     try {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) {
-        // Return mock data for unauthenticated users
         return {
-          stats: {
-            activeUnits: 0,
-            totalMaterials: 0,
-            dueSoon: 0,
-          },
+          stats: { activeUnits: 0, totalMaterials: 0, dueSoon: 0 },
           activities: [],
           enrolledUnits: [],
         };
       }
 
-      // Fetch all data in parallel
-      const [stats, activities, enrolledUnits] = await Promise.all([
-        this.getHomeStats(user.id),
-        this.getRecentActivities(user.id),
-        this.getEnrolledUnits(user.id),
-      ]);
+      // Try to load from cache first
+      if (useCache) {
+        const cached = await DataCache.getCachedData("@cache_home_data");
+        if (cached) {
+          // Sync fresh data in background without blocking
+          this.getHomeDataFresh(user.id).catch(e => 
+            console.warn("[HomeData] Background sync failed:", e?.message)
+          );
+          return cached;
+        }
+      }
 
-      return {
-        stats,
-        activities,
-        enrolledUnits,
-      };
+      // No cache, fetch fresh
+      return await this.getHomeDataFresh(user.id);
     } catch (error) {
       console.error("Get home data error:", error);
+      // Return cached data as fallback
+      const cached = await DataCache.getCachedData("@cache_home_data");
+      if (cached) return cached;
       throw error;
     }
   }
 
   /**
+   * Fetch fresh home data and cache it
+   */
+  private static async getHomeDataFresh(userId: string): Promise<HomeData> {
+    const [stats, activities, enrolledUnits] = await Promise.all([
+      this.getHomeStats(userId),
+      this.getRecentActivities(userId),
+      this.getEnrolledUnits(userId),
+    ]);
+
+    const data = { stats, activities, enrolledUnits };
+    await DataCache.setCachedData("@cache_home_data", data);
+    return data;
+  }
+
+  /**
    * Get home screen statistics
+   * Cached to prevent duplicate queries
    */
   static async getHomeStats(userId: string): Promise<HomeStats> {
     try {
+      // Check cache first
+      const cacheKey = `@cache_home_stats_${userId}`;
+      const cached = await DataCache.getCachedData(cacheKey);
+      if (cached) {
+        return cached;
+      }
+
       // Get user's enrolled course
       const { data: enrollment } = await supabase
         .from("enrollments")
@@ -124,29 +150,40 @@ export class HomeDataService {
         totalMaterials = count || 0;
       }
 
-      return {
+      const stats = {
         activeUnits,
         totalMaterials,
         dueSoon: 0,
       };
+
+      // Cache the result
+      await DataCache.setCachedData(cacheKey, stats);
+      return stats;
     } catch (error) {
       console.error("Get home stats error:", error);
-      return {
-        activeUnits: 0,
-        totalMaterials: 0,
-        dueSoon: 0,
-      };
+      // Return cached data as fallback
+      const cacheKey = `@cache_home_stats_${userId}`;
+      const cached = await DataCache.getCachedData(cacheKey);
+      return cached || { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
     }
   }
 
   /**
    * Get recent activities for the user
+   * Cached to prevent duplicate queries
    */
   static async getRecentActivities(
     userId: string,
-    limit: number = 10,
+    limit: number = 10
   ): Promise<ActivityItem[]> {
     try {
+      // Check cache first
+      const cacheKey = `@cache_activities_${userId}`;
+      const cached = await DataCache.getCachedData(cacheKey);
+      if (cached) {
+        return cached;
+      }
+
       // Get recent announcements for the course — active enrollment only
       const { data: enrollment } = await supabase
         .from("enrollments")
@@ -171,7 +208,7 @@ export class HomeDataService {
             name,
             code
           )
-        `,
+        `
         )
         .eq("course_id", enrollment.course_id)
         .order("created_at", { ascending: false })
@@ -194,33 +231,55 @@ export class HomeDataService {
       });
 
       // Sort by time
-      return activities.sort(
-        (a, b) => this.getTimeValue(b.time) - this.getTimeValue(a.time),
+      const sorted = activities.sort(
+        (a, b) => this.getTimeValue(b.time) - this.getTimeValue(a.time)
       );
+
+      // Cache the result
+      await DataCache.setCachedData(cacheKey, sorted);
+      return sorted;
     } catch (error) {
       console.error("Get recent activities error:", error);
-      return [];
+      // Return cached data as fallback
+      const cacheKey = `@cache_activities_${userId}`;
+      const cached = await DataCache.getCachedData(cacheKey);
+      return cached || [];
     }
   }
 
   /**
    * Get user's enrolled units
+   * Cached to prevent duplicate queries
    */
   static async getEnrolledUnits(userId: string) {
     try {
+      // Check cache first
+      const cacheKey = `@cache_enrolled_units_${userId}`;
+      const cached = await DataCache.getCachedData(cacheKey);
+      if (cached) {
+        return cached;
+      }
+
       // Get all visible units for the user
       const allVisibleUnits = await getVisibleUnits(userId);
 
-      return allVisibleUnits.map((unit: any) => ({
+      const units = allVisibleUnits.map((unit: any) => ({
         id: unit.id,
         name: unit.name,
         code: unit.code,
         semester: unit.academic_periods?.name || "Current Semester",
         isCurrent: unit.academic_periods?.is_active || false,
       }));
+
+      // Cache the result
+      await DataCache.setCachedData(cacheKey, units);
+      return units;
     } catch (error) {
       console.error("Get enrolled units error:", error);
-      return [];
+      // Return cached data as fallback
+      const cacheKey = `@cache_enrolled_units_${userId}`;
+      const cached = await DataCache.getCachedData(cacheKey);
+      return cached || [];
     }
   }
 
@@ -259,98 +318,100 @@ export class HomeDataService {
 
   /**
    * Subscribe to real-time updates for home screen
+   * Delayed to prevent overwhelming the connection during initial load
    */
   static subscribeToHomeUpdates(
     userId: string,
-    callback: (data: Partial<HomeData>) => void,
+    callback: (data: Partial<HomeData>) => void
   ): () => void {
     let unsubscribeFunctions: (() => void)[] = [];
 
-    // Get user's visible units first
-    getVisibleUnits(userId).then((visibleUnits) => {
-      const unitIds = visibleUnits.map((unit: any) => unit.id);
-      if (unitIds.length === 0) return;
+    // Delay subscription setup by 2 seconds to avoid race condition
+    const subscriptionTimeout = setTimeout(() => {
+      getVisibleUnits(userId).then((visibleUnits) => {
+        const unitIds = visibleUnits.map((unit: any) => unit.id);
+        if (unitIds.length === 0) return;
 
-      // Subscribe to announcements
-      const announcementChannel = supabase.channel("home-announcements").on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "announcements",
-          filter: `unit_id=in.(${unitIds.join(",")})`,
-        },
-        async () => {
-          const activities = await this.getRecentActivities(userId);
-          callback({ activities });
-        },
-      );
+        // Subscribe to announcements
+        const announcementChannel = supabase
+          .channel(`home-announcements-${userId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "announcements",
+              filter: `unit_id=in.(${unitIds.join(",")})`,
+            },
+            async () => {
+              // Invalidate cache on change
+              await DataCache.setCachedData(
+                `@cache_activities_${userId}`,
+                null
+              );
+              const activities = await this.getRecentActivities(userId);
+              callback({ activities });
+            }
+          );
 
-      // Subscribe to files
-      const fileChannel = supabase.channel("home-files").on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "files",
-          filter: `unit_id=in.(${unitIds.join(",")})`,
-        },
-        async () => {
-          const [stats, activities] = await Promise.all([
-            this.getHomeStats(userId),
-            this.getRecentActivities(userId),
-          ]);
-          callback({ stats, activities });
-        },
-      );
+        // Subscribe to files
+        const fileChannel = supabase
+          .channel(`home-files-${userId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "files",
+              filter: `unit_id=in.(${unitIds.join(",")})`,
+            },
+            async () => {
+              // Invalidate cache on change
+              await DataCache.setCachedData(`@cache_home_stats_${userId}`, null);
+              const [stats, activities] = await Promise.all([
+                this.getHomeStats(userId),
+                this.getRecentActivities(userId),
+              ]);
+              callback({ stats, activities });
+            }
+          );
 
-      // Subscribe to discussions
-      const discussionChannel = supabase.channel("home-discussions").on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "discussions",
-          filter: `unit_id=in.(${unitIds.join(",")})`,
-        },
-        async () => {
-          const activities = await this.getRecentActivities(userId);
-          callback({ activities });
-        },
-      );
+        // Subscribe to enrollments
+        const enrollmentChannel = supabase
+          .channel(`home-enrollments-${userId}`)
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "unit_enrollments",
+              filter: `user_id=eq.${userId}`,
+            },
+            async () => {
+              // Invalidate all caches on enrollment change
+              await DataCache.setCachedData(`@cache_home_data`, null);
+              const data = await this.getHomeData(false);
+              callback(data);
+            }
+          );
 
-      // Subscribe to enrollments
-      const enrollmentChannel = supabase.channel("home-enrollments").on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "unit_enrollments",
-          filter: `user_id=eq.${userId}`,
-        },
-        async () => {
-          const data = await this.getHomeData();
-          callback(data);
-        },
-      );
+        // Subscribe all channels
+        announcementChannel.subscribe();
+        fileChannel.subscribe();
+        enrollmentChannel.subscribe();
 
-      // Subscribe all channels
-      announcementChannel.subscribe();
-      fileChannel.subscribe();
-      discussionChannel.subscribe();
-      enrollmentChannel.subscribe();
-
-      // Collect unsubscribe functions
-      unsubscribeFunctions = [
-        () => announcementChannel.unsubscribe(),
-        () => fileChannel.unsubscribe(),
-        () => discussionChannel.unsubscribe(),
-        () => enrollmentChannel.unsubscribe(),
-      ];
-    });
+        // Collect unsubscribe functions
+        unsubscribeFunctions = [
+          () => announcementChannel.unsubscribe(),
+          () => fileChannel.unsubscribe(),
+          () => enrollmentChannel.unsubscribe(),
+        ];
+      });
+    }, 2000);
 
     // Return unsubscribe function
     return () => {
+      clearTimeout(subscriptionTimeout);
       unsubscribeFunctions.forEach((unsubscribe) => unsubscribe());
     };
   }

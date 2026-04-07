@@ -26,7 +26,18 @@ export function useNotificationHandler() {
       // Navigate based on notification type
       switch (data.type) {
         case 'announcement':
-          router.push('/(tabs)' as any);
+          if (data.unitId) {
+            router.push(`/(tabs)/unit-dashboard?unitId=${data.unitId}&tab=bulletin` as any);
+          } else {
+            router.push('/(tabs)/unit-dashboard' as any);
+          }
+          break;
+        case 'document_upload':
+          if (data.unitId) {
+            router.push(`/(tabs)/unit-dashboard?unitId=${data.unitId}&tab=vault` as any);
+          } else {
+            router.push('/(tabs)/unit-dashboard' as any);
+          }
           break;
         case 'file':
           router.push('/(tabs)/explore' as any);
