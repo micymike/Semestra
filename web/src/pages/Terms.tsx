@@ -140,6 +140,10 @@ export default function Terms() {
                 title: '9. Changes to Terms',
                 content: 'We reserve the right to modify these terms at any time. If we make material changes, we will notify you by email or by posting a notice on our site prior to the effective date of the changes.'
               },
+              {
+                title: '10. Account Deletion and Termination',
+                content: 'You may delete your account at any time. To delete your account: (1) In the mobile app, navigate to Settings > Account > Delete Account, or (2) Email us at legal@semestra.app with "Account Deletion Request" in the subject line. Upon account deletion, all your data will be permanently removed within 30 days, except as required by law. You understand that deletion is permanent and cannot be undone. You remain responsible for any activity on your account until deletion is complete.'
+              },
             ].map((section, i) => (
               <div key={i}
                 className="group relative bg-black border border-[#0f1f17] rounded-2xl p-8 hover:border-emerald-500/30 transition-all duration-300 overflow-hidden">

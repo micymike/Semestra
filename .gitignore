@@ -51,12 +51,10 @@ pnpm-lock.yaml
 scripts/check-tables.js
 scripts/create-courses-table.js
 node_modules
+
+
+.env
+
+.env.production
 google-services.json
 semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
-.env
-google-services.json
-backend/temp/1775644106800_Document 2_The Formal Compensation Model
-.env.production
-.env.production
-backend/temp/1775635862212_Document 2_The Formal Compensation Model
-backend/temp/1775641796916_Document 2_The Formal Compensation Model

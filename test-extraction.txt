@@ -1,0 +1,33 @@
+This is a test document for the extraction and embedding services.
+
+Machine Learning Fundamentals:
+
+1. Supervised Learning
+   - Uses labeled training data
+   - Examples: classification, regression
+   - Common algorithms: SVM, Random Forest, Neural Networks
+
+2. Unsupervised Learning
+   - Uses unlabeled data
+   - Examples: clustering, dimensionality reduction
+   - Common algorithms: K-means, PCA, Autoencoders
+
+3. Reinforcement Learning
+   - Uses reward-based learning
+   - Examples: game playing, robotics
+   - Common algorithms: Q-learning, Policy Gradients
+
+Key Concepts:
+- Feature Engineering
+- Model Selection
+- Cross-validation
+- Overfitting and Underfitting
+- Bias-Variance Tradeoff
+
+Applications:
+- Natural Language Processing
+- Computer Vision
+- Recommendation Systems
+- Autonomous Vehicles
+
+This document contains enough content to test the text extraction and embedding generation capabilities of the backend services.

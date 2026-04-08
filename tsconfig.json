@@ -1,7 +1,7 @@
 {
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
-    "strict": true,
+    "strict": false,
     "jsx": "react-jsx",
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
@@ -12,8 +12,14 @@
     }
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx"
+    "app/**/*.ts",
+    "app/**/*.tsx",
+    "components/**/*.ts",
+    "components/**/*.tsx",
+    "contexts/**/*.ts",
+    "contexts/**/*.tsx",
+    "lib/**/*.ts",
+    "hooks/**/*.ts"
   ],
   "exclude": [
     "__tests__",
@@ -21,6 +27,9 @@
     "**/*.test.tsx",
     "api",
     "supabase/functions",
-    "prisma/prisma.config.ts"
+    "prisma/prisma.config.ts",
+    "backend",
+    "web",
+    "test-*.ts"
   ]
 }

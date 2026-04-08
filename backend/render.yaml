@@ -1,0 +1,49 @@
+services:
+  # Web Service
+  - type: web
+    name: semestra-backend
+    runtime: docker
+    plan: starter
+    healthCheck:
+      path: /file-extraction/health
+      interval: 30
+      timeout: 10
+      gracePeriod: 40
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      - key: HF_TOKEN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+    buildCommand: docker build -t semestra-backend .
+    startCommand: docker run -p 3001:3001 semestra-backend
+
+  # Redis Service (for caching)
+  - type: redis
+    name: semestra-redis
+    plan: starter
+    ipAllowList: []
+
+  # Background Worker (for processing large files)
+  - type: worker
+    name: semestra-worker
+    runtime: docker
+    plan: starter
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REDIS_URL
+        value: ${semestra-redis.REDIS_URL}
+      - key: HF_TOKEN
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false

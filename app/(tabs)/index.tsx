@@ -309,7 +309,7 @@ export default function HomeScreen() {
                     selectedCourse?.id === course.id && styles.selectedCourseOption
                   ]}
                   onPress={() => {
-                    switchCourse(course.id);
+                    switchCourse(course.id, new Date().getFullYear());
                     setShowCourseSwitcher(false);
                   }}
                 >

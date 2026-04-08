@@ -1,5 +1,6 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
+import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import BaasService from "@/lib/baas-service";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
 import { storage } from "@/lib/storage";
@@ -9,23 +10,23 @@ import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Linking,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    KeyboardAvoidingView,
+    Linking,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    Share,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from "react-native";
-import { WebView } from "react-native-webview";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { WebView } from "react-native-webview";
 import { vaultAIContext } from "../../lib/vault-ai-context.service";
 import { VaultAIChatModal } from "./vault-ai-chat-modal";
 
@@ -895,6 +896,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
     useState<DocumentPicker.DocumentPickerResult | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadStage, setUploadStage] = useState("");
   const [showResourceMenu, setShowResourceMenu] = useState(false);
   const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(
     null,
@@ -1154,16 +1156,29 @@ export function VaultTab({ unitId }: VaultTabProps) {
 
       onProgress?.(90);
 
-      // Trigger embedding processing asynchronously (fire and forget)
-      console.log("[VaultTab] Triggering embeddings - URL:", `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/process-embeddings`);
-      console.log("[VaultTab] Payload:", JSON.stringify({
-        fileId: insertData.id,
-        fileName: options.fileName,
-        fileUrl: publicUrl,
-        unitId: options.unitId,
-        text: newDescription || "",  // Pass empty string to trigger Gemini extraction
-      }));
-      
+      // Enhance with AI processing (non-blocking)
+      enhanceUploadWithAI(
+        {
+          fileId: insertData.id,
+          fileName: options.fileName,
+          fileUrl: publicUrl,
+          unitId: options.unitId,
+          mimeType: options.fileType || 'application/pdf',
+        },
+        (progress, stage) => {
+          console.log(`[AI Enhancement] ${stage}: ${progress}%`);
+        }
+      ).then((result) => {
+        if (result.aiProcessing) {
+          console.log('[VaultTab] AI processing started for file:', insertData.id);
+        } else {
+          console.log('[VaultTab] AI processing skipped:', result.message);
+        }
+      }).catch((error) => {
+        console.warn('[VaultTab] AI enhancement failed:', error);
+      });
+
+      // Legacy embedding trigger (keeping as fallback)
       fetch(
         `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/process-embeddings`,
         {
@@ -1178,16 +1193,16 @@ export function VaultTab({ unitId }: VaultTabProps) {
             fileName: options.fileName,
             fileUrl: publicUrl,
             unitId: options.unitId,
-            text: newDescription || "",  // Pass empty string to trigger Gemini extraction
+            text: newDescription || "",
           }),
         },
       ).then((response) => {
-        console.log("[VaultTab] Embedding response status:", response.status);
+        console.log("[VaultTab] Legacy embedding response status:", response.status);
         return response.json();
       }).then((data) => {
-        console.log("[VaultTab] Embedding response data:", data);
+        console.log("[VaultTab] Legacy embedding response data:", data);
       }).catch((embedError) => {
-        console.error("[VaultTab] Embedding trigger failed:", embedError);
+        console.error("[VaultTab] Legacy embedding trigger failed:", embedError);
       });
 
       sendDocumentUploadNotification(
@@ -1256,7 +1271,14 @@ export function VaultTab({ unitId }: VaultTabProps) {
           fileType: fileAsset.mimeType || "application/pdf",
           fileSize: fileAsset.size,
         },
-        (progress) => setUploadProgress(progress),
+        (progress) => {
+          setUploadProgress(progress);
+          if (progress < 90) {
+            setUploadStage("Uploading file...");
+          } else {
+            setUploadStage("Processing with AI...");
+          }
+        },
       );
       if (uploadResult.error) throw new Error(uploadResult.error);
       setIsUploading(false);
@@ -2108,7 +2130,9 @@ export function VaultTab({ unitId }: VaultTabProps) {
             {isUploading && (
               <View style={styles.progressContainer}>
                 <View style={styles.progressHeader}>
-                  <Text style={styles.progressLabel}>Uploading...</Text>
+                  <Text style={styles.progressLabel}>
+                    {uploadStage || "Uploading..."}
+                  </Text>
                   <Text style={styles.progressPercent}>{uploadProgress}%</Text>
                 </View>
                 <View style={styles.progressTrack}>
@@ -2119,6 +2143,11 @@ export function VaultTab({ unitId }: VaultTabProps) {
                     ]}
                   />
                 </View>
+                {uploadProgress >= 90 && (
+                  <Text style={[styles.filePickerHint, { textAlign: 'center', marginTop: 4 }]}>
+                    🤖 AI is processing your document for smart search
+                  </Text>
+                )}
               </View>
             )}
 
@@ -2132,6 +2161,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
                   setNewDescription("");
                   setSelectedFile(null);
                   setUploadProgress(0);
+                  setUploadStage("");
                 }}
                 disabled={isUploading}
               >

@@ -1,20 +1,21 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useOnboarding } from "@/contexts/onboarding-context";
 import { supabase } from "@/lib/supabase-client";
+import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-  Animated,
-  Keyboard,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
+    Animated,
+    Keyboard,
+    KeyboardAvoidingView,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI } from "../../lib/services/ai-service";
@@ -188,6 +189,7 @@ export default function AITutorScreen({
   const syncVaultContext = async () => {
     try {
       await vaultAIContext.syncWithVault(unitId);
+      await enhancedAIContext.syncEnhancedContext(unitId);
     } catch (error) {
       console.error("[AITutor] Error syncing vault context:", error);
     }
@@ -237,10 +239,22 @@ export default function AITutorScreen({
       } = await supabase.auth.getUser();
       if (!user) throw new Error("User not authenticated");
 
-      const vaultContext = await vaultAIContext.getContextForAI();
+      // Use enhanced AI context with semantic search
+      let enhancedContext = "";
       let extraContext = {};
 
-      // Check for @ mentions and fetch file content
+      try {
+        enhancedContext = await enhancedAIContext.getContextForAI(content, unitId, {
+          useSemanticSearch: true,
+          maxResults: 5,
+        });
+        console.log("[AI] Using enhanced semantic context");
+      } catch (error) {
+        console.error("[AI] Enhanced context failed, using fallback:", error);
+        enhancedContext = await vaultAIContext.getContextForAI();
+      }
+
+      // Check for @ mentions and fetch file content with enhanced processing
       const mentionedFiles = userFiles.filter((f) => content.includes(f.label));
       if (mentionedFiles.length > 0) {
         console.log(`[AI] Found ${mentionedFiles.length} mentioned files`);
@@ -255,42 +269,29 @@ export default function AITutorScreen({
               .eq("id", file.id)
               .single();
             
-            // Try to get embedded content first, then fallback to extracting text
-            let fileContent = "";
-            const embeddedContent = await vaultAIContext.getEmbeddedContent(file.id);
-            
-            if (embeddedContent && embeddedContent.length > 0) {
-              fileContent = embeddedContent;
-            } else {
-              // Extract text from file directly (no embeddings needed)
-              try {
-                const extractResponse = await fetch(
-                  `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/extract-text`,
-                  {
-                    method: "POST",
-                    headers: {
-                      "Content-Type": "application/json",
-                      "Authorization": `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY}`,
-                      "apikey": process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-                    },
-                    body: JSON.stringify({ fileId: file.id, maxChars: 6000 }),
-                  }
-                );
-                if (extractResponse.ok) {
-                  const extractData = await extractResponse.json();
-                  fileContent = extractData.text || "";
-                  console.log(`[AI] Extracted ${extractData.charCount} chars from ${fileData?.title}`);
-                }
-              } catch (extractErr) {
-                console.error(`[AI] Failed to extract text for ${file.id}:`, extractErr);
-              }
-            }
-            
             if (fileData) {
+              // Use enhanced AI context to process the file
+              const processResult = await enhancedAIContext.processFileForAI(
+                file.id,
+                fileData.title,
+                fileData.file_url || "",
+                unitId || "",
+                fileData.file_type || "application/pdf"
+              );
+
+              let fileContent = "";
+              if (processResult.success && processResult.extractedText) {
+                fileContent = processResult.extractedText;
+              } else {
+                // Fallback to existing embedded content
+                const embeddedContent = await vaultAIContext.getEmbeddedContent(file.id);
+                fileContent = embeddedContent;
+              }
+              
               let content = `File: ${fileData.title}\nType: ${fileData.file_type || 'Document'}\nCategory: ${fileData.category}\n`;
               
               if (fileContent && fileContent.length > 0) {
-                content += `Content:\n${fileContent}\n`;
+                content += `Content:\n${fileContent.substring(0, 3000)}...\n`;
               } else if (fileData.description) {
                 content += `Description: ${fileData.description}\n`;
               } else {
@@ -348,7 +349,7 @@ export default function AITutorScreen({
         courseName: selectedCourse?.name,
         searchScope: ["notifications", "notes", "pdfs", "assignments"],
         conversationHistory,
-        vaultContext,
+        vaultContext: enhancedContext || vaultAIContext.getContextForAI(),
         query: content,
         ...extraContext,
       };
@@ -524,7 +525,7 @@ export default function AITutorScreen({
                   style={styles.quickChip}
                   onPress={() => sendMessage(q.text)}
                 >
-                  <IconSymbol name={q.icon} size={11} color="#10b981" />
+                  <IconSymbol name={q.icon as any} size={11} color="#10b981" />
                   <Text style={styles.quickLabel}>{q.label}</Text>
                 </TouchableOpacity>
               ))}
