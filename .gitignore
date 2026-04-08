@@ -51,8 +51,10 @@ pnpm-lock.yaml
 scripts/check-tables.js
 scripts/create-courses-table.js
 node_modules
+
+
+.env
+
+.env.production
 google-services.json
 semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
-.env
-google-services.json
-.env.production
