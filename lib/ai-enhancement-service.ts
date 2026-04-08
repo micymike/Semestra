@@ -4,7 +4,7 @@
  * This service enhances existing uploads with AI processing without breaking current flows
  */
 
-const FILE_EXTRACTION_SERVICE_URL = process.env.EXPO_PUBLIC_FILE_EXTRACTION_URL || 'http://localhost:3001';
+const FILE_EXTRACTION_SERVICE_URL = process.env.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_FILE_EXTRACTION_URL || 'http://localhost:3001';
 
 export interface FileProcessingRequest {
   fileId: string;
@@ -36,8 +36,11 @@ class FileExtractionServiceClient {
    * Process a file for text extraction and embedding
    */
   async processFile(request: FileProcessingRequest): Promise<FileProcessingResponse> {
+    const url = `${this.baseUrl}/file-extraction/process`;
+    console.log('[FileExtractionService] Calling:', url);
+    console.log('[FileExtractionService] Request:', JSON.stringify(request));
     try {
-      const response = await fetch(`${this.baseUrl}/file-extraction/process`, {
+      const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -45,7 +48,10 @@ class FileExtractionServiceClient {
         body: JSON.stringify(request),
       });
 
+      console.log('[FileExtractionService] Response status:', response.status);
+      
       const result = await response.json();
+      console.log('[FileExtractionService] Response body:', JSON.stringify(result));
       
       if (!response.ok) {
         throw new Error(result.message || 'Failed to process file');
@@ -127,11 +133,17 @@ export const enhanceUploadWithAI = async (
   },
   onProgress?: (progress: number, stage: string) => void,
 ) => {
+  console.log('[EnhanceUpload] Called with:', JSON.stringify(fileData));
+  console.log('[EnhanceUpload] Backend URL:', FILE_EXTRACTION_SERVICE_URL);
+  
   try {
     onProgress?.(5, 'Checking AI service...');
     
     // Check if extraction service is available
+    console.log('[EnhanceUpload] Running health check...');
     const healthCheck = await fileExtractionService.healthCheck();
+    console.log('[EnhanceUpload] Health check result:', JSON.stringify(healthCheck));
+    
     if (!healthCheck.success) {
       console.warn('[EnhanceUpload] File extraction service unavailable, skipping AI processing');
       return { success: true, aiProcessing: false, message: 'AI service unavailable' };
