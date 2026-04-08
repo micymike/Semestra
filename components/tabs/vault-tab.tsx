@@ -1,32 +1,32 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
+import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import BaasService from "@/lib/baas-service";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
-import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import { createClient } from "@supabase/supabase-js";
 import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
-  FlatList,
-  KeyboardAvoidingView,
-  Linking,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    ActivityIndicator,
+    Alert,
+    FlatList,
+    KeyboardAvoidingView,
+    Linking,
+    Modal,
+    RefreshControl,
+    ScrollView,
+    Share,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from "react-native";
-import { WebView } from "react-native-webview";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { WebView } from "react-native-webview";
 import { vaultAIContext } from "../../lib/vault-ai-context.service";
 import { VaultAIChatModal } from "./vault-ai-chat-modal";
 
