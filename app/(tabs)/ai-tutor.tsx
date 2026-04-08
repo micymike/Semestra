@@ -525,7 +525,7 @@ export default function AITutorScreen({
                   style={styles.quickChip}
                   onPress={() => sendMessage(q.text)}
                 >
-                  <IconSymbol name={q.icon} size={11} color="#10b981" />
+                  <IconSymbol name={q.icon as any} size={11} color="#10b981" />
                   <Text style={styles.quickLabel}>{q.label}</Text>
                 </TouchableOpacity>
               ))}

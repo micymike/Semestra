@@ -13,6 +13,7 @@ export default {
       backgroundColor: '#000000'
     },
     plugins: [
+      'expo-asset',
       [
         'expo-notifications',
         {

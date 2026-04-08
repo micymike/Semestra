@@ -61,7 +61,8 @@ async function forceNotificationPermissionInline(): Promise<void> {
 
   try {
     // First, check current permission status
-    const { status: currentStatus } = await Notifications.getPermissionsAsync();
+    const perms = await Notifications.getPermissionsAsync() as any;
+    const currentStatus = perms.status || perms.granted;
     console.log('📋 Current permission status:', currentStatus);
     
     if (currentStatus === 'granted') {
@@ -82,7 +83,8 @@ async function forceNotificationPermissionInline(): Promise<void> {
             
             try {
               // Request permission
-              const { status } = await Notifications.requestPermissionsAsync();
+              const reqPerms = await Notifications.requestPermissionsAsync() as any;
+              const status = reqPerms.status || reqPerms.granted;
               console.log('📋 Permission request result:', status);
               
               if (status === 'granted') {
