@@ -1,5 +1,5 @@
 // Health check script for Docker containers
-import http from 'http';
+import * as http from 'http';
 
 const options = {
   hostname: 'localhost',

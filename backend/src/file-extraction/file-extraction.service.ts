@@ -104,7 +104,7 @@ export class FileExtractionService {
     }
     
     const buffer = await response.arrayBuffer();
-    const tempDir = path.join(process.cwd(), 'temp');
+    const tempDir = process.env.RENDER ? '/tmp' : path.join(process.cwd(), 'temp');
     
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });
