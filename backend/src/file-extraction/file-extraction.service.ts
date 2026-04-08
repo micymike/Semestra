@@ -117,43 +117,45 @@ export class FileExtractionService {
   }
 
   private async processEmbeddings(fileId: string, unitId: string, chunks: string[], jobId: string) {
+    const BATCH_SIZE = 5;
     try {
       let processedChunks = 0;
       
-      for (let i = 0; i < chunks.length; i++) {
-        const chunk = chunks[i];
+      for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
+        const batch = chunks.slice(i, i + BATCH_SIZE);
+        const startIndex = i;
         
-        // Generate embedding
-        const embedding = await this.embeddingService.generateEmbedding(chunk);
-        
-        // Store embedding
-        await this.supabaseService.insertEmbedding({
-          id: `emb_${fileId}_${i}`,
-          file_id: fileId,
-          unit_id: unitId,
-          chunk_text: chunk,
-          chunk_index: i,
-          embedding,
-          metadata: {
-            chunk_size: chunk.length,
-            total_chunks: chunks.length,
-          },
+        const embeddingPromises = batch.map(async (chunk, batchIndex) => {
+          const embedding = await this.embeddingService.generateEmbedding(chunk);
+          
+          await this.supabaseService.insertEmbedding({
+            id: `emb_${fileId}_${startIndex + batchIndex}`,
+            file_id: fileId,
+            unit_id: unitId,
+            chunk_text: chunk,
+            chunk_index: startIndex + batchIndex,
+            embedding,
+            metadata: {
+              chunk_size: chunk.length,
+              total_chunks: chunks.length,
+            },
+          });
+          
+          return 1;
         });
         
-        processedChunks++;
+        await Promise.all(embeddingPromises);
+        processedChunks += batch.length;
         
-        // Update job progress
         await this.supabaseService.updateEmbeddingJob(jobId, {
           processed_chunks: processedChunks,
         });
       }
       
-      // Mark job as completed
       await this.supabaseService.updateEmbeddingJob(jobId, {
         status: 'completed',
       });
       
-      // Update file status
       await this.supabaseService.updateFileProcessingStatus(fileId, 'completed');
       
     } catch (error) {
