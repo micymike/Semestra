@@ -1,17 +1,14 @@
-import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
-import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import { NestFactory } from '@nestjs/core';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Enable CORS
-  app.enableCors({
-    origin: ['http://localhost:3000', 'http://localhost:8081', 'exp://192.168.1.100:8081'],
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'],
-    credentials: true,
-  });
+  // CORS disabled - Mobile apps don't need CORS headers
+  // Mobile apps (React Native) don't implement same-origin policy
+  // Removing CORS eliminates unnecessary overhead and complexity
 
   // Global validation pipe
   app.useGlobalPipes(new ValidationPipe({

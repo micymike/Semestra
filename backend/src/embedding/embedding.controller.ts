@@ -10,7 +10,7 @@ class GenerateEmbeddingDto {
 
   @IsOptional()
   @IsString()
-  provider?: 'openai' | 'google' | 'azure' | 'huggingface';
+  provider?: 'huggingface';
 }
 
 class BatchEmbeddingDto {
@@ -20,7 +20,7 @@ class BatchEmbeddingDto {
 
   @IsOptional()
   @IsString()
-  provider?: 'openai' | 'google' | 'azure' | 'huggingface';
+  provider?: 'huggingface';
 }
 
 class SearchEmbeddingDto {
@@ -33,17 +33,17 @@ class SearchEmbeddingDto {
   threshold?: number;
 }
 
-@ApiTags('embeddings')
 @Controller('embeddings')
+@ApiTags('embeddings')
 export class EmbeddingController {
   constructor(private readonly embeddingService: EmbeddingService) {}
 
   @Post('generate')
-  @ApiOperation({ summary: 'Generate embedding for a single text' })
+  @ApiOperation({ summary: 'Generate embedding for single text' })
   @ApiBody({ type: GenerateEmbeddingDto })
   @ApiResponse({ status: 200, description: 'Embedding generated successfully' })
   async generateEmbedding(@Body() generateEmbeddingDto: GenerateEmbeddingDto) {
-    const { text, provider = 'azure' } = generateEmbeddingDto;
+    const { text, provider = 'huggingface' } = generateEmbeddingDto;
     
     const embedding = await this.embeddingService.generateEmbedding(text, provider);
     
@@ -62,7 +62,7 @@ export class EmbeddingController {
   @ApiBody({ type: BatchEmbeddingDto })
   @ApiResponse({ status: 200, description: 'Batch embeddings generated successfully' })
   async generateBatchEmbeddings(@Body() batchEmbeddingDto: BatchEmbeddingDto) {
-    const { texts, provider = 'azure' } = batchEmbeddingDto;
+    const { texts, provider = 'huggingface' } = batchEmbeddingDto;
     
     const embeddings = await this.embeddingService.generateBatchEmbeddings(texts, provider);
     
