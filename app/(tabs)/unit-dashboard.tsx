@@ -1258,6 +1258,7 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         <Text style={styles.unitSub}>Unit Channel</Text>
 
         <Tab.Navigator
+          id="unit-tabs"
           screenOptions={{
             tabBarActiveTintColor: "#10b981",
             tabBarInactiveTintColor: "#3a3a3a",

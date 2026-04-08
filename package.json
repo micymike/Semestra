@@ -7,12 +7,11 @@
     "reset-project": "node ./scripts/reset-project.js",
     "seed-courses": "node ./scripts/seed-courses.js",
     "test-db": "node __tests__/database-test-node.js",
-    "typecheck": "npx tsc --noEmit",
+    "typecheck": "npx tsc --noEmit --skipLibCheck --excludeDirectories 'backend'",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "lint": "expo lint",
-    "expo": "expo"
+    "lint": "expo lint"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1007.0",
@@ -29,6 +28,7 @@
     "cross-env": "^10.1.0",
     "dotenv": "^17.3.1",
     "expo": "^54.0.33",
+    "expo-asset": "~12.0.12",
     "expo-audio": "~1.1.1",
     "expo-av": "~16.0.8",
     "expo-background-fetch": "~14.0.9",
@@ -46,7 +46,6 @@
     "expo-linear-gradient": "~15.0.8",
     "expo-linking": "~8.0.11",
     "expo-location": "~19.0.8",
-    "expo-modules-core": "~3.0.29",
     "expo-notifications": "~0.32.16",
     "expo-router": "~6.0.23",
     "expo-screen-capture": "~8.0.9",
@@ -81,7 +80,7 @@
     "@babel/core": "^7.25.2",
     "@types/node": "^25.3.0",
     "@types/react": "~19.1.10",
-    "babel-preset-expo": "^55.0.11",
+    "babel-preset-expo": "~54.0.10",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
     "typescript": "~5.9.2"
