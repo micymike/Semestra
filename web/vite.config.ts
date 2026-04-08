@@ -9,6 +9,7 @@ export default defineConfig({
     host: '0.0.0.0',
     allowedHosts: [
       'semestra.onrender.com',
+      'semestra.uniconnect-learninghub.co.ke',
       'localhost',
       '127.0.0.1'
     ]
