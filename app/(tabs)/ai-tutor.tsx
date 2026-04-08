@@ -1,6 +1,7 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useOnboarding } from "@/contexts/onboarding-context";
 import { supabase } from "@/lib/supabase-client";
+import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -348,7 +349,7 @@ export default function AITutorScreen({
         courseName: selectedCourse?.name,
         searchScope: ["notifications", "notes", "pdfs", "assignments"],
         conversationHistory,
-        vaultContext: enhancedContext || vaultContext,
+        vaultContext: enhancedContext || vaultAIContext.getContextForAI(),
         query: content,
         ...extraContext,
       };
