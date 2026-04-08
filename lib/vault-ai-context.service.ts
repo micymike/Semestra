@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
-interface VaultNote {
+export interface VaultNote {
   id: string;
   title: string;
   description?: string;
@@ -324,7 +324,7 @@ export class VaultAIContextService {
 
       // Combine chunks into readable content
       return data
-        .map((chunk) => chunk.chunk_text)
+        .map((chunk: any) => chunk.chunk_text)
         .join("\n\n");
     } catch (error) {
       console.error("[VaultAIContext] Error fetching embedded content:", error);
@@ -350,7 +350,7 @@ export class VaultAIContextService {
 
       // Group by file and format
       const fileChunks: Record<string, string[]> = {};
-      data.forEach((chunk) => {
+      data.forEach((chunk: any) => {
         if (!fileChunks[chunk.file_id]) {
           fileChunks[chunk.file_id] = [];
         }

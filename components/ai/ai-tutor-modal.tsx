@@ -16,6 +16,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { enhancedAIContext } from "../../lib/enhanced-ai-context.service";
 
 interface AITutorModalProps {
   isVisible: boolean;
@@ -186,12 +187,24 @@ export function AITutorModal({
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
     try {
+      // Use enhanced AI context with semantic search
+      let enhancedContext = "";
       let extraContext = {};
+
+      try {
+        enhancedContext = await enhancedAIContext.getContextForAI(content, unitId, {
+          useSemanticSearch: true,
+          maxResults: 3,
+        });
+        console.log("[AI Modal] Using enhanced semantic context");
+      } catch (error) {
+        console.error("[AI Modal] Enhanced context failed, using fallback:", error);
+      }
 
       // Check for @ mentions and fetch embedded file content
       const mentionedFiles = userFiles.filter((f) => content.includes(f.label));
       if (mentionedFiles.length > 0) {
-        console.log(`[AI] Found ${mentionedFiles.length} mentioned files`);
+        console.log(`[AI Modal] Found ${mentionedFiles.length} mentioned files`);
         const fileContents: string[] = [];
         
         for (const file of mentionedFiles) {
@@ -203,14 +216,29 @@ export function AITutorModal({
               .eq("id", file.id)
               .single();
             
-            // Get embedded content from document_embeddings
-            const embeddedContent = await vaultAIContext.getEmbeddedContent(file.id);
-            
             if (fileData) {
+              // Use enhanced AI context to process the file
+              const processResult = await enhancedAIContext.processFileForAI(
+                file.id,
+                fileData.title,
+                fileData.file_url || "",
+                unitId || "",
+                fileData.file_type || "application/pdf"
+              );
+
+              let fileContent = "";
+              if (processResult.success && processResult.extractedText) {
+                fileContent = processResult.extractedText;
+              } else {
+                // Fallback to existing embedded content
+                const embeddedContent = await vaultAIContext.getEmbeddedContent(file.id);
+                fileContent = embeddedContent;
+              }
+
               let content = `File: ${fileData.title}\nType: ${fileData.file_type || 'Document'}\nCategory: ${fileData.category}\n`;
               
-              if (embeddedContent && embeddedContent.length > 0) {
-                content += `Content:\n${embeddedContent}\n`;
+              if (fileContent && fileContent.length > 0) {
+                content += `Content:\n${fileContent.substring(0, 2000)}...\n`;
               } else if (fileData.description) {
                 content += `Description: ${fileData.description}\n`;
               } else {
@@ -261,6 +289,7 @@ export function AITutorModal({
         currentUnit: unitId || unitName,
         unitName: unitName,
         searchScope: ["notifications", "notes", "pdfs", "assignments"],
+        vaultContext: enhancedContext || extraContext,
         ...extraContext,
       });
       

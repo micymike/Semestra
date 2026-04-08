@@ -1,6 +1,6 @@
+import { DataCache } from '@/lib/data-cache';
 import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
 import { supabase } from '@/lib/supabase-client';
-import { DataCache } from '@/lib/data-cache';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { User as SupabaseUser } from '@supabase/supabase-js';
 import * as Device from 'expo-device';
@@ -61,7 +61,8 @@ async function forceNotificationPermissionInline(): Promise<void> {
 
   try {
     // First, check current permission status
-    const { status: currentStatus } = await Notifications.getPermissionsAsync();
+    const perms = await Notifications.getPermissionsAsync() as any;
+    const currentStatus = perms.status || perms.granted;
     console.log('📋 Current permission status:', currentStatus);
     
     if (currentStatus === 'granted') {
@@ -82,7 +83,8 @@ async function forceNotificationPermissionInline(): Promise<void> {
             
             try {
               // Request permission
-              const { status } = await Notifications.requestPermissionsAsync();
+              const reqPerms = await Notifications.requestPermissionsAsync() as any;
+              const status = reqPerms.status || reqPerms.granted;
               console.log('📋 Permission request result:', status);
               
               if (status === 'granted') {
@@ -308,24 +310,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setUser, sessionUser);
 
       if (sessionUser) {
-        // Persist the current session tokens
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session) await storeSession(session);
+        // Try to get session for persistence, but don't block UI
+        supabase.auth.getSession().then(({ data: { session } }) => {
+          if (session) storeSession(session);
+        }).catch(console.error);
 
-        // ✅ Unblock UI immediately with cached data
+        // ✅ Unblock UI IMMEDIATELY - don't wait for any async calls
         safeSetState(setLoading, false);
+        safeSetState(setRole, 'student'); // Default role, will be updated in background
 
-        // Fetch actual role from DB (auth metadata is not reliable for role)
-        const { data: userData, error: roleError } = await supabase
-          .from('users')
-          .select('role')
-          .eq('id', sessionUser.id)
-          .maybeSingle();
+        // Fire-and-forget background tasks (no await)
+        (async () => {
+          try {
+            // Fetch actual role from DB
+            const { data: userData, error: roleError } = await supabase
+              .from('users')
+              .select('role')
+              .eq('id', sessionUser.id)
+              .maybeSingle();
 
-        if (roleError) console.error('[Auth] Role fetch error:', roleError);
-        safeSetState(setRole, userData?.role ?? 'student');
+            if (!roleError && userData?.role) {
+              safeSetState(setRole, userData.role);
+            }
+          } catch (e) {
+            console.error('[Auth] Role fetch error:', e);
+          }
+        })();
 
-        // Fire-and-forget background tasks
         runOnboardingCheck(sessionUser.id).catch(console.error);
         registerAndSavePushToken().catch((e: any) =>
           console.warn('[Auth] Push token registration failed (non-blocking):', e?.message || e)
@@ -334,7 +345,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Force notification permission if no token exists
         setTimeout(() => {
           forceNotificationPermissionInline().catch(console.error);
-        }, 3000); // Wait 3 seconds after login
+        }, 3000);
 
         lastHandledUserIdRef.current = sessionUser.id;
       } else {

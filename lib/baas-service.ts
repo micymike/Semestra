@@ -415,6 +415,33 @@ export class BaasService {
       throw error;
     }
   }
+
+  /**
+   * Helper function to determine file category
+   */
+  private static determineFileCategory(filename: string, tags: string[]): string {
+    const name = filename.toLowerCase()
+    const ext = name.split('.').pop() || ''
+
+    // Image files
+    if (['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'svg'].includes(ext)) {
+      return 'REFERENCES'
+    }
+
+    if (name.includes('exam') || name.includes('test') || name.includes('cat')) {
+      return 'CATS'
+    }
+
+    if (name.includes('assignment') || name.includes('homework') || name.includes('project')) {
+      return 'ASSIGNMENTS'
+    }
+
+    if (name.includes('slide') || name.includes('ppt') || name.includes('presentation')) {
+      return 'PAST_PAPERS'
+    }
+
+    return 'NOTES'
+  }
 }
 
 export default BaasService;

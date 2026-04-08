@@ -59,7 +59,8 @@ export default function UnitDashboard() {
   const testPushNotification = async () => {
     try {
       // Request permissions
-      const { status } = await Notifications.requestPermissionsAsync();
+      const perms = await Notifications.requestPermissionsAsync();
+      const status = (perms as any).status || (perms as any).granted;
       if (status !== 'granted') {
         Alert.alert('Permission Denied', 'Failed to get push notification permissions');
         return;
@@ -99,6 +100,7 @@ export default function UnitDashboard() {
       </View>
 
       <Tab.Navigator
+        id="main-tabs"
         screenOptions={{
           tabBarActiveTintColor: colors.primary,
           tabBarInactiveTintColor: colors.textDisabled,
