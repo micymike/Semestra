@@ -49,6 +49,10 @@ const ADDITIONAL_SECTIONS = [
     title: 'Changes to This Policy',
     content: 'We may update this privacy policy from time to time. We will notify you of any material changes by email or by posting a prominent notice on our platform before the changes take effect.',
   },
+  {
+    title: 'Account Deletion',
+    content: 'You can delete your account at any time through the mobile app settings or by contacting us directly. To delete via app: Go to Settings > Account > Delete Account. To delete via email: Send a request to mosesmichael878@gmail.com with "Delete Account" in the subject line. Upon deletion, all your personal data, uploaded documents, and AI conversations will be permanently removed within 30 days, except where required by law to retain certain information.',
+  },
 ]
 
 export default function Privacy() {
