@@ -399,6 +399,15 @@ export class AdminService {
     newRole: 'student' | 'class_rep' | 'lecturer'
   ): Promise<void> {
     try {
+      // If assigning class_rep role, first remove class_rep from others in the same unit
+      if (newRole === 'class_rep') {
+        await supabase
+          .from('unit_enrollments')
+          .update({ role: 'student' })
+          .eq('unit_id', unitId)
+          .eq('role', 'class_rep');
+      }
+
       const { error } = await supabase
         .from('unit_enrollments')
         .update({ role: newRole })

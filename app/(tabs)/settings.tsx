@@ -1,6 +1,8 @@
 import { ClassRepCourseChangeModal } from '@/components/course-change/ClassRepCourseChangeModal';
 import { StudentCourseChangeModal } from '@/components/course-change/StudentCourseChangeModal';
 import { CourseSelectionScreen } from '@/components/onboarding/course-selection-screen';
+import { AdminPanel } from '@/components/admin/AdminPanel';
+import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { useAuth } from '@/contexts/auth-context';
 import { useOnboarding } from '@/contexts/onboarding-context';
 import { AcademicConfigService } from '@/lib/academic-config-service';
@@ -118,6 +120,12 @@ export default function SettingsScreen() {
   const [pendingJoiningYear, setPendingJoiningYear] = useState(new Date().getFullYear());
   const [showStudentChangeModal, setShowStudentChangeModal] = useState(false);
   const [showClassRepChangeModal, setShowClassRepChangeModal] = useState(false);
+
+  // Admin panel state
+  const [showAdminPanel, setShowAdminPanel] = useState(false);
+  const [showClassRepInvite, setShowClassRepInvite] = useState(false);
+  const [selectedUnitId, setSelectedUnitId] = useState<string>('');
+  const [selectedUnitName, setSelectedUnitName] = useState<string>('');
 
   // Selection Modal
   const [selectionVisible, setSelectionVisible] = useState(false);
@@ -342,6 +350,22 @@ export default function SettingsScreen() {
     });
   };
 
+  const handleOpenAdminPanel = () => {
+    // For demo purposes, using a mock unit ID and name
+    // In real implementation, this would come from selected unit context
+    setSelectedUnitId('mock-unit-id');
+    setSelectedUnitName('Current Unit');
+    setShowAdminPanel(true);
+  };
+
+  const handleOpenClassRepInvite = () => {
+    // For demo purposes, using a mock unit ID and name
+    // In real implementation, this would come from selected unit context
+    setSelectedUnitId('mock-unit-id');
+    setSelectedUnitName('Current Unit');
+    setShowClassRepInvite(true);
+  };
+
   return (
     <SafeAreaView style={s.container}>
       {/* Background grid */}
@@ -478,10 +502,24 @@ export default function SettingsScreen() {
           {(userRole === 'class_rep' || userRole === 'admin') && (
             <FadeIn delay={220}>
               <View style={s.section}>
-                <SectionLabel text={userRole === 'class_rep' ? '◈ COHORT MANAGEMENT' : '◧ ADMIN CONTROLS'} />
+                <SectionLabel text={userRole === 'class_rep' ? '◈ CLASS REP CONTROLS' : '◧ ADMIN CONTROLS'} />
                 <Card>
                   {userRole === 'class_rep' && (
                     <>
+                      <SettingRow
+                        glyph="👥"
+                        label="Invite Class Members"
+                        sub="Generate invite codes for classmates"
+                        onPress={handleOpenClassRepInvite}
+                        right={<Text style={s.arrow}>›</Text>}
+                      />
+                      <SettingRow
+                        glyph="⚙️"
+                        label="Manage Unit Members"
+                        sub="Assign roles and manage access"
+                        onPress={handleOpenAdminPanel}
+                        right={<Text style={s.arrow}>›</Text>}
+                      />
                       <SettingRow
                         glyph="⇑"
                         label="Promote Cohort"
@@ -507,14 +545,23 @@ export default function SettingsScreen() {
                     </>
                   )}
                   {userRole === 'admin' && (
-                    <SettingRow
-                      glyph="◫"
-                      label="Manage Groups"
-                      sub="Create subsets (Group A, B...)"
-                      onPress={handleCreateGroup}
-                      right={<Text style={s.arrow}>›</Text>}
-                      last
-                    />
+                    <>
+                      <SettingRow
+                        glyph="⚙️"
+                        label="Admin Panel"
+                        sub="Full administrative controls"
+                        onPress={handleOpenAdminPanel}
+                        right={<Text style={s.arrow}>›</Text>}
+                      />
+                      <SettingRow
+                        glyph="◫"
+                        label="Manage Groups"
+                        sub="Create subsets (Group A, B...)"
+                        onPress={handleCreateGroup}
+                        right={<Text style={s.arrow}>›</Text>}
+                        last
+                      />
+                    </>
                   )}
                 </Card>
               </View>
@@ -727,6 +774,22 @@ export default function SettingsScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Admin Panel */}
+      <AdminPanel
+        visible={showAdminPanel}
+        onClose={() => setShowAdminPanel(false)}
+        unitId={selectedUnitId}
+        unitName={selectedUnitName}
+      />
+
+      {/* Class Rep Invite Modal */}
+      <ClassRepInviteModal
+        visible={showClassRepInvite}
+        onClose={() => setShowClassRepInvite(false)}
+        unitId={selectedUnitId}
+        unitName={selectedUnitName}
+      />
     </SafeAreaView>
   );
 }
