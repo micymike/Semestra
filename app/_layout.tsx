@@ -1,6 +1,5 @@
 import SplashScreen from '@/components/splash-screen';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
-import { OnboardingProvider } from '@/contexts/onboarding-context';
 import { useNotificationHandler } from '@/hooks/use-notification-handler';
 import { DarkTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
@@ -52,9 +51,7 @@ function AppContent() {
 export default function RootLayout() {
   return (
     <AuthProvider>
-      <OnboardingProvider>
-        <AppContent />
-      </OnboardingProvider>
+      <AppContent />
     </AuthProvider>
   );
 }

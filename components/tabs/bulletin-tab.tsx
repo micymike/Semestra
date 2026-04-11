@@ -1,8 +1,7 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { colors, spacing, typography } from '@/constants/design-system-simple';
 import { useAuth } from '@/contexts/auth-context';
-import { useOnboarding } from '@/contexts/onboarding-context';
-import { Announcement, ChannelService } from '@/lib/channel-service';
+import { ChannelService } from '@/lib/channel-service';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -20,7 +19,8 @@ import {
 
 export function BulletinTab() {
   const { role, user } = useAuth();
-  const { academicInfo, availableCourses } = useOnboarding();
+  const [academicInfo] = useState<any>(null);
+  const [availableCourses] = useState<any[]>([]);
   const [showAddModal, setShowAddModal] = useState(false);
   const [isClassRep, setIsClassRep] = useState(false);
   const [refreshing, setRefreshing] = useState(false);

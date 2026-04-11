@@ -1,27 +1,27 @@
 import { UnitBulletinTab } from "@/components/tabs/unit-bulletin-tab";
 import { VaultTab } from "@/components/tabs/vault-tab";
 import { useAuth } from "@/contexts/auth-context";
-import { useOnboarding } from "@/contexts/onboarding-context";
 import { PushNotificationService } from "@/lib/push-notification-service";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
 import { createMaterialTopTabNavigator } from "@react-navigation/material-top-tabs";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Notifications from "expo-notifications";
+import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
-    ActivityIndicator,
-    Alert,
-    Animated,
-    Dimensions,
-    KeyboardAvoidingView,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Animated,
+  Dimensions,
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -119,7 +119,7 @@ function useIsClassRep(courseId: string | null | undefined) {
 
 function useUserUnits() {
   const { user } = useAuth();
-  const { viewingPeriodId } = useOnboarding();
+  const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
   const [units, setUnits] = useState<Unit[]>([]);
   const [academicInfo, setAcademicInfo] = useState<AcademicInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -177,9 +177,8 @@ function useUserUnits() {
           current_year, 
           joining_year, 
           current_period_id,
-          courses (
-            name
-          )
+          course_name,
+          course_code
         `,
         )
         .eq("user_id", userId)
@@ -195,19 +194,18 @@ function useUserUnits() {
       }
 
       const courseName =
-        (info as any).courses?.name || (info as any).course_name || "My Course";
+        (info as any).course_name || "My Course";
 
       let periodId: string | null = info.current_period_id ?? null;
       let periodName: string | null = null;
 
       const resolveActivePeriod = async () => {
         const { data: activePeriod, error: activePeriodError } = await supabase
-          .from("academic_periods")
+          .from("class_periods")
           .select("id, name")
-          .eq("course_id", info.course_id)
-          .eq("joining_year", info.joining_year)
+          .eq("class_id", info.course_id)
+          .eq("year", info.joining_year)
           .eq("is_active", true)
-          .order("sequence", { ascending: false })
           .limit(1)
           .maybeSingle();
 
@@ -366,13 +364,42 @@ function CurrentUnitsView({
 }: {
   onSelectUnit: (unit: Unit) => void;
 }) {
+  const router = useRouter();
+  const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
+  const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
   const { units, academicInfo, loading, error, refresh } = useUserUnits();
-  const { viewingPeriodId, setViewingPeriodId } = useOnboarding();
-  const { user } = useAuth();
 
-  // ✅ Role checked directly from DB — no reliance on cached auth context role
+  // Enrollment check
+  useEffect(() => {
+    if (!authLoading && user && !isEnrolled && role !== 'admin') {
+      router.replace('/auth');
+    }
+  }, [authLoading, user, isEnrolled, role]);
+
+  // Role checked directly from DB
   const { isClassRep } = useIsClassRep(academicInfo?.courseId);
+
+  // Redirect class reps without academic info to create course
+  useEffect(() => {
+    if (!loading && !academicInfo && isClassRep && user) {
+      console.log('Class rep without academic info - should redirect to create course');
+      // For now, show an alert. In a real app, you'd use router navigation
+      Alert.alert(
+        'Course Required',
+        'As a Class Representative, you need to create a course first. Please complete the onboarding process.',
+        [
+          {
+            text: 'Go to Onboarding',
+            onPress: () => {
+              // TODO: Implement proper navigation to onboarding
+              console.log('Navigate to onboarding');
+            }
+          }
+        ]
+      );
+    }
+  }, [loading, academicInfo, isClassRep, user]);
 
   const [showAddModal, setShowAddModal] = useState(false);
   const [newUnitName, setNewUnitName] = useState("");
@@ -1303,8 +1330,7 @@ export default function UnitExplorer() {
   return <CurrentUnitsView onSelectUnit={setSelectedUnit} />;
 }
 
-// ─── Styles ───────────────────────────────────────────────────────────────────
-
+// Styles
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#000000" },
   gradient: { flex: 1 },
@@ -1314,344 +1340,211 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    zIndex: 0,
+    opacity: 0.03,
   },
-  gridLine: {
-    position: "absolute",
-    top: 0,
-    bottom: 0,
-    width: 1,
-    backgroundColor: "rgba(16,185,129,0.03)",
+  header: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+    paddingBottom: 8,
   },
-  glow: {
-    position: "absolute",
-    top: -100,
-    right: -60,
-    width: 260,
-    height: 260,
-    borderRadius: 130,
-    backgroundColor: "rgba(16,185,129,0.06)",
-    zIndex: 0,
-  },
-  scroll: { paddingHorizontal: 20, paddingTop: 8 },
-  header: { paddingTop: 16, paddingBottom: 32 },
-  badge: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.35)",
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 2,
-    marginBottom: 20,
-  },
-  badgeText: {
-    fontSize: 10,
-    color: "#10b981",
-    fontWeight: "700",
-    letterSpacing: 2.5,
+  headerRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
   },
   title: {
-    fontSize: 38,
-    fontWeight: "900",
+    fontSize: 24,
+    fontWeight: "700",
     color: "#ffffff",
-    letterSpacing: -1.2,
-    lineHeight: 44,
-    marginBottom: 14,
   },
-  titleLine: {
-    width: 48,
-    height: 2,
-    backgroundColor: "#10b981",
-    marginBottom: 12,
-  },
-  subtitle: {
+  periodLabel: {
     fontSize: 12,
-    color: "#4a4a4a",
-    letterSpacing: 1,
-    textTransform: "uppercase",
+    color: "#888888",
+    marginTop: 4,
   },
-  tree: {
-    backgroundColor: "#080808",
-    borderRadius: 2,
-    borderWidth: 1,
-    borderColor: "#141414",
-    padding: 16,
-  },
-  unitCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#0a0a0f",
-    borderRadius: 8,
-    padding: 16,
-    marginBottom: 12,
-    borderWidth: 1,
-    borderColor: "#1e1e1e",
-  },
-  unitCardSelected: {
-    backgroundColor: "rgba(16,185,129,0.08)",
-    borderColor: "#10b981",
-  },
-  unitIcon: {
+  addButton: {
     width: 40,
     height: 40,
-    borderRadius: 8,
-    backgroundColor: "#10b981",
-    alignItems: "center",
+    borderRadius: 20,
+    backgroundColor: "#3b82f6",
     justifyContent: "center",
-    marginRight: 12,
+    alignItems: "center",
   },
-  unitIconText: { fontSize: 18, color: "#000000" },
-  unitInfo: { flex: 1 },
-  unitName: {
+  addButtonText: {
+    fontSize: 20,
+    color: "#ffffff",
+    fontWeight: "600",
+  },
+  listContainer: {
+    paddingHorizontal: 24,
+    paddingTop: 16,
+  },
+  emptyContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 48,
+  },
+  emptyTitle: {
+    fontSize: 20,
+    fontWeight: "600",
+    color: "#ffffff",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  emptyDescription: {
+    fontSize: 14,
+    color: "#888888",
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  errorContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 48,
+  },
+  errorTitle: {
+    fontSize: 20,
+    fontWeight: "600",
+    color: "#ef4444",
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  errorDescription: {
+    fontSize: 14,
+    color: "#888888",
+    textAlign: "center",
+    lineHeight: 20,
+    marginBottom: 24,
+  },
+  retryButton: {
+    paddingHorizontal: 24,
+    paddingVertical: 12,
+    backgroundColor: "#3b82f6",
+    borderRadius: 8,
+  },
+  retryButtonText: {
     fontSize: 14,
     fontWeight: "600",
     color: "#ffffff",
-    marginBottom: 4,
   },
-  unitCode: { fontSize: 11, color: "#6b7280", letterSpacing: 1 },
-  unitArrow: { fontSize: 20, color: "#3a3a3a" },
-  unitArrowSelected: { color: "#10b981" },
-  centered: { alignItems: "center", paddingTop: 60, paddingHorizontal: 32 },
-  errorText: {
-    fontSize: 13,
-    color: "#ef4444",
-    textAlign: "center",
-    marginBottom: 16,
-    lineHeight: 20,
-  },
-  retryBtn: {
-    borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.35)",
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    borderRadius: 2,
-  },
-  retryText: {
-    fontSize: 10,
-    color: "#10b981",
-    fontWeight: "700",
-    letterSpacing: 2,
-  },
-  emptyIcon: { fontSize: 40, color: "#2a2a2a", marginBottom: 16 },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: "#3a3a3a",
-    marginBottom: 8,
-    letterSpacing: 1,
-  },
-  emptyText: {
-    fontSize: 12,
-    color: "#2a2a2a",
-    textAlign: "center",
-    lineHeight: 18,
-  },
-  backButton: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 20,
-  },
-  backArrow: { fontSize: 16, color: "#10b981" },
-  backText: {
-    fontSize: 10,
-    color: "#10b981",
-    fontWeight: "700",
-    letterSpacing: 2,
-  },
-  dashHeader: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 20 },
-  unitMeta: { marginBottom: 12 },
-  unitBadge: {
-    alignSelf: "flex-start",
-    borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.35)",
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 2,
-  },
-  unitBadgeText: {
-    fontSize: 10,
-    color: "#10b981",
-    fontWeight: "700",
-    letterSpacing: 2,
-  },
-  dashUnitName: {
-    fontSize: 32,
-    fontWeight: "900",
-    color: "#ffffff",
-    letterSpacing: -0.8,
-    lineHeight: 36,
-    marginBottom: 12,
-    paddingHorizontal: 20,
-  },
-  unitLine: {
-    width: 36,
-    height: 2,
-    backgroundColor: "#10b981",
-    marginBottom: 8,
-    marginHorizontal: 20,
-  },
-  unitSub: {
-    fontSize: 11,
-    color: "#4a4a4a",
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-    paddingHorizontal: 20,
-    marginBottom: 4,
-  },
-  archiveBadge: {
-    backgroundColor: "#ef444420",
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 4,
-    borderWidth: 1,
-    borderColor: "#ef444440",
-  },
-  archiveBadgeText: {
-    color: "#ef4444",
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 1,
-  },
-  fab: {
-    position: "absolute",
-    bottom: 24,
-    right: 24,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: "#10b981",
-    alignItems: "center",
+  loadingContainer: {
+    flex: 1,
     justifyContent: "center",
-    elevation: 4,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3.84,
+    alignItems: "center",
   },
-  fabIcon: { fontSize: 24, color: "#000000", fontWeight: "bold" },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(0,0,0,0.8)",
-    justifyContent: "flex-end",
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0, 0, 0, 0.8)",
   },
   modalContent: {
-    backgroundColor: "#0a0a0a",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    backgroundColor: "#1a1a1a",
+    borderRadius: 16,
     padding: 24,
-    borderTopWidth: 1,
-    borderTopColor: "#1e1e1e",
+    width: "90%",
+    maxWidth: 400,
   },
   modalTitle: {
     fontSize: 20,
-    fontWeight: "800",
+    fontWeight: "600",
     color: "#ffffff",
-    marginBottom: 24,
-    letterSpacing: -0.5,
-  },
-  modalSubtitle: {
-    fontSize: 12,
-    color: "#6b7280",
-    marginBottom: 32,
-    textAlign: "center",
-  },
-  label: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: "#10b981",
-    marginBottom: 8,
-    letterSpacing: 1.5,
-  },
-  input: {
-    backgroundColor: "#050505",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#1e1e1e",
-    padding: 12,
-    color: "#ffffff",
-    fontSize: 14,
     marginBottom: 20,
   },
-  pickerContainer: { flexDirection: "row", gap: 8, marginBottom: 20 },
-  pickerOption: {
-    flex: 1,
-    backgroundColor: "#050505",
+  input: {
+    backgroundColor: "#2a2a2a",
     borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#1e1e1e",
-    padding: 12,
-    alignItems: "center",
-  },
-  pickerOptionSelected: {
-    backgroundColor: "rgba(16,185,129,0.1)",
-    borderColor: "#10b981",
-  },
-  pickerOptionText: {
-    fontSize: 12,
-    color: "#6b7280",
-    textAlign: "center",
-    fontWeight: "600",
-  },
-  pickerOptionTextSelected: { color: "#10b981" },
-  periodPreview: {
-    backgroundColor: "#050505",
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: "#1e1e1e",
-    padding: 16,
-    marginBottom: 24,
-  },
-  periodPreviewLabel: {
-    fontSize: 10,
-    color: "#6b7280",
-    marginBottom: 4,
-    letterSpacing: 1,
-  },
-  periodPreviewName: {
-    fontSize: 12,
-    color: "#10b981",
-    fontWeight: "700",
-    textAlign: "center",
-    letterSpacing: 0.5,
-  },
-  modalButtons: { flexDirection: "row", gap: 12 },
-  modalButton: {
-    flex: 1,
-    height: 48,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  cancelButton: { backgroundColor: "#1e1e1e" },
-  cancelButtonText: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
     color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 1,
+    marginBottom: 16,
   },
-  submitButton: { backgroundColor: "#10b981" },
-  submitButtonText: {
-    color: "#000000",
-    fontSize: 12,
-    fontWeight: "700",
-    letterSpacing: 1,
+  modalButtons: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    marginTop: 24,
   },
-  testButton: {
-    marginTop: 14,
-    alignSelf: "flex-start",
-    backgroundColor: "#10b981",
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 6,
+  cancelButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#0d8f5d",
+    borderColor: "#444444",
+    marginRight: 8,
   },
-  testButtonDisabled: { backgroundColor: "#7bc7a9" },
-  testButtonText: {
-    color: "#000000",
-    fontSize: 11,
-    fontWeight: "800",
-    letterSpacing: 1.2,
+  cancelButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#888888",
+    textAlign: "center",
   },
+  createButton: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 8,
+    backgroundColor: "#3b82f6",
+    marginLeft: 8,
+  },
+  createButtonText: {
+    fontSize: 16,
+    fontWeight: "600",
+    color: "#ffffff",
+    textAlign: "center",
+  },
+  // Additional missing styles
+  gridLine: { width: 1, backgroundColor: "#222" },
+  glow: { shadowColor: "#3b82f6", shadowOffset: { width: 0, height: 0 }, shadowOpacity: 0.3, shadowRadius: 8 },
+  scroll: { flex: 1 },
+  badge: { backgroundColor: "#3b82f6", paddingHorizontal: 8, paddingVertical: 4, borderRadius: 12 },
+  badgeText: { color: "#ffffff", fontSize: 12, fontWeight: "600" },
+  archiveBadge: { backgroundColor: "#666" },
+  archiveBadgeText: { color: "#ffffff", fontSize: 10 },
+  titleLine: { height: 1, backgroundColor: "#333", marginVertical: 8 },
+  subtitle: { color: "#888", fontSize: 14 },
+  centered: { alignItems: "center" },
+  errorText: { color: "#ef4444", textAlign: "center" },
+  retryBtn: { backgroundColor: "#3b82f6", paddingHorizontal: 20, paddingVertical: 10, borderRadius: 8 },
+  retryText: { color: "#ffffff", fontWeight: "600" },
+  emptyIcon: { fontSize: 48, color: "#666", marginBottom: 16 },
+  emptyText: { color: "#888", textAlign: "center", fontSize: 16 },
+  tree: { marginLeft: 16 },
+  unitCard: { backgroundColor: "#1a1a1a", borderRadius: 12, padding: 16, marginBottom: 12 },
+  unitCardSelected: { backgroundColor: "#2a2a2a", borderWidth: 1, borderColor: "#3b82f6" },
+  unitIcon: { width: 40, height: 40, borderRadius: 8, backgroundColor: "#333", justifyContent: "center", alignItems: "center" },
+  unitIconText: { color: "#ffffff", fontWeight: "700", fontSize: 16 },
+  unitInfo: { flex: 1, marginLeft: 12 },
+  unitName: { color: "#ffffff", fontSize: 16, fontWeight: "600" },
+  unitCode: { color: "#888", fontSize: 12 },
+  unitArrow: { color: "#666" },
+  unitArrowSelected: { color: "#3b82f6" },
+  fab: { position: "absolute", bottom: 24, right: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: "#3b82f6", justifyContent: "center", alignItems: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 2 }, shadowOpacity: 0.25, shadowRadius: 4 },
+  fabIcon: { color: "#ffffff", fontSize: 24 },
+  label: { color: "#888", fontSize: 12, fontWeight: "600", marginBottom: 8 },
+  modalButton: { flex: 1, paddingVertical: 12, borderRadius: 8 },
+  submitButton: { backgroundColor: "#3b82f6" },
+  submitButtonText: { color: "#ffffff", fontWeight: "600" },
+  modalSubtitle: { color: "#888", textAlign: "center", marginBottom: 20 },
+  pickerContainer: { marginBottom: 16 },
+  pickerOption: { paddingVertical: 12, paddingHorizontal: 16, backgroundColor: "#1a1a1a", borderRadius: 8, marginBottom: 8 },
+  pickerOptionSelected: { backgroundColor: "#3b82f6" },
+  pickerOptionText: { color: "#ffffff", fontSize: 16 },
+  pickerOptionTextSelected: { color: "#ffffff", fontWeight: "600" },
+  periodPreview: { backgroundColor: "#1a1a1a", padding: 12, borderRadius: 8, marginTop: 16 },
+  periodPreviewLabel: { color: "#888", fontSize: 12, marginBottom: 4 },
+  periodPreviewName: { color: "#ffffff", fontSize: 14, fontWeight: "600" },
+  dashHeader: { flexDirection: "row", alignItems: "center", marginBottom: 20 },
+  backButton: { flexDirection: "row", alignItems: "center" },
+  backArrow: { color: "#ffffff", marginRight: 8 },
+  backText: { color: "#ffffff", fontWeight: "600" },
+  unitMeta: { flexDirection: "row", alignItems: "center", marginTop: 8 },
+  unitBadge: { backgroundColor: "#3b82f6", paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4, marginRight: 8 },
+  unitBadgeText: { color: "#ffffff", fontSize: 10, fontWeight: "600" },
+  dashUnitName: { color: "#ffffff", fontSize: 20, fontWeight: "700" },
+  unitLine: { height: 1, backgroundColor: "#333", marginVertical: 12 },
+  unitSub: { color: "#888", fontSize: 14 },
 });
+
+

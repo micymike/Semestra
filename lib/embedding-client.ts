@@ -72,6 +72,12 @@ export interface SimilarityResponse {
  * Provides methods to interact with embedding endpoints
  */
 export class EmbeddingClient {
+  private baseUrl: string;
+
+  constructor(baseUrl?: string) {
+    this.baseUrl = baseUrl || process.env.EXPO_PUBLIC_BACKEND_URL || '';
+  }
+
   /**
    * Generate embedding for a single text
    */

@@ -104,9 +104,27 @@ export const storage = {
 
   async clearAll(): Promise<void> {
     try {
-      await AsyncStorage.multiRemove(Object.values(STORAGE_KEYS));
+      const keys = Object.values(STORAGE_KEYS);
+      await AsyncStorage.multiRemove(keys);
+      console.log('All storage data cleared');
     } catch (error) {
       console.error('Error clearing storage:', error);
+    }
+  },
+
+  async clearCache(): Promise<void> {
+    try {
+      // Clear specific cache keys
+      const cacheKeys = [
+        '@cache_home_data',
+        '@cache_units_data',
+        '@cache_classes_data',
+        '@cache_user_data'
+      ];
+      await AsyncStorage.multiRemove(cacheKeys);
+      console.log('Cache data cleared:', cacheKeys);
+    } catch (error) {
+      console.error('Error clearing cache:', error);
     }
   },
 };
