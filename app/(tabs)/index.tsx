@@ -1,8 +1,9 @@
-import { useOnboarding } from '@/contexts/onboarding-context';
-import HomeDataService, { HomeData } from '@/lib/home-data-service';
-import { useDataWithCache } from '@/lib/use-data-with-cache';
+import { useAuth } from '@/contexts/auth-context';
+import HomeDataService from '@/lib/home-data-service';
 import { SupabaseHelper } from '@/lib/supabase-client';
+import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -75,10 +76,33 @@ function PulsingDot() {
 }
 
 export default function HomeScreen() {
-  const { selectedCourse, refreshCourse, switchCourse, availableCourses, academicInfo } = useOnboarding();
+  const { user, role, isEnrolled, loading: authLoading } = useAuth();
+  const router = useRouter();
+
+  // Simplified state for invite code flow
+  const [selectedCourse, setSelectedCourse] = useState<any>(null);
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
+  const [availableCourses, setAvailableCourses] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [showCourseSwitcher, setShowCourseSwitcher] = useState(false);
   const unsubscribeRef = useRef<(() => void) | null>(null);
+
+  // Enrollment check
+  useEffect(() => {
+    if (!authLoading && user && !isEnrolled && role !== 'admin') {
+      router.replace('/auth');
+    }
+  }, [authLoading, user, isEnrolled, role]);
+
+  // Simplified functions
+  const refreshCourse = () => {
+    console.log('Course refresh requested');
+  };
+
+  const switchCourse = (course: any) => {
+    setSelectedCourse(course);
+    setShowCourseSwitcher(false);
+  };
 
   // Cache-first data loading: shows cached data immediately, syncs fresh data in background
   const { data: homeData, loading } = useDataWithCache({
@@ -205,14 +229,14 @@ export default function HomeScreen() {
                     </TouchableOpacity>
                   </View>
                   <Text style={styles.courseName}>
-                    {selectedCourse.name}
+                    {selectedCourse?.name || 'No Course Selected'}
                   </Text>
                   <View style={styles.courseDivider} />
                   <Text style={styles.courseFaculty}>
-                    {selectedCourse.faculty}
+                    {selectedCourse?.faculty || 'Faculty'}
                   </Text>
                   <Text style={styles.courseDepartment}>
-                    {selectedCourse.department}
+                    {selectedCourse?.department || 'Department'}
                   </Text>
                   {homeData?.enrolledUnits && homeData.enrolledUnits.length > 0 && (
                     <View style={styles.unitsInfo}>
@@ -309,7 +333,7 @@ export default function HomeScreen() {
                     selectedCourse?.id === course.id && styles.selectedCourseOption
                   ]}
                   onPress={() => {
-                    switchCourse(course.id, new Date().getFullYear());
+                    switchCourse(course);
                     setShowCourseSwitcher(false);
                   }}
                 >

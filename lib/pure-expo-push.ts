@@ -11,12 +11,12 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
   }
 
   try {
-    const { status: existingStatus } = await Notifications.getPermissionsAsync();
-    let finalStatus = existingStatus;
+    const existingPerms = await Notifications.getPermissionsAsync() as any;
+    let finalStatus = existingPerms.status || existingPerms.granted;
     
-    if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
-      finalStatus = status;
+    if (finalStatus !== 'granted') {
+      const reqPerms = await Notifications.requestPermissionsAsync() as any;
+      finalStatus = reqPerms.status || reqPerms.granted;
     }
     
     if (finalStatus !== 'granted') {

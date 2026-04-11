@@ -269,8 +269,12 @@ export class AdminService {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) throw new Error('User not authenticated');
 
-      // Generate random code
-      const code = Math.random().toString(36).substring(2, 10).toUpperCase();
+      // Generate 4-character permutation code
+      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      let code = '';
+      for (let i = 0; i < 4; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
       const expiresAt = new Date(Date.now() + expiresHours * 60 * 60 * 1000).toISOString();
 
       const { data, error } = await supabase
@@ -556,6 +560,91 @@ export class AdminService {
     } catch (error) {
       console.error('Update file error:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Join a unit using invite code
+   */
+  static async joinUnitWithCode(code: string): Promise<{ success: boolean; unitName?: string; error?: string }> {
+    try {
+      const user = await SupabaseHelper.getCurrentUser();
+      if (!user) throw new Error('User not authenticated');
+
+      // Find active invite code
+      const { data: inviteData, error } = await supabase
+        .from('invite_codes')
+        .select(`
+          unit_id,
+          code,
+          max_uses,
+          uses_count,
+          expires_at,
+          units!inner (
+            name
+          )
+        `)
+        .eq('code', code.toUpperCase())
+        .eq('is_active', true)
+        .single();
+
+      if (error || !inviteData) {
+        return { success: false, error: 'Invalid or expired invite code' };
+      }
+
+      // Check if code has expired
+      if (inviteData.expires_at && new Date(inviteData.expires_at) < new Date()) {
+        return { success: false, error: 'Invite code has expired' };
+      }
+
+      // Check if code has reached max uses
+      if (inviteData.uses_count >= inviteData.max_uses) {
+        return { success: false, error: 'Invite code has reached maximum uses' };
+      }
+
+      // Check if user is already enrolled in this unit
+      const { data: existingEnrollment } = await supabase
+        .from('enrollments')
+        .select('*')
+        .eq('user_id', user.id)
+        .eq('unit_id', inviteData.unit_id)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (existingEnrollment) {
+        return { success: false, error: 'You are already enrolled in this unit' };
+      }
+
+      // Enroll user in the unit
+      const { error: enrollmentError } = await supabase
+        .from('enrollments')
+        .insert({
+          user_id: user.id,
+          unit_id: inviteData.unit_id,
+          role: 'student',
+          is_active: true,
+          enrolled_at: new Date().toISOString(),
+        });
+
+      if (enrollmentError) {
+        console.error('Enrollment error:', enrollmentError);
+        return { success: false, error: 'Failed to enroll in unit' };
+      }
+
+      // Increment usage count
+      await supabase
+        .from('invite_codes')
+        .update({ uses_count: inviteData.uses_count + 1 })
+        .eq('id', (inviteData as any).id);
+
+      return {
+        success: true,
+        unitName: (inviteData as any).units?.name || 'Unknown Unit',
+        error: undefined
+      };
+    } catch (error: any) {
+      console.error('Join unit error:', error);
+      return { success: false, error: 'Failed to join unit. Please try again.' };
     }
   }
 

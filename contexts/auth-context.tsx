@@ -1,5 +1,3 @@
-import { DataCache } from '@/lib/data-cache';
-import { OnboardingService, OnboardingStep } from '@/lib/onboarding-service';
 import { supabase } from '@/lib/supabase-client';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { User as SupabaseUser } from '@supabase/supabase-js';
@@ -7,14 +5,14 @@ import * as Device from 'expo-device';
 import * as ExpoLinking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import {
-  createContext,
-  ReactNode,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
+    createContext,
+    ReactNode,
+    useCallback,
+    useContext,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
 } from 'react';
 import { Alert, Linking, Platform } from 'react-native';
 import Loader from '../components/ui/SemestraLoader';
@@ -22,28 +20,28 @@ import { registerAndSavePushToken } from '../lib/notification-service';
 
 // Manual token generation function
 async function generateTokenManually(): Promise<void> {
-  console.log('🔧 Manually generating push token...');
+  console.log('Manually generating push token...');
   
   try {
     const token = await registerAndSavePushToken();
     
     if (token) {
       Alert.alert(
-        '🎉 Token Generated!',
+        'Token Generated!',
         `Push token created successfully!\n\nToken: ${token.substring(0, 30)}...\n\nYou should now receive push notifications.`,
         [{ text: 'OK' }]
       );
     } else {
       Alert.alert(
-        '❌ Token Generation Failed',
-        'Could not generate push token. Please check:\n\n• App is running on physical device\n• Permission is granted\n• Network connection is stable\n\nTry restarting the app.',
+        'Token Generation Failed',
+        'Could not generate push token. Please check:\n\n- App is running on physical device\n- Permission is granted\n- Network connection is stable\n\nTry restarting the app.',
         [{ text: 'OK' }]
       );
     }
   } catch (error: any) {
-    console.error('❌ Manual token generation error:', error);
+    console.error('Manual token generation error:', error);
     Alert.alert(
-      '❌ Error',
+      'Error',
       `Failed to generate token: ${error.message}`,
       [{ text: 'OK' }]
     );
@@ -52,10 +50,10 @@ async function generateTokenManually(): Promise<void> {
 
 // Inline permission forcing function to avoid import issues
 async function forceNotificationPermissionInline(): Promise<void> {
-  console.log('🔔 Forcing notification permission check...');
+  console.log('Forcing notification permission check...');
   
   if (!Device.isDevice) {
-    Alert.alert('❌ Device Check', 'Push notifications only work on physical devices, not simulators.');
+    Alert.alert('Device Check', 'Push notifications only work on physical devices, not simulators.');
     return;
   }
 
@@ -63,32 +61,32 @@ async function forceNotificationPermissionInline(): Promise<void> {
     // First, check current permission status
     const perms = await Notifications.getPermissionsAsync() as any;
     const currentStatus = perms.status || perms.granted;
-    console.log('📋 Current permission status:', currentStatus);
+    console.log('Current permission status:', currentStatus);
     
     if (currentStatus === 'granted') {
-      console.log('✅ Permission already granted!');
+      console.log('Permission already granted!');
       await registerAndSavePushToken();
       return;
     }
     
     // Show user-friendly permission request
     Alert.alert(
-      '🔔 Enable Notifications',
+      'Enable Notifications',
       'Semestra needs permission to send you push notifications for important updates like new documents, announcements, and reminders.',
       [
         {
           text: 'Enable Notifications',
           onPress: async () => {
-            console.log('📱 User requested permission...');
+            console.log('User requested permission...');
             
             try {
               // Request permission
               const reqPerms = await Notifications.requestPermissionsAsync() as any;
               const status = reqPerms.status || reqPerms.granted;
-              console.log('📋 Permission request result:', status);
+              console.log('Permission request result:', status);
               
               if (status === 'granted') {
-                Alert.alert('✅ Success!', 'Notifications enabled. You will receive important updates.');
+                Alert.alert('Success!', 'Notifications enabled. You will receive important updates.');
                 
                 // Set up Android channel
                 if (Platform.OS === 'android') {
@@ -106,13 +104,13 @@ async function forceNotificationPermissionInline(): Promise<void> {
                 
                 if (token) {
                   Alert.alert(
-                    '🎉 All Set!', 
+                    'All Set!', 
                     `Push notifications are now enabled!\n\nToken: ${token.substring(0, 20)}...`,
                     [{ text: 'OK' }]
                   );
                 } else {
                   Alert.alert(
-                    '⚠️ Almost There!', 
+                    'Almost There!', 
                     'Permission granted but token registration failed. Try generating manually.',
                     [
                       { text: 'Generate Token', onPress: () => generateTokenManually() },
@@ -123,26 +121,25 @@ async function forceNotificationPermissionInline(): Promise<void> {
                 
               } else if (status === 'denied') {
                 Alert.alert(
-                  '❌ Permission Denied', 
+                  'Permission Denied', 
                   'You denied notification permission. You can enable it in Settings > Notifications > Semestra.',
                   [{ text: 'Go to Settings', onPress: () => {
-                    // Open app settings (you might need a library for this)
-                    console.log('📱 Opening app settings...');
+                    console.log('Opening app settings...');
                   }}]
                 );
                 
               } else {
                 Alert.alert(
-                  '⚠️ Unknown Status', 
+                  'Unknown Status', 
                   `Permission status: ${status}. Try restarting the app.`,
                   [{ text: 'OK' }]
                 );
               }
               
             } catch (error: any) {
-              console.error('❌ Permission request error:', error);
+              console.error('Permission request error:', error);
               Alert.alert(
-                '❌ Error', 
+                'Error', 
                 `Failed to request permission: ${error.message}`,
                 [{ text: 'OK' }]
               );
@@ -156,9 +153,9 @@ async function forceNotificationPermissionInline(): Promise<void> {
         {
           text: 'Maybe Later',
           onPress: () => {
-            console.log('📱 User chose to enable later');
+            console.log('User chose to enable later');
             Alert.alert(
-              '⏰ Reminder', 
+              'Reminder', 
               'You can enable notifications anytime in Settings > Notifications > Semestra.',
               [{ text: 'OK' }]
             );
@@ -170,9 +167,9 @@ async function forceNotificationPermissionInline(): Promise<void> {
     );
     
   } catch (error: any) {
-    console.error('❌ Force permission error:', error);
+    console.error('Force permission error:', error);
     Alert.alert(
-      '❌ Error', 
+      'Error', 
       `Failed to check permissions: ${error.message}`,
       [{ text: 'OK' }]
     );
@@ -181,18 +178,25 @@ async function forceNotificationPermissionInline(): Promise<void> {
 
 interface AuthContextType {
   user: SupabaseUser | null;
-  role: string | null;
   loading: boolean;
-  onboardingLoading: boolean;
+  session: any;
   requiresOnboarding: boolean;
-  onboardingStep: OnboardingStep;
-  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
-  signUp: (email: string, password: string, fullName?: string) => Promise<{ success: boolean; error?: string }>;
-  signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
-  signOut: () => Promise<void>;
   checkOnboardingStatus: () => Promise<void>;
   markOnboardingComplete: () => void;
+  completeOnboarding: (studentInfo?: any) => Promise<void>;
   refreshSession: () => Promise<boolean>;
+  signOut: () => Promise<void>;
+  signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
+  requestNotificationPermission: () => Promise<boolean>;
+  forceNotificationPermissionInline: () => Promise<void>;
+  role: 'student' | 'lecturer' | 'class_rep' | 'admin';
+  refreshUser: () => Promise<void>;
+  isEnrolled: boolean;
+  selectedCourse: any;
+  academicInfo: any;
+  viewingPeriodId: string | null;
+  setViewingPeriodId: (id: string | null) => void;
+  needsAcademicSetup: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -201,22 +205,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [onboardingLoading, setOnboardingLoading] = useState(false);
   const [requiresOnboarding, setRequiresOnboarding] = useState(false);
-  const [onboardingStep, setOnboardingStep] = useState<OnboardingStep>(OnboardingStep.WELCOME);
+  const [isEnrolled, setIsEnrolled] = useState(false);
 
   const mountedRef = useRef(true);
-  const checkingOnboardingRef = useRef(false);
   const processingOAuthRef = useRef(false);
-  const initialLoadDoneRef = useRef(false);
-
-  // ─── Deduplication refs ────────────────────────────────────────────────────
-  // lastHandledUserIdRef: tracks which user ID was last fully processed.
-  //   TOKEN_REFRESHED for the same user is a no-op (just a token rotation).
-  //   Reset to null on sign-out so next sign-in always runs fully.
-  // isHandlingAuthRef: mutex — drops concurrent calls while one is in flight.
   const lastHandledUserIdRef = useRef<string | null>(null);
   const isHandlingAuthRef = useRef(false);
+  const initialLoadDoneRef = useRef(false);
 
   const safeSetState = useCallback((setter: any, value: any) => {
     if (mountedRef.current) setter(value);
@@ -226,7 +222,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await AsyncStorage.setItem('@supabase_session', JSON.stringify(session));
     } catch (error) {
-      console.error('[Auth] Failed to store session:', error);
+      console.error('Failed to store session:', error);
     }
   };
 
@@ -235,7 +231,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const stored = await AsyncStorage.getItem('@supabase_session');
       if (stored) return JSON.parse(stored);
     } catch (error) {
-      console.error('[Auth] Failed to retrieve stored session:', error);
+      console.error('Failed to retrieve stored session:', error);
     }
     return null;
   };
@@ -244,61 +240,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await AsyncStorage.removeItem('@supabase_session');
     } catch (error) {
-      console.error('[Auth] Failed to clear stored session:', error);
+      console.error('Failed to clear stored session:', error);
     }
   };
 
-  const runOnboardingCheck = useCallback(async (userId: string) => {
-    if (checkingOnboardingRef.current) return;
-    checkingOnboardingRef.current = true;
-    safeSetState(setOnboardingLoading, true);
-    try {
-      const status = await OnboardingService.checkOnboardingStatus(userId);
-      safeSetState(setRequiresOnboarding, !status.hasCompletedOnboarding);
-      safeSetState(setOnboardingStep, status.currentStep);
-    } catch (error) {
-      console.error('[Auth] Onboarding check error:', error);
-      safeSetState(setRequiresOnboarding, true);
-    } finally {
-      safeSetState(setOnboardingLoading, false);
-      checkingOnboardingRef.current = false;
-    }
-  }, [safeSetState]);
-
   /**
    * Central auth state updater.
-   *
-   * WHY THE LOCK EXISTS:
-   * Supabase fires INITIAL_SESSION immediately on startup, then TOKEN_REFRESHED
-   * right after (it refreshes the stored token in the background). Without a lock
-   * both events call handleAuthChange concurrently — each doing a DB query,
-   * onboarding check, and push token registration. This causes a race that
-   * consistently hits the 10s loading timeout on Android.
-   *
-   * The fix: isHandlingAuthRef drops concurrent calls. lastHandledUserIdRef
-   * drops duplicate calls for the same user (TOKEN_REFRESHED after INITIAL_SESSION).
-   * forceReprocess=true bypasses deduplication for fresh logins and OAuth callbacks.
    */
   const handleAuthChange = useCallback(async (
     sessionUser: SupabaseUser | null,
     source = 'unknown',
     forceReprocess = false,
   ) => {
-    // Skip duplicate events for the same user
+    // Skip duplicate events for same user
     if (!forceReprocess && sessionUser && sessionUser.id === lastHandledUserIdRef.current) {
-      console.log(`[Auth] Skipping duplicate event (${source}) for:`, sessionUser.email);
+      console.log(`Skipping duplicate event (${source}) for:`, sessionUser.email);
       safeSetState(setLoading, false);
       return;
     }
 
-    // Drop concurrent calls — mutex
+    // Drop concurrent calls - mutex
     if (isHandlingAuthRef.current) {
-      console.log(`[Auth] Already handling, dropping (${source})`);
+      console.log(`Already handling, dropping (${source})`);
       return;
     }
 
     isHandlingAuthRef.current = true;
-    console.log(`[Auth] Processing (${source}):`, sessionUser?.email ?? 'signed out');
+    console.log(`Processing (${source}):`, sessionUser?.email ?? 'signed out');
 
     // Safety check: ensure we're still mounted before any async work
     if (!mountedRef.current) {
@@ -310,16 +278,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setUser, sessionUser);
 
       if (sessionUser) {
-        // Try to get session for persistence, but don't block UI
+        // Store session for persistence
         supabase.auth.getSession().then(({ data: { session } }) => {
-          if (session) storeSession(session);
+          if (session && mountedRef.current) {
+            storeSession(session);
+          }
         }).catch(console.error);
 
-        // ✅ Unblock UI IMMEDIATELY - don't wait for any async calls
+        // Set loading to false and default role immediately
         safeSetState(setLoading, false);
-        safeSetState(setRole, 'student'); // Default role, will be updated in background
+        safeSetState(setRole, 'student');
 
-        // Fire-and-forget background tasks (no await)
+        // Update last handled user ID to prevent duplicate processing
+        lastHandledUserIdRef.current = sessionUser.id;
+
+        // Background tasks - don't await to avoid blocking
         (async () => {
           try {
             // Fetch actual role from DB
@@ -329,40 +302,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               .eq('id', sessionUser.id)
               .maybeSingle();
 
-            if (!roleError && userData?.role) {
+            if (!roleError && userData?.role && mountedRef.current) {
               safeSetState(setRole, userData.role);
             }
+
+            // Check onboarding status (enrollments)
+            const { data: enrollment } = await supabase
+              .from('enrollments')
+              .select('id')
+              .eq('user_id', sessionUser.id)
+              .eq('is_active', true)
+              .maybeSingle();
+
+            if (mountedRef.current) {
+              safeSetState(setRequiresOnboarding, !enrollment);
+              safeSetState(setIsEnrolled, !!enrollment);
+            }
           } catch (e) {
-            console.error('[Auth] Role fetch error:', e);
+            console.error('Background tasks error:', e);
           }
         })();
 
-        runOnboardingCheck(sessionUser.id).catch(console.error);
+        // Push token registration (non-blocking)
         registerAndSavePushToken().catch((e: any) =>
-          console.warn('[Auth] Push token registration failed (non-blocking):', e?.message || e)
+          console.warn('Push token registration failed (non-blocking):', e?.message || e)
         );
 
-        // Force notification permission if no token exists
+        // Notification permission prompt (delayed, non-blocking)
         setTimeout(() => {
-          forceNotificationPermissionInline().catch(console.error);
+          if (mountedRef.current) {
+            forceNotificationPermissionInline().catch(console.error);
+          }
         }, 3000);
 
-        lastHandledUserIdRef.current = sessionUser.id;
       } else {
+        // Sign out - clear all state
         await clearStoredSession();
         safeSetState(setRole, null);
         safeSetState(setRequiresOnboarding, false);
-        safeSetState(setOnboardingStep, OnboardingStep.WELCOME);
         safeSetState(setLoading, false);
         lastHandledUserIdRef.current = null;
       }
     } catch (err) {
-      console.error('[Auth] handleAuthChange error:', err);
-      safeSetState(setLoading, false);
+      console.error('handleAuthChange error:', err);
+      if (mountedRef.current) {
+        safeSetState(setLoading, false);
+      }
     } finally {
       isHandlingAuthRef.current = false;
     }
-  }, [runOnboardingCheck, safeSetState]);
+  }, [safeSetState]);
 
   const handleDeepLink = useCallback(async (url: string) => {
     if (!url || processingOAuthRef.current) return;
@@ -372,12 +361,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     safeSetState(setLoading, true);
 
     try {
-      console.log('[Auth] Deep link received:', url);
+      console.log('Deep link received:', url);
       const parsed = ExpoLinking.parse(url);
       const code = parsed.queryParams?.code as string | undefined;
 
       if (code) {
-        console.log('[Auth] Exchanging code for session...');
+        console.log('Exchanging code for session...');
         const { data, error } = await supabase.auth.exchangeCodeForSession(code);
         if (error) throw error;
         if (data.session?.user) {
@@ -397,7 +386,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         hashParams.get('refresh_token') || undefined;
 
       if (access_token && refresh_token) {
-        console.log('[Auth] Setting session from tokens...');
+        console.log('Setting session from tokens...');
         const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
         if (error) throw error;
         if (data.session?.user) {
@@ -407,10 +396,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      console.warn('[Auth] No valid code or tokens in callback URL');
+      console.warn('No valid code or tokens in callback URL');
       safeSetState(setLoading, false);
     } catch (err) {
-      console.error('[Auth] Deep link handling failed:', err);
+      console.error('Deep link handling failed:', err);
       safeSetState(setLoading, false);
     } finally {
       processingOAuthRef.current = false;
@@ -428,7 +417,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return false;
     } catch (err) {
-      console.warn('[Auth] Session refresh failed:', err);
+      console.warn('Session refresh failed:', err);
       await handleAuthChange(null, 'refresh-failed');
       return false;
     }
@@ -442,6 +431,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { success: true };
     } catch (error: any) {
       safeSetState(setLoading, false);
+      console.error('Sign in error:', error);
+      
+      // Handle network errors specifically
+      if (error.message?.includes('502') || error.message?.includes('Bad Gateway') || 
+          error.message?.includes('network') || error.message?.includes('fetch')) {
+        return { success: false, error: 'Network error. Please check your connection and try again.' };
+      }
+      
       return { success: false, error: error.message || 'Invalid login credentials' };
     }
   };
@@ -468,7 +465,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         is_active: true,
       });
 
-      if (insertError) console.warn('[Auth] User insert warning:', insertError.message);
+      if (insertError) console.warn('User insert warning:', insertError.message);
       safeSetState(setLoading, false);
       return { success: true };
     } catch (error: any) {
@@ -480,7 +477,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signInWithGoogle = async () => {
     try {
       const redirectTo = 'semestra://auth/callback';
-      console.log('[Auth] Starting Google OAuth, redirect:', redirectTo);
+      console.log('Starting Google OAuth, redirect:', redirectTo);
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -505,99 +502,176 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       safeSetState(setLoading, true);
       await supabase.auth.signOut();
-      await handleAuthChange(null, 'sign-out');
-    } catch (err) {
-      console.error('[Auth] Error during sign out:', err);
+      await clearStoredSession();
+      safeSetState(setUser, null);
+      safeSetState(setRole, null);
+      safeSetState(setRequiresOnboarding, false);
+      safeSetState(setIsEnrolled, false);
+      safeSetState(setLoading, false);
+      lastHandledUserIdRef.current = null;
+    } catch (error) {
+      console.error('Error during sign out:', error);
       safeSetState(setLoading, false);
     }
   };
 
+  const requestNotificationPermission = async (): Promise<boolean> => {
+    try {
+      const perms = await Notifications.getPermissionsAsync() as any;
+      const status = perms.status || perms.granted;
+      
+      if (status === 'granted') {
+        await registerAndSavePushToken();
+        return true;
+      }
+      
+      const reqPerms = await Notifications.requestPermissionsAsync() as any;
+      const reqStatus = reqPerms.status || reqPerms.granted;
+      
+      if (reqStatus === 'granted') {
+        await registerAndSavePushToken();
+        return true;
+      }
+      
+      return false;
+    } catch (error: any) {
+      console.error('Permission request error:', error);
+      return false;
+    }
+  };
+
+  const checkOnboardingStatus = async () => {
+    // For simplified invite code flow, check if user has any enrollments
+    if (!user) return;
+    
+    try {
+      const { data: enrollment } = await supabase
+        .from('enrollments')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('is_active', true)
+        .maybeSingle();
+      
+      // If user has enrollments, onboarding is complete
+      setRequiresOnboarding(!enrollment);
+    } catch (error) {
+      console.error('Error checking enrollments:', error);
+      // If there's an error, don't require onboarding
+      setRequiresOnboarding(false);
+    }
+  };
+
+  const markOnboardingComplete = () => {
+    setRequiresOnboarding(false);
+  };
+
+  const completeOnboarding = async (studentInfo?: any) => {
+    // Simplified - no onboarding required
+    setRequiresOnboarding(false);
+  };
+
+  const refreshUser = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: userData } = await supabase
+          .from('users')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+        
+        if (userData?.role) {
+          setRole(userData.role);
+        }
+      }
+    } catch (error) {
+      console.error('Refresh user error:', error);
+    }
+  };
+
+  // Initialize auth state and listen for auth changes
   useEffect(() => {
     mountedRef.current = true;
 
-    // ── Subscribe BEFORE any async work so we never miss an event ──────────
-    const { data: { subscription: authSubscription } } = supabase.auth.onAuthStateChange(
+    // Subscribe to auth state changes - this handles ALL auth state including initialization
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        console.log(`[Auth] Event: ${event}`, session?.user?.email ?? 'null');
+        console.log(`Auth event: ${event}`, session?.user?.email ?? 'null');
+
+        // Set initial load done on first event
+        if (!initialLoadDoneRef.current) {
+          initialLoadDoneRef.current = true;
+        }
 
         if (event === 'INITIAL_SESSION') {
-          // Supabase fires this automatically with the persisted session on startup.
-          // This replaces the manual getSession() / setSession() init pattern and
-          // avoids the triple-call race that was causing the loading timeout.
+          // Supabase automatically handles session restoration
           await handleAuthChange(session?.user ?? null, 'INITIAL_SESSION');
-
         } else if (event === 'SIGNED_IN') {
-          // New login (email/password or OAuth). Always reprocess, even same user.
           lastHandledUserIdRef.current = null;
           await handleAuthChange(session?.user ?? null, 'SIGNED_IN', true);
-
         } else if (event === 'TOKEN_REFRESHED') {
-          // Background token rotation — deduplicated by lastHandledUserIdRef.
-          // Will be a no-op if INITIAL_SESSION already processed this user.
           await handleAuthChange(session?.user ?? null, 'TOKEN_REFRESHED');
-
         } else if (event === 'SIGNED_OUT') {
           await handleAuthChange(null, 'SIGNED_OUT');
         }
       }
     );
 
-    // ── Deep link listener for OAuth while app is open in background ───────
-    const urlSubscription = Linking.addEventListener('url', ({ url }) => {
-      console.log('[Auth] URL event:', url);
-      handleDeepLink(url);
-    });
-
-    // ── Cold-start deep link (app opened fresh via OAuth redirect) ─────────
-    Linking.getInitialURL().then((url) => {
-      if (url) {
-        console.log('[Auth] Cold-start URL:', url);
-        handleDeepLink(url);
+    // Set a timeout to ensure loading state is cleared if no auth event comes
+    const loadingTimeout = setTimeout(() => {
+      if (mountedRef.current && loading) {
+        console.log('Auth timeout - clearing loading state due to possible network issues');
+        safeSetState(setLoading, false);
+        initialLoadDoneRef.current = true;
       }
-    });
-
-    // ── Load cached data immediately on first mount ──────────────────────────
-    if (!initialLoadDoneRef.current) {
-      initialLoadDoneRef.current = true;
-      DataCache.getUserData().then((cachedUser) => {
-        if (cachedUser && mountedRef.current) {
-          console.log('[Auth] Loaded cached user data');
-          // Cached data will be shown while fresh data syncs in background
-        }
-      });
-    }
+    }, 8000); // Increased to 8 seconds for network issues
 
     return () => {
       mountedRef.current = false;
-      urlSubscription.remove();
-      authSubscription.unsubscribe();
+      subscription.unsubscribe();
+      clearTimeout(loadingTimeout);
     };
-  }, [handleAuthChange, handleDeepLink]);
+  }, [handleAuthChange, loading]);
 
-  const value = useMemo(() => ({
-    user,
-    role,
-    loading,
-    onboardingLoading,
-    requiresOnboarding,
-    onboardingStep,
-    signIn,
-    signUp,
-    signInWithGoogle,
-    signOut,
-    checkOnboardingStatus: async () => { if (user) await runOnboardingCheck(user.id); },
-    markOnboardingComplete: () => {
-      safeSetState(setRequiresOnboarding, false);
-      safeSetState(setOnboardingStep, OnboardingStep.COMPLETE);
-    },
-    refreshSession,
-  }), [user, role, loading, onboardingLoading, requiresOnboarding, onboardingStep, refreshSession, runOnboardingCheck, safeSetState]);
+  // Handle deep links
+  useEffect(() => {
+    const subscription = Linking.addEventListener('url', ({ url }: { url: string }) => handleDeepLink(url));
+    return () => subscription?.remove();
+  }, [handleDeepLink]);
 
-  return (
-    <AuthContext.Provider value={value}>
-      {loading ? <Loader /> : children}
-    </AuthContext.Provider>
+  
+  const value: AuthContextType = useMemo(
+    () => ({
+      user,
+      loading,
+      session: null,
+      requiresOnboarding,
+      checkOnboardingStatus,
+      markOnboardingComplete,
+      completeOnboarding,
+      refreshSession,
+      signOut,
+      signInWithGoogle,
+      requestNotificationPermission,
+      forceNotificationPermissionInline,
+      role: (role as any) || 'student',
+      refreshUser,
+      isEnrolled,
+      selectedCourse: null,
+      academicInfo: null,
+      viewingPeriodId: null,
+      setViewingPeriodId: () => {},
+      needsAcademicSetup: false,
+    }),
+    [user, loading, requiresOnboarding, role, signInWithGoogle, isEnrolled]
   );
+
+  // Show loader while initializing
+  if (loading) {
+    return <Loader />;
+  }
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

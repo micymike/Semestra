@@ -1,36 +1,28 @@
-import { ClassRepCourseChangeModal } from '@/components/course-change/ClassRepCourseChangeModal';
-import { StudentCourseChangeModal } from '@/components/course-change/StudentCourseChangeModal';
-import { CourseSelectionScreen } from '@/components/onboarding/course-selection-screen';
 import { AdminPanel } from '@/components/admin/AdminPanel';
 import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
+import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
+import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { useAuth } from '@/contexts/auth-context';
-import { useOnboarding } from '@/contexts/onboarding-context';
 import { AcademicConfigService } from '@/lib/academic-config-service';
 import { storage } from '@/lib/storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
-  Alert,
-  Animated,
-  Dimensions,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    Alert,
+    Animated,
+    Dimensions,
+    Modal,
+    ScrollView,
+    StyleSheet,
+    Switch,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
-
-// Load user data function
-const loadUserData = () => {
-  console.log('Loading user data...');
-  // This will be implemented with proper data loading
-};
 
 // ─── Reusable row components ───────────────────────────────────────────────────
 
@@ -102,9 +94,15 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { selectedCourse, academicInfo, switchCourse, completeOnboarding, userRole, refreshCourse, viewingPeriodId, setViewingPeriodId, needsAcademicSetup } = useOnboarding();
-  const { signOut, user } = useAuth();
-  const [showCourseSelection, setShowCourseSelection] = useState(false);
+  const { signOut, user, role: userRole } = useAuth();
+  
+  // Simplified state for invite code flow
+  const [selectedCourse] = useState<any>(null);
+  const [academicInfo] = useState<any>(null);
+  const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
+
+  // Check if user is the super admin (Moses Michael)
+  const isSuperAdmin = user?.email?.toLowerCase() === 'mosesmichael878@gmail.com';
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [darkMode, setDarkMode] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -114,16 +112,11 @@ export default function SettingsScreen() {
   const [promptValue, setPromptValue] = useState('');
   const [promptCallback, setPromptCallback] = useState<(val: string) => void>(() => {});
 
-  // Course-change modal state
-  const [pendingCourseId, setPendingCourseId] = useState<string | null>(null);
-  const [pendingCourseName, setPendingCourseName] = useState('');
-  const [pendingJoiningYear, setPendingJoiningYear] = useState(new Date().getFullYear());
-  const [showStudentChangeModal, setShowStudentChangeModal] = useState(false);
-  const [showClassRepChangeModal, setShowClassRepChangeModal] = useState(false);
-
   // Admin panel state
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [showClassRepInvite, setShowClassRepInvite] = useState(false);
+  const [showStudentJoin, setShowStudentJoin] = useState(false);
+  const [showClassRepManagement, setShowClassRepManagement] = useState(false);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [selectedUnitName, setSelectedUnitName] = useState<string>('');
 
@@ -163,53 +156,17 @@ export default function SettingsScreen() {
   };
 
   const handleResetOnboarding = () => {
-    Alert.alert('Reset Onboarding', 'This will show course selection on next launch.', [
+    Alert.alert('Reset Onboarding', 'This will show the welcome screen on next launch.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Reset',
         onPress: async () => {
           await storage.setOnboardingCompleted(false);
           await storage.setDontShowOnboarding(false);
-          Alert.alert('Done', 'Onboarding will show on next app launch.');
+          Alert.alert('Done', 'Onboarding state reset.');
         },
       },
     ]);
-  };
-
-  // Called when the course-selection screen picks a course
-  // We intercept here and show the appropriate role-aware warning modal
-  const handleCourseSelected = (courseId: string, courseName: string, joiningYear: number) => {
-    setShowCourseSelection(false);
-    setPendingCourseId(courseId);
-    setPendingCourseName(courseName);
-    setPendingJoiningYear(joiningYear);
-    if (userRole === 'class_rep') {
-      setShowClassRepChangeModal(true);
-    } else {
-      setShowStudentChangeModal(true);
-    }
-  };
-
-  // Final confirmation — runs the actual course change
-  const handleCourseChangeConfirm = async () => {
-    if (!pendingCourseId) return;
-    setIsProcessing(true);
-    const result = await switchCourse(pendingCourseId, pendingJoiningYear);
-    setIsProcessing(false);
-    setShowStudentChangeModal(false);
-    setShowClassRepChangeModal(false);
-    setPendingCourseId(null);
-    if (result.success) {
-      Alert.alert('Course Changed', 'Your course has been updated. Please complete academic setup for your new course.');
-    } else {
-      Alert.alert('Error', result.error || 'Course change failed. Please try again.');
-    }
-  };
-
-  const handleCourseChangeCancel = () => {
-    setShowStudentChangeModal(false);
-    setShowClassRepChangeModal(false);
-    setPendingCourseId(null);
   };
 
   const handleUpdateCohortYear = () => {
@@ -234,7 +191,6 @@ export default function SettingsScreen() {
               setIsProcessing(false);
               if (success) {
                 Alert.alert('Success', `Cohort promoted to Year ${nextYear}`);
-                refreshCourse();
               } else {
                 Alert.alert('Error', 'Failed to update cohort. Check your permissions.');
               }
@@ -272,7 +228,7 @@ export default function SettingsScreen() {
 
     Alert.alert(
       'Careful!',
-      'Moving to a new period has major repercussions:\n\n1. All students in this cohort will be migrated instantly.\n2. The current active period will be archived.\n3. Existing unit channels may become secondary or read-only.',
+      'Moving to a new period has major repercussions.',
       [
         { text: 'Cancel', style: 'cancel' },
         { 
@@ -295,7 +251,6 @@ export default function SettingsScreen() {
                 );
                 
                 if (period) {
-                  // Migration & Archiving logic
                   await AcademicConfigService.archiveOtherActivePeriods(
                     academicInfo.course.id,
                     academicInfo.joiningYear,
@@ -308,8 +263,7 @@ export default function SettingsScreen() {
                   );
                   
                   setIsProcessing(false);
-                  Alert.alert('Success', `Cohort migrated to ${name}. Old periods archived.`);
-                  refreshCourse();
+                  Alert.alert('Success', `Cohort migrated to ${name}.`);
                 } else {
                   setIsProcessing(false);
                   Alert.alert('Error', 'Failed to create period.');
@@ -340,8 +294,7 @@ export default function SettingsScreen() {
         );
         setIsProcessing(false);
         if (success) {
-          Alert.alert('Success', `New group "${name}" created and cohort reassigned.`);
-          refreshCourse();
+          Alert.alert('Success', `New group "${name}" created.`);
         }
       } catch (err) {
         setIsProcessing(false);
@@ -351,24 +304,27 @@ export default function SettingsScreen() {
   };
 
   const handleOpenAdminPanel = () => {
-    // For demo purposes, using a mock unit ID and name
-    // In real implementation, this would come from selected unit context
     setSelectedUnitId('mock-unit-id');
     setSelectedUnitName('Current Unit');
     setShowAdminPanel(true);
   };
 
   const handleOpenClassRepInvite = () => {
-    // For demo purposes, using a mock unit ID and name
-    // In real implementation, this would come from selected unit context
     setSelectedUnitId('mock-unit-id');
     setSelectedUnitName('Current Unit');
     setShowClassRepInvite(true);
   };
 
+  const handleOpenStudentJoin = () => {
+    setShowStudentJoin(true);
+  };
+
+  const handleOpenClassRepManagement = () => {
+    setShowClassRepManagement(true);
+  };
+
   return (
     <SafeAreaView style={s.container}>
-      {/* Background grid */}
       <View style={s.grid} pointerEvents="none">
         {Array.from({ length: 8 }).map((_, i) => (
           <View key={i} style={[s.gridLine, { left: (width / 8) * i }]} />
@@ -381,7 +337,6 @@ export default function SettingsScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={s.scroll}
         >
-          {/* Header */}
           <FadeIn delay={0}>
             <View style={s.header}>
               <View style={s.badge}>
@@ -393,7 +348,6 @@ export default function SettingsScreen() {
             </View>
           </FadeIn>
 
-          {/* Profile */}
           <FadeIn delay={100}>
             <View style={s.section}>
               <SectionLabel text="◉ PROFILE" />
@@ -415,10 +369,10 @@ export default function SettingsScreen() {
               </Card>
               <Card>
                 <SettingRow
-                  glyph="◫"
-                  label="Change Course"
-                  sub="Switch your enrolled programme"
-                  onPress={() => setShowCourseSelection(true)}
+                  glyph="🔗"
+                  label="Join New Unit"
+                  sub="Use an invite code to join units"
+                  onPress={handleOpenStudentJoin}
                   right={<Text style={s.arrow}>›</Text>}
                   last
                 />
@@ -453,7 +407,7 @@ export default function SettingsScreen() {
               )}
             </View>
           </FadeIn>
-          {/* Archives */}
+
           <FadeIn delay={140}>
             <View style={s.section}>
               <SectionLabel text="◈ HISTORICAL ARCHIVES" />
@@ -498,7 +452,46 @@ export default function SettingsScreen() {
             </View>
           </FadeIn>
 
-          {/* Role Based Management */}
+          <FadeIn delay={240}>
+            <View style={s.section}>
+              <SectionLabel text="◈ JOIN UNIT" />
+              <Card>
+                <SettingRow
+                  glyph="🔗"
+                  label="Join Unit with Code"
+                  sub="Enter invite code from Class Rep"
+                  onPress={handleOpenStudentJoin}
+                  right={<Text style={s.arrow}>›</Text>}
+                />
+              </Card>
+            </View>
+          </FadeIn>
+
+          {isSuperAdmin && (
+            <FadeIn delay={200}>
+              <View style={s.section}>
+                <SectionLabel text="👑 SUPER ADMIN CONTROLS" />
+                <Card>
+                  <SettingRow
+                    glyph="👑"
+                    label="Manage Class Representatives"
+                    sub="Add/remove class reps for any class"
+                    onPress={handleOpenClassRepManagement}
+                    right={<Text style={s.arrow}>›</Text>}
+                  />
+                  <SettingRow
+                    glyph="🔧"
+                    label="System Settings"
+                    sub="Global app configuration"
+                    onPress={() => {}}
+                    right={<Text style={s.arrow}>›</Text>}
+                    last
+                  />
+                </Card>
+              </View>
+            </FadeIn>
+          )}
+
           {(userRole === 'class_rep' || userRole === 'admin') && (
             <FadeIn delay={220}>
               <View style={s.section}>
@@ -520,28 +513,6 @@ export default function SettingsScreen() {
                         onPress={handleOpenAdminPanel}
                         right={<Text style={s.arrow}>›</Text>}
                       />
-                      <SettingRow
-                        glyph="⇑"
-                        label="Promote Cohort"
-                        sub="Advance entire class to next Year"
-                        onPress={handleUpdateCohortYear}
-                        right={<Text style={s.arrow}>›</Text>}
-                      />
-                      <SettingRow
-                        glyph="+"
-                        label="New Period"
-                        sub="Create next semester/term"
-                        onPress={handleCreatePeriod}
-                        right={<Text style={s.arrow}>›</Text>}
-                      />
-                      <SettingRow
-                        glyph="▼"
-                        label="Archive Current"
-                        sub="Mark current period as completed"
-                        onPress={() => {}}
-                        right={<Text style={s.arrow}>›</Text>}
-                        last={userRole === 'class_rep'}
-                      />
                     </>
                   )}
                   {userRole === 'admin' && (
@@ -553,14 +524,6 @@ export default function SettingsScreen() {
                         onPress={handleOpenAdminPanel}
                         right={<Text style={s.arrow}>›</Text>}
                       />
-                      <SettingRow
-                        glyph="◫"
-                        label="Manage Groups"
-                        sub="Create subsets (Group A, B...)"
-                        onPress={handleCreateGroup}
-                        right={<Text style={s.arrow}>›</Text>}
-                        last
-                      />
                     </>
                   )}
                 </Card>
@@ -568,7 +531,6 @@ export default function SettingsScreen() {
             </FadeIn>
           )}
 
-          {/* Preferences */}
           <FadeIn delay={180}>
             <View style={s.section}>
               <SectionLabel text="◇ PREFERENCES" />
@@ -606,7 +568,6 @@ export default function SettingsScreen() {
             </View>
           </FadeIn>
 
-          {/* App Management */}
           <FadeIn delay={260}>
             <View style={s.section}>
               <SectionLabel text="◈ APP MANAGEMENT" />
@@ -614,7 +575,7 @@ export default function SettingsScreen() {
                 <SettingRow
                   glyph="◇"
                   label="Reset Onboarding"
-                  sub="Show course selection on next launch"
+                  sub="Show welcome screen on next launch"
                   onPress={handleResetOnboarding}
                   right={<Text style={s.arrow}>›</Text>}
                 />
@@ -630,7 +591,6 @@ export default function SettingsScreen() {
             </View>
           </FadeIn>
 
-          {/* About */}
           <FadeIn delay={320}>
             <View style={s.section}>
               <SectionLabel text="◉ ABOUT" />
@@ -645,19 +605,12 @@ export default function SettingsScreen() {
                   label="Privacy Policy"
                   onPress={() => {}}
                   right={<Text style={s.arrow}>›</Text>}
-                />
-                <SettingRow
-                  glyph="◈"
-                  label="Terms of Service"
-                  onPress={() => {}}
-                  right={<Text style={s.arrow}>›</Text>}
                   last
                 />
               </Card>
             </View>
           </FadeIn>
 
-          {/* Logout */}
           <FadeIn delay={380}>
             <View style={s.section}>
               <TouchableOpacity style={s.logoutBtn} onPress={handleLogout} activeOpacity={0.7}>
@@ -673,34 +626,6 @@ export default function SettingsScreen() {
           <View style={{ height: 48 }} />
         </ScrollView>
       </LinearGradient>
-
-      <CourseSelectionScreen
-        visible={showCourseSelection}
-        onComplete={() => setShowCourseSelection(false)}
-        onCourseSelected={(courseId, courseName, joiningYear) => {
-          handleCourseSelected(courseId, courseName, joiningYear);
-        }}
-        isInitialSetup={false}
-      />
-
-      {/* Course change warning modals */}
-      <StudentCourseChangeModal
-        visible={showStudentChangeModal}
-        currentCourseName={selectedCourse?.name || ''}
-        newCourseName={pendingCourseName}
-        isLoading={isProcessing}
-        onConfirm={handleCourseChangeConfirm}
-        onCancel={handleCourseChangeCancel}
-      />
-
-      <ClassRepCourseChangeModal
-        visible={showClassRepChangeModal}
-        currentCourseName={selectedCourse?.name || ''}
-        newCourseName={pendingCourseName}
-        isLoading={isProcessing}
-        onConfirm={handleCourseChangeConfirm}
-        onCancel={handleCourseChangeCancel}
-      />
 
       <Modal
         visible={promptVisible}
@@ -740,7 +665,6 @@ export default function SettingsScreen() {
         </View>
       </Modal>
 
-      {/* Selection Modal (Dropdown Alternative) */}
       <Modal
         visible={selectionVisible}
         transparent
@@ -775,7 +699,6 @@ export default function SettingsScreen() {
         </View>
       </Modal>
 
-      {/* Admin Panel */}
       <AdminPanel
         visible={showAdminPanel}
         onClose={() => setShowAdminPanel(false)}
@@ -783,19 +706,25 @@ export default function SettingsScreen() {
         unitName={selectedUnitName}
       />
 
-      {/* Class Rep Invite Modal */}
+      <StudentJoinModal
+        visible={showStudentJoin}
+        onClose={() => setShowStudentJoin(false)}
+      />
+
       <ClassRepInviteModal
         visible={showClassRepInvite}
         onClose={() => setShowClassRepInvite(false)}
         unitId={selectedUnitId}
         unitName={selectedUnitName}
       />
+
+      <ClassRepManagement
+        visible={showClassRepManagement}
+        onClose={() => setShowClassRepManagement(false)}
+      />
     </SafeAreaView>
   );
 }
-
-// ─── Styles ───────────────────────────────────────────────────────────────────
-
 
 const s = StyleSheet.create({
   container: {
@@ -810,13 +739,6 @@ const s = StyleSheet.create({
     position: 'absolute', top: 0, bottom: 0, width: 1,
     backgroundColor: 'rgba(16,185,129,0.04)',
   },
-  topLine: {
-    height: 1,
-    marginHorizontal: 24,
-    marginBottom: 12,
-    backgroundColor: 'rgba(16,185,129,0.18)',
-    boxShadow: '0 0 8px rgba(16,185,129,0.8)',
-  },
   glowOrb: {
     position: 'absolute', bottom: -80, left: -60,
     width: 260, height: 260, borderRadius: 130,
@@ -826,8 +748,6 @@ const s = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 8,
   },
-
-  // Header
   header: {
     paddingTop: 16,
     paddingBottom: 36,
@@ -852,10 +772,8 @@ const s = StyleSheet.create({
     fontSize: 12, color: '#4a4a4a',
     letterSpacing: 1, textTransform: 'uppercase',
   },
-
-  // Section
   section: {
-    marginBottom: 28,
+    marginBottom: 20,
   },
   sectionLabelRow: {
     flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10,
@@ -866,18 +784,14 @@ const s = StyleSheet.create({
   sectionLabelLine: {
     flex: 1, height: 1, backgroundColor: 'rgba(16,185,129,0.1)',
   },
-
-  // Card
   card: {
     backgroundColor: '#080808',
     borderRadius: 2, borderWidth: 1, borderColor: '#141414',
     overflow: 'hidden',
   },
-
-  // Row
   row: {
     flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 14, paddingHorizontal: 16, gap: 14,
+    paddingVertical: 12, paddingHorizontal: 16, gap: 14,
   },
   rowBorder: {
     borderBottomWidth: 1, borderBottomColor: '#111111',
@@ -917,8 +831,6 @@ const s = StyleSheet.create({
     fontSize: 12, color: '#3a3a3a',
     fontWeight: '600', letterSpacing: 0.5,
   },
-
-  // Course card special
   courseCode: {
     fontSize: 9, color: '#10b981', fontWeight: '700',
     letterSpacing: 2, marginBottom: 4,
@@ -927,8 +839,6 @@ const s = StyleSheet.create({
     fontSize: 15, fontWeight: '800', color: '#ffffff',
     marginBottom: 2, letterSpacing: -0.2,
   },
-
-  // Logout
   logoutBtn: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: '#080808',
@@ -952,8 +862,6 @@ const s = StyleSheet.create({
   logoutArrow: {
     fontSize: 22, color: 'rgba(239,68,68,0.4)', fontWeight: '300',
   },
-
-  // Archives
   exitArchivePill: {
     paddingHorizontal: 10, paddingVertical: 4,
     backgroundColor: '#000', borderWidth: 1, borderColor: '#10b981',
@@ -975,8 +883,6 @@ const s = StyleSheet.create({
     position: 'absolute', top: 12, right: 12,
     width: 6, height: 6, borderRadius: 3, backgroundColor: '#10b981'
   },
-
-  // Modal / Prompt
   modalOverlay: {
     flex: 1, backgroundColor: 'rgba(0,0,0,0.85)',
     alignItems: 'center', justifyContent: 'center',
@@ -1015,8 +921,6 @@ const s = StyleSheet.create({
   promptBtnTextAction: {
     fontSize: 11, fontWeight: '800', color: '#000', letterSpacing: 1,
   },
-
-  // Selection
   selectOption: {
     backgroundColor: '#000',
     borderWidth: 1, borderColor: '#111',

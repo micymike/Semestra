@@ -12,7 +12,7 @@ export const generateSingleEmbedding = async (text: string) => {
   try {
     const result = await embeddingClient.generateEmbedding({
       text,
-      provider: 'azure', // or 'openai', 'google', 'huggingface'
+      provider: 'huggingface', // or 'openai', 'google', 'azure'
     });
 
     if (result.success) {
@@ -33,7 +33,7 @@ export const generateSingleEmbedding = async (text: string) => {
 export const performSemanticSearch = async (query: string) => {
   try {
     const result = await embeddingClient.semanticSearch(query, {
-      provider: 'azure',
+      provider: 'huggingface',
       threshold: 0.7,
     });
 

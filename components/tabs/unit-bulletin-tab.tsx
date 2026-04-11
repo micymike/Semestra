@@ -1,9 +1,7 @@
 import { useAuth } from '@/contexts/auth-context';
-import { useOnboarding } from '@/contexts/onboarding-context';
 import { Announcement, ChannelService } from '@/lib/channel-service';
 import { sendAnnouncementNotification } from '@/lib/notification-service';
 import { storage } from '@/lib/storage';
-import { supabase } from '@/lib/supabase-client';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -24,7 +22,8 @@ import {
 
 export function UnitBulletinTab({ unitId }: { unitId: string }) {
   const { role, user } = useAuth();
-  const { academicInfo, viewingPeriodId } = useOnboarding();
+  const [academicInfo] = useState<any>(null);
+  const [viewingPeriodId] = useState<string | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);

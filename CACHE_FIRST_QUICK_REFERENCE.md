@@ -115,12 +115,13 @@ const { data: userData, loading } = useDataWithCache({
 });
 ```
 
-**Pattern 3: Course-specific data**
+**Pattern 3: Unit-specific data**
 ```typescript
-const { academicInfo } = useOnboarding();
-const { data: courseData, loading } = useDataWithCache({
-  cacheKey: `@cache_course_${academicInfo?.course?.id}`,
-  fetchFn: () => CourseService.getData(academicInfo!.course!.id),
+const { user } = useAuth();
+// For multiple units, you might have a selectedUnitId in state
+const { data: unitData, loading } = useDataWithCache({
+  cacheKey: `@cache_unit_${selectedUnitId}`,
+  fetchFn: () => UnitService.getData(selectedUnitId),
 });
 ```
 
@@ -217,10 +218,10 @@ const { data: homeData, loading } = useDataWithCache({
 **Bulletin Tab (Already Done)**
 ```typescript
 const { data: announcements = [], loading } = useDataWithCache({
-  cacheKey: `@cache_bulletins_${academicInfo?.course?.id}`,
+  cacheKey: `@cache_bulletins_${unitId}`,
   fetchFn: async () => {
-    if (!academicInfo?.course?.id) return [];
-    return ChannelService.getAnnouncements({ courseId: academicInfo.course.id });
+    if (!unitId) return [];
+    return ChannelService.getAnnouncements({ unitId });
   },
 });
 ```
@@ -228,9 +229,10 @@ const { data: announcements = [], loading } = useDataWithCache({
 **Unit Dashboard (To Do)**
 ```typescript
 const { data: units = [], loading } = useDataWithCache({
-  cacheKey: `@cache_units_${courseId}`,
-  fetchFn: () => UnitService.getUnits(courseId),
+  cacheKey: `@cache_enrolled_units_${userId}`,
+  fetchFn: () => UnitService.getEnrolledUnits(userId),
 });
+```
 ```
 
 ### Performance Metrics

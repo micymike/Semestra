@@ -3,7 +3,7 @@ import 'dotenv/config'
 export default {
   expo: {
     name: 'semestra',
-    slug: 'semestra',
+    slug: 'semestra', 
     version: '1.0.0',
     scheme: 'semestra',
     icon: './assets/icon.png',

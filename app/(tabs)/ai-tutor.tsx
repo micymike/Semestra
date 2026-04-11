@@ -1,7 +1,6 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { useOnboarding } from "@/contexts/onboarding-context";
-import { supabase } from "@/lib/supabase-client";
 import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
+import { supabase } from "@/lib/supabase-client";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -118,7 +117,7 @@ export default function AITutorScreen({
   unitName,
   unitId,
 }: AITutorScreenProps) {
-  const { selectedCourse } = useOnboarding();
+  const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);

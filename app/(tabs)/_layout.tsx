@@ -1,4 +1,3 @@
-import OnboardingGuard from '@/components/onboarding/OnboardingGuard';
 import { useAuth } from '@/contexts/auth-context';
 import { Redirect, Tabs } from 'expo-router';
 import { useEffect, useRef } from 'react';
@@ -145,18 +144,16 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 export default function TabLayout() {
   return (
     <AuthGuard>
-      <OnboardingGuard>
-        <Tabs
-          tabBar={(props) => <CarouselTabBar {...props} />}
-          screenOptions={{ headerShown: false }}
-        >
-          <Tabs.Screen name="index" />
-          <Tabs.Screen name="unit-dashboard" />
-          <Tabs.Screen name="ai-tutor" />
-          <Tabs.Screen name="settings" />
-          <Tabs.Screen name="explore" options={{ href: null }} />
-        </Tabs>
-      </OnboardingGuard>
+      <Tabs
+        tabBar={(props) => <CarouselTabBar {...props} />}
+        screenOptions={{ headerShown: false }}
+      >
+        <Tabs.Screen name="index" />
+        <Tabs.Screen name="unit-dashboard" />
+        <Tabs.Screen name="ai-tutor" />
+        <Tabs.Screen name="settings" />
+        <Tabs.Screen name="explore" options={{ href: null }} />
+      </Tabs>
     </AuthGuard>
   );
 }
