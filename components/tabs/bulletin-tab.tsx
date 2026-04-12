@@ -1,28 +1,28 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { colors, spacing, typography } from '@/constants/design-system-simple';
 import { useAuth } from '@/contexts/auth-context';
+import { AcademicConfigService } from '@/lib/academic-config-service-v2';
 import { ChannelService } from '@/lib/channel-service';
+import { supabase } from '@/lib/supabase-client';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { useCallback, useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Alert,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 
 export function BulletinTab() {
-  const { role, user } = useAuth();
-  const [academicInfo] = useState<any>(null);
-  const [availableCourses] = useState<any[]>([]);
+  const { user, role } = useAuth();
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [isClassRep, setIsClassRep] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   // New announcement state
@@ -32,31 +32,114 @@ export function BulletinTab() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Cache-first data loading
-  const { data: announcements = [], loading } = useDataWithCache({
-    cacheKey: `@cache_bulletins_${academicInfo?.course?.id}`,
+  const { data: announcements = [], loading, error, refresh } = useDataWithCache({
+    cacheKey: `@cache_bulletins_unit_${academicInfo?.course?.id}`,
     fetchFn: async () => {
-      if (!academicInfo?.course?.id) return [];
-      return ChannelService.getAnnouncements({ courseId: academicInfo.course.id });
+      // Fetch by unitId since announcements have course_id: null and unit_id set
+      console.log('[Bulletin] Initial load: fetching announcements for unit:', 'c1874519-e479-4783-b9f0-b6502345274f');
+      const result = await ChannelService.getAnnouncements({ unitId: 'c1874519-e479-4783-b9f0-b6502345274f' });
+      console.log('[Bulletin] Fetched announcements count:', result.length);
+      console.log('[Bulletin] Fetched announcements:', result.map(a => ({ id: a.id, title: a.title })));
+      return result;
     },
   });
 
-  // Check if user is class rep
+  // Load academic info - using same approach as index.tsx
   useEffect(() => {
-    if (!user || !academicInfo?.course?.id) return;
+    if (!user) return;
     
-    ChannelService.isClassRep(user.id, academicInfo.course.id)
-      .then(setIsClassRep)
-      .catch(console.error);
-  }, [user, academicInfo?.course?.id]);
+    const loadAcademicInfo = async () => {
+      try {
+        // Get user's enrollment/course info - same as index.tsx
+        const { data: userData } = await supabase
+          .from('users')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        const isClassRep = userData?.role === 'class_rep';
+        
+        let courseInfo;
+        if (isClassRep) {
+          // For class reps, get from classes table - same as index.tsx
+          const { data: classData } = await supabase
+            .from('classes')
+            .select('id, course_name, created_at')
+            .eq('created_by', user.id)
+            .order('created_at', { ascending: false })
+            .limit(1);
+          
+          if (classData && classData.length > 0) {
+            // Try to get the full course details from courses table - same as index.tsx
+            let courseDetails = null;
+            try {
+              courseDetails = await AcademicConfigService.getCourseById(classData[0].id);
+            } catch (error) {
+              console.log('[Bulletin] Course details not found in courses table, using class data');
+            }
+            
+            courseInfo = {
+              id: classData[0].id,
+              name: classData[0].course_name,
+              faculty: courseDetails?.name || classData[0].course_name || 'General Studies',
+              department: courseDetails?.name || classData[0].course_name || 'General Studies'
+            };
+          }
+        } else {
+          // For students, get from student_academic_info - same as index.tsx
+          const { data: studentData } = await supabase
+            .from('student_academic_info')
+            .select('course_id, course_name, course_code')
+            .eq('user_id', user.id)
+            .limit(1);
+          
+          if (studentData && studentData.length > 0) {
+            // Try to get the full course details from courses table - same as index.tsx
+            let courseDetails = null;
+            try {
+              courseDetails = await AcademicConfigService.getCourseById(studentData[0].course_id);
+            } catch (error) {
+              console.log('[Bulletin] Course details not found in courses table, using student data');
+            }
+            
+            courseInfo = {
+              id: studentData[0].course_id,
+              name: studentData[0].course_name,
+              faculty: courseDetails?.name || studentData[0].course_name || studentData[0].course_code || 'General Studies',
+              department: courseDetails?.name || studentData[0].course_name || 'General Studies'
+            };
+          }
+        }
+
+        if (courseInfo) {
+          setAcademicInfo({
+            course: courseInfo
+          });
+          console.log('[Bulletin] Course loaded:', courseInfo);
+        }
+      } catch (error) {
+        console.error('[Bulletin] Error loading course:', error);
+      }
+    };
+
+    loadAcademicInfo();
+  }, [user]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
-    if (academicInfo?.course?.id) {
-      ChannelService.getAnnouncements({ courseId: academicInfo.course.id })
-        .then(() => setRefreshing(false))
-        .catch(() => setRefreshing(false));
+    console.log('[Bulletin] Manual refresh triggered');
+    if (refresh) {
+      refresh().then(() => {
+        setRefreshing(false);
+        console.log('[Bulletin] Refresh completed');
+      }).catch((error) => {
+        console.error('[Bulletin] Refresh error:', error);
+        setRefreshing(false);
+      });
+    } else {
+      setRefreshing(false);
     }
-  }, [academicInfo?.course?.id]);
+  }, [refresh]);
 
   const handleAddAnnouncement = async () => {
     if (!newTitle.trim() || !newContent.trim()) {
@@ -71,21 +154,30 @@ export function BulletinTab() {
 
     try {
       setIsSubmitting(true);
+      
+      console.log('[Bulletin] Posting announcement with academicInfo:', academicInfo);
+      console.log('[Bulletin] Resolved courseId:', academicInfo.course.id);
+      console.log('[Bulletin] User role:', role);
+      console.log('[Bulletin] User info:', { id: user?.id, email: user?.email });
+      
       const result = await ChannelService.createAnnouncement({
         title: newTitle,
         content: newContent,
         courseId: academicInfo.course.id,
-        periodId: academicInfo.currentPeriodId,
+        unitId: 'c1874519-e479-4783-b9f0-b6502345274f', // Use the unit_id from database
+        periodId: academicInfo.currentPeriodId, // Use default period
         isPinned: isPinned,
         priority: isPinned ? 1 : 0
       });
 
       if (result) {
+        console.log('[Bulletin] Announcement created successfully:', result.id);
         setShowAddModal(false);
         setNewTitle('');
         setNewContent('');
         setIsPinned(false);
         onRefresh();
+        Alert.alert('Success', 'Announcement posted successfully!');
       } else {
         Alert.alert('Error', 'Failed to create announcement.');
       }
@@ -117,6 +209,15 @@ export function BulletinTab() {
     return 'Just now';
   };
 
+  console.log('[Bulletin] Render state:', { 
+  loading, 
+  refreshing, 
+  announcementsCount: announcements.length, 
+  error,
+  academicInfo: academicInfo?.course?.name,
+  userRole: role 
+});
+
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -141,16 +242,31 @@ export function BulletinTab() {
             </View>
           </View>
 
+          {/* Debug Info */}
+          <View style={{ padding: 10, backgroundColor: '#f0f0f0', margin: 10, borderRadius: 5 }}>
+            <Text style={{ fontSize: 12, color: '#666' }}>Debug Info:</Text>
+            <Text style={{ fontSize: 10, color: '#666' }}>Loading: {loading ? 'Yes' : 'No'}</Text>
+            <Text style={{ fontSize: 10, color: '#666' }}>Announcements: {announcements.length}</Text>
+            <Text style={{ fontSize: 10, color: '#666' }}>User: {user?.email}</Text>
+            <Text style={{ fontSize: 10, color: '#666' }}>Role: {role}</Text>
+          </View>
+
           {/* Bulletin Items */}
           {loading && !refreshing ? (
-            <ActivityIndicator color={colors.primary} style={{ marginTop: 40 }} />
+            <View style={{ alignItems: 'center', marginTop: 40 }}>
+              <ActivityIndicator color={colors.primary} />
+              <Text style={{ marginTop: 10, color: colors.textSecondary }}>Loading bulletins...</Text>
+            </View>
           ) : announcements.length === 0 ? (
             <View style={styles.emptyState}>
               <IconSymbol name="doc.text" size={48} color={colors.textDisabled} />
               <Text style={styles.emptyText}>
                 No bulletins available at the moment.
               </Text>
-              {isClassRep && (
+              <Text style={styles.emptySubtext}>
+                {error ? `Error: ${error}` : 'Try refreshing or check your connection.'}
+              </Text>
+              {role === "class_rep" && (
                 <Text style={styles.emptySubtext}>Start by posting your first update!</Text>
               )}
             </View>
@@ -185,14 +301,16 @@ export function BulletinTab() {
           <View style={{ height: 100 }} />
         </View>
       </ScrollView>
+      
 
-      {isClassRep && (
-        <TouchableOpacity 
-          style={styles.fab} 
+       {role === "class_rep" && (
+        <TouchableOpacity
+          style={styles.fab}
           onPress={() => setShowAddModal(true)}
-          activeOpacity={0.8}
+          activeOpacity={0.85}
         >
-          <IconSymbol name="plus" size={24} color={colors.background} />
+          <IconSymbol name="plus" size={18} color="#ffffff" />
+          
         </TouchableOpacity>
       )}
 

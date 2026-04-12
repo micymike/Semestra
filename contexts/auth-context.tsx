@@ -180,10 +180,7 @@ interface AuthContextType {
   user: SupabaseUser | null;
   loading: boolean;
   session: any;
-  requiresOnboarding: boolean;
-  checkOnboardingStatus: () => Promise<void>;
-  markOnboardingComplete: () => void;
-  completeOnboarding: (studentInfo?: any) => Promise<void>;
+  isEnrolled: boolean;
   refreshSession: () => Promise<boolean>;
   signOut: () => Promise<void>;
   signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
@@ -191,7 +188,6 @@ interface AuthContextType {
   forceNotificationPermissionInline: () => Promise<void>;
   role: 'student' | 'lecturer' | 'class_rep' | 'admin';
   refreshUser: () => Promise<void>;
-  isEnrolled: boolean;
   selectedCourse: any;
   academicInfo: any;
   viewingPeriodId: string | null;
@@ -205,7 +201,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [requiresOnboarding, setRequiresOnboarding] = useState(false);
   const [isEnrolled, setIsEnrolled] = useState(false);
 
   const mountedRef = useRef(true);
@@ -306,17 +301,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               safeSetState(setRole, userData.role);
             }
 
-            // Check onboarding status (enrollments)
-            const { data: enrollment } = await supabase
-              .from('enrollments')
-              .select('id')
-              .eq('user_id', sessionUser.id)
-              .eq('is_active', true)
-              .maybeSingle();
+            // Check onboarding status by looking at classes and class enrollments
+            // Class reps create classes, students join via invite codes
+            console.log('Background tasks - checking class/class enrollment for user:', sessionUser.id);
+            
+            // Simple check: Does user have any classes OR class enrollments?
+            const [classCheck, classEnrollmentCheck] = await Promise.all([
+              supabase
+                .from('classes')
+                .select('id')
+                .eq('created_by', sessionUser.id),
+              supabase
+                .from('class_enrollments')
+                .select('id')
+                .eq('user_id', sessionUser.id)
+            ]);
+            
+            // User is enrolled if they created any class OR are in any class
+            const hasClasses = classCheck.data && classCheck.data.length > 0;
+            const hasClassEnrollments = classEnrollmentCheck.data && classEnrollmentCheck.data.length > 0;
+            const isEnrolled = hasClasses || hasClassEnrollments;
+
+            console.log('Background tasks - enrollment result:', { 
+              userId: sessionUser.id, 
+              isEnrolled,
+              hasClasses,
+              hasClassEnrollments,
+              classesCount: classCheck.data?.length || 0,
+              classEnrollmentsCount: classEnrollmentCheck.data?.length || 0
+            });
 
             if (mountedRef.current) {
-              safeSetState(setRequiresOnboarding, !enrollment);
-              safeSetState(setIsEnrolled, !!enrollment);
+              safeSetState(setIsEnrolled, isEnrolled);
             }
           } catch (e) {
             console.error('Background tasks error:', e);
@@ -339,7 +355,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Sign out - clear all state
         await clearStoredSession();
         safeSetState(setRole, null);
-        safeSetState(setRequiresOnboarding, false);
         safeSetState(setLoading, false);
         lastHandledUserIdRef.current = null;
       }
@@ -505,7 +520,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await clearStoredSession();
       safeSetState(setUser, null);
       safeSetState(setRole, null);
-      safeSetState(setRequiresOnboarding, false);
       safeSetState(setIsEnrolled, false);
       safeSetState(setLoading, false);
       lastHandledUserIdRef.current = null;
@@ -540,36 +554,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const checkOnboardingStatus = async () => {
-    // For simplified invite code flow, check if user has any enrollments
-    if (!user) return;
-    
-    try {
-      const { data: enrollment } = await supabase
-        .from('enrollments')
-        .select('id')
-        .eq('user_id', user.id)
-        .eq('is_active', true)
-        .maybeSingle();
-      
-      // If user has enrollments, onboarding is complete
-      setRequiresOnboarding(!enrollment);
-    } catch (error) {
-      console.error('Error checking enrollments:', error);
-      // If there's an error, don't require onboarding
-      setRequiresOnboarding(false);
-    }
-  };
-
-  const markOnboardingComplete = () => {
-    setRequiresOnboarding(false);
-  };
-
-  const completeOnboarding = async (studentInfo?: any) => {
-    // Simplified - no onboarding required
-    setRequiresOnboarding(false);
-  };
-
   const refreshUser = async () => {
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -583,9 +567,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (userData?.role) {
           setRole(userData.role);
         }
+
+        // Also check enrollment status
+        console.log('refreshUser - checking class/class enrollment for user:', user.id);
+        
+        // Simple check: Does user have any classes OR class enrollments?
+        const [classResult, classEnrollmentResult] = await Promise.all([
+          supabase
+            .from('classes')
+            .select('id')
+            .eq('created_by', user.id),
+          supabase
+            .from('class_enrollments')
+            .select('id')
+            .eq('user_id', user.id)
+        ]);
+        
+        // User is enrolled if they created any class OR are in any class
+        const hasClasses = classResult.data && classResult.data.length > 0;
+        const hasClassEnrollments = classEnrollmentResult.data && classEnrollmentResult.data.length > 0;
+        const isEnrolled = hasClasses || hasClassEnrollments;
+
+        console.log('refreshUser - enrollment result:', { 
+          userId: user.id, 
+          isEnrolled,
+          hasClasses,
+          hasClassEnrollments,
+          classesCount: classResult.data?.length || 0,
+          classEnrollmentsCount: classEnrollmentResult.data?.length || 0
+        });
+
+        if (mountedRef.current) {
+          safeSetState(setIsEnrolled, isEnrolled);
+        }
       }
     } catch (error) {
-      console.error('Refresh user error:', error);
+      console.error('Error refreshing user:', error);
     }
   };
 
@@ -645,16 +662,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       user,
       loading,
       session: null,
-      requiresOnboarding,
-      checkOnboardingStatus,
-      markOnboardingComplete,
-      completeOnboarding,
       refreshSession,
       signOut,
       signInWithGoogle,
       requestNotificationPermission,
       forceNotificationPermissionInline,
-      role: (role as any) || 'student',
+      role: role as 'student' | 'lecturer' | 'class_rep' | 'admin',
       refreshUser,
       isEnrolled,
       selectedCourse: null,
@@ -663,7 +676,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setViewingPeriodId: () => {},
       needsAcademicSetup: false,
     }),
-    [user, loading, requiresOnboarding, role, signInWithGoogle, isEnrolled]
+    [user, loading, role, signInWithGoogle, isEnrolled]
   );
 
   // Show loader while initializing

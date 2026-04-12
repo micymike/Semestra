@@ -2,6 +2,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { Announcement, ChannelService } from '@/lib/channel-service';
 import { sendAnnouncementNotification } from '@/lib/notification-service';
 import { storage } from '@/lib/storage';
+import { supabase } from '@/lib/supabase-client';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -21,14 +22,76 @@ import {
 } from 'react-native';
 
 export function UnitBulletinTab({ unitId }: { unitId: string }) {
+  console.log('[UnitBulletin] Component mounted with unitId:', unitId);
   const { role, user } = useAuth();
-  const [academicInfo] = useState<any>(null);
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
+  const [activeCourseId, setActiveCourseId] = useState<string | null>(null);
   const [viewingPeriodId] = useState<string | null>(null);
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [isClassRep, setIsClassRep] = useState(false);
+
+  // Load academic info and check role
+  useEffect(() => {
+    if (!user?.id) return;
+    
+    const loadData = async () => {
+      try {
+        const { data: userData } = await supabase
+          .from('users')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        const isClassRep = userData?.role === 'class_rep';
+        
+        let courseInfo;
+        if (isClassRep) {
+          const { data: classData } = await supabase
+            .from('classes')
+            .select('id, course_name')
+            .eq('created_by', user.id)
+            .order('created_at', { ascending: false })
+            .limit(1);
+          
+          if (classData && classData.length > 0) {
+            courseInfo = { id: classData[0].id, name: classData[0].course_name };
+          }
+        } else {
+          const { data: studentData } = await supabase
+            .from('student_academic_info')
+            .select('course_id, course_name')
+            .eq('user_id', user.id)
+            .limit(1);
+          
+          if (studentData && studentData.length > 0) {
+            courseInfo = { id: studentData[0].course_id, name: studentData[0].course_name };
+          }
+        }
+
+        setAcademicInfo({ course: courseInfo });
+        if (courseInfo?.id) setActiveCourseId(courseInfo.id);
+        
+        setIsClassRep(isClassRep || (courseInfo?.id && await checkClassRepEnrollment(user.id, courseInfo.id)));
+      } catch (error) {
+        console.error('Error loading academic info:', error);
+      }
+    };
+    
+    const checkClassRepEnrollment = async (userId: string, classId: string) => {
+        const { data } = await supabase
+            .from('class_enrollments')
+            .select('role')
+            .eq('user_id', userId)
+            .eq('class_id', classId)
+            .maybeSingle();
+        return data?.role === 'class_rep';
+    };
+    
+    loadData();
+  }, [user?.id, role]);
   
   // New announcement state
   const [newTitle, setNewTitle] = useState('');
@@ -41,25 +104,27 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
 
   const fetchAnnouncements = useCallback(async () => {
+    console.log('[UnitBulletin] fetchAnnouncements called for unitId:', unitId);
     try {
+      console.log('[UnitBulletin] Fetching announcements for unitId:', unitId);
       // Only show full loading if we don't have announcements in state yet
       if (announcements.length === 0) {
         setLoading(true);
       }
       
       const filters: any = { unitId };
-      const [annData, repData] = await Promise.all([
-        ChannelService.getAnnouncements(filters),
-        user && academicInfo?.course?.id ? ChannelService.isClassRep(user.id, academicInfo.course.id) : Promise.resolve(false)
-      ]);
+      console.log('[UnitBulletin] Filters:', filters);
+      const annData = await ChannelService.getAnnouncements(filters);
+      
+      console.log('[UnitBulletin] Fetched announcements count:', annData.length);
+      console.log('[UnitBulletin] Fetched announcements:', annData.map(a => ({ id: a.id, title: a.title })));
       
       setAnnouncements(annData);
-      setIsClassRep(repData);
       
       // Cache the announcements
       await storage.saveRawData(`ANNOUNCEMENTS_${unitId}`, annData);
     } catch (error) {
-      console.error('Error fetching announcements:', error);
+      console.error('[UnitBulletin] Error fetching announcements:', error);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -67,19 +132,25 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
   }, [unitId, user, academicInfo?.course?.id, announcements.length]);
 
   useEffect(() => {
+    console.log('[UnitBulletin] useEffect triggered for unitId:', unitId);
     const loadCached = async () => {
       try {
+        console.log('[UnitBulletin] Loading cached data for unitId:', unitId);
         const cached = await storage.getRawData<Announcement[]>(`ANNOUNCEMENTS_${unitId}`);
         if (cached && cached.length > 0) {
+          console.log('[UnitBulletin] Found cached announcements:', cached.length);
           setAnnouncements(cached);
           setLoading(false);
+        } else {
+          console.log('[UnitBulletin] No cached data found');
         }
       } catch (err) {
-        console.warn('Error loading cached announcements:', err);
+        console.warn('[UnitBulletin] Error loading cached announcements:', err);
       }
     };
     
     loadCached().then(() => {
+      console.log('[UnitBulletin] Cache load complete, calling fetchAnnouncements');
       fetchAnnouncements();
     });
   }, [unitId]); // Run when unit changes
@@ -162,13 +233,27 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
   };
 
   const handlePostAnnouncement = async () => {
+    let currentAcademicInfo = academicInfo;
+    
+    // Safety fallback: fetch if missing
+    if (!currentAcademicInfo && user?.id) {
+        console.log('[Bulletin] academicInfo was null, attempting emergency fetch...');
+        currentAcademicInfo = await ChannelService.getAcademicInfo(user.id);
+        setAcademicInfo(currentAcademicInfo);
+    }
+    
+    console.log('[Bulletin] Posting announcement with academicInfo:', JSON.stringify(currentAcademicInfo, null, 2));
+
     if (!newTitle.trim() || !newContent.trim()) {
       Alert.alert('Error', 'Please provide both a title and content.');
       return;
     }
 
-    if (!academicInfo?.course?.id) {
-      Alert.alert('Error', 'Course information not found.');
+    const courseId = activeCourseId || currentAcademicInfo?.course?.id || currentAcademicInfo?.courseId;
+    console.log('[Bulletin] Resolved courseId:', courseId);
+
+    if (!courseId) {
+      Alert.alert('Error', 'Course information not found. Please try refreshing the tab.');
       return;
     }
 
@@ -204,9 +289,9 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
         const result = await ChannelService.createAnnouncement({
           title: newTitle,
           content: newContent,
-          courseId: academicInfo.course.id,
+          courseId: courseId,
           unitId: unitId,
-          periodId: viewingPeriodId || academicInfo.currentPeriodId,
+          periodId: viewingPeriodId || currentAcademicInfo.currentPeriodId,
           isPinned: isPinned,
           imageUrl: imageUrl,
           priority: isPinned ? 1 : 0
@@ -217,11 +302,11 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
           
           try {
             await sendAnnouncementNotification(
-              academicInfo.course.id,
+              courseId,
               unitId,
               newTitle,
               user?.user_metadata?.full_name || user?.email || 'Class Representative',
-              viewingPeriodId || academicInfo.currentPeriodId
+              viewingPeriodId || currentAcademicInfo.currentPeriodId
             );
           } catch (notificationError) {
             console.error('Error sending announcement notification:', notificationError);

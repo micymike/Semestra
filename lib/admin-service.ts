@@ -571,7 +571,7 @@ export class AdminService {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) throw new Error('User not authenticated');
 
-      // Find active invite code
+      // Find active invite code with unit and class info
       const { data: inviteData, error } = await supabase
         .from('invite_codes')
         .select(`
@@ -581,7 +581,8 @@ export class AdminService {
           uses_count,
           expires_at,
           units!inner (
-            name
+            name,
+            class_id
           )
         `)
         .eq('code', code.toUpperCase())
@@ -615,6 +616,9 @@ export class AdminService {
         return { success: false, error: 'You are already enrolled in this unit' };
       }
 
+      const unitData = (inviteData as any).units;
+      const classId = unitData?.class_id;
+
       // Enroll user in the unit
       const { error: enrollmentError } = await supabase
         .from('enrollments')
@@ -631,6 +635,23 @@ export class AdminService {
         return { success: false, error: 'Failed to enroll in unit' };
       }
 
+      // Also enroll in class_enrollments if class_id exists
+      if (classId) {
+        const { error: classEnrollmentError } = await supabase
+          .from('class_enrollments')
+          .upsert({
+            user_id: user.id,
+            class_id: classId,
+            role: 'student',
+            is_active: true,
+          }, { onConflict: 'user_id,class_id' });
+
+        if (classEnrollmentError) {
+          console.warn('Class enrollment warning:', classEnrollmentError);
+          // Don't fail the whole operation if class enrollment fails
+        }
+      }
+
       // Increment usage count
       await supabase
         .from('invite_codes')
@@ -639,7 +660,7 @@ export class AdminService {
 
       return {
         success: true,
-        unitName: (inviteData as any).units?.name || 'Unknown Unit',
+        unitName: unitData?.name || 'Unknown Unit',
         error: undefined
       };
     } catch (error: any) {

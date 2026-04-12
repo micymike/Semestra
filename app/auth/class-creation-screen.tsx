@@ -5,18 +5,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    Clipboard,
-    Dimensions,
-    KeyboardAvoidingView,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Alert,
+  Clipboard,
+  Dimensions,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -44,6 +44,7 @@ export default function ClassCreationScreen() {
   const [classCode, setClassCode] = useState('');
   const [createdPeriodId, setCreatedPeriodId] = useState('');
   const [generalUnitId, setGeneralUnitId] = useState('');
+  const [createdClassId, setCreatedClassId] = useState('');
 
   // Unit creation state
   const [units, setUnits] = useState<{code: string, name: string}[]>([]);
@@ -52,7 +53,50 @@ export default function ClassCreationScreen() {
 
   useEffect(() => {
     loadCourses();
-  }, []);
+    checkExistingEnrollment();
+  }, [user]);
+
+  const checkExistingEnrollment = async () => {
+    if (!user) return;
+    
+    try {
+      console.log('ClassCreationScreen - checking existing enrollment for user:', user.email);
+      
+      // Check if user created any classes (class rep) OR is enrolled in any classes (student)
+      const [classCheck, classEnrollmentCheck] = await Promise.all([
+        supabase
+          .from('classes')
+          .select('id')
+          .eq('created_by', user.id),
+        supabase
+          .from('class_enrollments')
+          .select('id')
+          .eq('user_id', user.id)
+      ]);
+      
+      const hasClasses = classCheck.data && classCheck.data.length > 0;
+      const hasClassEnrollments = classEnrollmentCheck.data && classEnrollmentCheck.data.length > 0;
+      const isEnrolled = hasClasses || hasClassEnrollments;
+
+      console.log('ClassCreationScreen - enrollment check result:', { 
+        userId: user.id, 
+        isEnrolled,
+        hasClasses,
+        hasClassEnrollments,
+        classesCount: classCheck.data?.length || 0,
+        classEnrollmentsCount: classEnrollmentCheck.data?.length || 0
+      });
+
+      // If user is already enrolled, redirect to main app
+      if (isEnrolled) {
+        console.log('User already enrolled, redirecting to main app');
+        router.replace('/(tabs)');
+        return;
+      }
+    } catch (error) {
+      console.error('Error checking existing enrollment:', error);
+    }
+  };
 
   const loadCourses = async () => {
     try {
@@ -86,7 +130,33 @@ export default function ClassCreationScreen() {
 
       // 1. Create Class first
       const className = `${intakeYear} ${intakeMonth} Intake - ${currentYear}${currentYear === 1 ? 'st' : currentYear === 2 ? 'nd' : currentYear === 3 ? 'rd' : 'th'} Year - ${semester}`;
-      const classCode = `${intakeYear}${intakeMonth.slice(0, 2).toUpperCase()}${currentYear}${semester === 'Second Semester' ? '2' : '1'}`;
+      
+      // Generate unique class code
+      let classCode = `${intakeYear}${intakeMonth.slice(0, 2).toUpperCase()}${currentYear}${semester === 'Second Semester' ? '2' : '1'}`;
+      
+      // Check if class code already exists and generate unique one if needed
+      let codeExists = true;
+      let attempts = 0;
+      while (codeExists && attempts < 10) {
+        const { data: existingClass } = await supabase
+          .from('classes')
+          .select('code')
+          .eq('code', classCode)
+          .single();
+        
+        if (!existingClass) {
+          codeExists = false;
+        } else {
+          // Add random suffix to make it unique
+          const randomSuffix = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
+          classCode = `${intakeYear}${intakeMonth.slice(0, 2).toUpperCase()}${currentYear}${semester === 'Second Semester' ? '2' : '1'}${randomSuffix}`;
+          attempts++;
+        }
+      }
+      
+      if (codeExists) {
+        throw new Error('Unable to generate unique class code');
+      }
       
       const { data: newClass, error: classError } = await supabase
         .from('classes')
@@ -101,6 +171,9 @@ export default function ClassCreationScreen() {
         .single();
       
       if (classError) throw classError;
+      
+      // Store the class ID for unit creation
+      setCreatedClassId(newClass.id);
       
       // 2. Create Academic Period referencing the new class
       const periodName = `${intakeYear} ${intakeMonth} Intake - ${currentYear}${currentYear === 1 ? 'st' : currentYear === 2 ? 'nd' : currentYear === 3 ? 'rd' : 'th'} Year - ${semester}`;
@@ -128,13 +201,27 @@ export default function ClassCreationScreen() {
       setCreatedPeriodId(period.id);
 
       // 2. Create a default "General" unit for the class
+      let generalUnitCode = 'GEN';
+      
+      // Check if GEN code exists and generate unique if needed
+      const { data: existingGenUnit } = await supabase
+        .from('units')
+        .select('code')
+        .eq('code', generalUnitCode)
+        .single();
+      
+      if (existingGenUnit) {
+        // Generate unique code for general unit
+        generalUnitCode = `GEN-${classCode}`;
+      }
+      
       const { data: unit, error: unitError } = await supabase
         .from('units')
         .insert({
           course_id: selectedCourse.id,
           class_id: newClass.id, // Reference the newly created class
           period_id: period.id,
-          code: 'GEN',
+          code: generalUnitCode,
           name: 'General Group',
           created_by: user?.id,
         })
@@ -242,15 +329,35 @@ export default function ClassCreationScreen() {
       return;
     }
 
+    if (!createdClassId) {
+      Alert.alert('Error', 'Class not created yet. Please create the class first.');
+      return;
+    }
+
     setSubmitting(true);
     try {
+      const unitCode = newUnitCode.toUpperCase().trim();
+      
+      // Check if unit code already exists
+      const { data: existingUnit } = await supabase
+        .from('units')
+        .select('code')
+        .eq('code', unitCode)
+        .single();
+      
+      if (existingUnit) {
+        throw new Error(`Unit code "${unitCode}" already exists. Please use a different code.`);
+      }
+      
       const { data: unit, error: unitError } = await supabase
         .from('units')
         .insert({
           course_id: selectedCourse?.id,
+          class_id: createdClassId, // Use the actual created class ID
           period_id: createdPeriodId,
-          code: newUnitCode.toUpperCase().trim(),
+          code: unitCode,
           name: newUnitName.trim(),
+          created_by: user?.id,
         })
         .select()
         .single();
@@ -263,6 +370,7 @@ export default function ClassCreationScreen() {
         unit_id: unit.id,
         role: 'class_rep',
         is_active: true,
+        enrolled_at: new Date().toISOString(),
       });
 
       setUnits([...units, { code: unit.code, name: unit.name }]);
@@ -276,10 +384,20 @@ export default function ClassCreationScreen() {
     }
   };
 
+  
   const handleFinish = async () => {
+    console.log('handleFinish called - completing setup');
     setLoading(true);
-    await refreshUser();
-    router.replace('/(tabs)/unit-dashboard');
+    try {
+      await refreshUser();
+      console.log('refreshUser completed, navigating to main app');
+      router.replace('/(tabs)/unit-dashboard');
+    } catch (error) {
+      console.error('Error completing setup:', error);
+      Alert.alert('Error', 'Failed to complete setup. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const copyToClipboard = () => {
@@ -440,38 +558,38 @@ export default function ClassCreationScreen() {
           {step === 'units' && (
             <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
               <View style={styles.header}>
-                <Text style={styles.title}>Make Units</Text>
-                <Text style={styles.subtitle}>Define the subjects for this semester</Text>
+                <Text style={styles.title}>Add Subjects</Text>
+                <Text style={styles.subtitle}>Create units for each subject/topic in this semester</Text>
               </View>
 
               <View style={styles.infoBox}>
                 <Text style={styles.infoText}>
-                  💡 <Text style={styles.boldText}>Units act as channels.</Text> Information, announcements, and files regarding specific subjects will be posted on their individual units.
+                  <Text style={styles.boldText}>Units are your subjects.</Text> For example: "Abstract Algebra", "Linear Algebra", "OS 2", etc. Each unit acts as a dedicated channel for that subject.
                 </Text>
               </View>
 
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>ADD A UNIT</Text>
+                <Text style={styles.sectionTitle}>ADD A SUBJECT</Text>
                 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>UNIT CODE</Text>
+                  <Text style={styles.label}>SUBJECT CODE</Text>
                   <TextInput
                     style={styles.input}
                     value={newUnitCode}
                     onChangeText={setNewUnitCode}
                     autoCapitalize="characters"
-                    placeholder="e.g., CSC 111"
+                    placeholder="e.g., MTH 301"
                     placeholderTextColor="#4a4a4a"
                   />
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>UNIT NAME</Text>
+                  <Text style={styles.label}>SUBJECT NAME</Text>
                   <TextInput
                     style={styles.input}
                     value={newUnitName}
                     onChangeText={setNewUnitName}
-                    placeholder="e.g., Intro to Programming"
+                    placeholder="e.g., Abstract Algebra"
                     placeholderTextColor="#4a4a4a"
                   />
                 </View>
@@ -481,13 +599,13 @@ export default function ClassCreationScreen() {
                   onPress={handleAddUnit}
                   disabled={submitting}
                 >
-                  {submitting ? <ActivityIndicator color="#000" /> : <Text style={styles.addButtonText}>Add Unit</Text>}
+                  {submitting ? <ActivityIndicator color="#000" /> : <Text style={styles.addButtonText}>Add Subject</Text>}
                 </TouchableOpacity>
               </View>
 
               {units.length > 0 && (
                 <View style={styles.section}>
-                  <Text style={styles.sectionTitle}>CREATED UNITS</Text>
+                  <Text style={styles.sectionTitle}>ADDED SUBJECTS</Text>
                   {units.map((unit, i) => (
                     <View key={i} style={styles.unitItem}>
                       <Text style={styles.unitItemCode}>{unit.code}</Text>
@@ -793,6 +911,31 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontWeight: '600',
     flex: 1,
+  },
+  sectionSubtitle: {
+    fontSize: 12,
+    color: '#888888',
+    marginBottom: 16,
+    textAlign: 'center',
+  },
+  quickCreateButtons: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  quickButton: {
+    flex: 1,
+    backgroundColor: 'rgba(16,185,129,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+    borderRadius: 8,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  quickButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#10b981',
   },
   finishButton: {
     backgroundColor: '#10b981',

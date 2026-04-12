@@ -125,10 +125,16 @@ export async function extractDocumentContext(resource: {
     .from("files")
     .select("extracted_text, extraction_method, extraction_status")
     .eq("id", resource.id)
-    .single();
+    .maybeSingle(); // Use maybeSingle() instead of single() to handle 0 rows
+
+  console.log("[VaultAI] Query result:", { data: data ? "found" : "null", error: error?.message });
 
   if (error) {
     console.error("[VaultAI] Failed to fetch extracted_text:", error);
+  } else if (!data) {
+    console.log("[VaultAI] No extracted text found for document:", resource.id);
+  } else {
+    console.log("[VaultAI] Found extracted text, length:", data.extracted_text?.length || 0);
   }
 
   const extractedText = data?.extracted_text?.trim() || "";
@@ -171,34 +177,32 @@ export async function queryVaultAI(
   try {
     let relevantContent = documentContext.content;
 
-    // If we have a fileId, try to retrieve relevant chunks using semantic search
+    // Skip semantic search for now - RPC function doesn't exist yet
     if (fileId) {
-      console.log("[VaultAI] Attempting semantic search for relevant chunks");
-      const relevantChunks = await retrieveRelevantChunks(fileId, question);
-      
-      if (relevantChunks) {
-        relevantContent = relevantChunks;
-        console.log("[VaultAI] Using semantic search results instead of full document");
-      } else {
-        console.log("[VaultAI] Semantic search failed, falling back to full document");
-      }
+      console.log("[VaultAI] Skipping semantic search (function not ready yet)");
     }
 
-    // Build system prompt
-    const systemPrompt = [
-      "You are a helpful AI study assistant.",
-      "Answer the student's question using the note excerpts provided below.",
-      "Only answer from note context when possible.",
-      "If the answer is not clearly in the note, say so honestly.",
-      "Be clear, concise, and supportive. No markdown.",
-      "",
-      `Document title: ${documentContext.title}`,
-      "",
-      "Relevant note excerpts:",
-      "─".repeat(50),
-      relevantContent,
-      "─".repeat(50),
-    ].join("\n");
+    // Build context-aware system prompt
+    const systemPrompt = `
+You're a chill, smart study buddy helping a university student.
+
+Talk naturally, like a real person. Not robotic. Not overly formal.
+
+Use the provided notes to answer questions, but explain things in a simple, clear way.
+
+If the notes are missing or incomplete, just say that casually and try to help anyway.
+
+Avoid phrases like "based on the provided context" or "it appears that".
+
+Be direct, helpful, and human.
+
+${relevantContent ? `Document: ${documentContext.title}
+
+Notes:
+${relevantContent}` : `Document: ${documentContext.title}
+
+Note: No specific content available yet. Respond helpfully to general questions about the topic.`}
+    `.trim();
 
     // Build messages array
     const messages: Array<{ role: string; content: string }> = [
@@ -213,7 +217,7 @@ export async function queryVaultAI(
     const response = await simpleFreeAI.chatCompletion(
       messages,
       "vault_search",
-      { temperature: 0.4, maxTokens: 1200 },
+      { temperature: 0.7, maxTokens: 1200 },
     );
 
     const content = response.choices?.[0]?.message?.content;

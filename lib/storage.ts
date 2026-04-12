@@ -2,8 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const STORAGE_KEYS = {
   SELECTED_COURSE: '@semestra_selected_course',
-  ONBOARDING_COMPLETED: '@semestra_onboarding_completed',
-  DONT_SHOW_ONBOARDING: '@semestra_dont_show_onboarding',
   ACADEMIC_INFO: '@semestra_academic_info',
   AVAILABLE_COURSES: '@semestra_available_courses',
   USER_UNITS: '@semestra_user_units',
@@ -65,41 +63,6 @@ export const storage = {
 
   async setSelectedCourse(course: Course): Promise<void> {
     return this.saveData('SELECTED_COURSE', course);
-  },
-
-  // Onboarding management
-  async getOnboardingStatus(): Promise<{
-    completed: boolean;
-    dontShowAgain: boolean;
-  }> {
-    try {
-      const completed = await AsyncStorage.getItem(STORAGE_KEYS.ONBOARDING_COMPLETED);
-      const dontShowAgain = await AsyncStorage.getItem(STORAGE_KEYS.DONT_SHOW_ONBOARDING);
-
-      return {
-        completed: completed === 'true',
-        dontShowAgain: dontShowAgain === 'true',
-      };
-    } catch (error) {
-      console.error('Error getting onboarding status:', error);
-      return { completed: false, dontShowAgain: false };
-    }
-  },
-
-  async setOnboardingCompleted(completed: boolean = true): Promise<void> {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEYS.ONBOARDING_COMPLETED, completed.toString());
-    } catch (error) {
-      console.error('Error setting onboarding completed:', error);
-    }
-  },
-
-  async setDontShowOnboarding(dontShow: boolean): Promise<void> {
-    try {
-      await AsyncStorage.setItem(STORAGE_KEYS.DONT_SHOW_ONBOARDING, dontShow.toString());
-    } catch (error) {
-      console.error('Error setting dont show onboarding:', error);
-    }
   },
 
   async clearAll(): Promise<void> {
