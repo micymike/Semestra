@@ -2,9 +2,9 @@
 // Fetches real-time data for the home screen from Supabase
 // Uses cache-first strategy to prevent race conditions on app startup
 
+import { DataCache } from "./data-cache";
 import { supabase, SupabaseHelper } from "./supabase-client";
 import { getVisibleUnits } from "./visibility.utils";
-import { DataCache } from "./data-cache";
 
 export interface HomeStats {
   activeUnits: number;
@@ -59,7 +59,7 @@ export class HomeDataService {
           this.getHomeDataFresh(user.id).catch(e => 
             console.warn("[HomeData] Background sync failed:", e?.message)
           );
-          return cached;
+          return cached as HomeData;
         }
       }
 
@@ -69,7 +69,7 @@ export class HomeDataService {
       console.error("Get home data error:", error);
       // Return cached data as fallback
       const cached = await DataCache.getCachedData("@cache_home_data");
-      if (cached) return cached;
+      if (cached) return cached as HomeData;
       throw error;
     }
   }
@@ -99,24 +99,49 @@ export class HomeDataService {
       const cacheKey = `@cache_home_stats_${userId}`;
       const cached = await DataCache.getCachedData(cacheKey);
       if (cached) {
-        return cached;
+        return cached as HomeStats;
       }
 
-      // Get user's enrolled course
-      const { data: enrollment } = await supabase
-        .from("enrollments")
-        .select("course_id")
-        .eq("user_id", userId)
-        .eq("is_active", true)
+      // Check if user is class rep
+      const { data: userData } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", userId)
         .maybeSingle();
 
-      if (!enrollment) return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
+      const isClassRep = userData?.role === "class_rep";
+      let courseId: string | null = null;
+
+      if (isClassRep) {
+        // For class reps, get course from classes table
+        const { data: classData } = await supabase
+          .from("classes")
+          .select("id")
+          .eq("created_by", userId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        courseId = classData?.id || null;
+      } else {
+        // For students, get course from enrollments table
+        const { data: enrollment } = await supabase
+          .from("enrollments")
+          .select("course_id")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        courseId = enrollment?.course_id || null;
+      }
+
+      if (!courseId) return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
 
       // Get current active period for the course
       const { data: currentPeriod } = await supabase
         .from("academic_periods")
         .select("id")
-        .eq("course_id", enrollment.course_id)
+        .eq("course_id", courseId)
         .eq("is_active", true)
         .order("sequence", { ascending: false })
         .limit(1)
@@ -150,10 +175,20 @@ export class HomeDataService {
         totalMaterials = count || 0;
       }
 
+      // Count due soon assignments (assignments due in next 7 days)
+      const { data: assignments } = await supabase
+        .from("assignments")
+        .select("due_date")
+        .in("unit_id", unitIds.map((u: any) => u.id))
+        .gte("due_date", new Date().toISOString())
+        .lte("due_date", new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString());
+
+      const dueSoon = assignments?.length || 0;
+
       const stats = {
         activeUnits,
         totalMaterials,
-        dueSoon: 0,
+        dueSoon,
       };
 
       // Cache the result
@@ -164,7 +199,7 @@ export class HomeDataService {
       // Return cached data as fallback
       const cacheKey = `@cache_home_stats_${userId}`;
       const cached = await DataCache.getCachedData(cacheKey);
-      return cached || { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
+      return (cached as HomeStats) || { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
     }
   }
 
@@ -181,18 +216,43 @@ export class HomeDataService {
       const cacheKey = `@cache_activities_${userId}`;
       const cached = await DataCache.getCachedData(cacheKey);
       if (cached) {
-        return cached;
+        return cached as ActivityItem[];
       }
 
-      // Get recent announcements for the course — active enrollment only
-      const { data: enrollment } = await supabase
-        .from("enrollments")
-        .select("course_id")
-        .eq("user_id", userId)
-        .eq("is_active", true)
+      // Check if user is class rep
+      const { data: userData } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", userId)
         .maybeSingle();
 
-      if (!enrollment) return [];
+      const isClassRep = userData?.role === "class_rep";
+      let courseId: string | null = null;
+
+      if (isClassRep) {
+        // For class reps, get course from classes table
+        const { data: classData } = await supabase
+          .from("classes")
+          .select("id")
+          .eq("created_by", userId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        courseId = classData?.id || null;
+      } else {
+        // For students, get course from enrollments table
+        const { data: enrollment } = await supabase
+          .from("enrollments")
+          .select("course_id")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        courseId = enrollment?.course_id || null;
+      }
+
+      if (!courseId) return [];
 
       const { data: announcements } = await supabase
         .from("announcements")
@@ -210,7 +270,7 @@ export class HomeDataService {
           )
         `
         )
-        .eq("course_id", enrollment.course_id)
+        .eq("course_id", courseId)
         .order("created_at", { ascending: false })
         .limit(limit);
 
@@ -243,7 +303,7 @@ export class HomeDataService {
       // Return cached data as fallback
       const cacheKey = `@cache_activities_${userId}`;
       const cached = await DataCache.getCachedData(cacheKey);
-      return cached || [];
+      return (cached as ActivityItem[]) || [];
     }
   }
 
@@ -257,7 +317,13 @@ export class HomeDataService {
       const cacheKey = `@cache_enrolled_units_${userId}`;
       const cached = await DataCache.getCachedData(cacheKey);
       if (cached) {
-        return cached;
+        return cached as Array<{
+          id: string;
+          name: string;
+          code: string;
+          semester: string;
+          isCurrent: boolean;
+        }>;
       }
 
       // Get all visible units for the user
@@ -279,7 +345,13 @@ export class HomeDataService {
       // Return cached data as fallback
       const cacheKey = `@cache_enrolled_units_${userId}`;
       const cached = await DataCache.getCachedData(cacheKey);
-      return cached || [];
+      return (cached as Array<{
+        id: string;
+        name: string;
+        code: string;
+        semester: string;
+        isCurrent: boolean;
+      }>) || [];
     }
   }
 

@@ -78,13 +78,36 @@ export class AcademicConfigService {
   
   static async getAllCourses(): Promise<Course[]> {
     try {
-      const { data, error } = await supabase
+      // Get all courses from courses table
+      const { data: coursesData, error: coursesError } = await supabase
         .from('courses')
         .select('id, code, name, description, duration')
         .order('code');
 
-      if (error) throw error;
-      return data || [];
+      if (coursesError) throw coursesError;
+
+      // Get all classes and convert to Course format
+      const { data: classesData, error: classesError } = await supabase
+        .from('classes')
+        .select('id, course_name, created_by')
+        .order('course_name');
+
+      if (classesError) throw classesError;
+
+      // Convert classes to Course format
+      const classesAsCourses = (classesData || []).map(cls => ({
+        id: cls.id,
+        code: cls.course_name.split(' ')[0] || cls.course_name,
+        name: cls.course_name,
+        description: `Class created by ${cls.created_by}`,
+        duration: 4 // Default duration
+      }));
+
+      // Combine both arrays
+      const allCourses = [...(coursesData || []), ...classesAsCourses];
+      
+      // Sort by name for consistent ordering
+      return allCourses.sort((a, b) => a.name.localeCompare(b.name));
     } catch (error) {
       console.error('Get all courses error:', error);
       return [];
@@ -93,14 +116,36 @@ export class AcademicConfigService {
 
   static async getCourseById(courseId: string): Promise<Course | null> {
     try {
-      const { data, error } = await supabase
+      // First try to find in courses table
+      const { data: courseData, error: courseError } = await supabase
         .from('courses')
         .select('id, code, name, description, duration')
         .eq('id', courseId)
-        .single();
+        .maybeSingle();
 
-      if (error) throw error;
-      return data;
+      if (courseError) throw courseError;
+      if (courseData) return courseData;
+
+      // If not found in courses, try classes table (for backward compatibility)
+      const { data: classData, error: classError } = await supabase
+        .from('classes')
+        .select('id, course_name, created_by')
+        .eq('id', courseId)
+        .maybeSingle();
+
+      if (classError) throw classError;
+      if (classData) {
+        // Convert class data to Course format
+        return {
+          id: classData.id,
+          code: classData.course_name.split(' ')[0] || classData.course_name,
+          name: classData.course_name,
+          description: `Class created by ${classData.created_by}`,
+          duration: 4 // Default duration
+        };
+      }
+
+      throw new Error('Course not found in either courses or classes table');
     } catch (error) {
       console.error('Get course by ID error:', error);
       return null;

@@ -1,24 +1,25 @@
 import { AdminPanel } from '@/components/admin/AdminPanel';
 import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
+import { InviteCodesDisplay } from '@/components/admin/InviteCodesDisplay';
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { useAuth } from '@/contexts/auth-context';
 import { AcademicConfigService } from '@/lib/academic-config-service';
-import { storage } from '@/lib/storage';
+import { ChannelService } from '@/lib/channel-service';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
-    Alert,
-    Animated,
-    Dimensions,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  Alert,
+  Animated,
+  Dimensions,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -96,10 +97,27 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 export default function SettingsScreen() {
   const { signOut, user, role: userRole } = useAuth();
   
-  // Simplified state for invite code flow
-  const [selectedCourse] = useState<any>(null);
-  const [academicInfo] = useState<any>(null);
+  // Academic info state
+  const [selectedCourse, setSelectedCourse] = useState<any>(null);
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
+
+  // Load academic info
+  React.useEffect(() => {
+    if (!user?.id) return;
+    
+    const loadAcademicInfo = async () => {
+      try {
+        const info = await ChannelService.getAcademicInfo(user.id);
+        setAcademicInfo(info);
+        setSelectedCourse(info?.course);
+      } catch (error) {
+        console.error('Error loading academic info:', error);
+      }
+    };
+    
+    loadAcademicInfo();
+  }, [user?.id]);
 
   // Check if user is the super admin (Moses Michael)
   const isSuperAdmin = user?.email?.toLowerCase() === 'mosesmichael878@gmail.com';
@@ -117,6 +135,7 @@ export default function SettingsScreen() {
   const [showClassRepInvite, setShowClassRepInvite] = useState(false);
   const [showStudentJoin, setShowStudentJoin] = useState(false);
   const [showClassRepManagement, setShowClassRepManagement] = useState(false);
+  const [showInviteCodes, setShowInviteCodes] = useState(false);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [selectedUnitName, setSelectedUnitName] = useState<string>('');
 
@@ -155,20 +174,7 @@ export default function SettingsScreen() {
     ]);
   };
 
-  const handleResetOnboarding = () => {
-    Alert.alert('Reset Onboarding', 'This will show the welcome screen on next launch.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Reset',
-        onPress: async () => {
-          await storage.setOnboardingCompleted(false);
-          await storage.setDontShowOnboarding(false);
-          Alert.alert('Done', 'Onboarding state reset.');
-        },
-      },
-    ]);
-  };
-
+  
   const handleUpdateCohortYear = () => {
     if (!academicInfo || !user) return;
     const nextYear = academicInfo.currentYear + 1;
@@ -304,14 +310,28 @@ export default function SettingsScreen() {
   };
 
   const handleOpenAdminPanel = () => {
-    setSelectedUnitId('mock-unit-id');
-    setSelectedUnitName('Current Unit');
+    if (!academicInfo?.units || academicInfo.units.length === 0) {
+      Alert.alert('No Units', 'You are not enrolled in any units yet.');
+      return;
+    }
+    
+    // Use the first unit or let user select if multiple
+    const firstUnit = academicInfo.units[0];
+    setSelectedUnitId(firstUnit.id);
+    setSelectedUnitName(firstUnit.name);
     setShowAdminPanel(true);
   };
 
   const handleOpenClassRepInvite = () => {
-    setSelectedUnitId('mock-unit-id');
-    setSelectedUnitName('Current Unit');
+    if (!academicInfo?.units || academicInfo.units.length === 0) {
+      Alert.alert('No Units', 'You are not enrolled in any units yet.');
+      return;
+    }
+    
+    // Use the first unit or let user select if multiple
+    const firstUnit = academicInfo.units[0];
+    setSelectedUnitId(firstUnit.id);
+    setSelectedUnitName(firstUnit.name);
     setShowClassRepInvite(true);
   };
 
@@ -321,6 +341,10 @@ export default function SettingsScreen() {
 
   const handleOpenClassRepManagement = () => {
     setShowClassRepManagement(true);
+  };
+
+  const handleShowInviteCodes = () => {
+    setShowInviteCodes(true);
   };
 
   return (
@@ -370,8 +394,8 @@ export default function SettingsScreen() {
               <Card>
                 <SettingRow
                   glyph="🔗"
-                  label="Join New Unit"
-                  sub="Use an invite code to join units"
+                  label="Join Course"
+                  sub="Use an invite code to join a course"
                   onPress={handleOpenStudentJoin}
                   right={<Text style={s.arrow}>›</Text>}
                   last
@@ -452,21 +476,6 @@ export default function SettingsScreen() {
             </View>
           </FadeIn>
 
-          <FadeIn delay={240}>
-            <View style={s.section}>
-              <SectionLabel text="◈ JOIN UNIT" />
-              <Card>
-                <SettingRow
-                  glyph="🔗"
-                  label="Join Unit with Code"
-                  sub="Enter invite code from Class Rep"
-                  onPress={handleOpenStudentJoin}
-                  right={<Text style={s.arrow}>›</Text>}
-                />
-              </Card>
-            </View>
-          </FadeIn>
-
           {isSuperAdmin && (
             <FadeIn delay={200}>
               <View style={s.section}>
@@ -500,10 +509,10 @@ export default function SettingsScreen() {
                   {userRole === 'class_rep' && (
                     <>
                       <SettingRow
-                        glyph="👥"
-                        label="Invite Class Members"
-                        sub="Generate invite codes for classmates"
-                        onPress={handleOpenClassRepInvite}
+                        glyph="�️"
+                        label="View Invite Codes"
+                        sub="Share your class invite codes with students"
+                        onPress={handleShowInviteCodes}
                         right={<Text style={s.arrow}>›</Text>}
                       />
                       <SettingRow
@@ -573,18 +582,11 @@ export default function SettingsScreen() {
               <SectionLabel text="◈ APP MANAGEMENT" />
               <Card>
                 <SettingRow
-                  glyph="◇"
-                  label="Reset Onboarding"
-                  sub="Show welcome screen on next launch"
-                  onPress={handleResetOnboarding}
-                  right={<Text style={s.arrow}>›</Text>}
-                />
-                <SettingRow
-                  glyph="◉"
+                  glyph="&#x25c9;"
                   label="Clear Cache"
                   sub="Free up local storage space"
                   onPress={() => {}}
-                  right={<Text style={s.arrow}>›</Text>}
+                  right={<Text style={s.arrow}>&rsaquo;</Text>}
                   last
                 />
               </Card>
@@ -721,6 +723,11 @@ export default function SettingsScreen() {
       <ClassRepManagement
         visible={showClassRepManagement}
         onClose={() => setShowClassRepManagement(false)}
+      />
+
+      <InviteCodesDisplay
+        visible={showInviteCodes}
+        onClose={() => setShowInviteCodes(false)}
       />
     </SafeAreaView>
   );

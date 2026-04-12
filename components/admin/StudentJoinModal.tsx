@@ -1,16 +1,18 @@
-import React, { useState } from 'react';
+import { useAuth } from '@/contexts/auth-context';
+import { InviteCodeService } from '@/lib/invite-code-service';
+import { supabase } from '@/lib/supabase-client';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useState } from 'react';
 import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
   Alert,
   Modal,
-  TextInput,
   ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
-import { AdminService } from '@/lib/admin-service';
 
 interface StudentJoinModalProps {
   visible: boolean;
@@ -18,39 +20,76 @@ interface StudentJoinModalProps {
 }
 
 export function StudentJoinModal({ visible, onClose }: StudentJoinModalProps) {
+  const { user } = useAuth();
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
-  const [joinedUnit, setJoinedUnit] = useState<string | null>(null);
+  const [joinedCourse, setJoinedCourse] = useState<string | null>(null);
 
-  const handleJoinUnit = async () => {
+  const handleJoinCourse = async () => {
     if (!inviteCode.trim()) {
       Alert.alert('Error', 'Please enter an invite code');
       return;
     }
 
+    if (!user?.id) {
+      Alert.alert('Error', 'You must be logged in to join a course');
+      return;
+    }
+
     setLoading(true);
     try {
-      const result = await AdminService.joinUnitWithCode(inviteCode.trim().toUpperCase());
+      // Get complete course details from invite code
+      const courseDetails = await InviteCodeService.getCourseDetailsByInviteCode(inviteCode.trim().toUpperCase());
       
-      if (result.success) {
-        setJoinedUnit(result.unitName || 'Unknown Unit');
-        Alert.alert(
-          'Success! 🎉',
-          `You have successfully joined "${result.unitName}". The app will refresh to show your new unit.`
-        );
-        
-        // Auto-close after success
-        setTimeout(() => {
-          onClose();
-          setInviteCode('');
-          setJoinedUnit(null);
-        }, 2000);
-      } else {
-        Alert.alert('Join Failed', result.error || 'Invalid or expired invite code');
+      // Use the invite code
+      await InviteCodeService.useInviteCode(inviteCode.trim().toUpperCase(), user.id);
+      
+      // Create student academic info record
+      const { error: academicError } = await supabase
+        .from('student_academic_info')
+        .upsert({
+          user_id: user.id,
+          course_id: courseDetails.course.id,
+          course_code: courseDetails.course.code,
+          course_name: courseDetails.course.name,
+          joining_year: new Date().getFullYear(),
+          current_year: 1,
+          current_period: 'First Semester',
+          group_name: 'General Class'
+        })
+        .select()
+        .single();
+
+      if (academicError) throw academicError;
+
+      // Enroll user in all course units
+      for (const unit of courseDetails.units) {
+        await supabase
+          .from('enrollments')
+          .upsert({
+            user_id: user.id,
+            course_id: courseDetails.course.id,
+            unit_id: unit.id,
+            role: 'student'
+          });
       }
-    } catch (error) {
-      console.error('Error joining unit:', error);
-      Alert.alert('Error', 'Failed to join unit. Please try again.');
+
+            
+      setJoinedCourse(courseDetails.course.name);
+      Alert.alert(
+        'Success! \ud83c\udf89',
+        `You have successfully joined ${courseDetails.course.name}. The app will refresh to show your new units.`
+      );
+      
+      // Auto-close after success
+      setTimeout(() => {
+        onClose();
+        setInviteCode('');
+        setJoinedCourse(null);
+      }, 2000);
+    } catch (error: any) {
+      console.error('Error joining course:', error);
+      Alert.alert('Join Failed', error.message || 'Invalid or expired invite code');
     } finally {
       setLoading(false);
     }
@@ -61,10 +100,10 @@ export function StudentJoinModal({ visible, onClose }: StudentJoinModalProps) {
       <View style={styles.container}>
         <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
           <View style={styles.header}>
-            <Text style={styles.title}>Join Unit</Text>
+            <Text style={styles.title}>Join Course</Text>
             <Text style={styles.subtitle}>Enter invite code from your Class Rep</Text>
             <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-              <Text style={styles.closeText}>✕</Text>
+              <Text style={styles.closeText}>×</Text>
             </TouchableOpacity>
           </View>
 
@@ -88,22 +127,22 @@ export function StudentJoinModal({ visible, onClose }: StudentJoinModalProps) {
               
               <TouchableOpacity
                 style={[styles.joinButton, loading && styles.joinButtonDisabled]}
-                onPress={handleJoinUnit}
+                onPress={handleJoinCourse}
                 disabled={loading}
               >
                 <Text style={styles.joinButtonText}>
-                  {loading ? 'Joining...' : 'Join Unit'}
+                  {loading ? 'Joining...' : 'Join Course'}
                 </Text>
               </TouchableOpacity>
             </View>
 
-            {joinedUnit && (
+            {joinedCourse && (
               <View style={styles.successSection}>
                 <Text style={styles.successText}>
-                  ✅ Successfully joined {joinedUnit}
+                  Successfully joined course!
                 </Text>
                 <Text style={styles.successSubtext}>
-                  App will refresh to show your new unit
+                  App will refresh to show your new units
                 </Text>
               </View>
             )}

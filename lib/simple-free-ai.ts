@@ -5,8 +5,9 @@ import { HfInference } from "@huggingface/inference";
 const HF_API_KEY =
   process.env.HF_API_KEY ||
   process.env.HUGGINGFACE_API_KEY ||
-  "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";
-const GROQ_API_KEY = process.env.GROQ_API_KEY;
+  process.env.HF_TOKEN ||
+  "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";
+const GROQ_API_KEY = process.env.EXPO_PUBLIC_GROQ_API_KEY || process.env.GROQ_API_KEY;
 
 // Initialize HuggingFace client
 const hfClient = new HfInference(HF_API_KEY);
@@ -159,7 +160,17 @@ export class SimpleFreeAI {
   ): Promise<any> {
     console.log(`[SimpleFreeAI] Processing ${intent} intent`);
 
-    // Try models in order
+    // Try Groq first as it's more reliable
+    if (GROQ_API_KEY) {
+      try {
+        console.log("[SimpleFreeAI] Trying Groq Llama");
+        return await this.callGroq(messages, options);
+      } catch (error) {
+        console.warn("[SimpleFreeAI] Groq failed:", error instanceof Error ? error.message : error);
+      }
+    }
+
+    // Fallback to HuggingFace models
     const models = [
       "deepseek-ai/DeepSeek-R1",
       "mistralai/Mistral-7B-Instruct-v0.3",
@@ -173,16 +184,6 @@ export class SimpleFreeAI {
       } catch (error) {
         console.warn(`[SimpleFreeAI] ${model} failed:`, error instanceof Error ? error.message : error);
         continue;
-      }
-    }
-
-    // Fallback to Groq if available
-    if (GROQ_API_KEY) {
-      try {
-        console.log("[SimpleFreeAI] Trying Groq");
-        return await this.callGroq(messages, options);
-      } catch (error) {
-        console.error("[SimpleFreeAI] Groq failed:", error instanceof Error ? error.message : error);
       }
     }
 

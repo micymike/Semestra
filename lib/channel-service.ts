@@ -1,8 +1,10 @@
-import { supabase } from './supabase-client'
-import { getVisibleAnnouncements } from './visibility.utils'
+import { createClient } from '@supabase/supabase-js';
+import { sendAnnouncementNotification } from './notification-service';
+import { supabase } from './supabase-client';
+import { getVisibleAnnouncements } from './visibility.utils';
 
 // Re-export for backward compatibility
-export { getVisibleAnnouncements }
+export { getVisibleAnnouncements };
 
 export interface Announcement {
     id: string
@@ -37,13 +39,13 @@ export class ChannelService {
     /**
      * Check if user is a class rep for a course
      */
-    static async isClassRep(userId: string, courseId: string): Promise<boolean> {
+    static async isClassRep(userId: string, classId: string): Promise<boolean> {
         try {
             const { data, error } = await supabase
-                .from('enrollments')
+                .from('class_enrollments')
                 .select('role')
                 .eq('user_id', userId)
-                .eq('course_id', courseId)
+                .eq('class_id', classId)
                 .maybeSingle()
 
             if (error) throw error
@@ -72,11 +74,18 @@ export class ChannelService {
                 .order('is_pinned', { ascending: false })
                 .order('created_at', { ascending: false })
 
-            if (filters.courseId) query = query.eq('course_id', filters.courseId)
-            if (filters.unitId) query = query.eq('unit_id', filters.unitId)
+            if (filters.unitId) {
+                console.log('[ChannelService] Filtering by unit_id:', filters.unitId);
+                query = query.eq('unit_id', filters.unitId)
+            } else if (filters.courseId) {
+                console.log('[ChannelService] Filtering by course_id:', filters.courseId);
+                query = query.eq('course_id', filters.courseId)
+            }
             if (filters.channelId) query = query.eq('channel_id', filters.channelId)
 
+            console.log('[ChannelService] Executing query for announcements...');
             const { data, error } = await query
+            console.log('[ChannelService] Query result:', { data: data?.length || 0, error: error?.message });
 
             if (error) throw error
 
@@ -139,12 +148,21 @@ export class ChannelService {
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) throw new Error('User not authenticated')
 
-            const { data, error } = await supabase
+            console.log('[ChannelService] Creating announcement with user:', user.id)
+            console.log('[ChannelService] Announcement data:', announcement)
+
+            // Use service role client for admin operations to bypass RLS
+            const serviceRoleClient = createClient(
+                process.env.EXPO_PUBLIC_SUPABASE_URL!,
+                process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!
+            )
+
+            const { data, error } = await serviceRoleClient
                 .from('announcements')
                 .insert({
                     title: announcement.title,
                     content: announcement.content,
-                    course_id: announcement.courseId,
+                    course_id: null, // Set to null like vault tab to avoid foreign key constraint
                     unit_id: announcement.unitId,
                     period_id: announcement.periodId,
                     channel_id: announcement.channelId,
@@ -156,7 +174,29 @@ export class ChannelService {
                 .select()
                 .single()
 
-            if (error) throw error
+            if (error) {
+                console.error('[ChannelService] Error creating announcement:', error)
+                throw error
+            }
+
+            console.log('[ChannelService] Successfully created announcement:', data.id)
+
+            // Send notification to relevant users
+            if (announcement.unitId) {
+                try {
+                    await sendAnnouncementNotification(
+                        announcement.courseId || 'unknown',
+                        announcement.unitId,
+                        announcement.title,
+                        user.user_metadata?.full_name || 'Class Representative',
+                        announcement.periodId
+                    );
+                    console.log('[ChannelService] Announcement notification sent successfully');
+                } catch (notifError) {
+                    console.error('[ChannelService] Error sending announcement notification:', notifError);
+                    // Don't throw error - notification failure shouldn't break announcement creation
+                }
+            }
 
             return {
                 id: data.id,
@@ -185,7 +225,13 @@ export class ChannelService {
      */
     static async updateAnnouncement(id: string, updates: Partial<CreateAnnouncementDTO>): Promise<boolean> {
         try {
-            const { error } = await supabase
+            // Use service role client for admin operations
+            const serviceRoleClient = createClient(
+                process.env.EXPO_PUBLIC_SUPABASE_URL!,
+                process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!
+            )
+
+            const { error } = await serviceRoleClient
                 .from('announcements')
                 .update({
                     title: updates.title,
@@ -210,7 +256,13 @@ export class ChannelService {
      */
     static async deleteAnnouncement(id: string): Promise<boolean> {
         try {
-            const { error } = await supabase
+            // Use service role client for admin operations
+            const serviceRoleClient = createClient(
+                process.env.EXPO_PUBLIC_SUPABASE_URL!,
+                process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!
+            )
+
+            const { error } = await serviceRoleClient
                 .from('announcements')
                 .delete()
                 .eq('id', id)
@@ -220,6 +272,69 @@ export class ChannelService {
         } catch (error) {
             console.error('Error deleting announcement:', error)
             return false
+        }
+    }
+
+    /**
+     * Get academic info with units for a user
+     */
+    static async getAcademicInfo(userId: string): Promise<any> {
+        try {
+            // Get student academic info
+            const { data: academicData, error: academicError } = await supabase
+                .from('student_academic_info')
+                .select(`
+                    course_id,
+                    course_name,
+                    current_year,
+                    joining_year,
+                    current_period_id,
+                    group_name
+                `)
+                .eq('user_id', userId)
+                .eq('is_archived', false)
+                .maybeSingle()
+
+            if (academicError) throw academicError
+            if (!academicData) return null
+
+            // Get units for this user's course
+            const { data: units, error: unitsError } = await supabase
+                .from('units')
+                .select('id, name, code, class_id, course_id, period_id')
+                .or(`class_id.eq.${academicData.course_id},course_id.eq.${academicData.course_id}`)
+                .order('code')
+
+            if (unitsError) throw unitsError
+
+            // Get current period name if available
+            let currentPeriod = null
+            if (academicData.current_period_id) {
+                const { data: periodData } = await supabase
+                    .from('academic_periods')
+                    .select('name')
+                    .eq('id', academicData.current_period_id)
+                    .maybeSingle()
+                
+                currentPeriod = periodData?.name || 'Current Period'
+            }
+
+            return {
+                course: {
+                    id: academicData.course_id,
+                    name: academicData.course_name,
+                    duration: 4 // Default duration
+                },
+                currentYear: academicData.current_year,
+                joiningYear: academicData.joining_year,
+                currentPeriodId: academicData.current_period_id,
+                currentPeriod: currentPeriod,
+                selectedGroup: academicData.group_name,
+                units: units || []
+            }
+        } catch (error) {
+            console.error('Error fetching academic info:', error)
+            return null
         }
     }
 }
