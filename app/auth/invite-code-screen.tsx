@@ -1,4 +1,5 @@
-import { AdminService } from '@/lib/admin-service';
+import { useAuth } from '@/contexts/auth-context';
+import { InviteCodeService } from '@/lib/invite-code-service';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
@@ -21,45 +22,80 @@ export default function InviteCodeScreen() {
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { user, refreshUser } = useAuth();
 
   const handleJoinUnit = async () => {
+    console.log('[InviteCodeScreen] Starting join process...');
+    console.log('[InviteCodeScreen] Invite code entered:', inviteCode);
+    console.log('[InviteCodeScreen] User:', user?.email, user?.id);
+    
     if (!inviteCode.trim()) {
+      console.log('[InviteCodeScreen] Error: No invite code provided');
       Alert.alert('Error', 'Please enter an invite code');
+      return;
+    }
+
+    if (!user?.id) {
+      console.log('[InviteCodeScreen] Error: No user found');
+      Alert.alert('Error', 'Please sign in first');
       return;
     }
 
     setLoading(true);
     try {
-      const result = await AdminService.joinWithCode(inviteCode.trim());
+      const processedCode = inviteCode.trim().toUpperCase();
+      console.log('[InviteCodeScreen] Processing code:', processedCode);
       
-      if (result.success) {
-        Alert.alert(
-          'Success! 🎉',
-          result.message || 'You have successfully joined!',
-          [
-            {
-              text: 'OK',
-              onPress: () => {
-                // Navigate to main app
-                router.replace('/(tabs)/unit-dashboard');
-              },
-            },
-          ]
-        );
-      } else {
-        Alert.alert('Join Failed', result.error || 'Invalid or expired invite code');
+      // Get class details from invite code (same as StudentJoinModal)
+      console.log('[InviteCodeScreen] Looking up invite code in classes table...');
+      const classDetails = await InviteCodeService.getClassDetailsByInviteCode(processedCode);
+      
+      console.log('[InviteCodeScreen] Class details result:', JSON.stringify(classDetails, null, 2));
+      
+      if (!classDetails) {
+        console.log('[InviteCodeScreen] Error: No class found for code:', processedCode);
+        throw new Error('Invalid or expired invite code');
       }
-    } catch (error: any) {
-      console.error('Join unit error:', error);
-      Alert.alert('Error', 'Failed to join unit. Please try again.');
+
+      console.log('[InviteCodeScreen] Class found:', classDetails.classData);
+      console.log('[InviteCodeScreen] Joining class with user ID:', user.id);
+
+      // Join class directly (same as StudentJoinModal)
+      console.log('[InviteCodeScreen] Calling joinWithCode...');
+      await InviteCodeService.joinWithCode(processedCode, user.id);
+      
+      console.log('[InviteCodeScreen] Successfully joined class!');
+      
+      const className = classDetails.classData?.name || classDetails.classData?.course_name || 'Class';
+      console.log('[InviteCodeScreen] Class name for success message:', className);
+      
+      Alert.alert(
+        'Success! 🎉',
+        `You have successfully joined ${className}!`,
+        [
+          {
+            text: 'OK',
+            onPress: async () => {
+              console.log('[InviteCodeScreen] User clicked OK, navigating to unit dashboard...');
+              // Refresh user data to update enrollment status
+              await refreshUser();
+              // Add small delay to ensure state updates
+              setTimeout(() => {
+                // Navigate to unit dashboard
+                router.replace('/(tabs)/unit-dashboard');
+              }, 500);
+            },
+          },
+        ]
+      );
+    } catch (error) {
+      console.error('[InviteCodeScreen] Join error:', error);
+      console.error('[InviteCodeScreen] Error stack:', error instanceof Error ? error.stack : 'No stack available');
+      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to join class. Please try again.');
     } finally {
+      console.log('[InviteCodeScreen] Join process completed');
       setLoading(false);
     }
-  };
-
-  const handleSkip = () => {
-    // Navigate to main app without joining a unit
-    router.replace('/(tabs)/unit-dashboard');
   };
 
   return (
@@ -94,17 +130,9 @@ export default function InviteCodeScreen() {
                 onPress={handleJoinUnit}
                 disabled={loading}
               >
-                <Text style={styles.joinButtonText}>
-                  {loading ? 'Joining...' : 'Join Unit'}
+                <Text style={styles.buttonText}>
+                  {loading ? 'JOINING...' : 'JOIN UNIT →'}
                 </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.button, styles.skipButton]}
-                onPress={handleSkip}
-                disabled={loading}
-              >
-                <Text style={styles.skipButtonText}>Skip for Now</Text>
               </TouchableOpacity>
             </View>
 
@@ -202,22 +230,12 @@ const styles = StyleSheet.create({
   buttonDisabled: {
     opacity: 0.5,
   },
-  joinButtonText: {
+  buttonText: {
     fontSize: 16,
     fontWeight: '700',
     color: '#000000',
   },
-  skipButton: {
-    backgroundColor: '#1a1a1a',
-    borderWidth: 1,
-    borderColor: '#2a2a2a',
-  },
-  skipButtonText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#6b7280',
-  },
-  instructions: {
+    instructions: {
     backgroundColor: '#0a0a0a',
     borderRadius: 8,
     padding: 20,
