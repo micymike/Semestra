@@ -1,9 +1,5 @@
-// Admin Service for Semestra Backend Integration
-// Handles all admin operations for announcements, invite codes, and file management
-
 import { supabase, SupabaseHelper } from './supabase-client';
 
-// Types
 export interface Announcement {
   id: string;
   period_id: string;
@@ -17,7 +13,6 @@ export interface Announcement {
   file_attachments: string[];
   created_at: string;
   updated_at: string;
-  // Computed fields
   author_name?: string;
 }
 
@@ -33,13 +28,14 @@ export interface AnnouncementAnalytics {
 
 export interface InviteCode {
   id: string;
-  unit_id: string;
+  class_id: string | null;
   code: string;
   created_by: string;
   max_uses: number;
   uses_count: number;
   expires_at: string;
   is_active: boolean;
+  is_class_rep: boolean;
   created_at: string;
 }
 
@@ -68,26 +64,24 @@ export interface VaultFile {
   download_count: number;
   created_at: string;
   updated_at: string;
-  // Computed fields
   uploader_name?: string;
 }
 
 export class AdminService {
-  /**
-   * Check if current user has admin permissions for a unit
-   */
+
+  // ==================== PERMISSIONS ====================
+
   static async canManageUnit(unitId: string): Promise<boolean> {
     try {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) return false;
 
-      // Check if user is class_rep or lecturer for this unit
       const { data } = await supabase
         .from('unit_enrollments')
         .select('role')
         .eq('user_id', user.id)
         .eq('unit_id', unitId)
-        .single();
+        .maybeSingle();
 
       return (data as any)?.role === 'class_rep' || (data as any)?.role === 'lecturer';
     } catch (error) {
@@ -98,45 +92,38 @@ export class AdminService {
 
   // ==================== ANNOUNCEMENTS ====================
 
-  /**
-   * Get announcements scoped to a course + optional period + optional unit.
-   * The announcements table has no group_id column — scope is course_id + period_id.
-   */
-  static async getGroupAnnouncements(courseId: string, periodId: string | null, unitId: string | null): Promise<Announcement[]> {
+  static async getGroupAnnouncements(
+    courseId: string,
+    periodId: string | null,
+    unitId: string | null
+  ): Promise<Announcement[]> {
     try {
       let query = (supabase as any)
         .from('announcements')
-        .select(`
-          *,
-          users!announcements_author_id_public_fkey(full_name)
-        `)
+        .select(`*, users!announcements_author_id_public_fkey(full_name)`)
         .eq('course_id', courseId)
         .order('created_at', { ascending: false });
 
-      if (periodId) {
-        query = query.eq('period_id', periodId);
-      }
-      if (unitId !== undefined) {
-        query = query.is('unit_id', unitId);
-      }
+      if (periodId) query = query.eq('period_id', periodId);
+      if (unitId !== undefined) query = query.is('unit_id', unitId);
 
       const { data, error } = await query;
       if (error) throw error;
 
-      return (data || []).map((announcement: any) => ({
-        id: announcement.id,
-        period_id: announcement.period_id,
+      return (data || []).map((a: any) => ({
+        id: a.id,
+        period_id: a.period_id,
         group_id: '',
-        unit_id: announcement.unit_id ?? null,
-        author_id: announcement.author_id,
-        title: announcement.title,
-        content: announcement.content,
-        is_pinned: announcement.is_pinned,
-        priority: announcement.priority,
-        file_attachments: announcement.file_attachments || [],
-        created_at: announcement.created_at,
-        updated_at: announcement.updated_at,
-        author_name: announcement.users?.full_name || 'Unknown',
+        unit_id: a.unit_id ?? null,
+        author_id: a.author_id,
+        title: a.title,
+        content: a.content,
+        is_pinned: a.is_pinned,
+        priority: a.priority,
+        file_attachments: a.file_attachments || [],
+        created_at: a.created_at,
+        updated_at: a.updated_at,
+        author_name: a.users?.full_name || 'Unknown',
       }));
     } catch (error) {
       console.error('Get announcements error:', error);
@@ -144,9 +131,6 @@ export class AdminService {
     }
   }
 
-  /**
-   * Create a new announcement
-   */
   static async createAnnouncement(
     periodId: string,
     groupId: string,
@@ -161,17 +145,21 @@ export class AdminService {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) throw new Error('User not authenticated');
 
+      const announcementData = {
+        period_id: periodId,
+        group_id: groupId,
+        unit_id: unitId,
+        author_id: user.id,
+        title,
+        content,
+        is_pinned: isPinned,
+        priority,
+      };
+
       const { data, error } = await supabase
         .from('announcements')
         .insert({
-          period_id: periodId,
-          group_id: groupId,
-          unit_id: unitId,
-          author_id: user.id,
-          title,
-          content,
-          is_pinned: isPinned,
-          priority,
+          ...announcementData,
           file_attachments: fileAttachments,
         })
         .select()
@@ -185,9 +173,6 @@ export class AdminService {
     }
   }
 
-  /**
-   * Update an existing announcement
-   */
   static async updateAnnouncement(
     announcementId: string,
     updates: Partial<{
@@ -201,13 +186,10 @@ export class AdminService {
     try {
       const { data, error } = await supabase
         .from('announcements')
-        .update({
-          ...updates,
-          updated_at: new Date().toISOString(),
-        })
+        .update({ ...updates, updated_at: new Date().toISOString() })
         .eq('id', announcementId)
         .select()
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
       return data as unknown as Announcement;
@@ -217,9 +199,6 @@ export class AdminService {
     }
   }
 
-  /**
-   * Delete an announcement
-   */
   static async deleteAnnouncement(announcementId: string): Promise<void> {
     try {
       const { error } = await supabase
@@ -234,16 +213,13 @@ export class AdminService {
     }
   }
 
-  /**
-   * Get announcement analytics for a unit
-   */
   static async getAnnouncementAnalytics(unitId: string): Promise<AnnouncementAnalytics[]> {
     try {
-      const announcements = await this.getGroupAnnouncements(unitId, unitId, unitId);
-      return announcements.map((announcement) => ({
-        id: announcement.id,
-        title: announcement.title,
-        posted_at: announcement.created_at,
+      const announcements = await this.getGroupAnnouncements(unitId, null, null);
+      return announcements.map((a) => ({
+        id: a.id,
+        title: a.title,
+        posted_at: a.created_at,
         total_members: 0,
         read_count: 0,
         unread_count: 0,
@@ -258,68 +234,177 @@ export class AdminService {
   // ==================== INVITE CODES ====================
 
   /**
-   * Generate a new invite code for a unit
+   * Class rep generates a code tied to their class to invite students.
    */
-  static async generateInviteCode(
-    unitId: string,
-    maxUses: number = 50,
-    expiresHours: number = 24
+  static async generateClassInviteCode(
+    classId: string,
+    maxUses: number = 999999  // effectively unlimited
   ): Promise<InviteCode> {
     try {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) throw new Error('User not authenticated');
 
-      // Generate 4-character permutation code
-      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-      let code = '';
-      for (let i = 0; i < 4; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      // Get the class details to use the actual class code
+      const { data: classData, error: classError } = await supabase
+        .from('classes')
+        .select('code')
+        .eq('id', classId)
+        .maybeSingle();
+
+      if (classError || !classData) {
+        throw new Error('Class not found');
       }
-      const expiresAt = new Date(Date.now() + expiresHours * 60 * 60 * 1000).toISOString();
+
+      // Use the actual class code as the invite code
+      const code = classData.code;
 
       const { data, error } = await supabase
         .from('invite_codes')
         .insert({
-          unit_id: unitId,
+          class_id: classId,
           code,
           created_by: user.id,
-          max_uses: maxUses,
-          expires_at: expiresAt,
+          max_uses: 999999,
+          expires_at: null,      // never expires
+          is_class_rep: false,
         })
         .select()
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
       return data as unknown as InviteCode;
     } catch (error) {
-      console.error('Generate invite code error:', error);
+      console.error('Generate class invite code error:', error);
       throw error;
     }
   }
 
   /**
-   * Get active invite codes for a unit
+   * Redeem any invite code.
+   * CR codes → assign class_rep role only, no enrollment.
+   * Class codes → enroll user into the class.
    */
-  static async getUnitInviteCodes(unitId: string): Promise<InviteCode[]> {
+  static async joinWithCode(
+    code: string
+  ): Promise<{ success: boolean; message?: string; error?: string }> {
+    try {
+      const user = await SupabaseHelper.getCurrentUser();
+      if (!user) throw new Error('User not authenticated');
+
+      const { data: invite, error: fetchError } = await supabase
+        .from('invite_codes')
+        .select('id, class_id, is_class_rep, max_uses, uses_count, expires_at, is_active')
+        .eq('code', code.toUpperCase())
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (fetchError || !invite) {
+        return { success: false, error: 'Invalid or expired invite code' };
+      }
+
+      if ((invite as any).expires_at && new Date((invite as any).expires_at) < new Date()) {
+        return { success: false, error: 'Invite code has expired' };
+      }
+
+      if ((invite as any).uses_count >= (invite as any).max_uses) {
+        return { success: false, error: 'Invite code has reached maximum uses' };
+      }
+
+      // ── Class rep code: assign role only ──
+      if ((invite as any).is_class_rep) {
+        const { error: roleErr } = await supabase
+          .from('users')
+          .update({ role: 'class_rep' })
+          .eq('id', user.id);
+
+        if (roleErr) {
+          return { success: false, error: 'Failed to assign class rep role' };
+        }
+
+        await supabase
+          .from('invite_codes')
+          .update({ uses_count: (invite as any).uses_count + 1 })
+          .eq('id', (invite as any).id);
+
+        return { success: true, message: 'You are now a class representative' };
+      }
+
+      // ── Student class code: enroll into class ──
+      if (!(invite as any).class_id) {
+        return { success: false, error: 'Invalid invite code' };
+      }
+
+      const { data: existing } = await supabase
+        .from('class_enrollments')
+        .select('id')
+        .eq('user_id', user.id)
+        .eq('class_id', (invite as any).class_id)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (existing) {
+        return { success: false, error: 'You are already enrolled in this class' };
+      }
+
+      const { error: enrollErr } = await supabase
+        .from('class_enrollments')
+        .insert({
+          user_id: user.id,
+          class_id: (invite as any).class_id,
+          role: 'student',
+          is_active: true,
+          joined_at: new Date().toISOString(),
+        });
+
+      if (enrollErr) {
+        return { success: false, error: 'Failed to enroll in class' };
+      }
+
+      const { data: classData } = await supabase
+        .from('classes')
+        .select('name')
+        .eq('id', (invite as any).class_id)
+        .maybeSingle();
+
+      await supabase
+        .from('invite_codes')
+        .update({ uses_count: (invite as any).uses_count + 1 })
+        .eq('id', (invite as any).id);
+
+      return {
+        success: true,
+        message: `Joined ${(classData as any)?.name ?? 'class'} successfully`,
+      };
+    } catch (error) {
+      console.error('Join with code error:', error);
+      return { success: false, error: 'Failed to redeem code. Please try again.' };
+    }
+  }
+
+  
+  /**
+   * Get all active student invite codes for a class.
+   */
+  static async getClassInviteCodes(classId: string): Promise<InviteCode[]> {
     try {
       const { data, error } = await supabase
         .from('invite_codes')
         .select('*')
-        .eq('unit_id', unitId)
+        .eq('class_id', classId)
+        .eq('is_class_rep', false)
         .eq('is_active', true)
-        .or('expires_at.gt.now(),expires_at.is.null')
         .order('created_at', { ascending: false });
 
       if (error) throw error;
       return (data || []) as unknown as InviteCode[];
     } catch (error) {
-      console.error('Get invite codes error:', error);
+      console.error('Get class invite codes error:', error);
       throw error;
     }
   }
 
   /**
-   * Revoke an invite code
+   * Revoke any invite code.
    */
   static async revokeInviteCode(codeId: string): Promise<void> {
     try {
@@ -337,38 +422,27 @@ export class AdminService {
 
   // ==================== MEMBER MANAGEMENT ====================
 
-  /**
-   * Get all members of a unit
-   */
   static async getUnitMembers(unitId: string): Promise<UnitMember[]> {
     try {
       const { data, error } = await supabase
         .from('unit_enrollments')
         .select(`
-          user_id,
-          role,
-          joined_at,
-          users!inner(
-            id,
-            email,
-            full_name,
-            student_id,
-            is_active
-          )
+          user_id, role, joined_at,
+          users!inner(id, email, full_name, student_id, is_active)
         `)
         .eq('unit_id', unitId)
         .order('joined_at', { ascending: false });
 
       if (error) throw error;
 
-      return (data || []).map((member: any) => ({
-        id: member.users.id,
-        email: member.users.email,
-        full_name: member.users.full_name,
-        student_id: member.users.student_id,
-        role: member.role as 'student' | 'class_rep' | 'lecturer',
-        joined_at: member.joined_at,
-        is_active: member.users.is_active,
+      return (data || []).map((m: any) => ({
+        id: m.users.id,
+        email: m.users.email,
+        full_name: m.users.full_name,
+        student_id: m.users.student_id,
+        role: m.role as 'student' | 'class_rep' | 'lecturer',
+        joined_at: m.joined_at,
+        is_active: m.users.is_active,
       }));
     } catch (error) {
       console.error('Get unit members error:', error);
@@ -376,9 +450,6 @@ export class AdminService {
     }
   }
 
-  /**
-   * Remove a member from a unit
-   */
   static async removeMember(unitId: string, userId: string): Promise<void> {
     try {
       const { error } = await supabase
@@ -394,16 +465,12 @@ export class AdminService {
     }
   }
 
-  /**
-   * Update member role
-   */
   static async updateMemberRole(
     unitId: string,
     userId: string,
     newRole: 'student' | 'class_rep' | 'lecturer'
   ): Promise<void> {
     try {
-      // If assigning class_rep role, first remove class_rep from others in the same unit
       if (newRole === 'class_rep') {
         await supabase
           .from('unit_enrollments')
@@ -425,40 +492,34 @@ export class AdminService {
     }
   }
 
-  // ==================== FILE VAULT MANAGEMENT ====================
+  // ==================== FILE VAULT ====================
 
-  /**
-   * Get all files for a unit
-   */
   static async getUnitFiles(unitId: string): Promise<VaultFile[]> {
     try {
       const { data, error } = await supabase
         .from('files')
-        .select(`
-          *,
-          uploader:users(full_name)
-        `)
+        .select(`*, uploader:users(full_name)`)
         .eq('unit_id', unitId)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
 
-      return (data || []).map((file: any) => ({
-        id: file.id,
-        unit_id: file.unit_id,
-        uploader_id: file.uploader_id,
-        title: file.title,
-        description: file.description,
-        file_url: file.file_url,
-        file_type: file.file_type,
-        file_size: file.file_size,
-        tags: file.tags || [],
-        category: file.category,
-        is_public: file.is_public,
-        download_count: file.download_count,
-        created_at: file.created_at,
-        updated_at: file.updated_at,
-        uploader_name: file.uploader?.full_name || 'Unknown',
+      return (data || []).map((f: any) => ({
+        id: f.id,
+        unit_id: f.unit_id,
+        uploader_id: f.uploader_id,
+        title: f.title,
+        description: f.description,
+        file_url: f.file_url,
+        file_type: f.file_type,
+        file_size: f.file_size,
+        tags: f.tags || [],
+        category: f.category,
+        is_public: f.is_public,
+        download_count: f.download_count,
+        created_at: f.created_at,
+        updated_at: f.updated_at,
+        uploader_name: f.uploader?.full_name || 'Unknown',
       }));
     } catch (error) {
       console.error('Get unit files error:', error);
@@ -466,9 +527,6 @@ export class AdminService {
     }
   }
 
-  /**
-   * Upload a file to the vault
-   */
   static async uploadFile(
     unitId: string,
     fileUri: string,
@@ -485,27 +543,20 @@ export class AdminService {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) throw new Error('User not authenticated');
 
-      // Upload file to storage
       const filePath = `${unitId}/${Date.now()}-${fileName}`;
       const formData = new FormData();
-      formData.append('file', {
-        uri: fileUri,
-        type: fileType,
-        name: fileName,
-      } as any);
+      formData.append('file', { uri: fileUri, type: fileType, name: fileName } as any);
 
-      const { data: uploadData, error: uploadError } = await supabase.storage
+      const { error: uploadError } = await supabase.storage
         .from('vault-files')
         .upload(filePath, formData);
 
       if (uploadError) throw uploadError;
 
-      // Get public URL
       const { data: { publicUrl } } = supabase.storage
         .from('vault-files')
         .getPublicUrl(filePath);
 
-      // Create file record
       const { data, error } = await supabase
         .from('files')
         .insert({
@@ -516,12 +567,15 @@ export class AdminService {
           file_url: publicUrl,
           file_type: fileType,
           file_size: fileSize,
-          tags,
+          tags: tags || [],
           category,
           is_public: isPublic,
+          download_count: 0,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
         })
         .select()
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
       return data as unknown as VaultFile;
@@ -531,9 +585,6 @@ export class AdminService {
     }
   }
 
-  /**
-   * Update file metadata
-   */
   static async updateFile(
     fileId: string,
     updates: Partial<{
@@ -547,13 +598,10 @@ export class AdminService {
     try {
       const { data, error } = await supabase
         .from('files')
-        .update({
-          ...updates,
-          updated_at: new Date().toISOString(),
-        })
+        .update({ ...updates, updated_at: new Date().toISOString() })
         .eq('id', fileId)
         .select()
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
       return data as unknown as VaultFile;
@@ -563,143 +611,21 @@ export class AdminService {
     }
   }
 
-  /**
-   * Join a unit using invite code
-   */
-  static async joinUnitWithCode(code: string): Promise<{ success: boolean; unitName?: string; error?: string }> {
-    try {
-      const user = await SupabaseHelper.getCurrentUser();
-      if (!user) throw new Error('User not authenticated');
-
-      // Find active invite code with unit and class info
-      const { data: inviteData, error } = await supabase
-        .from('invite_codes')
-        .select(`
-          unit_id,
-          code,
-          max_uses,
-          uses_count,
-          expires_at,
-          units!inner (
-            name,
-            class_id
-          )
-        `)
-        .eq('code', code.toUpperCase())
-        .eq('is_active', true)
-        .single();
-
-      if (error || !inviteData) {
-        return { success: false, error: 'Invalid or expired invite code' };
-      }
-
-      // Check if code has expired
-      if (inviteData.expires_at && new Date(inviteData.expires_at) < new Date()) {
-        return { success: false, error: 'Invite code has expired' };
-      }
-
-      // Check if code has reached max uses
-      if (inviteData.uses_count >= inviteData.max_uses) {
-        return { success: false, error: 'Invite code has reached maximum uses' };
-      }
-
-      // Check if user is already enrolled in this unit
-      const { data: existingEnrollment } = await supabase
-        .from('enrollments')
-        .select('*')
-        .eq('user_id', user.id)
-        .eq('unit_id', inviteData.unit_id)
-        .eq('is_active', true)
-        .maybeSingle();
-
-      if (existingEnrollment) {
-        return { success: false, error: 'You are already enrolled in this unit' };
-      }
-
-      const unitData = (inviteData as any).units;
-      const classId = unitData?.class_id;
-
-      // Enroll user in the unit
-      const { error: enrollmentError } = await supabase
-        .from('enrollments')
-        .insert({
-          user_id: user.id,
-          unit_id: inviteData.unit_id,
-          role: 'student',
-          is_active: true,
-          enrolled_at: new Date().toISOString(),
-        });
-
-      if (enrollmentError) {
-        console.error('Enrollment error:', enrollmentError);
-        return { success: false, error: 'Failed to enroll in unit' };
-      }
-
-      // Also enroll in class_enrollments if class_id exists
-      if (classId) {
-        const { error: classEnrollmentError } = await supabase
-          .from('class_enrollments')
-          .upsert({
-            user_id: user.id,
-            class_id: classId,
-            role: 'student',
-            is_active: true,
-          }, { onConflict: 'user_id,class_id' });
-
-        if (classEnrollmentError) {
-          console.warn('Class enrollment warning:', classEnrollmentError);
-          // Don't fail the whole operation if class enrollment fails
-        }
-      }
-
-      // Increment usage count
-      await supabase
-        .from('invite_codes')
-        .update({ uses_count: inviteData.uses_count + 1 })
-        .eq('id', (inviteData as any).id);
-
-      return {
-        success: true,
-        unitName: unitData?.name || 'Unknown Unit',
-        error: undefined
-      };
-    } catch (error: any) {
-      console.error('Join unit error:', error);
-      return { success: false, error: 'Failed to join unit. Please try again.' };
-    }
-  }
-
-  /**
-   * Delete a file from the vault
-   */
   static async deleteFile(fileId: string): Promise<void> {
     try {
-      // Get file info first
       const { data: file } = await supabase
         .from('files')
         .select('file_url')
         .eq('id', fileId)
-        .single();
+        .maybeSingle();
 
-      const fileAny = file as unknown as { file_url?: string } | null;
-
-      if (fileAny?.file_url) {
-        // Extract file path from URL
-        const urlParts = fileAny.file_url.split('/');
+      if ((file as any)?.file_url) {
+        const urlParts = (file as any).file_url.split('/');
         const filePath = urlParts.slice(-2).join('/');
-
-        // Delete from storage
-        await supabase.storage
-          .from('vault-files')
-          .remove([filePath]);
+        await supabase.storage.from('vault-files').remove([filePath]);
       }
 
-      // Delete record
-      const { error } = await supabase
-        .from('files')
-        .delete()
-        .eq('id', fileId);
-
+      const { error } = await supabase.from('files').delete().eq('id', fileId);
       if (error) throw error;
     } catch (error) {
       console.error('Delete file error:', error);
@@ -707,9 +633,6 @@ export class AdminService {
     }
   }
 
-  /**
-   * Get file statistics for a unit
-   */
   static async getFileStatistics(unitId: string): Promise<{
     totalFiles: number;
     totalSize: number;
@@ -722,35 +645,22 @@ export class AdminService {
         .select('file_size, category, created_at')
         .eq('unit_id', unitId);
 
-      if (!files) {
-        return {
-          totalFiles: 0,
-          totalSize: 0,
-          categories: {},
-          recentUploads: 0,
-        };
-      }
+      if (!files) return { totalFiles: 0, totalSize: 0, categories: {}, recentUploads: 0 };
 
       const totalFiles = files.length;
-      const totalSize = files.reduce((sum: number, file: any) => sum + ((file as any).file_size || 0), 0);
-      
+      const totalSize = files.reduce((sum: number, f: any) => sum + (f.file_size || 0), 0);
+
       const categories: Record<string, number> = {};
-      files.forEach((file: any) => {
-        categories[file.category] = (categories[file.category] || 0) + 1;
+      files.forEach((f: any) => {
+        categories[f.category] = (categories[f.category] || 0) + 1;
       });
 
-      // Recent uploads (last 7 days)
       const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-      const recentUploads = files.filter((file: any) => 
-        new Date(file.created_at) > sevenDaysAgo
+      const recentUploads = files.filter(
+        (f: any) => new Date(f.created_at) > sevenDaysAgo
       ).length;
 
-      return {
-        totalFiles,
-        totalSize,
-        categories,
-        recentUploads,
-      };
+      return { totalFiles, totalSize, categories, recentUploads };
     } catch (error) {
       console.error('Get file statistics error:', error);
       throw error;

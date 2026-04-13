@@ -1,0 +1,361 @@
+-- WARNING: This schema is for context only and is not meant to be run.
+-- Table order and constraints may not be valid for execution.
+
+CREATE TABLE public.academic_periods (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  course_id uuid NOT NULL,
+  joining_year integer NOT NULL,
+  name text NOT NULL,
+  slug text NOT NULL,
+  sequence integer NOT NULL,
+  start_date date,
+  end_date date,
+  is_active boolean DEFAULT true,
+  is_archived boolean DEFAULT false,
+  created_by uuid NOT NULL,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  intake_month text,
+  current_year integer,
+  semester text,
+  class_id uuid,
+  CONSTRAINT academic_periods_pkey PRIMARY KEY (id),
+  CONSTRAINT academic_periods_course_id_fkey FOREIGN KEY (course_id) REFERENCES public.courses(id),
+  CONSTRAINT academic_periods_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id),
+  CONSTRAINT academic_periods_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id)
+);
+CREATE TABLE public.announcements (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  title text NOT NULL,
+  content text,
+  course_id uuid,
+  unit_id uuid,
+  period_id uuid,
+  channel_id uuid,
+  author_id uuid NOT NULL,
+  priority integer DEFAULT 0,
+  is_pinned boolean DEFAULT false,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  image_url text,
+  class_id uuid,
+  CONSTRAINT announcements_pkey PRIMARY KEY (id),
+  CONSTRAINT announcements_author_id_public_fkey FOREIGN KEY (author_id) REFERENCES public.users(id),
+  CONSTRAINT announcements_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id),
+  CONSTRAINT announcements_course_id_fkey FOREIGN KEY (course_id) REFERENCES public.courses(id),
+  CONSTRAINT announcements_period_id_fkey FOREIGN KEY (period_id) REFERENCES public.academic_periods(id),
+  CONSTRAINT announcements_channel_id_fkey FOREIGN KEY (channel_id) REFERENCES public.channels(id),
+  CONSTRAINT announcements_author_id_fkey FOREIGN KEY (author_id) REFERENCES auth.users(id)
+);
+CREATE TABLE public.archival_logs (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  semester_id uuid NOT NULL,
+  action text NOT NULL CHECK (action = ANY (ARRAY['freeze_scheduled'::text, 'freeze_completed'::text, 'freeze_cancelled'::text])),
+  initiated_by uuid,
+  affected_units integer DEFAULT 0,
+  affected_announcements integer DEFAULT 0,
+  affected_files integer DEFAULT 0,
+  affected_discussions integer DEFAULT 0,
+  metadata jsonb,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT archival_logs_pkey PRIMARY KEY (id),
+  CONSTRAINT archival_logs_initiated_by_fkey FOREIGN KEY (initiated_by) REFERENCES public.users(id)
+);
+CREATE TABLE public.archival_schedules (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  semester_id uuid NOT NULL,
+  scheduled_at timestamp with time zone NOT NULL,
+  action text NOT NULL CHECK (action = ANY (ARRAY['freeze'::text, 'cancel_freeze'::text])),
+  initiated_by uuid NOT NULL,
+  is_executed boolean DEFAULT false,
+  executed_at timestamp with time zone,
+  error_message text,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT archival_schedules_pkey PRIMARY KEY (id),
+  CONSTRAINT archival_schedules_initiated_by_fkey FOREIGN KEY (initiated_by) REFERENCES public.users(id)
+);
+CREATE TABLE public.audit_logs (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  user_id uuid,
+  action text NOT NULL,
+  table_name text NOT NULL,
+  record_id uuid,
+  old_values jsonb,
+  new_values jsonb,
+  ip_address inet,
+  user_agent text,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT audit_logs_pkey PRIMARY KEY (id),
+  CONSTRAINT audit_logs_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id)
+);
+CREATE TABLE public.channels (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  name text NOT NULL,
+  type text NOT NULL CHECK (type = ANY (ARRAY['general'::text, 'unit'::text, 'announcement'::text])),
+  description text,
+  course_id uuid,
+  unit_id uuid,
+  period_id uuid,
+  created_by uuid NOT NULL,
+  is_active boolean DEFAULT true,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  class_id uuid,
+  CONSTRAINT channels_pkey PRIMARY KEY (id),
+  CONSTRAINT channels_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id),
+  CONSTRAINT channels_course_id_fkey FOREIGN KEY (course_id) REFERENCES public.courses(id),
+  CONSTRAINT channels_period_id_fkey FOREIGN KEY (period_id) REFERENCES public.academic_periods(id),
+  CONSTRAINT channels_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id)
+);
+CREATE TABLE public.class_enrollments (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  user_id uuid NOT NULL,
+  class_id uuid NOT NULL,
+  role text NOT NULL DEFAULT 'student'::text CHECK (role = ANY (ARRAY['student'::text, 'class_rep'::text, 'admin'::text])),
+  joined_at timestamp with time zone DEFAULT now(),
+  is_active boolean NOT NULL DEFAULT true,
+  CONSTRAINT class_enrollments_pkey PRIMARY KEY (id),
+  CONSTRAINT class_enrollments_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id),
+  CONSTRAINT class_enrollments_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id)
+);
+CREATE TABLE public.class_periods (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  class_id uuid NOT NULL,
+  name text NOT NULL,
+  year integer NOT NULL,
+  is_active boolean DEFAULT true,
+  created_at timestamp with time zone DEFAULT now(),
+  current_year integer NOT NULL,
+  semester text,
+  CONSTRAINT class_periods_pkey PRIMARY KEY (id),
+  CONSTRAINT class_periods_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id)
+);
+CREATE TABLE public.classes (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  code text NOT NULL UNIQUE,
+  name text NOT NULL,
+  course_name text NOT NULL,
+  created_by_email text NOT NULL,
+  created_by uuid,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT classes_pkey PRIMARY KEY (id),
+  CONSTRAINT classes_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id)
+);
+CREATE TABLE public.courses (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  code text NOT NULL UNIQUE,
+  name text NOT NULL,
+  description text,
+  duration integer DEFAULT 4,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT courses_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.discussion_upvotes (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  discussion_id uuid NOT NULL,
+  user_id uuid NOT NULL,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT discussion_upvotes_pkey PRIMARY KEY (id),
+  CONSTRAINT discussion_upvotes_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id)
+);
+CREATE TABLE public.document_embeddings (
+  id text NOT NULL,
+  file_id text NOT NULL,
+  unit_id uuid NOT NULL,
+  chunk_text text NOT NULL,
+  chunk_index integer NOT NULL,
+  embedding text,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT document_embeddings_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.embedding_jobs (
+  id text NOT NULL,
+  file_id text NOT NULL,
+  status text NOT NULL DEFAULT 'pending'::text CHECK (status = ANY (ARRAY['pending'::text, 'processing'::text, 'completed'::text, 'failed'::text])),
+  total_chunks integer NOT NULL DEFAULT 0,
+  processed_chunks integer NOT NULL DEFAULT 0,
+  error_message text,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT embedding_jobs_pkey PRIMARY KEY (id),
+  CONSTRAINT fk_embedding_jobs_file_id FOREIGN KEY (file_id) REFERENCES public.files(id)
+);
+CREATE TABLE public.enrollments (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  user_id uuid NOT NULL,
+  course_id uuid NOT NULL,
+  joining_year integer NOT NULL,
+  role text DEFAULT 'student'::text CHECK (role = ANY (ARRAY['student'::text, 'lecturer'::text, 'class_rep'::text])),
+  enrolled_at timestamp with time zone DEFAULT now(),
+  is_active boolean NOT NULL DEFAULT true,
+  ended_at timestamp with time zone,
+  ended_reason text CHECK (ended_reason IS NULL OR (ended_reason = ANY (ARRAY['course_change'::text, 'graduation'::text, 'withdrawal'::text, 'admin_removal'::text]))),
+  CONSTRAINT enrollments_pkey PRIMARY KEY (id),
+  CONSTRAINT enrollments_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id),
+  CONSTRAINT enrollments_course_id_fkey FOREIGN KEY (course_id) REFERENCES public.courses(id)
+);
+CREATE TABLE public.file_embeddings (
+  id text NOT NULL,
+  file_id text NOT NULL,
+  unit_id uuid NOT NULL,
+  chunk_text text NOT NULL,
+  chunk_index integer NOT NULL,
+  embedding USER-DEFINED,
+  metadata jsonb DEFAULT '{}'::jsonb,
+  created_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT file_embeddings_pkey PRIMARY KEY (id),
+  CONSTRAINT fk_file_embeddings_file_id FOREIGN KEY (file_id) REFERENCES public.files(id)
+);
+CREATE TABLE public.files (
+  id text NOT NULL,
+  unit_id uuid,
+  course_id uuid,
+  uploader_id uuid NOT NULL,
+  title text NOT NULL,
+  description text,
+  file_url text NOT NULL,
+  file_type text NOT NULL,
+  file_size bigint DEFAULT 0,
+  category text CHECK (category = ANY (ARRAY['NOTES'::text, 'CATS'::text, 'ASSIGNMENTS'::text, 'PAST_PAPERS'::text, 'REFERENCES'::text, 'OTHER'::text])),
+  tags ARRAY DEFAULT '{}'::text[],
+  public_id text,
+  processing_status text DEFAULT 'completed'::text CHECK (processing_status = ANY (ARRAY['pending'::text, 'processing'::text, 'completed'::text, 'failed'::text])),
+  is_starred boolean DEFAULT false,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  star_type character varying DEFAULT 'everyone'::character varying CHECK (star_type::text = ANY (ARRAY['everyone'::character varying, 'me'::character varying]::text[])),
+  is_pinned boolean DEFAULT false,
+  pin_type character varying DEFAULT 'everyone'::character varying CHECK (pin_type::text = ANY (ARRAY['everyone'::character varying, 'me'::character varying]::text[])),
+  ownership_scope text NOT NULL DEFAULT 'community'::text CHECK (ownership_scope = ANY (ARRAY['community'::text, 'personal'::text])),
+  original_uploader_role text,
+  extracted_text text,
+  extraction_status text DEFAULT 'pending'::text,
+  extraction_method text,
+  extracted_char_count integer DEFAULT 0,
+  class_id uuid,
+  CONSTRAINT files_pkey PRIMARY KEY (id),
+  CONSTRAINT files_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id),
+  CONSTRAINT files_course_id_fkey FOREIGN KEY (course_id) REFERENCES public.courses(id),
+  CONSTRAINT files_uploader_id_fkey FOREIGN KEY (uploader_id) REFERENCES auth.users(id),
+  CONSTRAINT files_uploader_id_public_fkey FOREIGN KEY (uploader_id) REFERENCES public.users(id)
+);
+CREATE TABLE public.group_enrollment_history (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL,
+  group_id uuid NOT NULL,
+  action text NOT NULL CHECK (action = ANY (ARRAY['enrolled'::text, 'transferred'::text, 'unassigned'::text])),
+  previous_group_id uuid,
+  reason text,
+  performed_by uuid,
+  performed_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT group_enrollment_history_pkey PRIMARY KEY (id),
+  CONSTRAINT group_enrollment_history_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.users(id),
+  CONSTRAINT group_enrollment_history_performed_by_fkey FOREIGN KEY (performed_by) REFERENCES public.users(id)
+);
+CREATE TABLE public.invite_codes (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  unit_id uuid NOT NULL,
+  code text NOT NULL UNIQUE,
+  created_by uuid NOT NULL,
+  max_uses integer DEFAULT 50,
+  uses_count integer DEFAULT 0,
+  expires_at timestamp with time zone,
+  is_active boolean DEFAULT true,
+  created_at timestamp with time zone DEFAULT now(),
+  is_class_rep boolean DEFAULT false,
+  CONSTRAINT invite_codes_pkey PRIMARY KEY (id),
+  CONSTRAINT invite_codes_created_by_fkey FOREIGN KEY (created_by) REFERENCES public.users(id)
+);
+CREATE TABLE public.onboarding_progress (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  step text NOT NULL CHECK (step = ANY (ARRAY['welcome'::text, 'profile_setup'::text, 'course_selection'::text, 'academic_info'::text, 'group_selection'::text, 'complete'::text])),
+  completed_at timestamp with time zone DEFAULT now(),
+  skipped boolean NOT NULL DEFAULT false,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT onboarding_progress_pkey PRIMARY KEY (id),
+  CONSTRAINT onboarding_progress_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id)
+);
+CREATE TABLE public.push_tokens (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  user_id uuid NOT NULL UNIQUE,
+  token text NOT NULL,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT push_tokens_pkey PRIMARY KEY (id),
+  CONSTRAINT push_tokens_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id)
+);
+CREATE TABLE public.student_academic_info (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  user_id uuid NOT NULL,
+  course_id uuid NOT NULL,
+  course_code text,
+  course_name text NOT NULL,
+  joining_year integer NOT NULL,
+  current_year integer NOT NULL,
+  current_period_id uuid,
+  group_name text DEFAULT 'General Class'::text,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  is_archived boolean NOT NULL DEFAULT false,
+  archived_at timestamp with time zone,
+  archived_reason text CHECK (archived_reason IS NULL OR (archived_reason = ANY (ARRAY['course_change'::text, 'admin_reset'::text, 'data_correction'::text]))),
+  CONSTRAINT student_academic_info_pkey PRIMARY KEY (id),
+  CONSTRAINT student_academic_info_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id),
+  CONSTRAINT student_academic_info_current_period_id_fkey FOREIGN KEY (current_period_id) REFERENCES public.academic_periods(id),
+  CONSTRAINT student_academic_info_course_id_fkey FOREIGN KEY (course_id) REFERENCES public.classes(id)
+);
+CREATE TABLE public.student_group_assignments (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  student_id uuid NOT NULL,
+  group_id uuid NOT NULL,
+  assigned_at timestamp with time zone DEFAULT now(),
+  assigned_by uuid,
+  is_active boolean NOT NULL DEFAULT true,
+  CONSTRAINT student_group_assignments_pkey PRIMARY KEY (id),
+  CONSTRAINT student_group_assignments_student_id_fkey FOREIGN KEY (student_id) REFERENCES public.users(id),
+  CONSTRAINT student_group_assignments_assigned_by_fkey FOREIGN KEY (assigned_by) REFERENCES public.users(id)
+);
+CREATE TABLE public.units (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  name text NOT NULL,
+  code text NOT NULL UNIQUE,
+  class_id uuid,
+  course_id uuid,
+  period_id uuid,
+  created_by uuid,
+  is_active boolean DEFAULT true,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  CONSTRAINT units_pkey PRIMARY KEY (id),
+  CONSTRAINT units_class_id_fkey FOREIGN KEY (class_id) REFERENCES public.classes(id),
+  CONSTRAINT units_course_id_fkey FOREIGN KEY (course_id) REFERENCES public.courses(id),
+  CONSTRAINT units_period_id_fkey FOREIGN KEY (period_id) REFERENCES public.academic_periods(id),
+  CONSTRAINT units_created_by_fkey FOREIGN KEY (created_by) REFERENCES auth.users(id)
+);
+CREATE TABLE public.user_votes (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  poll_id uuid NOT NULL,
+  poll_option_id uuid NOT NULL,
+  voted_at timestamp with time zone NOT NULL DEFAULT now(),
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT user_votes_pkey PRIMARY KEY (id),
+  CONSTRAINT user_votes_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.users(id)
+);
+CREATE TABLE public.users (
+  id uuid NOT NULL DEFAULT uuid_generate_v4(),
+  email text NOT NULL UNIQUE,
+  full_name text NOT NULL,
+  student_id text,
+  role text NOT NULL DEFAULT 'student'::text CHECK (role = ANY (ARRAY['student'::text, 'class_rep'::text, 'lecturer'::text, 'admin'::text])),
+  avatar_url text,
+  is_active boolean DEFAULT true,
+  created_at timestamp with time zone DEFAULT now(),
+  updated_at timestamp with time zone DEFAULT now(),
+  fcm_token text,
+  CONSTRAINT users_pkey PRIMARY KEY (id)
+);

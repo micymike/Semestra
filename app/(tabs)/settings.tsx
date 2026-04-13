@@ -1,11 +1,9 @@
 import { AdminPanel } from '@/components/admin/AdminPanel';
-import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
 import { InviteCodesDisplay } from '@/components/admin/InviteCodesDisplay';
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { useAuth } from '@/contexts/auth-context';
-import { AcademicConfigService } from '@/lib/academic-config-service';
-import { ChannelService } from '@/lib/channel-service';
+import { InviteCodeService } from '@/lib/invite-code-service';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
@@ -97,27 +95,25 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 export default function SettingsScreen() {
   const { signOut, user, role: userRole } = useAuth();
   
-  // Academic info state
-  const [selectedCourse, setSelectedCourse] = useState<any>(null);
-  const [academicInfo, setAcademicInfo] = useState<any>(null);
+  // Class enrollment state
+  const [enrolledClass, setEnrolledClass] = useState<any>(null);
   const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
 
-  // Load academic info
+  // Load class enrollment on mount
   React.useEffect(() => {
-    if (!user?.id) return;
-    
-    const loadAcademicInfo = async () => {
-      try {
-        const info = await ChannelService.getAcademicInfo(user.id);
-        setAcademicInfo(info);
-        setSelectedCourse(info?.course);
-      } catch (error) {
-        console.error('Error loading academic info:', error);
-      }
-    };
-    
-    loadAcademicInfo();
-  }, [user?.id]);
+    if (user?.id) {
+      loadClassEnrollment();
+    }
+  }, [user]);
+
+  const loadClassEnrollment = async () => {
+    try {
+      const classData = await InviteCodeService.getUserClassEnrollments(user.id);
+      setEnrolledClass(classData);
+    } catch (error) {
+      console.error('Error loading class enrollment:', error);
+    }
+  };
 
   // Check if user is the super admin (Moses Michael)
   const isSuperAdmin = user?.email?.toLowerCase() === 'mosesmichael878@gmail.com';
@@ -132,7 +128,6 @@ export default function SettingsScreen() {
 
   // Admin panel state
   const [showAdminPanel, setShowAdminPanel] = useState(false);
-  const [showClassRepInvite, setShowClassRepInvite] = useState(false);
   const [showStudentJoin, setShowStudentJoin] = useState(false);
   const [showClassRepManagement, setShowClassRepManagement] = useState(false);
   const [showInviteCodes, setShowInviteCodes] = useState(false);
@@ -145,21 +140,7 @@ export default function SettingsScreen() {
   const [selectionOptions, setSelectionOptions] = useState<{label: string, value: string}[]>([]);
   const [selectionCallback, setSelectionCallback] = useState<(val: string) => void>(() => {});
 
-  React.useEffect(() => {
-    if (academicInfo) {
-      fetchPeriods();
-    }
-  }, [academicInfo]);
-
-  const fetchPeriods = async () => {
-    if (!academicInfo) return;
-    const all = await AcademicConfigService.getAllAcademicPeriods(
-      academicInfo.course.id,
-      academicInfo.joiningYear
-    );
-    setPeriods(all || []);
-  };
-
+  
   const handleLogout = () => {
     Alert.alert('Logout', 'Are you sure you want to logout?', [
       { text: 'Cancel', style: 'cancel' },
@@ -174,167 +155,18 @@ export default function SettingsScreen() {
     ]);
   };
 
-  
-  const handleUpdateCohortYear = () => {
-    if (!academicInfo || !user) return;
-    const nextYear = academicInfo.currentYear + 1;
-    
-    Alert.alert(
-      'Promote Cohort',
-      `This will move ALL students in the ${academicInfo.joiningYear} cohort to Year ${nextYear}. Are you sure?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Proceed', 
-          onPress: async () => {
-            setIsProcessing(true);
-            try {
-              const success = await AcademicConfigService.updateCohortCurrentYear(
-                academicInfo.course.id, 
-                academicInfo.joiningYear, 
-                nextYear
-              );
-              setIsProcessing(false);
-              if (success) {
-                Alert.alert('Success', `Cohort promoted to Year ${nextYear}`);
-              } else {
-                Alert.alert('Error', 'Failed to update cohort. Check your permissions.');
-              }
-            } catch (err) {
-              setIsProcessing(false);
-              Alert.alert('Error', 'An unexpected error occurred.');
-            }
-          }
-        }
-      ]
-    );
-  };
-
-  const showPrompt = (title: string, callback: (val: string) => void) => {
-    setPromptTitle(title);
-    setPromptValue('');
-    setPromptCallback(() => callback);
-    setPromptVisible(true);
-  };
-
-  const showSelection = (title: string, options: {label: string, value: string}[], callback: (val: string) => void) => {
-    setSelectionTitle(title);
-    setSelectionOptions(options);
-    setSelectionCallback(() => callback);
-    setSelectionVisible(true);
-  };
-
-  const handleCreatePeriod = () => {
-    if (!academicInfo || !user) return;
-    
-    const options = [
-      { label: 'Semester 1', value: 'Semester 1' },
-      { label: 'Semester 2', value: 'Semester 2' }
-    ];
-
-    Alert.alert(
-      'Careful!',
-      'Moving to a new period has major repercussions.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'I Understand', 
-          onPress: () => {
-            showSelection('New Academic Period', options, async (name) => {
-              if (!name) return;
-              setIsProcessing(true);
-              try {
-                const slug = name.toLowerCase().replace(/\s+/g, '-');
-                const sequence = name.includes('2') ? 2 : 1;
-                
-                const period = await AcademicConfigService.createAcademicPeriod(
-                  academicInfo.course.id,
-                  academicInfo.joiningYear,
-                  name,
-                  slug,
-                  sequence,
-                  user.id
-                );
-                
-                if (period) {
-                  await AcademicConfigService.archiveOtherActivePeriods(
-                    academicInfo.course.id,
-                    academicInfo.joiningYear,
-                    period.id
-                  );
-                  await AcademicConfigService.updateCohortCurrentPeriod(
-                    academicInfo.course.id,
-                    academicInfo.joiningYear,
-                    period.id
-                  );
-                  
-                  setIsProcessing(false);
-                  Alert.alert('Success', `Cohort migrated to ${name}.`);
-                } else {
-                  setIsProcessing(false);
-                  Alert.alert('Error', 'Failed to create period.');
-                }
-              } catch (err) {
-                setIsProcessing(false);
-                Alert.alert('Error', 'Failed to migrate cohort.');
-              }
-            });
-          }
-        }
-      ]
-    );
-  };
-
-  const handleCreateGroup = () => {
-    if (!academicInfo) return;
-    
-    showPrompt('Create New Group', async (name) => {
-      if (!name) return;
-      setIsProcessing(true);
-      try {
-        const success = await AcademicConfigService.updateCohortGroupName(
-          academicInfo.course.id,
-          academicInfo.joiningYear,
-          academicInfo.selectedGroup,
-          name
-        );
-        setIsProcessing(false);
-        if (success) {
-          Alert.alert('Success', `New group "${name}" created.`);
-        }
-      } catch (err) {
-        setIsProcessing(false);
-        Alert.alert('Error', 'Failed to create group.');
-      }
-    });
-  };
-
   const handleOpenAdminPanel = () => {
-    if (!academicInfo?.units || academicInfo.units.length === 0) {
-      Alert.alert('No Units', 'You are not enrolled in any units yet.');
+    if (!enrolledClass) {
+      Alert.alert('No Class', 'You are not enrolled in any class yet.');
       return;
     }
     
-    // Use the first unit or let user select if multiple
-    const firstUnit = academicInfo.units[0];
-    setSelectedUnitId(firstUnit.id);
-    setSelectedUnitName(firstUnit.name);
+    setSelectedUnitId(enrolledClass.id);
+    setSelectedUnitName(enrolledClass.name);
     setShowAdminPanel(true);
   };
 
-  const handleOpenClassRepInvite = () => {
-    if (!academicInfo?.units || academicInfo.units.length === 0) {
-      Alert.alert('No Units', 'You are not enrolled in any units yet.');
-      return;
-    }
-    
-    // Use the first unit or let user select if multiple
-    const firstUnit = academicInfo.units[0];
-    setSelectedUnitId(firstUnit.id);
-    setSelectedUnitName(firstUnit.name);
-    setShowClassRepInvite(true);
-  };
-
+  
   const handleOpenStudentJoin = () => {
     setShowStudentJoin(true);
   };
@@ -381,12 +213,12 @@ export default function SettingsScreen() {
                     <Text style={s.rowGlyphText}>◈</Text>
                   </View>
                   <View style={s.rowContent}>
-                    <Text style={s.courseCode}>ENROLLED COURSE</Text>
+                    <Text style={s.courseCode}>ENROLLED CLASS</Text>
                     <Text style={s.courseName}>
-                      {selectedCourse ? selectedCourse.name : 'Not selected'}
+                      {enrolledClass ? enrolledClass.name : 'Not enrolled'}
                     </Text>
-                    {selectedCourse && (
-                      <Text style={s.rowSub}>{selectedCourse.faculty}</Text>
+                    {enrolledClass && (
+                      <Text style={s.rowSub}>{enrolledClass.course_name}</Text>
                     )}
                   </View>
                 </View>
@@ -401,81 +233,10 @@ export default function SettingsScreen() {
                   last
                 />
               </Card>
-              {academicInfo && (
-                <Card>
-                  <SettingRow
-                    glyph="◉"
-                    label="Current Year"
-                    sub={`Year ${academicInfo.currentYear} of ${academicInfo.course.duration}`}
-                    onPress={userRole === 'class_rep' || userRole === 'admin' ? handleUpdateCohortYear : undefined}
-                    right={userRole === 'class_rep' || userRole === 'admin' ? <Text style={s.arrow}>›</Text> : <Text style={s.metaValue}>{academicInfo.currentYear}</Text>}
-                  />
-                  <SettingRow
-                    glyph="◈"
-                    label="Current Period"
-                    sub={`${academicInfo.currentPeriod} - Current`}
-                    onPress={userRole === 'class_rep' || userRole === 'admin' ? handleCreatePeriod : undefined}
-                    right={userRole === 'class_rep' || userRole === 'admin' ? <Text style={s.arrow}>›</Text> : <Text style={s.metaValue}>{academicInfo.currentPeriod}</Text>}
-                  />
-                  {academicInfo.selectedGroup && (
-                    <SettingRow
-                      glyph="◊"
-                      label="Group"
-                      sub={academicInfo.selectedGroup}
-                      onPress={userRole === 'admin' || userRole === 'class_rep' ? handleCreateGroup : undefined}
-                      right={userRole === 'admin' || userRole === 'class_rep' ? <Text style={s.arrow}>›</Text> : <Text style={s.metaValue}>{academicInfo.selectedGroup}</Text>}
-                      last
-                    />
-                  )}
-                </Card>
-              )}
-            </View>
+                          </View>
           </FadeIn>
 
-          <FadeIn delay={140}>
-            <View style={s.section}>
-              <SectionLabel text="◈ HISTORICAL ARCHIVES" />
-              <Card>
-                <SettingRow
-                  glyph="◈"
-                  label="Currently Viewing"
-                  sub={viewingPeriodId ? periods.find(p => p.id === viewingPeriodId)?.name || 'Archive' : 'Current Semester'}
-                  right={viewingPeriodId && (
-                    <TouchableOpacity 
-                      style={s.exitArchivePill} 
-                      onPress={() => setViewingPeriodId(null)}
-                    >
-                      <Text style={s.exitArchiveText}>RESET TO CURRENT</Text>
-                    </TouchableOpacity>
-                  )}
-                />
-              </Card>
-              <Text style={s.archiveHint}>Select a previous period to view historical units and resources</Text>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.horizontalPeriods}>
-                {periods.map((p) => (
-                  <TouchableOpacity 
-                    key={p.id}
-                    style={[
-                      s.periodCard,
-                      viewingPeriodId === p.id && s.periodCardActive,
-                      !viewingPeriodId && p.is_active && s.periodCardActive
-                    ]}
-                    onPress={() => setViewingPeriodId(p.is_active ? null : p.id)}
-                  >
-                    <Text style={s.periodYear}>JOINING {academicInfo?.joiningYear}</Text>
-                    <Text style={[
-                      s.periodName,
-                      (viewingPeriodId === p.id || (!viewingPeriodId && p.is_active)) && s.periodNameActive
-                    ]}>
-                      {p.name}
-                    </Text>
-                    {p.is_active && <View style={s.activeIndicator} />}
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
-          </FadeIn>
-
+          
           {isSuperAdmin && (
             <FadeIn delay={200}>
               <View style={s.section}>
@@ -501,45 +262,7 @@ export default function SettingsScreen() {
             </FadeIn>
           )}
 
-          {(userRole === 'class_rep' || userRole === 'admin') && (
-            <FadeIn delay={220}>
-              <View style={s.section}>
-                <SectionLabel text={userRole === 'class_rep' ? '◈ CLASS REP CONTROLS' : '◧ ADMIN CONTROLS'} />
-                <Card>
-                  {userRole === 'class_rep' && (
-                    <>
-                      <SettingRow
-                        glyph="�️"
-                        label="View Invite Codes"
-                        sub="Share your class invite codes with students"
-                        onPress={handleShowInviteCodes}
-                        right={<Text style={s.arrow}>›</Text>}
-                      />
-                      <SettingRow
-                        glyph="⚙️"
-                        label="Manage Unit Members"
-                        sub="Assign roles and manage access"
-                        onPress={handleOpenAdminPanel}
-                        right={<Text style={s.arrow}>›</Text>}
-                      />
-                    </>
-                  )}
-                  {userRole === 'admin' && (
-                    <>
-                      <SettingRow
-                        glyph="⚙️"
-                        label="Admin Panel"
-                        sub="Full administrative controls"
-                        onPress={handleOpenAdminPanel}
-                        right={<Text style={s.arrow}>›</Text>}
-                      />
-                    </>
-                  )}
-                </Card>
-              </View>
-            </FadeIn>
-          )}
-
+          
           <FadeIn delay={180}>
             <View style={s.section}>
               <SectionLabel text="◇ PREFERENCES" />
@@ -713,13 +436,7 @@ export default function SettingsScreen() {
         onClose={() => setShowStudentJoin(false)}
       />
 
-      <ClassRepInviteModal
-        visible={showClassRepInvite}
-        onClose={() => setShowClassRepInvite(false)}
-        unitId={selectedUnitId}
-        unitName={selectedUnitName}
-      />
-
+      
       <ClassRepManagement
         visible={showClassRepManagement}
         onClose={() => setShowClassRepManagement(false)}
