@@ -112,11 +112,10 @@ export default function HomeScreen() {
       let courseInfo = null;
       
       if (isClassRep) {
-        // For class reps, get from classes table
+        // For class reps, get any class they have access to (not just created_by)
         const { data: classData } = await supabase
           .from('classes')
           .select('id, course_name')
-          .eq('created_by', user.id)
           .order('created_at', { ascending: false })
           .limit(1);
         
