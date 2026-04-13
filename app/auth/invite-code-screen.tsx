@@ -1,19 +1,19 @@
-import React, { useState } from 'react';
+import { AdminService } from '@/lib/admin-service';
+import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import {
-  View,
+  Alert,
+  Dimensions,
+  KeyboardAvoidingView,
+  Platform,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  Alert,
-  KeyboardAvoidingView,
-  Platform,
-  Dimensions,
+  View,
 } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { AdminService } from '@/lib/admin-service';
 
 const { width } = Dimensions.get('window');
 
@@ -30,12 +30,12 @@ export default function InviteCodeScreen() {
 
     setLoading(true);
     try {
-      const result = await AdminService.joinUnitWithCode(inviteCode.trim());
+      const result = await AdminService.joinWithCode(inviteCode.trim());
       
       if (result.success) {
         Alert.alert(
           'Success! 🎉',
-          `You have successfully joined "${result.unitName}". The app will refresh to show your new unit.`,
+          result.message || 'You have successfully joined!',
           [
             {
               text: 'OK',
@@ -80,10 +80,9 @@ export default function InviteCodeScreen() {
                 style={styles.input}
                 value={inviteCode}
                 onChangeText={setInviteCode}
-                placeholder="Enter 4-character code"
+                placeholder="Enter class code (e.g., 2024SE11)"
                 placeholderTextColor="#6b7280"
                 autoCapitalize="characters"
-                maxLength={4}
                 autoFocus
               />
             </View>
