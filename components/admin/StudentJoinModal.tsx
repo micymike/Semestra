@@ -1,6 +1,5 @@
 import { useAuth } from '@/contexts/auth-context';
 import { InviteCodeService } from '@/lib/invite-code-service';
-import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import {
@@ -38,47 +37,23 @@ export function StudentJoinModal({ visible, onClose }: StudentJoinModalProps) {
 
     setLoading(true);
     try {
-      // Get complete course details from invite code
-      const courseDetails = await InviteCodeService.getCourseDetailsByInviteCode(inviteCode.trim().toUpperCase());
+      // Get class details from invite code
+      console.log('Looking up invite code:', inviteCode.trim().toUpperCase());
+      const classDetails = await InviteCodeService.getClassDetailsByInviteCode(inviteCode.trim().toUpperCase());
       
-      // Use the invite code
-      await InviteCodeService.useInviteCode(inviteCode.trim().toUpperCase(), user.id);
+      console.log('Class details result:', classDetails);
       
-      // Create student academic info record
-      const { error: academicError } = await supabase
-        .from('student_academic_info')
-        .upsert({
-          user_id: user.id,
-          course_id: courseDetails.course.id,
-          course_code: courseDetails.course.code,
-          course_name: courseDetails.course.name,
-          joining_year: new Date().getFullYear(),
-          current_year: 1,
-          current_period: 'First Semester',
-          group_name: 'General Class'
-        })
-        .select()
-        .single();
-
-      if (academicError) throw academicError;
-
-      // Enroll user in all course units
-      for (const unit of courseDetails.units) {
-        await supabase
-          .from('enrollments')
-          .upsert({
-            user_id: user.id,
-            course_id: courseDetails.course.id,
-            unit_id: unit.id,
-            role: 'student'
-          });
+      if (!classDetails) {
+        throw new Error('Invalid or expired invite code');
       }
 
-            
-      setJoinedCourse(courseDetails.course.name);
+      // Join the class directly
+      await InviteCodeService.joinWithCode(inviteCode.trim().toUpperCase(), user.id);
+      
+      setJoinedCourse(classDetails.classData?.name || classDetails.classData?.course_name || 'Class');
       Alert.alert(
         'Success! \ud83c\udf89',
-        `You have successfully joined ${courseDetails.course.name}. The app will refresh to show your new units.`
+        `You have successfully joined ${classDetails.classData?.name || classDetails.classData?.course_name || 'Class'}!`
       );
       
       // Auto-close after success
@@ -117,10 +92,9 @@ export function StudentJoinModal({ visible, onClose }: StudentJoinModalProps) {
                   style={styles.input}
                   value={inviteCode}
                   onChangeText={setInviteCode}
-                  placeholder="Enter 4-character code"
+                  placeholder="Enter class code (e.g., 2024SE11)"
                   placeholderTextColor="#6b7280"
                   autoCapitalize="characters"
-                  maxLength={4}
                   autoFocus
                 />
               </View>

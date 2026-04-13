@@ -1,23 +1,23 @@
-import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  Modal,
-  TextInput,
-  ScrollView,
-  Share,
-  Clipboard,
-} from 'react-native';
 import { AdminService, InviteCode } from '@/lib/admin-service';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useEffect, useState } from 'react';
+import {
+  Alert,
+  Clipboard,
+  Modal,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
 
 interface ClassRepInviteModalProps {
   visible: boolean;
   onClose: () => void;
-  unitId: string;
+  unitId: string | null;
   unitName: string;
 }
 
@@ -37,38 +37,13 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
   const loadInviteCodes = async () => {
     setLoading(true);
     try {
-      const codes = await AdminService.getUnitInviteCodes(unitId);
+      // For class rep invites, we load all class rep codes globally
+      const codes = await AdminService.getClassRepInviteCodes();
       setInviteCodes(codes);
     } catch (error) {
       Alert.alert('Error', 'Failed to load invite codes');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleCreateInviteCode = async () => {
-    const maxUsesNum = parseInt(maxUses);
-    const expiresHoursNum = parseInt(expiresHours);
-
-    if (isNaN(maxUsesNum) || maxUsesNum < 1 || maxUsesNum > 100) {
-      Alert.alert('Invalid Input', 'Max uses must be between 1 and 100');
-      return;
-    }
-
-    if (isNaN(expiresHoursNum) || expiresHoursNum < 1 || expiresHoursNum > 168) {
-      Alert.alert('Invalid Input', 'Expiry hours must be between 1 and 168 (7 days)');
-      return;
-    }
-
-    setCreating(true);
-    try {
-      await AdminService.generateInviteCode(unitId, maxUsesNum, expiresHoursNum);
-      Alert.alert('Success', 'Invite code created successfully');
-      loadInviteCodes();
-    } catch (error) {
-      Alert.alert('Error', 'Failed to create invite code');
-    } finally {
-      setCreating(false);
     }
   };
 
@@ -96,7 +71,7 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
   };
 
   const handleShareCode = async (code: string) => {
-    const message = `Join our class unit "${unitName}" on Semestra!\n\nInvite Code: ${code}\n\nDownload Semestra and use this code to join our unit.`;
+    const message = `Become a Class Representative on Semestra!\n\nInvite Code: ${code}\n\nDownload Semestra and use this code to join automatically as a class representative.`;
     
     try {
       await Share.share({
@@ -128,8 +103,8 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
       <View style={styles.container}>
         <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
           <View style={styles.header}>
-            <Text style={styles.title}>Invite Class Members</Text>
-            <Text style={styles.subtitle}>{unitName}</Text>
+            <Text style={styles.title}>Class Representative Invites</Text>
+            <Text style={styles.subtitle}>Global Invite Codes</Text>
             <TouchableOpacity style={styles.closeButton} onPress={onClose}>
               <Text style={styles.closeText}>✕</Text>
             </TouchableOpacity>
@@ -192,6 +167,14 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
                     isExpired(inviteCode.expires_at) && styles.codeCardExpired
                   ]}>
                     <View style={styles.codeHeader}>
+                      <View style={styles.codeTypeContainer}>
+                        <Text style={[
+                          styles.codeTypeBadge,
+                          inviteCode.is_class_rep && styles.codeTypeBadgeClassRep
+                        ]}>
+                          {inviteCode.is_class_rep ? 'CLASS REP' : 'STUDENT'}
+                        </Text>
+                      </View>
                       <Text style={styles.codeText}>{inviteCode.code}</Text>
                       <View style={styles.codeActions}>
                         <TouchableOpacity
@@ -233,13 +216,16 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
                   1. Create an invite code with your preferred settings
                 </Text>
                 <Text style={styles.instructionText}>
-                  2. Share the code with your classmates via WhatsApp, email, or other messaging apps
+                  2. Share the code with potential class representatives via WhatsApp, email, or other messaging apps
                 </Text>
                 <Text style={styles.instructionText}>
-                  3. Students can use the code to join this unit directly
+                  3. New users can use CLASS REP codes to join automatically as class representatives
                 </Text>
                 <Text style={styles.instructionText}>
-                  4. Monitor usage and revoke codes when needed
+                  4. Students can use regular codes to join this unit directly
+                </Text>
+                <Text style={styles.instructionText}>
+                  5. Monitor usage and revoke codes when needed
                 </Text>
               </View>
             </View>
@@ -419,6 +405,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: '#ef4444',
     fontWeight: '700',
+  },
+  codeTypeContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  codeTypeBadge: {
+    backgroundColor: '#2a2a2a',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    marginRight: 12,
+  },
+  codeTypeBadgeClassRep: {
+    backgroundColor: '#10b981',
   },
   instructionsCard: {
     backgroundColor: '#080808',

@@ -4,15 +4,15 @@ import { InviteCode, InviteCodeService } from '@/lib/invite-code-service';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import {
-    Alert,
-    Clipboard,
-    Modal,
-    ScrollView,
-    Share,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View
+  Alert,
+  Clipboard,
+  Modal,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View
 } from 'react-native';
 
 interface InviteCodesDisplayProps {
@@ -102,7 +102,7 @@ export function InviteCodesDisplay({ visible, onClose }: InviteCodesDisplayProps
             <View style={styles.header}>
               <Text style={styles.title}>Your Invite Codes</Text>
               <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-                <IconSymbol name="x" size={20} color="#ffffff" />
+                <IconSymbol name="xmark" size={20} color="#ffffff" />
               </TouchableOpacity>
             </View>
 
