@@ -2,18 +2,18 @@ import { useAuth } from '@/contexts/auth-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
 import {
-  Alert,
-  Animated,
-  Dimensions,
-  KeyboardAvoidingView,
-  Linking,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
+    Alert,
+    Animated,
+    Dimensions,
+    KeyboardAvoidingView,
+    Linking,
+    Platform,
+    ScrollView,
+    StyleSheet,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -142,45 +142,62 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
   const { signIn, signUp, signInWithGoogle } = useAuth();
 
   const handleAuth = async () => {
+    console.log('[LoginScreen] Starting authentication process...');
+    console.log('[LoginScreen] Mode:', isSignUp ? 'SIGNUP' : 'SIGNIN');
+    console.log('[LoginScreen] Email:', email);
+    console.log('[LoginScreen] Full name:', fullName);
+    console.log('[LoginScreen] Password length:', password?.length);
+    
     if (!email.trim() || !password) {
-      Alert.alert('Required', 'Please fill in all fields.');
+      console.log('[LoginScreen] Error: Missing email or password');
+      Alert.alert('Required', 'Please enter both email and password.');
       return;
     }
 
     if (isSignUp && !fullName.trim()) {
+      console.log('[LoginScreen] Error: Missing full name');
       Alert.alert('Required', 'Please enter your full name.');
       return;
     }
 
     if (isSignUp && email !== confirmEmail) {
+      console.log('[LoginScreen] Error: Email mismatch', { email, confirmEmail });
       Alert.alert('Mismatch', 'Email addresses do not match.');
       return;
     }
 
     if (isSignUp && password !== confirmPassword) {
+      console.log('[LoginScreen] Error: Password mismatch');
       Alert.alert('Mismatch', 'Passwords do not match.');
       return;
     }
 
     if (isSignUp && password.length < 6) {
+      console.log('[LoginScreen] Error: Password too short:', password.length);
       Alert.alert('Too Short', 'Password must be at least 6 characters.');
       return;
     }
 
+    console.log('[LoginScreen] All validations passed, proceeding with authentication...');
     setLoading(true);
     try {
       const result = isSignUp 
         ? await signUp(email, password, fullName.trim())
         : await signIn(email, password);
 
+      console.log('[LoginScreen] Auth result:', JSON.stringify(result, null, 2));
+
       if (result.success) {
+        console.log('[LoginScreen] Authentication successful!');
         if (isSignUp) {
+          console.log('[LoginScreen] Signup successful, showing confirmation message');
           Alert.alert(
             'Check Your Email', 
             'Account created! Please check your email to confirm your account before signing in.',
             [{ text: 'OK', onPress: onSignUpSuccess }]
           );
         } else {
+          console.log('[LoginScreen] Signin successful, showing welcome message');
           Alert.alert(
             'Welcome Back', 
             'Successfully signed in to Semestra!',
@@ -188,11 +205,19 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
           );
         }
       } else {
+        console.log('[LoginScreen] Authentication failed:', result.error);
         Alert.alert('Error', result.error || 'Authentication failed');
       }
     } catch (error) {
-      Alert.alert('Error', 'An unexpected error occurred');
+      console.error('[LoginScreen] Unexpected error during authentication:', error);
+      console.error('[LoginScreen] Error details:', {
+        message: error instanceof Error ? error.message : 'Unknown error',
+        stack: error instanceof Error ? error.stack : 'No stack available',
+        name: error instanceof Error ? error.name : 'Unknown error type'
+      });
+      Alert.alert('Error', `An unexpected error occurred: ${error instanceof Error ? error.message : 'Unknown error'}`);
     } finally {
+      console.log('[LoginScreen] Authentication process completed');
       setLoading(false);
     }
   };

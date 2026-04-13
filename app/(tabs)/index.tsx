@@ -1,5 +1,4 @@
 import { useAuth } from '@/contexts/auth-context';
-import { AcademicConfigService } from '@/lib/academic-config-service-v2';
 import HomeDataService from '@/lib/home-data-service';
 import { SupabaseHelper, supabase } from '@/lib/supabase-client';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
@@ -95,14 +94,13 @@ export default function HomeScreen() {
     }
   }, [authLoading, user, isEnrolled, role]);
 
-  // Simplified functions
+  // Simplified functions - using same method as settings.tsx
   const refreshCourse = async () => {
     console.log('Course refresh requested');
     try {
-      const user = await SupabaseHelper.getCurrentUser();
-      if (!user) return;
+      if (!user?.id) return;
 
-      // Get user's enrollment/course info
+      // Get user's enrollment/course info using the same reliable method as settings
       const { data: userData } = await supabase
         .from('users')
         .select('role')
@@ -111,61 +109,48 @@ export default function HomeScreen() {
 
       const isClassRep = userData?.role === 'class_rep';
       
-      let courseInfo;
+      let courseInfo = null;
+      
       if (isClassRep) {
         // For class reps, get from classes table
         const { data: classData } = await supabase
           .from('classes')
-          .select('id, course_name, created_at')
+          .select('id, course_name')
           .eq('created_by', user.id)
           .order('created_at', { ascending: false })
           .limit(1);
         
         if (classData && classData.length > 0) {
-          // Try to get the full course details from courses table
-          let courseDetails = null;
-          try {
-            courseDetails = await AcademicConfigService.getCourseById(classData[0].id);
-          } catch (error) {
-            console.log('[Home] Course details not found in courses table, using class data');
-          }
-          
           courseInfo = {
             id: classData[0].id,
             name: classData[0].course_name,
-            faculty: courseDetails?.name || classData[0].course_name || 'General Studies',
-            department: courseDetails?.name || classData[0].course_name || 'General Studies'
+            faculty: classData[0].course_name || 'General Studies',
+            department: classData[0].course_name || 'General Studies'
           };
         }
       } else {
-        // For students, get from student_academic_info
-        const { data: studentData } = await supabase
-          .from('student_academic_info')
-          .select('course_id, course_name, course_code')
-          .eq('user_id', user.id)
-          .limit(1);
-        
-        if (studentData && studentData.length > 0) {
-          // Try to get the full course details from courses table
-          let courseDetails = null;
-          try {
-            courseDetails = await AcademicConfigService.getCourseById(studentData[0].course_id);
-          } catch (error) {
-            console.log('[Home] Course details not found in courses table, using student data');
+        // For students, use same reliable method as settings.tsx
+        try {
+          const { InviteCodeService } = await import('@/lib/invite-code-service');
+          const enrolledClass = await InviteCodeService.getUserClassEnrollments(user.id);
+          if (enrolledClass) {
+            courseInfo = {
+              id: enrolledClass.id,
+              name: enrolledClass.course_name,
+              faculty: enrolledClass.faculty || enrolledClass.course_name || 'General Studies',
+              department: enrolledClass.course_name || 'General Studies'
+            };
           }
-          
-          courseInfo = {
-            id: studentData[0].course_id,
-            name: studentData[0].course_name,
-            faculty: courseDetails?.name || studentData[0].course_name || studentData[0].course_code || 'General Studies',
-            department: courseDetails?.name || studentData[0].course_name || 'General Studies'
-          };
+        } catch (error) {
+          console.error('[Home] Error loading course enrollment:', error);
         }
       }
 
       if (courseInfo) {
         setSelectedCourse(courseInfo);
         console.log('[Home] Course loaded:', courseInfo);
+      } else {
+        console.log('[Home] No course info available');
       }
     } catch (error) {
       console.error('[Home] Error loading course:', error);

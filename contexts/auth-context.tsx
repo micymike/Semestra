@@ -571,28 +571,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Also check enrollment status
         console.log('refreshUser - checking class/class enrollment for user:', user.id);
         
-        // Simple check: Does user have any classes OR class enrollments?
+        // Check if user has class enrollments (student enrollment) OR created classes (class rep status)
         const [classResult, classEnrollmentResult] = await Promise.all([
-          supabase
-            .from('classes')
-            .select('id')
-            .eq('created_by', user.id),
           supabase
             .from('class_enrollments')
             .select('id')
-            .eq('user_id', user.id)
+            .eq('user_id', user.id),
+          supabase
+            .from('classes')
+            .select('id')
+            .eq('created_by', user.id)
         ]);
         
-        // User is enrolled if they created any class OR are in any class
-        const hasClasses = classResult.data && classResult.data.length > 0;
+        // User is enrolled if they have class enrollments OR created classes (for class reps)
         const hasClassEnrollments = classEnrollmentResult.data && classEnrollmentResult.data.length > 0;
-        const isEnrolled = hasClasses || hasClassEnrollments;
+        const hasCreatedClasses = classResult.data && classResult.data.length > 0;
+        const isEnrolled = hasClassEnrollments || hasCreatedClasses;
 
         console.log('refreshUser - enrollment result:', { 
           userId: user.id, 
           isEnrolled,
-          hasClasses,
           hasClassEnrollments,
+          hasCreatedClasses,
           classesCount: classResult.data?.length || 0,
           classEnrollmentsCount: classEnrollmentResult.data?.length || 0
         });
@@ -664,6 +664,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session: null,
       refreshSession,
       signOut,
+      signIn,
+      signUp,
       signInWithGoogle,
       requestNotificationPermission,
       forceNotificationPermissionInline,
@@ -676,7 +678,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setViewingPeriodId: () => {},
       needsAcademicSetup: false,
     }),
-    [user, loading, role, signInWithGoogle, isEnrolled]
+    [user, loading, role, signIn, signUp, signInWithGoogle, isEnrolled]
   );
 
   // Show loader while initializing

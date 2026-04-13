@@ -14,12 +14,9 @@ import {
   Alert,
   Animated,
   Dimensions,
-  KeyboardAvoidingView,
-  Modal,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View
 } from "react-native";
@@ -147,18 +144,56 @@ function useUserUnits() {
 
       const isUserClassRep = userData?.role === "class_rep";
 
-      const { data: infoData, error: infoError } = await supabase
-        .from(isUserClassRep ? "classes" : "student_academic_info")
-        .select(
-          isUserClassRep
-            ? "id, course_name"
-            : "course_id, current_year, joining_year, current_period_id, course_name, course_code"
-        )
-        .eq(isUserClassRep ? "created_by" : "user_id", userId)
-        .order("created_at", { ascending: false })
-        .limit(1);
+      let info = null;
+      let infoError = null;
 
-      const info = infoData && infoData.length > 0 ? infoData[0] : null;
+      if (isUserClassRep) {
+        // For class reps, get from classes table
+        const { data: classData, error: classError } = await supabase
+          .from("classes")
+          .select("id, course_name")
+          .eq("created_by", userId)
+          .order("created_at", { ascending: false })
+          .limit(1);
+        
+        info = classData && classData.length > 0 ? classData[0] : null;
+        infoError = classError;
+      } else {
+        // For students, use the same reliable method as settings page
+        try {
+          const { InviteCodeService } = await import('@/lib/invite-code-service');
+          info = await InviteCodeService.getUserClassEnrollments(userId);
+          
+          // Transform the data to match expected format
+          if (info) {
+            // Get additional academic info for students
+            const { data: academicData } = await supabase
+              .from("student_academic_info")
+              .select("current_year, joining_year, current_period_id")
+              .eq("user_id", userId)
+              .maybeSingle();
+            
+            info = {
+              course_id: info.id,
+              course_name: info.name,
+              course_code: info.code,
+              ...academicData
+            };
+          }
+        } catch (error) {
+          console.error("[UnitDashboard] Error using InviteCodeService:", error);
+          // Fallback to direct query
+          const { data: studentData, error: studentError } = await supabase
+            .from("student_academic_info")
+            .select("course_id, current_year, joining_year, current_period_id, course_name, course_code")
+            .eq("user_id", userId)
+            .order("created_at", { ascending: false })
+            .limit(1);
+          
+          info = studentData && studentData.length > 0 ? studentData[0] : null;
+          infoError = studentError;
+        }
+      }
 
       if (timeout) clearTimeout(timeout);
       if (infoError) throw infoError;
@@ -179,6 +214,12 @@ function useUserUnits() {
 
       const resolveActivePeriod = async () => {
         if (isUserClassRep) return null;
+
+        // Only query if we have valid course_id and joining_year
+        if (!validInfo.course_id || !validInfo.joining_year) {
+          console.warn("[UnitDashboard] Missing course_id or joining_year for active period lookup");
+          return null;
+        }
 
         const { data: activePeriod, error: activePeriodError } = await supabase
           .from("class_periods")
@@ -825,6 +866,22 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 );
               })}
             </FadeIn>
+          )}
+          
+          {/* Retry button - only show when no academic info */}
+          {!academicInfo && (
+            <View style={styles.centered}>
+              <Text style={styles.errorText}>No Course Linked</Text>
+              <Text style={styles.errorSubtext}>
+                Please complete your profile setup to access course materials.
+              </Text>
+              <TouchableOpacity style={styles.retryBtn} onPress={() => {
+                console.log('[UnitDashboard] Manual retry triggered');
+                refresh();
+              }}>
+                <Text style={styles.retryText}>RETRY</Text>
+              </TouchableOpacity>
+            </View>
           )}
 
           <View style={{ height: 100 }} />

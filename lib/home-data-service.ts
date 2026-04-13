@@ -48,6 +48,12 @@ export class HomeDataService {
           stats: { activeUnits: 0, totalMaterials: 0, dueSoon: 0 },
           activities: [],
           enrolledUnits: [],
+          course: courseDetails ? {
+            id: courseDetails.id,
+            name: courseDetails.name,
+            faculty: courseDetails?.faculty || courseDetails?.course_name || 'General Studies',
+            department: courseDetails?.department || courseDetails?.course_name || 'General Studies'
+          } : null,
         };
       }
 
