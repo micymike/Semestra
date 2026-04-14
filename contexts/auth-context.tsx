@@ -5,14 +5,14 @@ import * as Device from 'expo-device';
 import * as ExpoLinking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
 import {
-    createContext,
-    ReactNode,
-    useCallback,
-    useContext,
-    useEffect,
-    useMemo,
-    useRef,
-    useState,
+  createContext,
+  ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
 } from 'react';
 import { Alert, Linking, Platform } from 'react-native';
 import Loader from '../components/ui/SemestraLoader';
@@ -290,7 +290,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Background tasks - don't await to avoid blocking
         (async () => {
           try {
-            // Fetch actual role from DB
+            // SAFE USER MIGRATION: Check if user exists in users table, create if not
+            const { data: existingUser, error: checkError } = await supabase
+              .from('users')
+              .select('id, role')
+              .eq('id', sessionUser.id)
+              .maybeSingle();
+
+            if (!checkError && !existingUser && mountedRef.current) {
+              console.log('[Auth] User not found in users table, migrating:', sessionUser.email);
+              
+              // Create user record safely
+              const { error: insertError } = await supabase.from('users').insert({
+                id: sessionUser.id,
+                email: sessionUser.email || '',
+                full_name: sessionUser.user_metadata?.full_name || sessionUser.email?.split('@')[0] || 'User',
+                role: sessionUser.user_metadata?.role || 'student',
+                is_active: true,
+                created_at: new Date().toISOString(),
+              });
+              
+              if (insertError) {
+                console.error('[Auth] User migration failed:', insertError.message);
+                // Don't throw - continue with existing flow
+              } else {
+                console.log('[Auth] User migrated successfully:', sessionUser.email);
+              }
+            }
+
+            // Fetch actual role from DB (use migrated user if just created)
             const { data: userData, error: roleError } = await supabase
               .from('users')
               .select('role')
@@ -385,6 +413,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.auth.exchangeCodeForSession(code);
         if (error) throw error;
         if (data.session?.user) {
+          // SAFE OAUTH USER MIGRATION
+          try {
+            const { data: existingUser } = await supabase
+              .from('users')
+              .select('id')
+              .eq('id', data.session.user.id)
+              .maybeSingle();
+            
+            if (!existingUser) {
+              console.log('[Auth] OAuth user migration needed:', data.session.user.email);
+              await supabase.from('users').insert({
+                id: data.session.user.id,
+                email: data.session.user.email || '',
+                full_name: data.session.user.user_metadata?.full_name || data.session.user.email?.split('@')[0] || 'OAuth User',
+                role: 'student',
+                is_active: true,
+                created_at: new Date().toISOString(),
+              });
+              console.log('[Auth] OAuth user migrated successfully');
+            }
+          } catch (error) {
+            console.error('[Auth] OAuth migration failed (non-blocking):', error);
+            // Continue anyway - don't break OAuth flow
+          }
+          
           lastHandledUserIdRef.current = null;
           await handleAuthChange(data.session.user, 'deep-link-code', true);
           return;
@@ -405,6 +458,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
         if (error) throw error;
         if (data.session?.user) {
+          // SAFE TOKEN OAUTH USER MIGRATION
+          try {
+            const { data: existingUser } = await supabase
+              .from('users')
+              .select('id')
+              .eq('id', data.session.user.id)
+              .maybeSingle();
+            
+            if (!existingUser) {
+              console.log('[Auth] Token OAuth user migration needed:', data.session.user.email);
+              await supabase.from('users').insert({
+                id: data.session.user.id,
+                email: data.session.user.email || '',
+                full_name: data.session.user.user_metadata?.full_name || data.session.user.email?.split('@')[0] || 'OAuth User',
+                role: 'student',
+                is_active: true,
+                created_at: new Date().toISOString(),
+              });
+              console.log('[Auth] Token OAuth user migrated successfully');
+            }
+          } catch (error) {
+            console.error('[Auth] Token OAuth migration failed (non-blocking):', error);
+            // Continue anyway - don't break OAuth flow
+          }
+          
           lastHandledUserIdRef.current = null;
           await handleAuthChange(data.session.user, 'deep-link-tokens', true);
           return;
@@ -472,15 +550,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
       if (!data.user) throw new Error('Account creation failed.');
 
-      const { error: insertError } = await supabase.from('users').insert({
-        id: data.user.id,
-        email: data.user.email,
-        full_name: fullNameToUse,
-        role: 'student',
-        is_active: true,
-      });
+      // Improved user insertion with retry logic
+      let insertAttempts = 0;
+      const maxAttempts = 4;
+      let insertSuccess = false;
+      
+      while (insertAttempts < maxAttempts && !insertSuccess) {
+        const { error: insertError } = await supabase.from('users').insert({
+          id: data.user.id,
+          email: data.user.email,
+          full_name: fullNameToUse,
+          role: 'student',
+          is_active: true,
+          created_at: new Date().toISOString(),
+        });
 
-      if (insertError) console.warn('User insert warning:', insertError.message);
+        if (!insertError) {
+          insertSuccess = true;
+          console.log('[Auth] User created successfully during signup:', data.user.email);
+        } else {
+          insertAttempts++;
+          console.error(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
+          
+          if (insertAttempts < maxAttempts) {
+            // Wait a bit before retry
+            await new Promise(resolve => setTimeout(resolve, 500));
+          } else {
+            console.warn('[Auth] User creation failed after retries, but continuing with auth flow');
+          }
+        }
+      }
+
       safeSetState(setLoading, false);
       return { success: true };
     } catch (error: any) {
