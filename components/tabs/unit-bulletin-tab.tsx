@@ -8,17 +8,17 @@ import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
 import {
-    ActivityIndicator,
-    Alert,
-    KeyboardAvoidingView,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 
 export function UnitBulletinTab({ unitId }: { unitId: string }) {
@@ -33,12 +33,60 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
   const [showAddModal, setShowAddModal] = useState(false);
   const [isClassRep, setIsClassRep] = useState(false);
 
-  // Load academic info and check role
+  // Load academic info from the unit itself and check role
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id || !unitId) return;
     
     const loadData = async () => {
       try {
+        console.log('[UnitBulletin] Loading academic info for unit:', unitId);
+        
+        // Get unit info to extract course_id and period_id
+        const { data: unitData, error: unitError } = await supabase
+          .from('units')
+          .select('class_id, course_id, period_id')
+          .eq('id', unitId)
+          .maybeSingle();
+
+        if (unitError) {
+          console.error('[UnitBulletin] Error fetching unit:', unitError);
+          return;
+        }
+
+        if (!unitData) {
+          console.error('[UnitBulletin] Unit not found:', unitId);
+          return;
+        }
+
+        console.log('[UnitBulletin] Unit data:', unitData);
+
+        // Get course name
+        let courseName = 'Unknown Course';
+        const { data: courseData } = await supabase
+          .from('classes')
+          .select('course_name')
+          .eq('id', unitData.class_id)
+          .maybeSingle();
+
+        if (courseData) {
+          courseName = courseData.course_name;
+        }
+
+        // Get period name
+        let periodName = null;
+        if (unitData.period_id) {
+          const { data: periodData } = await supabase
+            .from('academic_periods')
+            .select('name')
+            .eq('id', unitData.period_id)
+            .maybeSingle();
+
+          if (periodData) {
+            periodName = periodData.name;
+          }
+        }
+
+        // Get user role
         const { data: userData } = await supabase
           .from('users')
           .select('role')
@@ -47,36 +95,25 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
 
         const isClassRep = userData?.role === 'class_rep';
         
-        let courseInfo;
-        if (isClassRep) {
-          const { data: classData } = await supabase
-            .from('classes')
-            .select('id, course_name')
-            .eq('created_by', user.id)
-            .order('created_at', { ascending: false })
-            .limit(1);
-          
-          if (classData && classData.length > 0) {
-            courseInfo = { id: classData[0].id, name: classData[0].course_name };
-          }
-        } else {
-          const { data: studentData } = await supabase
-            .from('student_academic_info')
-            .select('course_id, course_name')
-            .eq('user_id', user.id)
-            .limit(1);
-          
-          if (studentData && studentData.length > 0) {
-            courseInfo = { id: studentData[0].course_id, name: studentData[0].course_name };
-          }
-        }
+        const courseInfo = { 
+          id: unitData.course_id, 
+          name: courseName 
+        };
 
-        setAcademicInfo({ course: courseInfo });
-        if (courseInfo?.id) setActiveCourseId(courseInfo.id);
+        const academicInfoData = {
+          course: courseInfo,
+          courseId: unitData.course_id,
+          currentPeriodId: unitData.period_id,
+          currentPeriod: periodName
+        };
+
+        console.log('[UnitBulletin] Setting academic info:', academicInfoData);
+        setAcademicInfo(academicInfoData);
+        setActiveCourseId(unitData.course_id);
         
-        setIsClassRep(isClassRep || (courseInfo?.id && await checkClassRepEnrollment(user.id, courseInfo.id)));
+        setIsClassRep(isClassRep || (unitData.class_id && await checkClassRepEnrollment(user.id, unitData.class_id)));
       } catch (error) {
-        console.error('Error loading academic info:', error);
+        console.error('[UnitBulletin] Error loading academic info:', error);
       }
     };
     
@@ -91,7 +128,7 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
     };
     
     loadData();
-  }, [user?.id, role]);
+  }, [user?.id, role, unitId]);
   
   // New announcement state
   const [newTitle, setNewTitle] = useState('');
