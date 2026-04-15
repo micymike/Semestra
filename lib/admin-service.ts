@@ -291,6 +291,8 @@ export class AdminService {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) throw new Error('User not authenticated');
 
+      console.log('[AdminService] Looking up code:', code.toUpperCase());
+      
       const { data: invite, error: fetchError } = await supabase
         .from('invite_codes')
         .select('id, class_id, is_class_rep, max_uses, uses_count, expires_at, is_active')
@@ -298,11 +300,26 @@ export class AdminService {
         .eq('is_active', true)
         .maybeSingle();
 
+      console.log('[AdminService] Fetch result:', { invite, fetchError });
+
       if (fetchError || !invite) {
+        console.log('[AdminService] Code not found or error:', fetchError);
         return { success: false, error: 'Invalid or expired invite code' };
       }
 
-      if ((invite as any).expires_at && new Date((invite as any).expires_at) < new Date()) {
+      const expiresAt = (invite as any).expires_at;
+      const now = new Date();
+      const expiresDate = new Date(expiresAt);
+      
+      console.log('[AdminService] Expiration check:', { 
+        expiresAt, 
+        now: now.toISOString(), 
+        expiresDate: expiresDate.toISOString(), 
+        isExpired: expiresDate < now 
+      });
+
+      if (expiresAt && expiresDate < now) {
+        console.log('[AdminService] Code expired - returning error');
         return { success: false, error: 'Invite code has expired' };
       }
 
@@ -399,6 +416,26 @@ export class AdminService {
       return (data || []) as unknown as InviteCode[];
     } catch (error) {
       console.error('Get class invite codes error:', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get all active class representative invite codes (global).
+   */
+  static async getClassRepInviteCodes(): Promise<InviteCode[]> {
+    try {
+      const { data, error } = await supabase
+        .from('invite_codes')
+        .select('*')
+        .eq('is_class_rep', true)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false });
+
+      if (error) throw error;
+      return (data || []) as unknown as InviteCode[];
+    } catch (error) {
+      console.error('Get class rep invite codes error:', error);
       throw error;
     }
   }

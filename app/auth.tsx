@@ -1,5 +1,6 @@
 import ClassCreationScreen from '@/app/auth/class-creation-screen';
 import InviteCodeScreen from '@/app/auth/invite-code-screen';
+import RoleSelectionScreen from '@/app/auth/role-selection-screen';
 import LoginScreen from '@/components/auth/login-screen';
 import { useAuth } from '@/contexts/auth-context';
 import { Redirect, useLocalSearchParams } from 'expo-router';
@@ -25,12 +26,12 @@ export default function AuthScreen() {
 
   // If user is authenticated but not enrolled
   if (user && !loading && !isEnrolled && role !== 'admin') {
-    console.log('Showing class creation - user is class_rep but not enrolled');
-    // Class reps should see class creation, others see invite code
+    console.log('Showing role selection - user needs to choose their path');
+    // Class reps should see class creation, others see role selection
     if (role === 'class_rep') {
       return <ClassCreationScreen />;
     }
-    return <InviteCodeScreen />;
+    return <RoleSelectionScreen />;
   }
 
   // Show login screen

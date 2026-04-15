@@ -1,4 +1,5 @@
 import { AdminService, InviteCode } from '@/lib/admin-service';
+import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
 import {
@@ -82,6 +83,52 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
       // Fallback to clipboard
       Clipboard.setString(code);
       Alert.alert('Code Copied', 'Invite code copied to clipboard');
+    }
+  };
+
+  const handleCreateInviteCode = async () => {
+    if (!maxUses.trim() || !expiresHours.trim()) {
+      Alert.alert('Error', 'Please fill all fields');
+      return;
+    }
+
+    setCreating(true);
+    try {
+      // Generate a random 6-character code for class reps
+      const code = Math.random().toString(36).substring(2, 8).toUpperCase();
+      
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) throw new Error('User not authenticated');
+
+      const expiresAt = new Date();
+      expiresAt.setHours(expiresAt.getHours() + parseInt(expiresHours));
+
+      const { data, error } = await supabase
+        .from('invite_codes')
+        .insert({
+          class_id: null, // Global class rep code
+          code,
+          created_by: userData.user.id,
+          max_uses: parseInt(maxUses),
+          uses_count: 0,
+          expires_at: expiresAt.toISOString(),
+          is_active: true,
+          is_class_rep: true,
+        })
+        .select()
+        .maybeSingle();
+
+      if (error) throw error;
+
+      Alert.alert('Success', `Class rep invite code created: ${code}`);
+      setMaxUses('50');
+      setExpiresHours('24');
+      loadInviteCodes();
+    } catch (error: any) {
+      console.error('Create invite code error:', error);
+      Alert.alert('Error', error.message || 'Failed to create invite code');
+    } finally {
+      setCreating(false);
     }
   };
 

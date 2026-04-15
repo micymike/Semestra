@@ -19,7 +19,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI } from "../../lib/services/ai-service";
 import { vaultAIContext } from "../../lib/vault-ai-context.service";
-
+//the ai tutor screen, next feature update--uploading of images and ocr
 interface AITutorScreenProps {
   unitName?: string;
   unitId?: string;

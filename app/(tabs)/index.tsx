@@ -19,7 +19,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
-
+//home screen showing the course, and stats
 function FadeInView({ delay = 0, children, style }: { delay?: number; children: React.ReactNode; style?: any }) {
   const opacity = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(18)).current;
@@ -96,7 +96,7 @@ export default function HomeScreen() {
 
   // Simplified functions - using same method as settings.tsx
   const refreshCourse = async () => {
-    console.log('Course refresh requested');
+   // console.log('Course refresh requested');
     try {
       if (!user?.id) return;
 
