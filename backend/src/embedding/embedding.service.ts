@@ -80,8 +80,18 @@ export class EmbeddingService {
     return dotProduct / (Math.sqrt(norm1) * Math.sqrt(norm2));
   }
 
+  /* let supabase = supabaseClient(
+    this.configService.get<string>('SUPABASE_URL'),
+  ); */
+
   async searchSimilarEmbeddings(queryEmbedding: number[], threshold: number = 0.7): Promise<any[]> {
     // This would typically query your vector database
+   /*    async query_vector_db(embedding: number[], threshold: number): Promise<any[]> {
+        select * from 'embeddings'
+        where cosine_similarity(embedding, query_embedding) > threshold
+        order by cosine_similarity(embedding, query_embedding) desc
+        limit 10;
+      } */
     // For now, returning empty array as placeholder
     return [];
   }

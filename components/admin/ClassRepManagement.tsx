@@ -14,6 +14,7 @@ import {
 interface ClassRepManagementProps {
   visible: boolean;
   onClose: () => void;
+  onOpenInviteModal?: () => void;
 }
 
 interface UnitInfo {
@@ -32,14 +33,11 @@ interface UserInfo {
   role?: string;
 }
 
-export function ClassRepManagement({ visible, onClose }: ClassRepManagementProps) {
+export function ClassRepManagement({ visible, onClose, onOpenInviteModal }: ClassRepManagementProps) {
   const [loading, setLoading] = useState(false);
   const [newClassRepEmail, setNewClassRepEmail] = useState('');
-  const [newClassRepName, setNewClassRepName] = useState('');
-  const [newClassRepPassword, setNewClassRepPassword] = useState('');
   const [currentClassReps, setCurrentClassReps] = useState<UserInfo[]>([]);
   const [activeTab, setActiveTab] = useState<'add' | 'remove'>('add');
-  const [addMode, setAddMode] = useState<'existing' | 'new'>('existing');
 
   useEffect(() => {
     if (visible) {
@@ -100,59 +98,7 @@ export function ClassRepManagement({ visible, onClose }: ClassRepManagementProps
     }
   };
 
-  const handleCreateNewClassRep = async () => {
-    if (!newClassRepEmail.trim() || !newClassRepName.trim() || !newClassRepPassword.trim()) {
-      Alert.alert('Error', 'Please fill all fields');
-      return;
-    }
-
-    setLoading(true);
-    try {
-      console.log('[ClassRepManagement] Creating new class rep:', { 
-        email: newClassRepEmail, 
-        name: newClassRepName 
-      });
-      
-      // Create new user account
-      const { data: signUpData, error: signUpError } = await supabase.auth.signUp({
-        email: newClassRepEmail.toLowerCase(),
-        password: newClassRepPassword,
-        options: {
-          data: {
-            full_name: newClassRepName.trim(),
-            role: 'class_rep'
-          }
-        }
-      });
-
-      if (signUpError) {
-        console.error('[ClassRepManagement] Sign up error:', signUpError);
-        throw signUpError;
-      }
-
-      console.log('[ClassRepManagement] Successfully created user account:', signUpData.user?.id);
-      
-      Alert.alert(
-        'Success!', 
-        `Class rep account created for ${newClassRepName}.\n\nEmail: ${newClassRepEmail}\nPassword: ${newClassRepPassword}\n\nPlease share these credentials securely.\n\nThe user will have class_rep role after first login.`,
-        [{ text: 'OK' }]
-      );
-
-      // Clear form
-      setNewClassRepEmail('');
-      setNewClassRepName('');
-      setNewClassRepPassword('');
-      
-      // Refresh class reps list
-      loadAllClassReps();
-    } catch (error: any) {
-      console.error('[ClassRepManagement] Create class rep error:', error);
-      Alert.alert('Error', `Failed to create class rep: ${error.message}`);
-    } finally {
-      setLoading(false);
-    }
-  };
-
+  
   const handleAddClassRep = async () => {
     if (!newClassRepEmail.trim()) {
       Alert.alert('Error', 'Please enter an email address');
@@ -348,105 +294,49 @@ export function ClassRepManagement({ visible, onClose }: ClassRepManagementProps
           {activeTab === 'add' && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Add Class Representative</Text>
-              <Text style={styles.sectionSubtitle}>Global System</Text>
-              
-              {/* Mode Selector */}
-              <View style={styles.modeSelector}>
-                <TouchableOpacity
-                  style={[styles.modeButton, addMode === 'existing' && styles.modeButtonActive]}
-                  onPress={() => setAddMode('existing')}
-                >
-                  <Text style={[styles.modeButtonText, addMode === 'existing' && styles.modeButtonTextActive]}>
-                    Existing User
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.modeButton, addMode === 'new' && styles.modeButtonActive]}
-                  onPress={() => setAddMode('new')}
-                >
-                  <Text style={[styles.modeButtonText, addMode === 'new' && styles.modeButtonTextActive]}>
-                    Create New User
-                  </Text>
-                </TouchableOpacity>
-              </View>
+              <Text style={styles.sectionSubtitle}>Invite Code System</Text>
               
               <View style={styles.inputContainer}>
-                {addMode === 'existing' ? (
-                  <>
-                    <Text style={styles.inputLabel}>Email Address</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Enter email address"
-                      placeholderTextColor="#666"
-                      value={newClassRepEmail}
-                      onChangeText={setNewClassRepEmail}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                    />
+                <Text style={styles.inputLabel}>Email Address</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Enter email address"
+                  placeholderTextColor="#666"
+                  value={newClassRepEmail}
+                  onChangeText={setNewClassRepEmail}
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                />
 
-                    <TouchableOpacity
-                      style={[styles.button, styles.addButton]}
-                      onPress={handleAddClassRep}
-                      disabled={loading || !newClassRepEmail.trim()}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color="#fff" size="small" />
-                      ) : (
-                        <Text style={styles.buttonText}>Add Existing User</Text>
-                      )}
-                    </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.button, styles.addButton]}
+                  onPress={handleAddClassRep}
+                  disabled={loading || !newClassRepEmail.trim()}
+                >
+                  {loading ? (
+                    <ActivityIndicator color="#fff" size="small" />
+                  ) : (
+                    <Text style={styles.buttonText}>Add Existing User</Text>
+                  )}
+                </TouchableOpacity>
 
-                    <View style={styles.divider}>
-                      <View style={styles.dividerLine} />
-                      <Text style={styles.dividerText}>OR</Text>
-                      <View style={styles.dividerLine} />
-                    </View>
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.inputLabel}>Full Name</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Enter full name"
-                      placeholderTextColor="#666"
-                      value={newClassRepName}
-                      onChangeText={setNewClassRepName}
-                    />
+                <View style={styles.divider}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>OR</Text>
+                  <View style={styles.dividerLine} />
+                </View>
 
-                    <Text style={styles.inputLabel}>Email Address</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Enter email address"
-                      placeholderTextColor="#666"
-                      value={newClassRepEmail}
-                      onChangeText={setNewClassRepEmail}
-                      keyboardType="email-address"
-                      autoCapitalize="none"
-                    />
-
-                    <Text style={styles.inputLabel}>Temporary Password</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Enter temporary password"
-                      placeholderTextColor="#666"
-                      value={newClassRepPassword}
-                      onChangeText={setNewClassRepPassword}
-                      secureTextEntry
-                    />
-
-                    <TouchableOpacity
-                      style={[styles.button, styles.addButton]}
-                      onPress={handleCreateNewClassRep}
-                      disabled={loading || !newClassRepEmail.trim() || !newClassRepName.trim() || !newClassRepPassword.trim()}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color="#fff" size="small" />
-                      ) : (
-                        <Text style={styles.buttonText}>Create New Class Rep</Text>
-                      )}
-                    </TouchableOpacity>
-                  </>
-                )}
+                <TouchableOpacity
+                  style={[styles.button, styles.inviteButton]}
+                  onPress={() => {
+                    // Open ClassRepInviteModal
+                    if (onOpenInviteModal) {
+                      onOpenInviteModal();
+                    }
+                  }}
+                >
+                  <Text style={styles.buttonText}>Generate Invite Code</Text>
+                </TouchableOpacity>
               </View>
             </View>
           )}
@@ -678,31 +568,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     fontSize: 12,
     color: '#666',
-  },
-  modeSelector: {
-    flexDirection: 'row',
-    backgroundColor: '#1a1a1a',
-    borderRadius: 8,
-    padding: 4,
-    marginBottom: 20,
-  },
-  modeButton: {
-    flex: 1,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderRadius: 6,
-    alignItems: 'center',
-  },
-  modeButtonActive: {
-    backgroundColor: '#10b981',
-  },
-  modeButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#666',
-  },
-  modeButtonTextActive: {
-    color: '#fff',
   },
   inviteButton: {
     backgroundColor: '#3b82f6',

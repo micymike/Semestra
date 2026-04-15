@@ -1,9 +1,11 @@
 import { AdminPanel } from '@/components/admin/AdminPanel';
+import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
 import { InviteCodesDisplay } from '@/components/admin/InviteCodesDisplay';
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { useAuth } from '@/contexts/auth-context';
 import { InviteCodeService } from '@/lib/invite-code-service';
+import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
@@ -11,6 +13,7 @@ import {
   Animated,
   Dimensions,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -19,6 +22,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
@@ -108,8 +112,42 @@ export default function SettingsScreen() {
 
   const loadClassEnrollment = async () => {
     try {
-      const classData = await InviteCodeService.getUserClassEnrollments(user.id);
-      setEnrolledClass(classData);
+      // Check if user is a class rep first
+      const { data: userData } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      console.log('[Settings] User role:', userData?.role);
+
+      if (userData?.role === 'class_rep') {
+        // For class reps, get all classes they manage
+        const { data: classData } = await supabase
+          .from('classes')
+          .select('id, course_name, name, code, faculty')
+          .eq('created_by', user.id)
+          .order('created_at', { ascending: false });
+        
+        if (classData && classData.length > 0) {
+          // Show the most recent class as enrolled, but store all for display
+          const latestClass = classData[0];
+          setEnrolledClass({
+            id: latestClass.id,
+            code: latestClass.code,
+            name: latestClass.name,
+            course_name: latestClass.course_name,
+            faculty: latestClass.faculty || latestClass.course_name || 'General Studies',
+            allClasses: classData // Store all classes for class reps to see codes
+          });
+        } else {
+          setEnrolledClass(null);
+        }
+      } else {
+        // For students, use the existing method
+        const classData = await InviteCodeService.getUserClassEnrollments(user.id);
+        setEnrolledClass(classData);
+      }
     } catch (error) {
       console.error('Error loading class enrollment:', error);
     }
@@ -130,6 +168,7 @@ export default function SettingsScreen() {
   const [showAdminPanel, setShowAdminPanel] = useState(false);
   const [showStudentJoin, setShowStudentJoin] = useState(false);
   const [showClassRepManagement, setShowClassRepManagement] = useState(false);
+  const [showClassRepInvite, setShowClassRepInvite] = useState(false);
   const [showInviteCodes, setShowInviteCodes] = useState(false);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [selectedUnitName, setSelectedUnitName] = useState<string>('');
@@ -173,6 +212,10 @@ export default function SettingsScreen() {
 
   const handleOpenClassRepManagement = () => {
     setShowClassRepManagement(true);
+  };
+
+  const handleOpenClassRepInvite = () => {
+    setShowClassRepInvite(true);
   };
 
   const handleShowInviteCodes = () => {
@@ -233,8 +276,45 @@ export default function SettingsScreen() {
                   last
                 />
               </Card>
-                          </View>
+              </View>
           </FadeIn>
+
+          
+          {/* Class Rep: Show Class Codes */}
+          {enrolledClass?.allClasses && enrolledClass.allClasses.length > 0 && (
+            <FadeIn delay={180}>
+              <View style={s.section}>
+                <SectionLabel text="🎫 INVITE CLASS MEMBERS" />
+                <View style={s.classCodesContainer}>
+                  {enrolledClass.allClasses.map((classItem: any, index: number) => (
+                    <View key={classItem.id} style={[s.classCodeCard, index === enrolledClass.allClasses.length - 1 && s.classCodeCardLast]}>
+                      <View style={s.classCodeHeader}>
+                        <Text style={s.classCodeLabel}>INVITE CODE</Text>
+                        <TouchableOpacity
+                          style={s.copyButton}
+                          onPress={async () => {
+                            try {
+                              await Clipboard.setStringAsync(classItem.code);
+                              Alert.alert('Copied!', `Invite code "${classItem.code}" copied to clipboard`);
+                            } catch (error) {
+                              console.error('Failed to copy to clipboard:', error);
+                              Alert.alert('Error', 'Failed to copy code to clipboard');
+                            }
+                          }}
+                        >
+                          <Text style={s.copyButtonText}>📋</Text>
+                        </TouchableOpacity>
+                      </View>
+                      <Text style={s.classCodeValue}>{classItem.code}</Text>
+                      <Text style={s.className}>{classItem.name}</Text>
+                      <Text style={s.classCourse}>{classItem.course_name}</Text>
+                      <Text style={s.classCodeHint}>Share this code with your class members to join</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            </FadeIn>
+          )}
 
           
           {isSuperAdmin && (
@@ -440,11 +520,19 @@ export default function SettingsScreen() {
       <ClassRepManagement
         visible={showClassRepManagement}
         onClose={() => setShowClassRepManagement(false)}
+        onOpenInviteModal={handleOpenClassRepInvite}
       />
 
       <InviteCodesDisplay
         visible={showInviteCodes}
         onClose={() => setShowInviteCodes(false)}
+      />
+
+      <ClassRepInviteModal
+        visible={showClassRepInvite}
+        onClose={() => setShowClassRepInvite(false)}
+        unitId={null}
+        unitName="Global System"
       />
     </SafeAreaView>
   );
@@ -656,5 +744,74 @@ const s = StyleSheet.create({
   },
   selectOptionArrow: {
     fontSize: 18, color: '#10b981',
+  },
+  
+  // Class Codes Styles
+  classCodesContainer: {
+    gap: 12,
+  },
+  classCodeCard: {
+    backgroundColor: '#0a0a0a',
+    borderWidth: 1,
+    borderColor: '#2a2a2a',
+    borderRadius: 12,
+    padding: 20,
+    marginBottom: 12,
+  },
+  classCodeCardLast: {
+    marginBottom: 0,
+  },
+  classCodeHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 12,
+  },
+  classCodeLabel: {
+    fontSize: 10,
+    color: '#10b981',
+    fontWeight: '600',
+    letterSpacing: 2,
+    textTransform: 'uppercase',
+  },
+  copyButton: {
+    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(16, 185, 129, 0.2)',
+    borderRadius: 6,
+    padding: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  copyButtonText: {
+    fontSize: 14,
+  },
+  classCodeValue: {
+    fontSize: 24,
+    fontWeight: '700',
+    color: '#ffffff',
+    fontFamily: Platform.OS === 'ios' ? 'Courier New' : 'monospace',
+    letterSpacing: 2,
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  className: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#ffffff',
+    marginBottom: 4,
+    textAlign: 'center',
+  },
+  classCourse: {
+    fontSize: 13,
+    color: '#6b7280',
+    textAlign: 'center',
+  },
+  classCodeHint: {
+    fontSize: 11,
+    color: '#10b981',
+    textAlign: 'center',
+    marginTop: 8,
+    fontStyle: 'italic',
   },
 });
