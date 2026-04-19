@@ -122,25 +122,48 @@ export default function SettingsScreen() {
       console.log('[Settings] User role:', userData?.role);
 
       if (userData?.role === 'class_rep') {
-        // For class reps, get all classes they manage
-        const { data: classData } = await supabase
-          .from('classes')
-          .select('id, course_name, name, code, faculty')
-          .eq('created_by', user.id)
-          .order('created_at', { ascending: false });
+        console.log('[Settings] Fetching class enrollment for class rep...');
+        // For class reps, get classes they're enrolled/assigned to through class_enrollments
+        const { data: enrollmentData, error: enrollmentError } = await supabase
+          .from('class_enrollments')
+          .select('class_id')
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+          .maybeSingle();
         
-        if (classData && classData.length > 0) {
-          // Show the most recent class as enrolled, but store all for display
-          const latestClass = classData[0];
-          setEnrolledClass({
-            id: latestClass.id,
-            code: latestClass.code,
-            name: latestClass.name,
-            course_name: latestClass.course_name,
-            faculty: latestClass.faculty || latestClass.course_name || 'General Studies',
-            allClasses: classData // Store all classes for class reps to see codes
-          });
+        console.log('[Settings] Class rep enrollment result:', { enrollmentData, enrollmentError });
+
+        if (enrollmentError) {
+          console.error('[Settings] Class rep enrollment query failed:', enrollmentError);
+          setEnrolledClass(null); // Clear state on enrollment error
+        } else if (enrollmentData?.class_id) {
+          // Get the class details for the enrolled class
+          const { data: classData, error: classError } = await supabase
+            .from('classes')
+            .select('id, course_name, name, code, faculty')
+            .eq('id', enrollmentData.class_id)
+            .maybeSingle();
+          
+          console.log('[Settings] Class data query result:', { classData, classError });
+          
+          if (classError) {
+            console.error('[Settings] Class data query failed:', classError);
+            setEnrolledClass(null); // Clear state on class data error
+          } else if (classData) {
+            setEnrolledClass({
+              id: classData.id,
+              code: classData.code,
+              name: classData.name,
+              course_name: classData.course_name,
+              faculty: classData.faculty || classData.course_name || 'General Studies',
+              allClasses: [classData] // Store the enrolled class for display
+            });
+          } else {
+            console.warn('[Settings] Class not found for enrollment:', enrollmentData.class_id);
+            setEnrolledClass(null);
+          }
         } else {
+          console.warn('[Settings] Class rep not enrolled in any class:', user.id);
           setEnrolledClass(null);
         }
       } else {

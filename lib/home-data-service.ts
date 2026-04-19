@@ -119,16 +119,15 @@ export class HomeDataService {
       let courseId: string | null = null;
 
       if (isClassRep) {
-        // For class reps, get course from classes table
-        const { data: classData } = await supabase
-          .from("classes")
-          .select("id")
-          .eq("created_by", userId)
-          .order("created_at", { ascending: false })
-          .limit(1)
+        // For class reps, get course from their enrollment (secure approach)
+        const { data: enrollmentData } = await supabase
+          .from("class_enrollments")
+          .select("class_id")
+          .eq("user_id", userId)
+          .eq("is_active", true)
           .maybeSingle();
 
-        courseId = classData?.id || null;
+        courseId = enrollmentData?.class_id || null;
       } else {
         // For students, get course from enrollments table
         const { data: enrollment } = await supabase
@@ -236,16 +235,15 @@ export class HomeDataService {
       let courseId: string | null = null;
 
       if (isClassRep) {
-        // For class reps, get course from classes table
-        const { data: classData } = await supabase
-          .from("classes")
-          .select("id")
-          .eq("created_by", userId)
-          .order("created_at", { ascending: false })
-          .limit(1)
+        // For class reps, get course from their enrollment (secure approach)
+        const { data: enrollmentData } = await supabase
+          .from("class_enrollments")
+          .select("class_id")
+          .eq("user_id", userId)
+          .eq("is_active", true)
           .maybeSingle();
 
-        courseId = classData?.id || null;
+        courseId = enrollmentData?.class_id || null;
       } else {
         // For students, get course from enrollments table
         const { data: enrollment } = await supabase
