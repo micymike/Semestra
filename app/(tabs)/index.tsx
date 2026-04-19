@@ -112,10 +112,11 @@ export default function HomeScreen() {
       let courseInfo = null;
       
       if (isClassRep) {
-        // For class reps, get any class they have access to (not just created_by)
+        // For class reps, get classes they created (same as settings page)
         const { data: classData } = await supabase
           .from('classes')
-          .select('id, course_name')
+          .select('id, course_name, name, code, faculty')
+          .eq('created_by', user.id)
           .order('created_at', { ascending: false })
           .limit(1);
         
@@ -123,8 +124,8 @@ export default function HomeScreen() {
           courseInfo = {
             id: classData[0].id,
             name: classData[0].course_name,
-            faculty: classData[0].course_name || 'General Studies',
-            department: classData[0].course_name || 'General Studies'
+            faculty: classData[0].faculty || classData[0].course_name || 'General Studies',
+            department: classData[0].faculty || classData[0].course_name || 'General Studies'
           };
         }
       } else {
