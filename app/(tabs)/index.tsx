@@ -112,21 +112,36 @@ export default function HomeScreen() {
       let courseInfo = null;
       
       if (isClassRep) {
-        // For class reps, get classes they created (same as settings page)
-        const { data: classData } = await supabase
-          .from('classes')
-          .select('id, course_name, name, code, faculty')
-          .eq('created_by', user.id)
-          .order('created_at', { ascending: false })
-          .limit(1);
+        // For class reps, get classes they're enrolled/assigned to through class_enrollments
+        const { data: enrollmentData, error: enrollmentError } = await supabase
+          .from('class_enrollments')
+          .select('class_id')
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+          .maybeSingle();
         
-        if (classData && classData.length > 0) {
-          courseInfo = {
-            id: classData[0].id,
-            name: classData[0].course_name,
-            faculty: classData[0].faculty || classData[0].course_name || 'General Studies',
-            department: classData[0].faculty || classData[0].course_name || 'General Studies'
-          };
+        if (enrollmentError) {
+          console.error('[Index] Class rep enrollment query failed:', enrollmentError);
+        } else if (enrollmentData?.class_id) {
+          // Get the class details for the enrolled class
+          const { data: classData, error: classError } = await supabase
+            .from('classes')
+            .select('id, course_name, name, code, faculty')
+            .eq('id', enrollmentData.class_id)
+            .maybeSingle();
+          
+          if (classError) {
+            console.error('[Index] Class data query failed:', classError);
+          } else if (classData) {
+            courseInfo = {
+              id: classData.id,
+              name: classData.course_name,
+              faculty: classData.faculty || classData.course_name || 'General Studies',
+              department: classData.course_name || classData.faculty || 'General Studies'
+            };
+          }
+        } else {
+          console.warn('[Index] Class rep not enrolled in any class:', user.id);
         }
       } else {
         // For students, use same reliable method as settings.tsx

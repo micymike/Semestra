@@ -136,42 +136,94 @@ function useUserUnits() {
         setLoading(false);
       }, 8000);
 
-      const { data: userData } = await supabase
+      console.log("[UnitDashboard] Starting data fetch for user:", userId);
+
+      const { data: userData, error: userError } = await supabase
         .from("users")
         .select("role")
         .eq("id", userId)
         .maybeSingle();
 
+      console.log("[UnitDashboard] User data query result:", { userData, userError });
+
+      if (userError) {
+        console.error("[UnitDashboard] User data query failed:", userError);
+        throw new Error(`Failed to fetch user role: ${userError.message}`);
+      }
+
+      if (!userData) {
+        console.error("[UnitDashboard] No user data found for ID:", userId);
+        throw new Error("User not found in database");
+      }
+
       const isUserClassRep = userData?.role === "class_rep";
+      console.log("[UnitDashboard] User role determined:", { role: userData?.role, isClassRep: isUserClassRep });
 
       let info = null;
       let infoError = null;
 
       if (isUserClassRep) {
-        // For class reps, get classes they created (same as settings page)
-        const { data: classData, error: classError } = await supabase
-          .from("classes")
-          .select("id, course_name, name, code, faculty")
-          .eq("created_by", userId)
-          .order("created_at", { ascending: false })
-          .limit(1);
+        console.log("[UnitDashboard] Fetching class enrollment for class rep...");
+        // For class reps, get classes they're enrolled/assigned to through class_enrollments
+        const { data: enrollmentData, error: enrollmentError } = await supabase
+          .from("class_enrollments")
+          .select("class_id")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .maybeSingle();
         
-        info = classData && classData.length > 0 ? classData[0] : null;
-        infoError = classError;
+        console.log("[UnitDashboard] Class rep enrollment result:", { enrollmentData, enrollmentError });
+
+        if (enrollmentError) {
+          console.error("[UnitDashboard] Class rep enrollment query failed:", enrollmentError);
+          infoError = enrollmentError;
+        } else if (!enrollmentData?.class_id) {
+          console.warn("[UnitDashboard] Class rep not enrolled in any class:", userId);
+          infoError = new Error("Class rep not enrolled in any class");
+        } else {
+          // Get the class details for the enrolled class
+          const { data: classData, error: classError } = await supabase
+            .from("classes")
+            .select("id, course_name, name, code, faculty")
+            .eq("id", enrollmentData.class_id)
+            .maybeSingle();
+          
+          console.log("[UnitDashboard] Class data query result:", { classData, classError });
+          
+          info = classData;
+          infoError = classError;
+
+          if (classError) {
+            console.error("[UnitDashboard] Class data query failed:", classError);
+          } else if (!info) {
+            console.warn("[UnitDashboard] Class not found for enrollment:", enrollmentData.class_id);
+          }
+        }
       } else {
+        console.log("[UnitDashboard] Fetching enrollment data for student...");
         // For students, use the same reliable method as settings page
         try {
+          console.log("[UnitDashboard] Using InviteCodeService...");
           const { InviteCodeService } = await import('@/lib/invite-code-service');
           info = await InviteCodeService.getUserClassEnrollments(userId);
           
+          console.log("[UnitDashboard] InviteCodeService result:", { info });
+          
           // Transform the data to match expected format
           if (info) {
+            console.log("[UnitDashboard] Getting additional academic info for student...");
             // Get additional academic info for students
-            const { data: academicData } = await supabase
+            const { data: academicData, error: academicError } = await supabase
               .from("student_academic_info")
               .select("current_year, joining_year, current_period_id")
               .eq("user_id", userId)
               .maybeSingle();
+            
+            console.log("[UnitDashboard] Academic data query result:", { academicData, academicError });
+            
+            if (academicError) {
+              console.error("[UnitDashboard] Academic data query failed:", academicError);
+            }
             
             info = {
               course_id: info.id,
@@ -179,9 +231,14 @@ function useUserUnits() {
               course_code: info.code,
               ...academicData
             };
+            
+            console.log("[UnitDashboard] Transformed student info:", info);
+          } else {
+            console.warn("[UnitDashboard] No enrollment data found for student:", userId);
           }
         } catch (error) {
           console.error("[UnitDashboard] Error using InviteCodeService:", error);
+          console.log("[UnitDashboard] Falling back to direct student_academic_info query...");
           // Fallback to direct query
           const { data: studentData, error: studentError } = await supabase
             .from("student_academic_info")
@@ -190,8 +247,16 @@ function useUserUnits() {
             .order("created_at", { ascending: false })
             .limit(1);
           
+          console.log("[UnitDashboard] Direct student data query result:", { studentData, studentError });
+          
           info = studentData && studentData.length > 0 ? studentData[0] : null;
           infoError = studentError;
+
+          if (studentError) {
+            console.error("[UnitDashboard] Direct student data query failed:", studentError);
+          } else if (!info) {
+            console.warn("[UnitDashboard] No student academic info found for user:", userId);
+          }
         }
       }
 
@@ -211,6 +276,12 @@ function useUserUnits() {
       const courseName = validInfo.course_name || "My Course";
       let periodId: string | null = validInfo.current_period_id ?? null;
       let periodName: string | null = null;
+
+      // Parse year level from class name for class reps
+      const parseYearLevelFromClassName = (className: string): number | null => {
+        const yearMatch = className.match(/(\d+)(?:st|nd|rd|th)\s+Year/i);
+        return yearMatch ? parseInt(yearMatch[1]) : null;
+      };
 
       const resolveActivePeriod = async () => {
         if (isUserClassRep) return null;
@@ -273,11 +344,24 @@ function useUserUnits() {
         activePeriodName = p?.name || "Archive";
       }
 
+      // Parse year level from class name for class reps
+      const parsedYear = isUserClassRep && validInfo.name ? parseYearLevelFromClassName(validInfo.name) : null;
+      const currentYear = isUserClassRep && parsedYear !== null ? parsedYear : validInfo.current_year;
+      const joiningYear = isUserClassRep && parsedYear !== null ? parsedYear : validInfo.joining_year;
+
+      console.log("[UnitDashboard] Parsed year info:", { 
+        isUserClassRep, 
+        className: validInfo.name, 
+        parsedYear, 
+        currentYear, 
+        joiningYear 
+      });
+
       const newInfo: AcademicInfo = {
         courseId: isUserClassRep ? validInfo.id : validInfo.course_id,
         courseName,
-        currentYear: isUserClassRep ? undefined : validInfo.current_year,
-        joiningYear: isUserClassRep ? undefined : validInfo.joining_year,
+        currentYear,
+        joiningYear,
         periodId: activePeriodId,
         periodName: activePeriodName,
       };
