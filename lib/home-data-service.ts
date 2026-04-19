@@ -33,6 +33,12 @@ export interface HomeData {
     semester: string;
     isCurrent: boolean;
   }>;
+  course?: {
+    id: string;
+    name: string;
+    faculty: string;
+    department: string;
+  } | null;
 }
 
 export class HomeDataService {
@@ -48,12 +54,6 @@ export class HomeDataService {
           stats: { activeUnits: 0, totalMaterials: 0, dueSoon: 0 },
           activities: [],
           enrolledUnits: [],
-          course: courseDetails ? {
-            id: courseDetails.id,
-            name: courseDetails.name,
-            faculty: courseDetails?.faculty || courseDetails?.course_name || 'General Studies',
-            department: courseDetails?.department || courseDetails?.course_name || 'General Studies'
-          } : null,
         };
       }
 
@@ -132,13 +132,13 @@ export class HomeDataService {
       } else {
         // For students, get course from enrollments table
         const { data: enrollment } = await supabase
-          .from("enrollments")
-          .select("course_id")
+          .from("class_enrollments")
+          .select("class_id")
           .eq("user_id", userId)
           .eq("is_active", true)
           .maybeSingle();
 
-        courseId = enrollment?.course_id || null;
+        courseId = (enrollment as any)?.class_id || null;
       }
 
       if (!courseId) return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
@@ -249,13 +249,13 @@ export class HomeDataService {
       } else {
         // For students, get course from enrollments table
         const { data: enrollment } = await supabase
-          .from("enrollments")
-          .select("course_id")
+          .from("class_enrollments")
+          .select("class_id")
           .eq("user_id", userId)
           .eq("is_active", true)
           .maybeSingle();
 
-        courseId = enrollment?.course_id || null;
+        courseId = (enrollment as any)?.class_id || null;
       }
 
       if (!courseId) return [];

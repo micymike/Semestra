@@ -148,10 +148,11 @@ function useUserUnits() {
       let infoError = null;
 
       if (isUserClassRep) {
-        // For class reps, get any class they have access to (not just created_by)
+        // For class reps, get classes they created (same as settings page)
         const { data: classData, error: classError } = await supabase
           .from("classes")
-          .select("id, course_name")
+          .select("id, course_name, name, code, faculty")
+          .eq("created_by", userId)
           .order("created_at", { ascending: false })
           .limit(1);
         

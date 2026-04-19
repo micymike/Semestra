@@ -56,5 +56,5 @@ node_modules
 .env
 
 .env.production
-google-services.json
-semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
+#google-services.json
+#semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
