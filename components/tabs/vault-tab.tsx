@@ -1832,16 +1832,18 @@ export function VaultTab({ unitId }: VaultTabProps) {
             <Text style={styles.actionBtnText}>More</Text>
           </TouchableOpacity>
 
-          {/* Delete button - prominent and descriptive */}
-          <TouchableOpacity
-            style={[styles.actionBtn, styles.actionBtnDelete]}
-            onPress={() => handleDeleteResource(resource)}
-          >
-            <IconSymbol name="trash" size={12} color="#ef4444" />
-            <Text style={[styles.actionBtnText, styles.actionBtnTextDelete]}>
-              Delete
-            </Text>
-          </TouchableOpacity>
+          {/* Delete button - only for class reps */}
+          {role === "class_rep" && (
+            <TouchableOpacity
+              style={[styles.actionBtn, styles.actionBtnDelete]}
+              onPress={() => handleDeleteResource(resource)}
+            >
+              <IconSymbol name="trash" size={12} color="#ef4444" />
+              <Text style={[styles.actionBtnText, styles.actionBtnTextDelete]}>
+                Delete
+              </Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );
@@ -2297,6 +2299,20 @@ export function VaultTab({ unitId }: VaultTabProps) {
                     <IconSymbol name="sparkles" size={20} color="#10b981" />
                     <Text style={styles.menuItemText}>Chat with AI</Text>
                   </TouchableOpacity>
+
+                  {/* Delete option - only for class reps */}
+                  {role === "class_rep" && (
+                    <TouchableOpacity
+                      style={styles.menuItem}
+                      onPress={() => {
+                        handleDeleteResource(selectedResource);
+                        setShowResourceMenu(false);
+                      }}
+                    >
+                      <IconSymbol name="trash" size={20} color="#ef4444" />
+                      <Text style={[styles.menuItemText, { color: "#ef4444" }]}>Delete</Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               )}
             </View>
