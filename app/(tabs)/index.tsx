@@ -1,6 +1,7 @@
 import { useAuth } from '@/contexts/auth-context';
 import HomeDataService from '@/lib/home-data-service';
 import { SupabaseHelper, supabase } from '@/lib/supabase-client';
+import { storage } from '@/lib/storage';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -17,6 +18,7 @@ import {
   View
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { FloatingHelpButton } from '@/components/ui/floating-help-button';
 
 const { width } = Dimensions.get('window');
 //home screen showing the course, and stats
@@ -185,9 +187,15 @@ export default function HomeScreen() {
 
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
-    HomeDataService.getHomeData(false).then(() => {
+    // Clear cache first to force fresh fetch
+    storage.clearCache().then(() => {
+      return HomeDataService.getHomeData(false);
+    }).then(() => {
       setRefreshing(false);
       refreshCourse();
+    }).catch((err) => {
+      console.error('[Home] Refresh failed:', err);
+      setRefreshing(false);
     });
   }, [refreshCourse]);
 
@@ -429,6 +437,8 @@ export default function HomeScreen() {
           </View>
         </View>
       </Modal>
+
+      <FloatingHelpButton screenKey="index" />
     </SafeAreaView>
   );
 }

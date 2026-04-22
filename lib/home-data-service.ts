@@ -4,6 +4,7 @@
 
 import { DataCache } from "./data-cache";
 import { supabase, SupabaseHelper } from "./supabase-client";
+//import { getVisibleUnits } from "./visibility.utils";
 import { getVisibleUnits } from "./visibility.utils";
 
 export interface HomeStats {
@@ -116,20 +117,10 @@ export class HomeDataService {
         .maybeSingle();
 
       const isClassRep = userData?.role === "class_rep";
-      let courseId: string | null = null;
+      let unitIds: string[] = [];
 
       if (isClassRep) {
-        // For class reps, get course from their enrollment (secure approach)
-        const { data: enrollmentData } = await supabase
-          .from("class_enrollments")
-          .select("class_id")
-          .eq("user_id", userId)
-          .eq("is_active", true)
-          .maybeSingle();
-
-        courseId = enrollmentData?.class_id || null;
-      } else {
-        // For students, get course from enrollments table
+        // For class reps, get units directly from their class
         const { data: enrollment } = await supabase
           .from("class_enrollments")
           .select("class_id")
@@ -137,58 +128,49 @@ export class HomeDataService {
           .eq("is_active", true)
           .maybeSingle();
 
-        courseId = (enrollment as any)?.class_id || null;
+        console.log('[HomeStats] Class rep enrollment:', enrollment);
+        
+        if (enrollment?.class_id) {
+          // Get all active units in this class
+          const { data: units } = await supabase
+            .from("units")
+            .select("id")
+            .eq("class_id", enrollment.class_id)
+            .eq("is_active", true);
+
+          console.log('[HomeStats] Found units for class:', enrollment.class_id, units?.length);
+          unitIds = units?.map((u: any) => u.id) || [];
+        }
+      } else {
+        // For students, use the visibility utils
+        const visibleUnits = await getVisibleUnits(userId);
+        unitIds = visibleUnits?.map((u: any) => u.id) || [];
       }
 
-      if (!courseId) return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
-
-      // Get current active period for the course
-      const { data: currentPeriod } = await supabase
-        .from("academic_periods")
-        .select("id")
-        .eq("course_id", courseId)
-        .eq("is_active", true)
-        .order("sequence", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (!currentPeriod)
-        return { activeUnits: 0, totalMaterials: 0, dueSoon: 0 };
-
-      // Count units in current period
-      const { count: unitCount } = await supabase
-        .from("units")
-        .select("*", { count: "exact", head: true })
-        .eq("period_id", currentPeriod.id);
-
-      const activeUnits = unitCount || 0;
-
-      // Count files in units of current period
-      const { data: unitIds } = await supabase
-        .from("units")
-        .select("id")
-        .eq("period_id", currentPeriod.id);
+      const activeUnits = unitIds.length;
 
       let totalMaterials = 0;
-      if (unitIds && unitIds.length > 0) {
-        const ids = unitIds.map((u: any) => u.id);
+      let dueSoon = 0;
+
+      if (unitIds.length > 0) {
+        // Count files for enrolled units
         const { count } = await supabase
           .from("files")
           .select("*", { count: "exact", head: true })
-          .in("unit_id", ids);
+          .in("unit_id", unitIds);
 
         totalMaterials = count || 0;
+
+        // Count due soon assignments (assignments due in next 7 days)
+        const { data: assignments } = await supabase
+          .from("assignments")
+          .select("due_date")
+          .in("unit_id", unitIds)
+          .gte("due_date", new Date().toISOString())
+          .lte("due_date", new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString());
+
+        dueSoon = assignments?.length || 0;
       }
-
-      // Count due soon assignments (assignments due in next 7 days)
-      const { data: assignments } = await supabase
-        .from("assignments")
-        .select("due_date")
-        .in("unit_id", unitIds.map((u: any) => u.id))
-        .gte("due_date", new Date().toISOString())
-        .lte("due_date", new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString());
-
-      const dueSoon = assignments?.length || 0;
 
       const stats = {
         activeUnits,
@@ -232,20 +214,10 @@ export class HomeDataService {
         .maybeSingle();
 
       const isClassRep = userData?.role === "class_rep";
-      let courseId: string | null = null;
+      let unitIds: string[] = [];
 
       if (isClassRep) {
-        // For class reps, get course from their enrollment (secure approach)
-        const { data: enrollmentData } = await supabase
-          .from("class_enrollments")
-          .select("class_id")
-          .eq("user_id", userId)
-          .eq("is_active", true)
-          .maybeSingle();
-
-        courseId = enrollmentData?.class_id || null;
-      } else {
-        // For students, get course from enrollments table
+        // For class reps, get units directly from their class
         const { data: enrollment } = await supabase
           .from("class_enrollments")
           .select("class_id")
@@ -253,11 +225,24 @@ export class HomeDataService {
           .eq("is_active", true)
           .maybeSingle();
 
-        courseId = (enrollment as any)?.class_id || null;
+        if (enrollment?.class_id) {
+          const { data: units } = await supabase
+            .from("units")
+            .select("id")
+            .eq("class_id", enrollment.class_id)
+            .eq("is_active", true);
+
+          unitIds = units?.map((u: any) => u.id) || [];
+        }
+      } else {
+        // For students, use the visibility utils
+        const visibleUnits = await getVisibleUnits(userId);
+        unitIds = visibleUnits?.map((u: any) => u.id) || [];
       }
 
-      if (!courseId) return [];
+      if (unitIds.length === 0) return [];
 
+      // Get announcements from these units
       const { data: announcements } = await supabase
         .from("announcements")
         .select(
@@ -274,7 +259,7 @@ export class HomeDataService {
           )
         `
         )
-        .eq("course_id", courseId)
+        .in("unit_id", unitIds)
         .order("created_at", { ascending: false })
         .limit(limit);
 
@@ -330,8 +315,38 @@ export class HomeDataService {
         }>;
       }
 
-      // Get all visible units for the user
-      const allVisibleUnits = await getVisibleUnits(userId);
+      // Check if user is class rep
+      const { data: userData } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      const isClassRep = userData?.role === "class_rep";
+      let allVisibleUnits: any[] = [];
+
+      if (isClassRep) {
+        // For class reps, get units directly from their class
+        const { data: enrollment } = await supabase
+          .from("class_enrollments")
+          .select("class_id")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (enrollment?.class_id) {
+          const { data: units } = await supabase
+            .from("units")
+            .select("id, name, code, period_id")
+            .eq("class_id", enrollment.class_id)
+            .eq("is_active", true);
+
+          allVisibleUnits = units || [];
+        }
+      } else {
+        // For students, use the visibility utils
+        allVisibleUnits = await getVisibleUnits(userId);
+      }
 
       const units = allVisibleUnits.map((unit: any) => ({
         id: unit.id,
@@ -403,10 +418,42 @@ export class HomeDataService {
     let unsubscribeFunctions: (() => void)[] = [];
 
     // Delay subscription setup by 2 seconds to avoid race condition
-    const subscriptionTimeout = setTimeout(() => {
-      getVisibleUnits(userId).then((visibleUnits) => {
-        const unitIds = visibleUnits.map((unit: any) => unit.id);
-        if (unitIds.length === 0) return;
+    const subscriptionTimeout = setTimeout(async () => {
+      // Get user's role first
+      const { data: userData } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      const isClassRep = userData?.role === "class_rep";
+      let unitIds: string[] = [];
+
+      if (isClassRep) {
+        // For class reps, get units directly from their class
+        const { data: enrollment } = await supabase
+          .from("class_enrollments")
+          .select("class_id")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .maybeSingle();
+
+        if (enrollment?.class_id) {
+          const { data: units } = await supabase
+            .from("units")
+            .select("id")
+            .eq("class_id", enrollment.class_id)
+            .eq("is_active", true);
+
+          unitIds = units?.map((u: any) => u.id) || [];
+        }
+      } else {
+        // For students, use the visibility utils
+        const visibleUnits = await getVisibleUnits(userId);
+        unitIds = visibleUnits.map((unit: any) => unit.id);
+      }
+
+      if (unitIds.length === 0) return;
 
         // Subscribe to announcements
         const announcementChannel = supabase
@@ -482,7 +529,6 @@ export class HomeDataService {
           () => fileChannel.unsubscribe(),
           () => enrollmentChannel.unsubscribe(),
         ];
-      });
     }, 2000);
 
     // Return unsubscribe function
