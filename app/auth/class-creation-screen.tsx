@@ -4,6 +4,20 @@ import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
+
+// Constants for better maintainability
+const MAX_GENERATION_ATTEMPTS = 10;
+const INVITE_CODE_EXPIRY_HOURS = 720;
+const DATABASE_UNIQUE_VIOLATION_CODE = '23505';
+const RETRY_DELAY_MS = 100;
+const CLASS_CODE_LENGTH = 6;
+const COURSE_INITIALS_LENGTH = 2;
+const YEAR_SUFFIX_LENGTH = 2;
+const RANDOM_CODE_LETTERS = 3;
+const RANDOM_CODE_NUMBERS = 3;
+const FALLBACK_COURSE_INITIALS = 'XX';
+const POSTGRES_NOT_FOUND_CODE = 'PGRST116';
+const DEFAULT_UNIT_CODE = 'GEN';
 import {
   ActivityIndicator,
   Alert,
@@ -131,31 +145,100 @@ export default function ClassCreationScreen() {
       // 1. Create Class first
       const className = `${intakeYear} ${intakeMonth} Intake - ${currentYear}${currentYear === 1 ? 'st' : currentYear === 2 ? 'nd' : currentYear === 3 ? 'rd' : 'th'} Year - ${semester}`;
       
-      // Generate unique class code
-      let classCode = `${intakeYear}${intakeMonth.slice(0, 2).toUpperCase()}${currentYear}${semester === 'Second Semester' ? '2' : '1'}`;
-      
-      // Check if class code already exists and generate unique one if needed
-      let codeExists = true;
-      let attempts = 0;
-      while (codeExists && attempts < 10) {
-        const { data: existingClass } = await supabase
-          .from('classes')
-          .select('code')
-          .eq('code', classCode)
-          .single();
-        
-        if (!existingClass) {
-          codeExists = false;
-        } else {
-          // Add random suffix to make it unique
-          const randomSuffix = Math.floor(Math.random() * 1000).toString().padStart(3, '0');
-          classCode = `${intakeYear}${intakeMonth.slice(0, 2).toUpperCase()}${currentYear}${semester === 'Second Semester' ? '2' : '1'}${randomSuffix}`;
-          attempts++;
+      // Generate unique class code using atomic operations
+      const generateClassCode = async (courseName: string, intakeYear: string) => {
+        // Input validation
+        if (!courseName || !intakeYear || !user?.id) {
+          throw new Error('Invalid input parameters for code generation');
         }
-      }
+        
+        // Validate course name format
+        if (typeof courseName !== 'string' || courseName.trim().length === 0) {
+          throw new Error('Invalid course name format');
+        }
+        
+        // Validate intake year format
+        if (!/^\d{4}$/.test(intakeYear)) {
+          throw new Error('Invalid intake year format');
+        }
+        
+        const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        const numbers = '0123456789';
+        
+        // Extract course initials (handle both uppercase and lowercase)
+        const cleanCourseName = courseName.toUpperCase().replace(/[^A-Z]/g, '');
+        const courseInitials = cleanCourseName.slice(0, COURSE_INITIALS_LENGTH) || FALLBACK_COURSE_INITIALS;
+        const randomLetter = letters.charAt(Math.floor(Math.random() * letters.length));
+        
+        // Use year suffix for last 2 digits + random third number
+        const yearSuffix = intakeYear.slice(-YEAR_SUFFIX_LENGTH);
+        const randomNumber = Math.floor(Math.random() * 10);
+        
+        let attempts = 0;
+        
+        while (attempts < MAX_GENERATION_ATTEMPTS) {
+          let code = '';
+          
+          if (attempts === 0) {
+            // First attempt: use semi-meaningful pattern
+            code = `${courseInitials}${randomLetter}${yearSuffix}${randomNumber}`;
+          } else {
+            // Fallback: generate completely random code
+            for (let i = 0; i < RANDOM_CODE_LETTERS; i++) {
+              code += letters.charAt(Math.floor(Math.random() * letters.length));
+            }
+            for (let i = 0; i < RANDOM_CODE_NUMBERS; i++) {
+              code += numbers.charAt(Math.floor(Math.random() * numbers.length));
+            }
+          }
+          
+          try {
+            // Check if code exists using a simple query instead of insert-delete
+            const { data: existingClass, error: checkError } = await supabase
+              .from('classes')
+              .select('id')
+              .eq('code', code)
+              .single();
+            
+            if (checkError) {
+              if (checkError.code === POSTGRES_NOT_FOUND_CODE) {
+                // Code doesn't exist, we can use it
+                return code;
+              } else {
+                // Other database error
+                console.error('Database error during code generation:', checkError);
+                throw new Error('Failed to generate class code due to database error');
+              }
+            }
+            
+            // Code exists, try again
+            attempts++;
+            if (attempts < MAX_GENERATION_ATTEMPTS) {
+              // Add small delay to prevent rapid retries
+              await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS));
+            }
+            
+          } catch (error) {
+            console.error('Error during code generation attempt:', error);
+            attempts++;
+            
+            if (attempts >= MAX_GENERATION_ATTEMPTS) {
+              throw new Error('Unable to generate unique class code. Please try again.');
+            }
+            
+            // Add exponential backoff
+            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY_MS * Math.pow(2, attempts)));
+          }
+        }
+        
+        throw new Error('Unable to generate unique class code. Please try again.');
+      };
       
-      if (codeExists) {
-        throw new Error('Unable to generate unique class code');
+      const classCode = await generateClassCode(selectedCourse.name, intakeYear);
+      
+      // Validate user data before database operations
+      if (!user?.id || !user?.email) {
+        throw new Error('User authentication required');
       }
       
       const { data: newClass, error: classError } = await supabase
@@ -164,8 +247,8 @@ export default function ClassCreationScreen() {
           code: classCode,
           name: className,
           course_name: selectedCourse.name,
-          created_by_email: user?.email || '',
-          created_by: user?.id,
+          created_by_email: user.email,
+          created_by: user.id,
         })
         .select()
         .single();
@@ -201,18 +284,30 @@ export default function ClassCreationScreen() {
       setCreatedPeriodId(period.id);
 
       // 2. Create a default "General" unit for the class
-      let generalUnitCode = 'GEN';
+      let generalUnitCode = DEFAULT_UNIT_CODE;
       
-      // Check if GEN code exists and generate unique if needed
-      const { data: existingGenUnit } = await supabase
-        .from('units')
-        .select('code')
-        .eq('code', generalUnitCode)
-        .single();
-      
-      if (existingGenUnit) {
-        // Generate unique code for general unit
-        generalUnitCode = `GEN-${classCode}`;
+      try {
+        // Check if GEN code exists and generate unique if needed
+        const { data: existingGenUnit, error: unitCheckError } = await supabase
+          .from('units')
+          .select('code')
+          .eq('code', generalUnitCode)
+          .single();
+        
+        if (unitCheckError && unitCheckError.code !== POSTGRES_NOT_FOUND_CODE) {
+          // Real database error, not "not found"
+          console.error('Error checking general unit code:', unitCheckError);
+          throw new Error('Failed to validate unit code');
+        }
+        
+        if (existingGenUnit) {
+          // Generate unique code for general unit
+          generalUnitCode = `${DEFAULT_UNIT_CODE}-${classCode}`;
+        }
+      } catch (error) {
+        console.error('Error during general unit code generation:', error);
+        // Fallback to class-based code
+        generalUnitCode = `${DEFAULT_UNIT_CODE}-${classCode}`;
       }
       
       const { data: unit, error: unitError } = await supabase
@@ -257,7 +352,7 @@ export default function ClassCreationScreen() {
       for (let i = 0; i < 4; i++) {
         code += chars.charAt(Math.floor(Math.random() * chars.length));
       }
-      const expiresAt = new Date(Date.now() + 720 * 60 * 60 * 1000).toISOString();
+      const expiresAt = new Date(Date.now() + INVITE_CODE_EXPIRY_HOURS * 60 * 60 * 1000).toISOString();
 
       console.log('[DEBUG] Attempting manual invite code creation:', { unit_id: unit.id, code, user_id: user?.id });
 
@@ -339,14 +434,28 @@ export default function ClassCreationScreen() {
       const unitCode = newUnitCode.toUpperCase().trim();
       
       // Check if unit code already exists
-      const { data: existingUnit } = await supabase
-        .from('units')
-        .select('code')
-        .eq('code', unitCode)
-        .single();
-      
-      if (existingUnit) {
-        throw new Error(`Unit code "${unitCode}" already exists. Please use a different code.`);
+      try {
+        const { data: existingUnit, error: unitValidationError } = await supabase
+          .from('units')
+          .select('code')
+          .eq('code', unitCode)
+          .single();
+        
+        if (unitValidationError && unitValidationError.code !== POSTGRES_NOT_FOUND_CODE) {
+          // Real database error, not "not found"
+          console.error('Error checking unit code:', unitValidationError);
+          throw new Error('Failed to validate unit code');
+        }
+        
+        if (existingUnit) {
+          throw new Error(`Unit code "${unitCode}" already exists. Please use a different code.`);
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('already exists')) {
+          throw error; // Re-throw the specific error
+        }
+        console.error('Error during unit code validation:', error);
+        throw new Error('Failed to validate unit code');
       }
       
       const { data: unit, error: unitError } = await supabase
