@@ -17,6 +17,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Circle } from 'react-native-svg';
+import AdminContact from '@/components/admin-contact';
 
 const { width } = Dimensions.get('window');
 
@@ -322,6 +323,14 @@ export default function RoleSelectionScreen() {
                 </View>
               </View>
             </View>
+
+            {/* Admin Contact for users who need help */}
+            <AdminContact 
+              message={`${isStudent 
+                ? "Can't find your class representative? Don't have an invite code?" 
+                : "Want to become a class representative? Need help getting started?"} Get help from the administrator.`}
+              customMessage={`Hi Semestra Admin, I need help with Semestra. I want to join as a ${isStudent ? 'student' : 'class representative'} but don't have an invite code. My email is ${user?.email || 'N/A'}. Can you please assist me?`}
+            />
 
           </View>
         </KeyboardAvoidingView>

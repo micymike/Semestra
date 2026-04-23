@@ -39,22 +39,40 @@ serve(async (req: Request): Promise<Response> => {
       console.log('Found users:', users?.length);
       targetTokens = users?.map((u: any) => u.fcm_token) || [];
     } else if (courseId) {
-      console.log('Querying enrollments for course:', courseId);
-      const query = supabaseClient
-        .from('enrollments')
-        .select('users!inner(fcm_token)')
-        .eq('course_id', courseId);
-      if (periodId) query.eq('joining_year', periodId);
+      console.log('Querying enrollments for unit:', courseId);
+      // courseId is actually unitId - get the class_id from the unit first
+      const { data: unitData, error: unitError } = await supabaseClient
+        .from('units')
+        .select('class_id')
+        .eq('id', courseId)
+        .single();
       
-      const { data: enrollments, error: enrollmentsError } = await query;
-      
-      if (enrollmentsError) {
-        console.error('Enrollments query error:', enrollmentsError);
-        throw enrollmentsError;
+      if (unitError) {
+        console.error('Unit fetch error:', unitError);
+        throw unitError;
       }
       
-      console.log('Found enrollments:', enrollments?.length);
-      targetTokens = enrollments?.map((e: any) => e.users?.fcm_token) || [];
+      if (!unitData?.class_id) {
+        console.error('Unit not found or no class_id');
+        targetTokens = [];
+      } else {
+        console.log('Found unit with class_id:', unitData.class_id);
+        
+        // Query class_enrollments using class_id for perfect isolation
+        const { data: classEnrollments, error: enrollmentsError } = await supabaseClient
+          .from('class_enrollments')
+          .select('users!inner(fcm_token)')
+          .eq('class_id', unitData.class_id)
+          .eq('is_active', true);
+        
+        if (enrollmentsError) {
+          console.error('Class enrollments query error:', enrollmentsError);
+          throw enrollmentsError;
+        }
+        
+        console.log('Found class enrollments:', classEnrollments?.length);
+        targetTokens = classEnrollments?.map((e: any) => e.users?.fcm_token) || [];
+      }
     } else if (groupId) {
       console.log('Querying members for group:', groupId);
       const { data: members, error: membersError } = await supabaseClient
