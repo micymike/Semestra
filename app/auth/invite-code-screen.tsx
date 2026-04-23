@@ -15,6 +15,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AdminContact from '@/components/admin-contact';
 
 const { width } = Dimensions.get('window');
 
@@ -149,6 +150,12 @@ export default function InviteCodeScreen() {
                 3. Tap "Join Unit" to access your class materials
               </Text>
             </View>
+
+            {/* Admin Contact for users who need help */}
+            <AdminContact 
+              message="Don't have a class rep contact? Can't find your invite code? Get help from the administrator."
+              customMessage={`Hi Semestra Admin, I need help getting my class invite code. I've downloaded the Semestra app but don't have access to my class code yet. My email is ${user?.email || 'N/A'}. Can you please assist me?`}
+            />
           </View>
         </KeyboardAvoidingView>
       </LinearGradient>
