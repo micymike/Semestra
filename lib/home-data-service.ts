@@ -44,6 +44,23 @@ export interface HomeData {
 
 export class HomeDataService {
   /**
+   * Clear all home data caches for a user
+   * Useful for debugging and forcing fresh data
+   */
+  static async clearUserCache(userId: string): Promise<void> {
+    try {
+      await Promise.all([
+        DataCache.setCachedData("@cache_home_data", null),
+        DataCache.setCachedData(`@cache_home_stats_${userId}`, null),
+        DataCache.setCachedData(`@cache_activities_${userId}`, null),
+        DataCache.setCachedData(`@cache_enrolled_units_${userId}`, null),
+      ]);
+    } catch (error) {
+      console.error('[HomeData] Error clearing cache:', error);
+    }
+  }
+
+  /**
    * Get comprehensive home screen data
    * Uses cache-first strategy: return cached data immediately, sync fresh data in background
    */
@@ -120,7 +137,10 @@ export class HomeDataService {
       let unitIds: string[] = [];
 
       if (isClassRep) {
-        // For class reps, get units directly from their class
+        // For class reps, first try to get enrolled class, fallback to created class
+        let classId: string | null = null;
+        
+        // Try class_enrollments first
         const { data: enrollment } = await supabase
           .from("class_enrollments")
           .select("class_id")
@@ -131,20 +151,60 @@ export class HomeDataService {
         console.log('[HomeStats] Class rep enrollment:', enrollment);
         
         if (enrollment?.class_id) {
+          classId = enrollment.class_id;
+        } else {
+          // Fallback: get class they created
+          const { data: createdClass } = await supabase
+            .from("classes")
+            .select("id")
+            .eq("created_by", userId)
+            .maybeSingle();
+          
+          console.log('[HomeStats] Class rep created class:', createdClass);
+          classId = createdClass?.id || null;
+        }
+        
+        if (classId) {
           // Get all active units in this class
           const { data: units } = await supabase
             .from("units")
             .select("id")
-            .eq("class_id", enrollment.class_id)
+            .eq("class_id", classId)
             .eq("is_active", true);
 
-          console.log('[HomeStats] Found units for class:', enrollment.class_id, units?.length);
+          console.log('[HomeStats] Found units for class:', classId, units?.length);
           unitIds = units?.map((u: any) => u.id) || [];
         }
       } else {
-        // For students, use the visibility utils
-        const visibleUnits = await getVisibleUnits(userId);
-        unitIds = visibleUnits?.map((u: any) => u.id) || [];
+        // For students, use the visibility utils with fallback
+        try {
+          const visibleUnits = await getVisibleUnits(userId);
+          unitIds = visibleUnits?.map((u: any) => u.id) || [];
+          console.log('[HomeStats] Student visible units:', unitIds.length);
+          
+          // If no units found via visibility, try direct enrollment check
+          if (unitIds.length === 0) {
+            console.log('[HomeStats] No units via visibility, trying direct enrollment');
+            const { data: directEnrollments } = await supabase
+              .from("unit_enrollments")
+              .select("unit_id")
+              .eq("user_id", userId);
+            
+            if (directEnrollments && directEnrollments.length > 0) {
+              unitIds = directEnrollments.map((e: any) => e.unit_id);
+              console.log('[HomeStats] Found units via direct enrollment:', unitIds.length);
+            }
+          }
+        } catch (error) {
+          console.error('[HomeStats] Error getting visible units:', error);
+          // Fallback to direct enrollment
+          const { data: directEnrollments } = await supabase
+            .from("unit_enrollments")
+            .select("unit_id")
+            .eq("user_id", userId);
+          
+          unitIds = directEnrollments?.map((e: any) => e.unit_id) || [];
+        }
       }
 
       const activeUnits = unitIds.length;
@@ -217,27 +277,65 @@ export class HomeDataService {
       let unitIds: string[] = [];
 
       if (isClassRep) {
-        // For class reps, get units directly from their class
+        // For class reps, first try to get enrolled class, fallback to created class
+        let classId: string | null = null;
+        
+        // Try class_enrollments first
         const { data: enrollment } = await supabase
           .from("class_enrollments")
           .select("class_id")
           .eq("user_id", userId)
           .eq("is_active", true)
           .maybeSingle();
-
+        
         if (enrollment?.class_id) {
+          classId = enrollment.class_id;
+        } else {
+          // Fallback: get class they created
+          const { data: createdClass } = await supabase
+            .from("classes")
+            .select("id")
+            .eq("created_by", userId)
+            .maybeSingle();
+          
+          classId = createdClass?.id || null;
+        }
+        
+        if (classId) {
           const { data: units } = await supabase
             .from("units")
             .select("id")
-            .eq("class_id", enrollment.class_id)
+            .eq("class_id", classId)
             .eq("is_active", true);
 
           unitIds = units?.map((u: any) => u.id) || [];
         }
       } else {
-        // For students, use the visibility utils
-        const visibleUnits = await getVisibleUnits(userId);
-        unitIds = visibleUnits?.map((u: any) => u.id) || [];
+        // For students, use the visibility utils with fallback
+        try {
+          const visibleUnits = await getVisibleUnits(userId);
+          unitIds = visibleUnits?.map((u: any) => u.id) || [];
+          
+          // If no units found via visibility, try direct enrollment check
+          if (unitIds.length === 0) {
+            const { data: directEnrollments } = await supabase
+              .from("unit_enrollments")
+              .select("unit_id")
+              .eq("user_id", userId);
+            
+            if (directEnrollments && directEnrollments.length > 0) {
+              unitIds = directEnrollments.map((e: any) => e.unit_id);
+            }
+          }
+        } catch (error) {
+          // Fallback to direct enrollment
+          const { data: directEnrollments } = await supabase
+            .from("unit_enrollments")
+            .select("unit_id")
+            .eq("user_id", userId);
+          
+          unitIds = directEnrollments?.map((e: any) => e.unit_id) || [];
+        }
       }
 
       if (unitIds.length === 0) return [];
@@ -326,26 +424,74 @@ export class HomeDataService {
       let allVisibleUnits: any[] = [];
 
       if (isClassRep) {
-        // For class reps, get units directly from their class
+        // For class reps, first try to get enrolled class, fallback to created class
+        let classId: string | null = null;
+        
+        // Try class_enrollments first
         const { data: enrollment } = await supabase
           .from("class_enrollments")
           .select("class_id")
           .eq("user_id", userId)
           .eq("is_active", true)
           .maybeSingle();
-
+        
         if (enrollment?.class_id) {
+          classId = enrollment.class_id;
+        } else {
+          // Fallback: get class they created
+          const { data: createdClass } = await supabase
+            .from("classes")
+            .select("id")
+            .eq("created_by", userId)
+            .maybeSingle();
+          
+          classId = createdClass?.id || null;
+        }
+        
+        if (classId) {
           const { data: units } = await supabase
             .from("units")
             .select("id, name, code, period_id")
-            .eq("class_id", enrollment.class_id)
+            .eq("class_id", classId)
             .eq("is_active", true);
 
           allVisibleUnits = units || [];
         }
       } else {
-        // For students, use the visibility utils
-        allVisibleUnits = await getVisibleUnits(userId);
+        // For students, use the visibility utils with fallback
+        try {
+          allVisibleUnits = await getVisibleUnits(userId);
+          
+          // If no units found via visibility, try direct enrollment check
+          if (allVisibleUnits.length === 0) {
+            const { data: directEnrollments } = await supabase
+              .from("unit_enrollments")
+              .select(`
+                unit_id,
+                units!unit_enrollments_unit_id_fkey (
+                  id, name, code, period_id
+                )
+              `)
+              .eq("user_id", userId);
+            
+            if (directEnrollments && directEnrollments.length > 0) {
+              allVisibleUnits = directEnrollments.map((e: any) => e.units).filter(Boolean);
+            }
+          }
+        } catch (error) {
+          // Fallback to direct enrollment
+          const { data: directEnrollments } = await supabase
+            .from("unit_enrollments")
+            .select(`
+              unit_id,
+              units!unit_enrollments_unit_id_fkey (
+                id, name, code, period_id
+              )
+            `)
+            .eq("user_id", userId);
+          
+          allVisibleUnits = directEnrollments?.map((e: any) => e.units).filter(Boolean) || [];
+        }
       }
 
       const units = allVisibleUnits.map((unit: any) => ({
@@ -430,27 +576,65 @@ export class HomeDataService {
       let unitIds: string[] = [];
 
       if (isClassRep) {
-        // For class reps, get units directly from their class
+        // For class reps, first try to get enrolled class, fallback to created class
+        let classId: string | null = null;
+        
+        // Try class_enrollments first
         const { data: enrollment } = await supabase
           .from("class_enrollments")
           .select("class_id")
           .eq("user_id", userId)
           .eq("is_active", true)
           .maybeSingle();
-
+        
         if (enrollment?.class_id) {
+          classId = enrollment.class_id;
+        } else {
+          // Fallback: get class they created
+          const { data: createdClass } = await supabase
+            .from("classes")
+            .select("id")
+            .eq("created_by", userId)
+            .maybeSingle();
+          
+          classId = createdClass?.id || null;
+        }
+        
+        if (classId) {
           const { data: units } = await supabase
             .from("units")
             .select("id")
-            .eq("class_id", enrollment.class_id)
+            .eq("class_id", classId)
             .eq("is_active", true);
 
           unitIds = units?.map((u: any) => u.id) || [];
         }
       } else {
-        // For students, use the visibility utils
-        const visibleUnits = await getVisibleUnits(userId);
-        unitIds = visibleUnits.map((unit: any) => unit.id);
+        // For students, use the visibility utils with fallback
+        try {
+          const visibleUnits = await getVisibleUnits(userId);
+          unitIds = visibleUnits.map((unit: any) => unit.id);
+          
+          // If no units found via visibility, try direct enrollment check
+          if (unitIds.length === 0) {
+            const { data: directEnrollments } = await supabase
+              .from("unit_enrollments")
+              .select("unit_id")
+              .eq("user_id", userId);
+            
+            if (directEnrollments && directEnrollments.length > 0) {
+              unitIds = directEnrollments.map((e: any) => e.unit_id);
+            }
+          }
+        } catch (error) {
+          // Fallback to direct enrollment
+          const { data: directEnrollments } = await supabase
+            .from("unit_enrollments")
+            .select("unit_id")
+            .eq("user_id", userId);
+          
+          unitIds = directEnrollments?.map((e: any) => e.unit_id) || [];
+        }
       }
 
       if (unitIds.length === 0) return;

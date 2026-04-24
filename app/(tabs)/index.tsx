@@ -185,19 +185,33 @@ export default function HomeScreen() {
     fetchFn: () => HomeDataService.getHomeData(false),
   });
 
+  
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
     // Clear cache first to force fresh fetch
-    storage.clearCache().then(() => {
-      return HomeDataService.getHomeData(false);
-    }).then(() => {
-      setRefreshing(false);
-      refreshCourse();
-    }).catch((err) => {
-      console.error('[Home] Refresh failed:', err);
-      setRefreshing(false);
-    });
-  }, [refreshCourse]);
+    if (user?.id) {
+      HomeDataService.clearUserCache(user.id).then(() => {
+        return HomeDataService.getHomeData(false);
+      }).then(() => {
+        setRefreshing(false);
+        refreshCourse();
+      }).catch((err) => {
+        console.error('[Home] Refresh failed:', err);
+        setRefreshing(false);
+      });
+    } else {
+      // Fallback if no user ID
+      storage.clearCache().then(() => {
+        return HomeDataService.getHomeData(false);
+      }).then(() => {
+        setRefreshing(false);
+        refreshCourse();
+      }).catch((err) => {
+        console.error('[Home] Refresh failed:', err);
+        setRefreshing(false);
+      });
+    }
+  }, [refreshCourse, user?.id]);
 
   // Load course on component mount (only if no course already selected)
   useEffect(() => {
