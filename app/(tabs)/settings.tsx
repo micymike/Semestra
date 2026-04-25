@@ -128,20 +128,20 @@ export default function SettingsScreen() {
           .from('class_enrollments')
           .select('class_id')
           .eq('user_id', user.id)
-          .eq('is_active', true)
-          .maybeSingle();
+          .eq('is_active', true);
         
         console.log('[Settings] Class rep enrollment result:', { enrollmentData, enrollmentError });
 
         if (enrollmentError) {
           console.error('[Settings] Class rep enrollment query failed:', enrollmentError);
           setEnrolledClass(null); // Clear state on enrollment error
-        } else if (enrollmentData?.class_id) {
-          // Get the class details for the enrolled class
+        } else if (enrollmentData && enrollmentData.length > 0) {
+          // Get the first class details (for now, we'll use the first enrollment)
+          const firstClassId = enrollmentData[0].class_id;
           const { data: classData, error: classError } = await supabase
             .from('classes')
             .select('id, course_name, name, code, faculty')
-            .eq('id', enrollmentData.class_id)
+            .eq('id', firstClassId)
             .maybeSingle();
           
           console.log('[Settings] Class data query result:', { classData, classError });
@@ -159,7 +159,7 @@ export default function SettingsScreen() {
               allClasses: [classData] // Store the enrolled class for display
             });
           } else {
-            console.warn('[Settings] Class not found for enrollment:', enrollmentData.class_id);
+            console.warn('[Settings] Class not found for enrollment:', firstClassId);
             setEnrolledClass(null);
           }
         } else {
@@ -537,6 +537,7 @@ export default function SettingsScreen() {
       <StudentJoinModal
         visible={showStudentJoin}
         onClose={() => setShowStudentJoin(false)}
+        onRefresh={loadClassEnrollment}
       />
 
       

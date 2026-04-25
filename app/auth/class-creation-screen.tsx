@@ -412,7 +412,7 @@ export default function ClassCreationScreen() {
       setStep('success');
     } catch (error: any) {
       console.error('Error creating class:', error);
-      Alert.alert('Error', error.message || 'Failed to create class. Please try again.');
+      Alert.alert('Error', error.message || 'OOpps!!!😂😂 Please use class rep invite code in order to create class.');
     } finally {
       setSubmitting(false);
     }

@@ -1,6 +1,6 @@
 // Import simple free AI providers
 import { stripMarkdown } from "../markdown-stripper";
-import { IntentType, simpleFreeAI } from "../simple-free-ai";
+import { IntentType, simpleFreeAI, queryAI as visionQueryAI } from "../simple-free-ai";
 
 // ─── Intent classifier ────────────────────────────────────────────────────────
 type QueryIntent =
@@ -237,7 +237,7 @@ Query: ${query}`;
 }
 
 // ─── Main export ──────────────────────────────────────────────────────────────
-export async function queryAI(query: string, context: any): Promise<string> {
+export async function queryAI(query: string, context: any, imageData?: string): Promise<string> {
   // Trim context to avoid token limits
   const safeContext = trimContext(context);
 
@@ -245,14 +245,26 @@ export async function queryAI(query: string, context: any): Promise<string> {
   const systemPrompt = buildSystemPrompt(query, safeContext);
 
   // Build message array
-  const messages: { role: string; content: string }[] = [
+  const messages: any[] = [
     { role: "system", content: systemPrompt },
     ...(safeContext.conversationHistory || []).map((m: any) => ({
       role: m.role === "user" ? "user" : "assistant",
       content: m.content,
     })),
-    { role: "user", content: query },
   ];
+
+  // Add user message with image if provided
+  if (imageData) {
+    messages.push({
+      role: "user",
+      content: [
+        { type: "text", text: query },
+        { type: "image_url", image_url: { url: imageData } }
+      ]
+    });
+  } else {
+    messages.push({ role: "user", content: query });
+  }
 
   // Estimate token usage for logging
   const estimatedTokens = messages.reduce(
@@ -291,31 +303,19 @@ export async function queryAI(query: string, context: any): Promise<string> {
   };
 
   try {
-    // Use simpleFreeAI with intent-based routing
-    const response = await simpleFreeAI.chatCompletion(
-      messages,
-      intent as IntentType,
-      {
-        temperature: temperatureMap[intent] ?? 0.6,
-        maxTokens: maxTokensMap[intent] ?? 600,
-      },
+    // Use the new visionQueryAI function that supports vision
+    const response = await visionQueryAI(
+      query,
+      safeContext,
+      imageData
     );
 
-    const content = response.choices?.[0]?.message?.content;
-
-    if (!content) {
+    if (!response) {
       console.warn("[AI Service] Empty response from model");
       return "I received an empty response 🤔. Could you try rephrasing your question? Sometimes a slightly different wording helps me give a better answer!";
     }
 
-    // Log token usage if available
-    if (response.usage) {
-      console.log(
-        `[AI Service] Tokens used — prompt: ${response.usage.prompt_tokens}, completion: ${response.usage.completion_tokens}, total: ${response.usage.total_tokens}`,
-      );
-    }
-
-    return stripMarkdown(content.trim());
+    return stripMarkdown(response.trim());
   } catch (error) {
     console.error("[AI Service] queryAI error:", error);
 
