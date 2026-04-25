@@ -114,36 +114,55 @@ export default function HomeScreen() {
       let courseInfo = null;
       
       if (isClassRep) {
-        // For class reps, get classes they're enrolled/assigned to through class_enrollments
+        // For class reps, get all classes they're enrolled/assigned to through class_enrollments
         const { data: enrollmentData, error: enrollmentError } = await supabase
           .from('class_enrollments')
           .select('class_id')
           .eq('user_id', user.id)
-          .eq('is_active', true)
-          .maybeSingle();
+          .eq('is_active', true);
         
         if (enrollmentError) {
           console.error('[Index] Class rep enrollment query failed:', enrollmentError);
-        } else if (enrollmentData?.class_id) {
-          // Get the class details for the enrolled class
-          const { data: classData, error: classError } = await supabase
+        } else if (enrollmentData && enrollmentData.length > 0) {
+          // Get all class details for the enrolled classes
+          const classIds = enrollmentData.map(e => e.class_id);
+          const { data: classesData, error: classesError } = await supabase
             .from('classes')
             .select('id, course_name, name, code, faculty')
-            .eq('id', enrollmentData.class_id)
-            .maybeSingle();
+            .in('id', classIds);
           
-          if (classError) {
-            console.error('[Index] Class data query failed:', classError);
-          } else if (classData) {
-            courseInfo = {
+          if (classesError) {
+            console.error('[Index] Classes data query failed:', classesError);
+          } else if (classesData && classesData.length > 0) {
+            // Transform class data for course switcher
+            const allCourses = classesData.map(classData => ({
               id: classData.id,
               name: classData.course_name,
               faculty: classData.faculty || classData.course_name || 'General Studies',
-              department: classData.course_name || classData.faculty || 'General Studies'
-            };
+              department: classData.course_name || classData.faculty || 'General Studies',
+              code: classData.code,
+              displayName: classData.name
+            }));
+            
+            // Set available courses for switcher
+            setAvailableCourses(allCourses);
+            
+            // Use first course as default (or maintain previously selected if it exists)
+            const defaultCourse = selectedCourse && allCourses.find(c => c.id === selectedCourse.id) 
+              ? selectedCourse 
+              : allCourses[0];
+            
+            courseInfo = defaultCourse;
+            
+            console.log('[Index] Class rep enrolled in multiple classes:', {
+              totalEnrollments: enrollmentData.length,
+              availableCourses: allCourses.length,
+              selectedCourse: defaultCourse.name
+            });
           }
         } else {
           console.warn('[Index] Class rep not enrolled in any class:', user.id);
+          setAvailableCourses([]);
         }
       } else {
         // For students, use same reliable method as settings.tsx
@@ -322,9 +341,11 @@ export default function HomeScreen() {
                     <View style={styles.courseBadge}>
                       <Text style={styles.courseBadgeText}>◈ ENROLLED</Text>
                     </View>
-                    <TouchableOpacity style={styles.changeButton} onPress={() => setShowCourseSwitcher(true)}>
-                      <Text style={styles.changeButtonText}>SWITCH →</Text>
-                    </TouchableOpacity>
+                    {availableCourses.length > 1 && (
+                      <TouchableOpacity style={styles.changeButton} onPress={() => setShowCourseSwitcher(true)}>
+                        <Text style={styles.changeButtonText}>SWITCH →</Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                   <Text style={styles.courseName}>
                     {selectedCourse?.name || 'No Course Selected'}
@@ -435,9 +456,16 @@ export default function HomeScreen() {
                     setShowCourseSwitcher(false);
                   }}
                 >
-                  <Text style={styles.courseOptionText}>{course.name}</Text>
+                  <View style={styles.courseOptionHeader}>
+                    <Text style={styles.courseOptionText}>{course.displayName || course.name}</Text>
+                    {selectedCourse?.id === course.id && (
+                      <View style={styles.selectedIndicator}>
+                        <Text style={styles.selectedIndicatorText}>✓</Text>
+                      </View>
+                    )}
+                  </View>
                   <Text style={styles.courseOptionSubtext}>
-                    {course.faculty} • {course.department}
+                    {course.code} • {course.faculty}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -837,6 +865,25 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#ffffff',
     marginBottom: 2,
+  },
+  courseOptionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  selectedIndicator: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#10b981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  selectedIndicatorText: {
+    fontSize: 12,
+    color: '#000000',
+    fontWeight: '700',
   },
   courseOptionSubtext: {
     fontSize: 12,

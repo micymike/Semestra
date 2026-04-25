@@ -169,35 +169,34 @@ function useUserUnits() {
           .from("class_enrollments")
           .select("class_id")
           .eq("user_id", userId)
-          .eq("is_active", true)
-          .maybeSingle();
+          .eq("is_active", true);
         
         console.log("[UnitDashboard] Class rep enrollment result:", { enrollmentData, enrollmentError });
 
         if (enrollmentError) {
           console.error("[UnitDashboard] Class rep enrollment query failed:", enrollmentError);
           infoError = enrollmentError;
-        } else if (!enrollmentData?.class_id) {
-          console.warn("[UnitDashboard] Class rep not enrolled in any class:", userId);
-          infoError = new Error("Class rep not enrolled in any class");
-        } else {
-          // Get the class details for the enrolled class
+        } else if (enrollmentData && enrollmentData.length > 0) {
+          // Get the first class details (for now, we'll use the first enrollment)
+          const firstClassId = enrollmentData[0].class_id;
           const { data: classData, error: classError } = await supabase
             .from("classes")
             .select("id, course_name, name, code, faculty")
-            .eq("id", enrollmentData.class_id)
+            .eq("id", firstClassId)
             .maybeSingle();
           
           console.log("[UnitDashboard] Class data query result:", { classData, classError });
+          console.log("[UnitDashboard] Class rep enrolled in multiple classes, using first one:", {
+            totalEnrollments: enrollmentData.length,
+            selectedClassId: firstClassId,
+            className: classData?.name
+          });
           
           info = classData;
           infoError = classError;
-
-          if (classError) {
-            console.error("[UnitDashboard] Class data query failed:", classError);
-          } else if (!info) {
-            console.warn("[UnitDashboard] Class not found for enrollment:", enrollmentData.class_id);
-          }
+        } else {
+          console.warn("[UnitDashboard] Class rep not enrolled in any class:", userId);
+          infoError = new Error("Class rep not enrolled in any class");
         }
       } else {
         console.log("[UnitDashboard] Fetching enrollment data for student...");

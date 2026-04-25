@@ -16,10 +16,11 @@ import {
 interface StudentJoinModalProps {
   visible: boolean;
   onClose: () => void;
+  onRefresh?: () => void;
 }
 
-export function StudentJoinModal({ visible, onClose }: StudentJoinModalProps) {
-  const { user } = useAuth();
+export function StudentJoinModal({ visible, onClose, onRefresh }: StudentJoinModalProps) {
+  const { user, refreshUser } = useAuth();
   const [inviteCode, setInviteCode] = useState('');
   const [loading, setLoading] = useState(false);
   const [joinedCourse, setJoinedCourse] = useState<string | null>(null);
@@ -51,6 +52,10 @@ export function StudentJoinModal({ visible, onClose }: StudentJoinModalProps) {
       await InviteCodeService.joinWithCode(inviteCode.trim().toUpperCase(), user.id);
       
       setJoinedCourse(classDetails.classData?.name || classDetails.classData?.course_name || 'Class');
+      
+      // Refresh user enrollment status
+      await refreshUser();
+      
       Alert.alert(
         'Success! \ud83c\udf89',
         `You have successfully joined ${classDetails.classData?.name || classDetails.classData?.course_name || 'Class'}!`
@@ -61,6 +66,8 @@ export function StudentJoinModal({ visible, onClose }: StudentJoinModalProps) {
         onClose();
         setInviteCode('');
         setJoinedCourse(null);
+        // Refresh parent component to show updated class info
+        onRefresh?.();
       }, 2000);
     } catch (error: any) {
       console.error('Error joining course:', error);
