@@ -1,5 +1,8 @@
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
+import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
+import { FlashcardService } from "@/services/flashcard.service";
 import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { supabase } from "@/lib/supabase-client";
 import { LinearGradient } from "expo-linear-gradient";
@@ -46,10 +49,6 @@ type UploadedFile = {
   mimeType: string;
 };
 
-type Flashcard = {
-  question: string;
-  answer: string;
-};
 
 // ── Typing Indicator ──────────────────────────────────────────────────────────
 function TypingDots() {
@@ -85,337 +84,6 @@ function TypingDots() {
   );
 }
 
-// ── Flashcard Viewer ──────────────────────────────────────────────────────────
-interface FlashcardViewerProps {
-  cards: Flashcard[];
-  sourceFileName: string;
-  onClose: () => void;
-  onComplete: () => void;
-}
-
-function FlashcardViewer({ cards, sourceFileName, onClose, onComplete }: FlashcardViewerProps) {
-  const [step, setStep] = useState<"picker" | "session" | "complete">("picker");
-  const [selectedCount, setSelectedCount] = useState<number>(Math.min(5, cards.length));
-  const [sessionCards, setSessionCards] = useState<Flashcard[]>([]);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [revealed, setRevealed] = useState(false);
-  const [correctCount, setCorrectCount] = useState(0);
-  const insets = useSafeAreaInsets();
-
-  // animations
-  const revealAnim = useRef(new Animated.Value(0)).current;
-  const cardSlide = useRef(new Animated.Value(0)).current;
-  const celebAnim = useRef(new Animated.Value(0)).current;
-  const progressAnim = useRef(new Animated.Value(0)).current;
-
-  const countOptions = [
-    ...([5, 10, 15].filter(n => n <= cards.length)),
-    cards.length,
-  ].filter((v, i, a) => a.indexOf(v) === i); // dedupe
-
-  const startSession = () => {
-    const shuffled = [...cards].sort(() => Math.random() - 0.5).slice(0, selectedCount);
-    setSessionCards(shuffled);
-    setCurrentIndex(0);
-    setRevealed(false);
-    setCorrectCount(0);
-    revealAnim.setValue(0);
-    cardSlide.setValue(0);
-    Animated.spring(progressAnim, { toValue: 1 / selectedCount, useNativeDriver: false }).start();
-    setStep("session");
-  };
-
-  const handleReveal = () => {
-    setRevealed(true);
-    Animated.spring(revealAnim, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
-  };
-
-  const handleNext = (gotIt: boolean) => {
-    if (gotIt) setCorrectCount(c => c + 1);
-    const nextIndex = currentIndex + 1;
-
-    // slide card out
-    Animated.timing(cardSlide, { toValue: -400, duration: 240, useNativeDriver: true }).start(() => {
-      if (nextIndex >= sessionCards.length) {
-        // celebrate
-        setStep("complete");
-        Animated.spring(celebAnim, { toValue: 1, friction: 5, useNativeDriver: true }).start();
-      } else {
-        setCurrentIndex(nextIndex);
-        setRevealed(false);
-        revealAnim.setValue(0);
-        cardSlide.setValue(400);
-        Animated.spring(cardSlide, { toValue: 0, friction: 8, useNativeDriver: true }).start();
-        Animated.spring(progressAnim, {
-          toValue: (nextIndex + 1) / sessionCards.length,
-          useNativeDriver: false,
-        }).start();
-      }
-    });
-  };
-
-  const progressWidth = progressAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: ["0%", "100%"],
-  });
-
-  // ── Picker Screen ────────────────────────────────────────────────────────
-  if (step === "picker") {
-    return (
-      <View style={fcStyles.overlay}>
-        <View style={[fcStyles.sheet, { paddingBottom: insets.bottom + 16 }]}>
-          {/* Handle */}
-          <View style={fcStyles.handle} />
-
-          {/* Header */}
-          <View style={fcStyles.pickerHeader}>
-            <View style={fcStyles.pickerIconWrap}>
-              <IconSymbol name="rectangle.stack.fill" size={18} color="#10b981" />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={fcStyles.pickerTitle}>Flashcard Session</Text>
-              <Text style={fcStyles.pickerSub} numberOfLines={1}>{sourceFileName}</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
-            </TouchableOpacity>
-          </View>
-
-          {/* Card count total */}
-          <View style={fcStyles.totalBadge}>
-            <IconSymbol name="doc.text.fill" size={12} color="#10b981" />
-            <Text style={fcStyles.totalBadgeText}>{cards.length} flashcards generated</Text>
-          </View>
-
-          {/* How many? */}
-          <Text style={fcStyles.pickLabel}>How many cards to study?</Text>
-          <View style={fcStyles.countGrid}>
-            {countOptions.map(n => (
-              <TouchableOpacity
-                key={n}
-                style={[fcStyles.countBtn, selectedCount === n && fcStyles.countBtnActive]}
-                onPress={() => setSelectedCount(n)}
-                activeOpacity={0.75}
-              >
-                <Text style={[fcStyles.countBtnNum, selectedCount === n && fcStyles.countBtnNumActive]}>
-                  {n === cards.length && n !== 5 && n !== 10 && n !== 15 ? "All" : n}
-                </Text>
-                <Text style={[fcStyles.countBtnLabel, selectedCount === n && fcStyles.countBtnLabelActive]}>
-                  {n === 1 ? "card" : "cards"}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={fcStyles.pickerHint}>
-            Cards will be shuffled for every session
-          </Text>
-
-          {/* Start button */}
-          <TouchableOpacity style={fcStyles.startBtn} onPress={startSession} activeOpacity={0.85}>
-            <LinearGradient colors={["#10b981", "#059669"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={fcStyles.startBtnGrad}>
-              <IconSymbol name="play.fill" size={14} color="#000000" />
-              <Text style={fcStyles.startBtnText}>Start Session</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        </View>
-      </View>
-    );
-  }
-
-  // ── Complete Screen ──────────────────────────────────────────────────────
-  if (step === "complete") {
-    const pct = Math.round((correctCount / sessionCards.length) * 100);
-    const isGreat = pct >= 80;
-    const isGood = pct >= 50;
-    const emoji = isGreat ? "🔥" : isGood ? "💪" : "📚";
-    const headline = isGreat
-      ? "You absolutely crushed it!"
-      : isGood
-      ? "Solid work, keep it up!"
-      : "Keep grinding — you've got this!";
-    const subline = isGreat
-      ? "Your brain is basically a library at this point."
-      : isGood
-      ? "More reps and you'll be unstoppable."
-      : "Every study session gets you closer to the top.";
-
-    return (
-      <View style={fcStyles.overlay}>
-        <Animated.View
-          style={[
-            fcStyles.sheet,
-            { paddingBottom: insets.bottom + 24 },
-            { transform: [{ scale: celebAnim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] },
-            { opacity: celebAnim },
-          ]}
-        >
-          <View style={fcStyles.handle} />
-          <View style={fcStyles.completeContent}>
-            {/* Big emoji */}
-            <View style={fcStyles.completeEmojiWrap}>
-              <Text style={fcStyles.completeEmoji}>{emoji}</Text>
-            </View>
-
-            <Text style={fcStyles.completeHeadline}>{headline}</Text>
-            <Text style={fcStyles.completeSubline}>{subline}</Text>
-
-            {/* Score ring */}
-            <View style={fcStyles.scoreRow}>
-              <View style={[fcStyles.scoreCard, { borderColor: "rgba(16,185,129,0.3)" }]}>
-                <Text style={fcStyles.scoreNum}>{correctCount}</Text>
-                <Text style={fcStyles.scoreLabel}>Got it</Text>
-              </View>
-              <View style={[fcStyles.scoreDivider]} />
-              <View style={fcStyles.scoreCard}>
-                <Text style={[fcStyles.scoreNum, { color: "#f87171" }]}>
-                  {sessionCards.length - correctCount}
-                </Text>
-                <Text style={fcStyles.scoreLabel}>Review</Text>
-              </View>
-              <View style={fcStyles.scoreDivider} />
-              <View style={[fcStyles.scoreCard, { borderColor: "rgba(251,191,36,0.3)" }]}>
-                <Text style={[fcStyles.scoreNum, { color: "#fbbf24" }]}>{pct}%</Text>
-                <Text style={fcStyles.scoreLabel}>Score</Text>
-              </View>
-            </View>
-
-            {/* Buttons */}
-            <TouchableOpacity style={fcStyles.startBtn} onPress={() => {
-              setStep("picker");
-              celebAnim.setValue(0);
-            }} activeOpacity={0.85}>
-              <LinearGradient colors={["#10b981", "#059669"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={fcStyles.startBtnGrad}>
-                <IconSymbol name="arrow.clockwise" size={14} color="#000000" />
-                <Text style={fcStyles.startBtnText}>Study Again</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={fcStyles.doneBtn} onPress={onComplete} activeOpacity={0.8}>
-              <Text style={fcStyles.doneBtnText}>Done</Text>
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
-      </View>
-    );
-  }
-
-  // ── Session Screen ────────────────────────────────────────────────────────
-  const current = sessionCards[currentIndex];
-  const totalCards = sessionCards.length;
-
-  return (
-    <View style={fcStyles.overlay}>
-      <View style={[fcStyles.sessionSheet, { paddingBottom: insets.bottom + 16 }]}>
-        {/* Handle */}
-        <View style={fcStyles.handle} />
-
-        {/* Top bar */}
-        <View style={fcStyles.sessionTopBar}>
-          <TouchableOpacity
-            onPress={onClose}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={fcStyles.sessionCloseBtn}
-          >
-            <IconSymbol name="xmark" size={12} color="#6b7280" />
-          </TouchableOpacity>
-
-          <Text style={fcStyles.sessionCounter}>
-            {currentIndex + 1} <Text style={{ color: "#374151" }}>/ {totalCards}</Text>
-          </Text>
-
-          <View style={fcStyles.sessionScorePill}>
-            <View style={fcStyles.sessionScoreDot} />
-            <Text style={fcStyles.sessionScoreText}>{correctCount} correct</Text>
-          </View>
-        </View>
-
-        {/* Progress bar */}
-        <View style={fcStyles.progressTrack}>
-          <Animated.View style={[fcStyles.progressFill, { width: progressWidth }]} />
-        </View>
-
-        {/* Card */}
-        <Animated.View
-          style={[
-            fcStyles.card,
-            { transform: [{ translateX: cardSlide }] },
-          ]}
-        >
-          {/* Question side */}
-          <View style={fcStyles.cardQuestion}>
-            <View style={fcStyles.cardBadge}>
-              <Text style={fcStyles.cardBadgeText}>QUESTION</Text>
-            </View>
-            <Text style={fcStyles.cardQuestionText}>{current.question}</Text>
-          </View>
-
-          {/* Answer side (revealed) */}
-          {revealed && (
-            <Animated.View
-              style={[
-                fcStyles.cardAnswer,
-                {
-                  opacity: revealAnim,
-                  transform: [{ translateY: revealAnim.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }],
-                },
-              ]}
-            >
-              <View style={fcStyles.cardAnswerDivider} />
-              <View style={fcStyles.cardAnswerBadge}>
-                <IconSymbol name="checkmark.circle.fill" size={11} color="#10b981" />
-                <Text style={fcStyles.cardAnswerBadgeText}>ANSWER</Text>
-              </View>
-              <Text style={fcStyles.cardAnswerText}>{current.answer}</Text>
-            </Animated.View>
-          )}
-        </Animated.View>
-
-        {/* Actions */}
-        {!revealed ? (
-          <TouchableOpacity style={fcStyles.revealBtn} onPress={handleReveal} activeOpacity={0.85}>
-            <LinearGradient
-              colors={["#10b981", "#059669"]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={fcStyles.revealBtnGrad}
-            >
-              <IconSymbol name="eye.fill" size={15} color="#000000" />
-              <Text style={fcStyles.revealBtnText}>Reveal Answer</Text>
-            </LinearGradient>
-          </TouchableOpacity>
-        ) : (
-          <View style={fcStyles.judgementRow}>
-            <TouchableOpacity
-              style={fcStyles.missedBtn}
-              onPress={() => handleNext(false)}
-              activeOpacity={0.8}
-            >
-              <IconSymbol name="xmark" size={16} color="#f87171" />
-              <Text style={fcStyles.missedBtnText}>Review</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={fcStyles.gotItBtn}
-              onPress={() => handleNext(true)}
-              activeOpacity={0.8}
-            >
-              <LinearGradient
-                colors={["#10b981", "#059669"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={fcStyles.gotItBtnGrad}
-              >
-                <IconSymbol name="checkmark" size={16} color="#000000" />
-                <Text style={fcStyles.gotItBtnText}>Got it!</Text>
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
-        )}
-      </View>
-    </View>
-  );
-}
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -468,8 +136,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   const [inputFocused, setInputFocused] = useState(false);
 
   // Flashcard state
-  const [flashcardSession, setFlashcardSession] = useState<Flashcard[] | null>(null);
-  const [flashcardFileName, setFlashcardFileName] = useState("");
+  const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -598,7 +265,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       setExtractionProgress("Reading file...");
       const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: "base64" });
 
-      setExtractionProgress("Sending to backend for extraction...");
+      setExtractionProgress("standby as we process the document...");
 
       const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3001";
       const extractUrl = `${backendUrl}/file-extraction/extract-text`;
@@ -673,141 +340,76 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
   // ── Generate Flashcards ────────────────────────────────────────────────────
   const generateFlashcards = async () => {
-    // ── Sanitise before sending to AI ────────────────────────────────────────
-    const safeText = stripNonPrintable(extractedPDFText ?? "").slice(0, 4000);
+    if (!extractedPDFText || !pendingFile) return;
 
-    if (safeText.length < 100) {
-      Alert.alert(
-        "Not Enough Text",
-        "The document doesn't contain enough readable text to generate flashcards. Try a different file.",
+    setIsLoading(true);
+    try {
+      const result = await FlashcardService.generateFlashcards(
+        extractedPDFText,
+        pendingFile.name,
+        unitName,
+        unitId
       );
-      return;
-    }
 
-  setIsLoading(true);
-  try {
-    const prompt =
-      `You are a flashcard generator. Output ONLY a raw JSON array — no markdown, ` +
-      `no code fences, no explanation, no preamble. The array must follow this exact schema:\n` +
-      `[{"question":"string","answer":"string"}]\n\n` +
-      `Rules:\n` +
-      `- Generate exactly 10 flashcards.\n` +
-      `- Each question must be concise (≤ 20 words).\n` +
-      `- Each answer must be concise (≤ 40 words).\n` +
-      `- Focus on key concepts, definitions, and important facts.\n` +
-      `- Do NOT include any text before or after the JSON array.\n\n` +
-      `PDF TEXT:\n${safeText}`;
-
-    const response = await queryAI(prompt, {
-      unitName,
-      unitId,
-      conversationHistory: [],
-      vaultContext: "",
-      searchScope: ["pdfs"],
-      query: prompt,
-    });
-
-    // ── Sanitise AI response too ────────────────────────────────────────
-    const safeResponse = stripNonPrintable(response ?? "").trim();
-    console.log("[Flashcards] Sanitised response (first 300):", safeResponse.slice(0, 300));
-
-    let cards: { question: string; answer: string }[] = [];
-
-    // Stage 1: extract from ```json ... ``` fence
-    const fenceMatch = safeResponse.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (fenceMatch) {
-      try {
-        cards = JSON.parse(fenceMatch[1].trim());
-      } catch {
-        /* fall through */
+      if (!result.success || result.cards.length === 0) {
+        Alert.alert("Could Not Generate Flashcards", result.error || "Failed to generate flashcards.");
+        return;
       }
+
+      // Create FlashcardSession object
+      const session: FlashcardSession = {
+        cards: result.cards,
+        sourceFileName: pendingFile.name,
+      };
+
+      setFlashcardSession(session);
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          role: "user",
+          content: `Generate flashcards from ${pendingFile.name}`,
+          timestamp: new Date(),
+        },
+        {
+          role: "ai",
+          content: `📚 Generated **${result.cards.length} flashcards** from "${pendingFile.name}". Tap the cards to start your session!`,
+          timestamp: new Date(),
+        },
+      ]);
+
+      setPendingFile(null);
+      setShowPDFOptions(false);
+      setExtractedPDFText(null);
+    } catch (error: any) {
+      console.error("[Flashcards] generateFlashcards error:", error);
+      Alert.alert("Error", error?.message ?? "Failed to generate flashcards. Please try again.");
+    } finally {
+      setIsLoading(false);
     }
-
-    // Stage 2: find first [ ... ] in the raw response
-    if (!Array.isArray(cards) || cards.length === 0) {
-      const arrayMatch = safeResponse.match(/(\[[\s\S]*\])/);
-      if (arrayMatch) {
-        try {
-          cards = JSON.parse(arrayMatch[1]);
-        } catch {
-          /* fall through */
-        }
-      }
-    }
-
-    // Stage 3: text Q&A pattern fallback
-    if (!Array.isArray(cards) || cards.length === 0) {
-      cards = extractFlashcardsFromText(safeResponse);
-    }
-
-    // Validate card shape
-    cards = (cards ?? []).filter(
-      (c) =>
-        c &&
-        typeof c.question === "string" &&
-        c.question.trim().length > 0 &&
-        typeof c.answer === "string" &&
-        c.answer.trim().length > 0,
-    );
-
-    if (cards.length === 0) {
-      Alert.alert(
-        "Could Not Generate Flashcards",
-        "The AI couldn't produce flashcards for this content. " +
-          "Try a different PDF, or paste the text directly into the chat.",
-      );
-      return;
-    }
-
-    setFlashcardFileName(pendingFile!.name);
-    setFlashcardSession(cards);
-
-    setMessages((prev) => [
-      ...prev,
-      {
-        role: "user",
-        content: `Generate flashcards from ${pendingFile!.name}`,
-        timestamp: new Date(),
-      },
-      {
-        role: "ai",
-        content: `📚 Generated **${cards.length} flashcards** from "${pendingFile!.name}". Tap the cards to start your session!`,
-        timestamp: new Date(),
-      },
-    ]);
-
-    setPendingFile(null);
-    setShowPDFOptions(false);
-    setExtractedPDFText(null);
-  } catch (error: any) {
-    console.error("[Flashcards] generateFlashcards error:", error);
-    Alert.alert("Error", error?.message ?? "Failed to generate flashcards. Please try again.");
-  } finally {
-    setIsLoading(false);
-  }
-};
+  };
 
   // ── Generate Summary ───────────────────────────────────────────────────────
   const generateSummary = async () => {
     if (!extractedPDFText || !pendingFile) return;
     setIsLoading(true);
     try {
-      const prompt = `Create a comprehensive summary of the following PDF content. Include:
-1. Main topics and key points
-2. Important concepts and definitions
-3. Key takeaways
-Structure with clear headings and bullet points.
+      const result = await FlashcardService.generateSummary(
+        extractedPDFText,
+        pendingFile.name,
+        unitName,
+        unitId
+      );
 
-PDF Content: ${extractedPDFText.substring(0, 8000)}`;
-
-      const response = await queryAI(prompt, {
-        unitName, unitId, conversationHistory: [], vaultContext: "", searchScope: ["pdfs"], query: prompt,
-      });
+      if (!result.success || !result.summary) {
+        Alert.alert("Error", result.error || "Failed to generate summary.");
+        return;
+      }
 
       setMessages(prev => [
         ...prev,
         { role: "user", content: `Summarize ${pendingFile.name}`, timestamp: new Date() },
-        { role: "ai", content: response, timestamp: new Date() },
+        { role: "ai", content: result.summary, timestamp: new Date() },
       ]);
 
       setPendingFile(null);
@@ -820,16 +422,7 @@ PDF Content: ${extractedPDFText.substring(0, 8000)}`;
     }
   };
 
-  // ── Helper: extract flashcards from plain text ─────────────────────────────
-  const extractFlashcardsFromText = (text: string): Flashcard[] => {
-    const cards: Flashcard[] = [];
-    const qaPattern = /(?:Q|Question):?\s*(.+?)(?:\n|\r)?\s*(?:A|Answer):?\s*(.+?)(?=\n\s*(?:Q|Question):|$)/gi;
-    let match;
-    while ((match = qaPattern.exec(text)) !== null)
-      cards.push({ question: match[1].trim(), answer: match[2].trim() });
-    return cards.slice(0, 15);
-  };
-
+  
   // ── Send ──────────────────────────────────────────────────────────────────
   const sendMessage = async (overrideText?: string) => {
     const textContent = (overrideText || input).trim();
@@ -934,8 +527,7 @@ PDF Content: ${extractedPDFText.substring(0, 8000)}`;
       {flashcardSession && (
         <Modal transparent animationType="slide" visible statusBarTranslucent>
           <FlashcardViewer
-            cards={flashcardSession}
-            sourceFileName={flashcardFileName}
+            session={flashcardSession}
             onClose={() => setFlashcardSession(null)}
             onComplete={() => setFlashcardSession(null)}
           />
@@ -1297,181 +889,6 @@ const typingStyles = StyleSheet.create({
   dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
 });
 
-// ── Flashcard styles ──────────────────────────────────────────────────────────
-const fcStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.85)",
-    justifyContent: "flex-end",
-  },
-  handle: {
-    width: 36, height: 4, borderRadius: 2,
-    backgroundColor: "#1f2937",
-    alignSelf: "center", marginBottom: 18,
-  },
-
-  // ── Picker ───────────────────────────────────────────────────────────────
-  sheet: {
-    backgroundColor: "#060606",
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
-    paddingHorizontal: 20,
-    paddingTop: 14,
-    borderWidth: 1,
-    borderColor: "#141414",
-    borderBottomWidth: 0,
-  },
-  pickerHeader: {
-    flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16,
-  },
-  pickerIconWrap: {
-    width: 40, height: 40, borderRadius: 13,
-    backgroundColor: "rgba(16,185,129,0.1)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)", alignItems: "center", justifyContent: "center",
-  },
-  pickerTitle: { fontSize: 17, fontWeight: "700", color: "#f9fafb", letterSpacing: -0.3 },
-  pickerSub: { fontSize: 11, color: "#4b5563", fontWeight: "500", marginTop: 1 },
-  totalBadge: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 12,
-    paddingVertical: 7, borderRadius: 10, alignSelf: "flex-start", marginBottom: 20,
-  },
-  totalBadgeText: { fontSize: 12, color: "#10b981", fontWeight: "600" },
-  pickLabel: { fontSize: 11, color: "#4b5563", fontWeight: "700", letterSpacing: 1.2, marginBottom: 12 },
-  countGrid: { flexDirection: "row", gap: 10, marginBottom: 16 },
-  countBtn: {
-    flex: 1, backgroundColor: "#0c0c0c", borderRadius: 12,
-    borderWidth: 1, borderColor: "#1c1c1c",
-    paddingVertical: 14, alignItems: "center", gap: 2,
-  },
-  countBtnActive: {
-    backgroundColor: "rgba(16,185,129,0.08)",
-    borderColor: "#10b981",
-  },
-  countBtnNum: { fontSize: 22, fontWeight: "800", color: "#374151", letterSpacing: -1 },
-  countBtnNumActive: { color: "#10b981" },
-  countBtnLabel: { fontSize: 10, color: "#2d3748", fontWeight: "600" },
-  countBtnLabelActive: { color: "#10b981" },
-  pickerHint: { fontSize: 10, color: "#1f2937", fontWeight: "500", textAlign: "center", marginBottom: 18 },
-  startBtn: { borderRadius: 14, overflow: "hidden" },
-  startBtnGrad: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 8, paddingVertical: 16,
-  },
-  startBtnText: { fontSize: 15, fontWeight: "800", color: "#000", letterSpacing: -0.2 },
-
-  // ── Session ──────────────────────────────────────────────────────────────
-  sessionSheet: {
-    backgroundColor: "#060606",
-    borderTopLeftRadius: 26, borderTopRightRadius: 26,
-    paddingHorizontal: 20, paddingTop: 14,
-    borderWidth: 1, borderColor: "#141414", borderBottomWidth: 0,
-    minHeight: 480,
-  },
-  sessionTopBar: {
-    flexDirection: "row", alignItems: "center",
-    justifyContent: "space-between", marginBottom: 14,
-  },
-  sessionCloseBtn: {
-    width: 28, height: 28, borderRadius: 9,
-    backgroundColor: "#0c0c0c", borderWidth: 1, borderColor: "#1c1c1c",
-    alignItems: "center", justifyContent: "center",
-  },
-  sessionCounter: { fontSize: 15, fontWeight: "800", color: "#f9fafb", letterSpacing: -0.3 },
-  sessionScorePill: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 9,
-    paddingVertical: 4, borderRadius: 7,
-  },
-  sessionScoreDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#10b981" },
-  sessionScoreText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
-  progressTrack: {
-    height: 3, backgroundColor: "#111", borderRadius: 2, marginBottom: 20, overflow: "hidden",
-  },
-  progressFill: { height: 3, backgroundColor: "#10b981", borderRadius: 2 },
-
-  // Card
-  card: {
-    backgroundColor: "#0a0a0a", borderRadius: 18,
-    borderWidth: 1, borderColor: "#1a1a1a",
-    padding: 20, marginBottom: 18, minHeight: 180,
-  },
-  cardBadge: {
-    backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 9,
-    paddingVertical: 3, borderRadius: 6, alignSelf: "flex-start", marginBottom: 14,
-  },
-  cardBadgeText: { fontSize: 9, color: "#10b981", fontWeight: "700", letterSpacing: 1.5 },
-  cardQuestionText: { fontSize: 16, color: "#f9fafb", fontWeight: "600", lineHeight: 24, letterSpacing: -0.2 },
-  cardAnswerDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "#1f2937", marginVertical: 14 },
-  cardAnswerBadge: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 9,
-    paddingVertical: 3, borderRadius: 6, alignSelf: "flex-start", marginBottom: 10,
-  },
-  cardAnswerBadgeText: { fontSize: 9, color: "#10b981", fontWeight: "700", letterSpacing: 1.5 },
-  cardAnswerText: { fontSize: 14, color: "#d1fae5", lineHeight: 22 },
-  cardAnswer: {},
-
-  // Reveal
-  revealBtn: { borderRadius: 14, overflow: "hidden" },
-  revealBtnGrad: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 8, paddingVertical: 16,
-  },
-  revealBtnText: { fontSize: 15, fontWeight: "800", color: "#000" },
-
-  // Judgement
-  judgementRow: { flexDirection: "row", gap: 12 },
-  missedBtn: {
-    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 7, backgroundColor: "rgba(248,113,113,0.08)", borderWidth: 1,
-    borderColor: "rgba(248,113,113,0.2)", borderRadius: 14, paddingVertical: 15,
-  },
-  missedBtnText: { fontSize: 14, fontWeight: "700", color: "#f87171" },
-  gotItBtn: { flex: 1, borderRadius: 14, overflow: "hidden" },
-  gotItBtnGrad: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 7, paddingVertical: 15,
-  },
-  gotItBtnText: { fontSize: 14, fontWeight: "800", color: "#000" },
-
-  // ── Complete ─────────────────────────────────────────────────────────────
-  completeContent: { alignItems: "center", paddingTop: 10, paddingBottom: 8 },
-  completeEmojiWrap: {
-    width: 80, height: 80, borderRadius: 24,
-    backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", alignItems: "center",
-    justifyContent: "center", marginBottom: 18,
-  },
-  completeEmoji: { fontSize: 40 },
-  completeHeadline: {
-    fontSize: 22, fontWeight: "800", color: "#f9fafb",
-    textAlign: "center", letterSpacing: -0.5, marginBottom: 8,
-  },
-  completeSubline: {
-    fontSize: 13, color: "#4b5563", textAlign: "center",
-    lineHeight: 20, marginBottom: 24,
-  },
-  scoreRow: {
-    flexDirection: "row", alignItems: "center",
-    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
-    borderRadius: 16, padding: 18, gap: 0, marginBottom: 24, alignSelf: "stretch",
-  },
-  scoreCard: { flex: 1, alignItems: "center", gap: 4 },
-  scoreNum: { fontSize: 26, fontWeight: "800", color: "#10b981", letterSpacing: -1 },
-  scoreLabel: { fontSize: 10, color: "#4b5563", fontWeight: "600", letterSpacing: 0.5 },
-  scoreDivider: { width: 1, height: 36, backgroundColor: "#1f2937" },
-  doneBtn: {
-    marginTop: 10, paddingVertical: 14, alignSelf: "stretch",
-    borderRadius: 14, borderWidth: 1, borderColor: "#1c1c1c",
-    alignItems: "center", backgroundColor: "#0c0c0c",
-  },
-  doneBtnText: { fontSize: 14, color: "#4b5563", fontWeight: "600" },
-});
 
 // ── Main styles ───────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
