@@ -1,7 +1,8 @@
-import { Controller, Post, Body, Get, Param, HttpException, HttpStatus } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBody } from '@nestjs/swagger';
+import { Controller, Post, Body, Get, Param, HttpException, HttpStatus, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiConsumes } from '@nestjs/swagger';
 import { FileExtractionService } from './file-extraction.service';
-import { IsString, IsNotEmpty, IsUrl } from 'class-validator';
+import { IsString, IsNotEmpty, IsUrl, IsOptional } from 'class-validator';
+import { FileInterceptor } from '@nestjs/platform-express';
 
 class ProcessFileDto {
   @IsString()
@@ -23,6 +24,20 @@ class ProcessFileDto {
   @IsString()
   @IsNotEmpty()
   mimeType: string;
+}
+
+class ExtractTextDto {
+  @IsString()
+  @IsNotEmpty()
+  fileName: string;
+
+  @IsString()
+  @IsNotEmpty()
+  base64Data: string;
+
+  @IsString()
+  @IsOptional()
+  mimeType?: string;
 }
 
 @ApiTags('file-extraction')
@@ -88,5 +103,65 @@ export class FileExtractionController {
       message: 'File extraction service is running',
       timestamp: new Date().toISOString(),
     };
+  }
+
+  @Post('extract-text')
+  @ApiOperation({ summary: 'Extract text from PDF (temporary, no DB storage)' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file'))
+  @ApiResponse({ status: 200, description: 'Text extracted successfully' })
+  @ApiResponse({ status: 400, description: 'Invalid file or extraction failed' })
+  async extractText(@UploadedFile() file: Express.Multer.File) {
+    try {
+      if (!file) {
+        throw new BadRequestException('No file provided');
+      }
+
+      // Validate file size (10MB max)
+      const maxSize = 10 * 1024 * 1024; // 10MB
+      if (file.size > maxSize) {
+        throw new BadRequestException('File too large. Maximum size is 10MB');
+      }
+
+      // Validate file type
+      const allowedTypes = ['application/pdf', 'application/pdf;base64'];
+      const fileName = file.originalname || 'upload.pdf';
+      const mimeType = file.mimetype || 'application/pdf';
+
+      if (!allowedTypes.includes(mimeType) && !fileName.toLowerCase().endsWith('.pdf')) {
+        throw new BadRequestException('Only PDF files are allowed');
+      }
+
+      // Extract text using the service
+      const extractedText = await this.fileExtractionService.extractTextOnly(
+        file.buffer,
+        fileName,
+        'application/pdf',
+      );
+
+      if (!extractedText || extractedText.trim().length === 0) {
+        throw new BadRequestException('No text could be extracted from this PDF');
+      }
+
+      return {
+        success: true,
+        message: 'Text extracted successfully',
+        data: {
+          fileName,
+          extractedText,
+          textLength: extractedText.length,
+          wordCount: extractedText.split(/\s+/).filter(w => w.length > 0).length,
+        },
+      };
+    } catch (error) {
+      throw new HttpException(
+        {
+          success: false,
+          message: 'Failed to extract text',
+          error: error.message,
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
   }
 }

@@ -182,4 +182,23 @@ export class FileExtractionService {
       mimeType: file.file_type.toLowerCase(),
     });
   }
+
+  async extractTextOnly(fileBuffer: Buffer, fileName: string, mimeType: string): Promise<string> {
+    const tempDir = process.env.RENDER ? '/tmp' : path.join(process.cwd(), 'temp');
+    if (!fs.existsSync(tempDir)) {
+      fs.mkdirSync(tempDir, { recursive: true });
+    }
+    const filePath = path.join(tempDir, `${Date.now()}_${fileName}`);
+    fs.writeFileSync(filePath, fileBuffer);
+    
+    try {
+      const extractedText = await this.textExtractionService.extractTextFromFile(filePath, mimeType);
+      const cleanedText = this.textExtractionService.cleanText(extractedText);
+      return cleanedText;
+    } finally {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    }
+  }
 }
