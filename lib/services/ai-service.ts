@@ -214,6 +214,10 @@ function buildSystemPrompt(query: string, context: any): string {
       .join("\n")}`;
   }
 
+  if (context.customInstructions) {
+    contextStr += `\n\nCustom Instructions:\n${context.customInstructions}`;
+  }
+
   return `You are Semestra AI, a helpful academic assistant for students.
 
 Identity: You help students understand material, manage deadlines, reduce anxiety, and study effectively.
