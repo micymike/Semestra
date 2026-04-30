@@ -560,40 +560,42 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     }
   };
 
-  // ── Pick PDF ───────────────────────────────────────────────────────────────
-  const pickPDF = async () => {
+  // ── Pick Document (PDF or DOCX) ─────────────────────────────────────────
+  const pickDocument = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ["application/pdf"],
+        type: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
         copyToCacheDirectory: true,
         multiple: false,
       });
       if (!result.canceled && result.assets[0]) {
         const asset = result.assets[0];
+        const isDocx = asset.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
+          || asset.name?.toLowerCase().endsWith('.docx');
         setPendingFile({
           uri: asset.uri,
-          name: asset.name || `document_${Date.now()}.pdf`,
+          name: asset.name || `document_${Date.now()}.${isDocx ? 'docx' : 'pdf'}`,
           size: asset.size || 0,
-          mimeType: asset.mimeType || "application/pdf",
+          mimeType: asset.mimeType || (isDocx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf"),
         });
         setShowPDFOptions(true);
-        await extractPDFText(asset);
+        await extractDocumentText(asset);
       }
     } catch {
-      Alert.alert("Error", "Failed to pick PDF. Please try again.");
+      Alert.alert("Error", "Failed to pick document. Please try again.");
     }
   };
 
-  // ── Extract PDF text (using backend) ──────────────────────────────────────
-  const extractPDFText = async (file: any) => {
+  // ── Extract text from PDF or DOCX (using backend) ──────────────────────
+  const extractDocumentText = async (file: any) => {
     setIsExtracting(true);
     try {
       if (file.size > 5 * 1024 * 1024) {
-        Alert.alert("File Too Large", "Please use a PDF under 5MB for best performance.");
+        Alert.alert("File Too Large", "Please use a file under 5MB for best performance.");
         return;
       }
 
-      setExtractionProgress("Reading PDF file...");
+      setExtractionProgress("Reading file...");
       const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: "base64" });
 
       setExtractionProgress("Sending to backend for extraction...");
@@ -601,15 +603,19 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3001";
       const extractUrl = `${backendUrl}/file-extraction/extract-text`;
 
-      console.log("[AITutor] Sending PDF to:", extractUrl);
+      const isDocx = file.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
+        || file.name?.toLowerCase().endsWith('.docx');
+      const fileType = isDocx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf";
+
+      console.log("[AITutor] Sending document to:", extractUrl, "type:", fileType);
       console.log("[AITutor] File size:", file.size);
 
       // Create FormData for multipart upload (handles larger files better than JSON)
       const formData = new FormData();
       formData.append("file", {
         uri: file.uri,
-        name: file.name || "document.pdf",
-        type: "application/pdf",
+        name: file.name || (isDocx ? "document.docx" : "document.pdf"),
+        type: fileType,
       } as any);
 
       const response = await fetch(extractUrl, {
@@ -633,23 +639,23 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       console.log("[AITutor] Response result:", result);
 
       if (!response.ok || !result.success) {
-        throw new Error(result.error || result.message || `Failed to extract text from PDF (HTTP ${response.status})`);
+        throw new Error(result.error || result.message || `Failed to extract text from document (HTTP ${response.status})`);
       }
 
       const extractedText = result.data?.extractedText;
 
       if (!extractedText || extractedText.trim().length === 0) {
-        throw new Error("No text could be extracted from this PDF.");
+        throw new Error("No text could be extracted from this document.");
       }
 
       setExtractedPDFText(extractedText.trim());
       setExtractionProgress(`Done! (${result.data?.wordCount || 0} words, ${extractedText.length} chars)`);
-      console.log("[AITutor] PDF extracted:", result.data?.wordCount, "words");
+      console.log("[AITutor] Document extracted:", result.data?.wordCount, "words");
 
       setTimeout(() => setExtractionProgress(""), 2000);
     } catch (error: any) {
-      console.error("[AITutor] PDF extraction failed:", error);
-      Alert.alert("PDF Processing Failed", error.message || "Unable to extract text. Please try again.");
+      console.error("[AITutor] Document extraction failed:", error);
+      Alert.alert("Document Processing Failed", error.message || "Unable to extract text. Please try again.");
       setPendingFile(null);
       setShowPDFOptions(false);
       setExtractionProgress("");
@@ -666,17 +672,17 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   };
 
   // ── Generate Flashcards ────────────────────────────────────────────────────
-const generateFlashcards = async () => {
-  // ── Sanitise before sending to AI ────────────────────────────────────────
-  const safeText = stripNonPrintable(extractedPDFText ?? "").slice(0, 4000);
+  const generateFlashcards = async () => {
+    // ── Sanitise before sending to AI ────────────────────────────────────────
+    const safeText = stripNonPrintable(extractedPDFText ?? "").slice(0, 4000);
 
-  if (safeText.length < 100) {
-    Alert.alert(
-      "Not Enough Text",
-      "The PDF doesn't contain enough readable text to generate flashcards. Try a different file.",
-    );
-    return;
-  }
+    if (safeText.length < 100) {
+      Alert.alert(
+        "Not Enough Text",
+        "The document doesn't contain enough readable text to generate flashcards. Try a different file.",
+      );
+      return;
+    }
 
   setIsLoading(true);
   try {
@@ -1129,7 +1135,7 @@ PDF Content: ${extractedPDFText.substring(0, 8000)}`;
                   <>
                     <View style={[styles.pdfStatusDot, { backgroundColor: "#3b82f6" }]} />
                     <Text style={[styles.pdfStatusText, { color: "#3b82f6" }]}>
-                      {extractionProgress || "Processing PDF..."}
+                      {extractionProgress || "Processing document..."}
                     </Text>
                   </>
                 ) : extractedPDFText ? (
@@ -1209,10 +1215,10 @@ PDF Content: ${extractedPDFText.substring(0, 8000)}`;
                       <Text style={{ fontSize: 20 }}>📷</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      onPress={pickPDF}
+                      onPress={pickDocument}
                       style={styles.attachIconBtn}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Attach PDF document"
+                      accessibilityLabel="Attach PDF or DOCX document"
                     >
                       <Text style={{ fontSize: 20 }}>📎</Text>
                     </TouchableOpacity>
