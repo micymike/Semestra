@@ -208,6 +208,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const lastHandledUserIdRef = useRef<string | null>(null);
   const isHandlingAuthRef = useRef(false);
   const initialLoadDoneRef = useRef(false);
+  const userMigrationInProgressRef = useRef(false);
 
   const safeSetState = useCallback((setter: any, value: any) => {
     if (mountedRef.current) setter(value);
@@ -290,6 +291,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Background tasks - don't await to avoid blocking
         (async () => {
           try {
+            // Add additional check to prevent duplicate migrations
+            if (userMigrationInProgressRef.current) {
+              console.log('[Auth] User migration already in progress, skipping...');
+              return;
+            }
+            
+            userMigrationInProgressRef.current = true;
+            
             // SAFE USER MIGRATION: Check if user exists in users table, create if not
             const { data: existingUser, error: checkError } = await supabase
               .from('users')
@@ -300,14 +309,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (!checkError && !existingUser && mountedRef.current) {
               console.log('[Auth] User not found in users table, migrating:', sessionUser.email);
               
-              // Create user record safely
-              const { error: insertError } = await supabase.from('users').insert({
+              // Create user record safely with upsert to handle race conditions
+              const { error: insertError } = await supabase.from('users').upsert({
                 id: sessionUser.id,
                 email: sessionUser.email || '',
                 full_name: sessionUser.user_metadata?.full_name || sessionUser.email?.split('@')[0] || 'User',
                 role: sessionUser.user_metadata?.role || 'student',
                 is_active: true,
                 created_at: new Date().toISOString(),
+              }, {
+                onConflict: 'id',
+                ignoreDuplicates: false
               });
               
               if (insertError) {
@@ -328,6 +340,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             if (!roleError && userData?.role && mountedRef.current) {
               safeSetState(setRole, userData.role);
             }
+
+            // Reset migration flag
+            userMigrationInProgressRef.current = false;
 
             // Check onboarding status by looking at classes and class enrollments
             // Class reps create classes, students join via invite codes
@@ -363,7 +378,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               safeSetState(setIsEnrolled, isEnrolled);
             }
           } catch (e) {
-            console.error('Background tasks error:', e);
+            console.error('Error in background tasks:', e);
+            // Reset migration flag on error
+            userMigrationInProgressRef.current = false;
           }
         })();
 
