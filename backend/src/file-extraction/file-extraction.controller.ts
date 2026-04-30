@@ -106,7 +106,7 @@ export class FileExtractionController {
   }
 
   @Post('extract-text')
-  @ApiOperation({ summary: 'Extract text from PDF (temporary, no DB storage)' })
+  @ApiOperation({ summary: 'Extract text from PDF or DOCX (temporary, no DB storage)' })
   @ApiConsumes('multipart/form-data')
   @UseInterceptors(FileInterceptor('file'))
   @ApiResponse({ status: 200, description: 'Text extracted successfully' })
@@ -124,19 +124,30 @@ export class FileExtractionController {
       }
 
       // Validate file type
-      const allowedTypes = ['application/pdf', 'application/pdf;base64'];
+      const allowedTypes = [
+        'application/pdf',
+        'application/pdf;base64',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ];
       const fileName = file.originalname || 'upload.pdf';
       const mimeType = file.mimetype || 'application/pdf';
+      const isPdf = allowedTypes.includes(mimeType) || fileName.toLowerCase().endsWith('.pdf');
+      const isDocx = mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' 
+        || fileName.toLowerCase().endsWith('.docx');
 
-      if (!allowedTypes.includes(mimeType) && !fileName.toLowerCase().endsWith('.pdf')) {
-        throw new BadRequestException('Only PDF files are allowed');
+      if (!isPdf && !isDocx) {
+        throw new BadRequestException('Only PDF and DOCX files are allowed');
       }
 
       // Extract text using the service
+      const detectedMimeType = isDocx 
+        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' 
+        : 'application/pdf';
+      
       const extractedText = await this.fileExtractionService.extractTextOnly(
         file.buffer,
         fileName,
-        'application/pdf',
+        detectedMimeType,
       );
 
       if (!extractedText || extractedText.trim().length === 0) {
