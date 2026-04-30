@@ -326,9 +326,10 @@ export default function ClassCreationScreen() {
       if (unitError) throw unitError;
       setGeneralUnitId(unit.id);
 
-      // 3. Enroll Class Rep in BOTH enrollment tables to satisfy any RLS policy
-      // Many policies check unit_enrollments for permission
+      // 3. Enroll Class Rep in ALL enrollment tables to satisfy any RLS policy
+      // Many policies check different enrollment tables for permission
       await Promise.all([
+        // Unit enrollments (for unit-level permissions)
         supabase.from('enrollments').upsert({
           user_id: user?.id,
           unit_id: unit.id,
@@ -337,12 +338,23 @@ export default function ClassCreationScreen() {
           enrolled_at: new Date().toISOString(),
         }, { onConflict: 'user_id,unit_id' }),
         
+        // Alternative unit enrollments table
         supabase.from('unit_enrollments').upsert({
           user_id: user?.id,
           unit_id: unit.id,
           role: 'class_rep',
           joined_at: new Date().toISOString(),
-        }, { onConflict: 'user_id,unit_id' })
+        }, { onConflict: 'user_id,unit_id' }),
+        
+        // IMPORTANT: Class enrollments (for class-level permissions)
+        // This is what unit-dashboard and index.tsx check for class reps
+        supabase.from('class_enrollments').upsert({
+          user_id: user?.id,
+          class_id: newClass.id,
+          role: 'class_rep',
+          is_active: true,
+          joined_at: new Date().toISOString(),
+        }, { onConflict: 'user_id,class_id' })
       ]);
 
       // 4. Generate Invite Code for the general unit
@@ -473,14 +485,26 @@ export default function ClassCreationScreen() {
 
       if (unitError) throw unitError;
 
-      // Enroll class rep in this unit too
-      await supabase.from('enrollments').insert({
-        user_id: user?.id,
-        unit_id: unit.id,
-        role: 'class_rep',
-        is_active: true,
-        enrolled_at: new Date().toISOString(),
-      });
+      // Enroll class rep in this unit and ensure class enrollment
+      await Promise.all([
+        // Unit enrollment
+        supabase.from('enrollments').upsert({
+          user_id: user?.id,
+          unit_id: unit.id,
+          role: 'class_rep',
+          is_active: true,
+          enrolled_at: new Date().toISOString(),
+        }, { onConflict: 'user_id,unit_id' }),
+        
+        // Ensure class enrollment exists (this is what unit-dashboard checks)
+        supabase.from('class_enrollments').upsert({
+          user_id: user?.id,
+          class_id: createdClassId,
+          role: 'class_rep',
+          is_active: true,
+          joined_at: new Date().toISOString(),
+        }, { onConflict: 'user_id,class_id' })
+      ]);
 
       setUnits([...units, { code: unit.code, name: unit.name }]);
       setNewUnitCode('');

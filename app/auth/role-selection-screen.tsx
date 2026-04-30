@@ -3,6 +3,7 @@ import { AdminService } from '@/lib/admin-service';
 import { InviteCodeService } from '@/lib/invite-code-service';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import { useState } from 'react';
 import {
   Alert,
@@ -273,9 +274,23 @@ export default function RoleSelectionScreen() {
               />
               <Text style={styles.inputHint}>
                 {isStudent
-                  ? 'Enter the student code provided by your class rep'
+                  ? 'Enter student code provided by your class rep'
                   : 'Contact your administrator to receive a class rep code'}
               </Text>
+              {!isStudent && (
+                <TouchableOpacity 
+                  style={styles.whatsappButton}
+                  onPress={() => {
+                    const message = encodeURIComponent(`Hi Semestra Admin, I need a class representative invite code. My email is ${user?.email || 'N/A'}. Can you please provide me with a code?`);
+                    const whatsappUrl = `https://wa.me/254703222614?text=${message}`;
+                    Linking.openURL(whatsappUrl).catch(err => 
+                      console.error('Failed to open WhatsApp:', err)
+                    );
+                  }}
+                >
+                  <Text style={styles.whatsappButtonText}>📱 Request Code via WhatsApp</Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {/* Submit Button */}
@@ -552,5 +567,21 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     lineHeight: 20,
     flex: 1,
+  },
+  // WhatsApp Button
+  whatsappButton: {
+    backgroundColor: '#25D366',
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    marginTop: 8,
+    borderWidth: 1,
+    borderColor: '#128C7E',
+  },
+  whatsappButtonText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: '#ffffff',
   },
 });
