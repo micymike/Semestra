@@ -1,151 +1,206 @@
 import { useAuth } from '@/contexts/auth-context';
 import { Redirect, Tabs } from 'expo-router';
+import * as Haptics from 'expo-haptics';
 import { useEffect, useRef } from 'react';
 import {
-    Animated,
-    Dimensions,
-    Pressable,
-    StyleSheet,
-    Text,
-    View
+  Animated,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+// ─────────────────────────────────────────────────────────────────────────────
+// Config
+// ─────────────────────────────────────────────────────────────────────────────
 
-const TABS = [
-  { name: 'index',          label: 'HOME',   glyph: '◈' },
-  { name: 'unit-dashboard', label: 'UNITS',  glyph: '◫' },
-  { name: 'ai-tutor',       label: 'AI',     glyph: '◉' },
-  { name: 'settings',       label: 'CONFIG', glyph: '◧' },
+const EM     = '#10b981';   // emerald accent
+const PILL_H = 68;
+const PAD    = 6;
+
+type TabCfg = {
+  name:  string;
+  label: string;
+  icon:  keyof typeof Ionicons.glyphMap;
+  flex:  number;
+};
+
+const TABS: TabCfg[] = [
+  { name: 'index',          label: 'Home',   icon: 'home',            flex: 1.25 },
+  { name: 'unit-dashboard', label: 'Units',  icon: 'grid',            flex: 1    },
+  { name: 'ai-tutor',       label: 'AI',     icon: 'sparkles',        flex: 1    },
+  { name: 'settings',       label: 'Config', icon: 'settings-sharp',  flex: 1    },
 ];
 
-const ACTIVE_W = SCREEN_WIDTH * 0.44;
-const SIDE_W   = SCREEN_WIDTH * 0.2;
-const GAP = 8;
 
-function CarouselTabBar({ state, navigation }: any) {
+// ─────────────────────────────────────────────────────────────────────────────
+// TabItem — individual tab with all animations
+// ─────────────────────────────────────────────────────────────────────────────
+
+function TabItem({
+  tab,
+  isActive,
+  anim,
+  onPress,
+}: {
+  tab: TabCfg;
+  isActive: boolean;
+  anim: Animated.Value;
+  onPress: () => void;
+}) {
+  const pressScale = useRef(new Animated.Value(1)).current;
+
+  const bounce = (toValue: number) =>
+    Animated.spring(pressScale, {
+      toValue,
+      tension: 300,
+      friction: 12,
+      useNativeDriver: true,   // scale transform runs on native thread ✓
+    }).start();
+
+  // Non-native interpolations (color, transform driven by JS-thread anim)
+  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: ['#111111', 'rgba(16,185,129,0.13)'] });
+  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: ['#1d1d1d', 'rgba(16,185,129,0.38)'] });
+  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: ['#9ca3af', EM] });
+  const itemOpacity= anim.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] });
+  const iconScale  = anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.12] });
+  const iconTransY = anim.interpolate({ inputRange: [0, 1], outputRange: [2, -1] });
+  const dashWidth  = anim.interpolate({ inputRange: [0, 1], outputRange: [4, 14] });
+
+  return (
+    <Animated.View
+      style={[styles.tabWrap, { flex: tab.flex, opacity: itemOpacity }]}
+    >
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => bounce(0.84)}
+        onPressOut={() => bounce(1)}
+        android_ripple={{ color: 'rgba(16,185,129,0.07)', borderless: true }}
+        style={styles.tabPress}
+      >
+        {/* Outer scale wrapper — uses native driver for press feedback */}
+        <Animated.View style={[styles.tabInner, { transform: [{ scale: pressScale }] }]}>
+
+          {/* Icon bubble with spring scale + lift + emerald glow */}
+          <Animated.View
+            style={[
+              styles.iconBubble,
+              {
+                backgroundColor: iconBg,
+                borderColor:     iconBorder,
+                transform: [
+                  { scale:      iconScale  },
+                  { translateY: iconTransY },
+                ],
+                shadowColor:   EM,
+                shadowOffset:  { width: 0, height: 0 },
+                shadowOpacity: isActive ? 0.55 : 0,
+                shadowRadius:  10,
+                elevation:     isActive ? 6 : 0,
+              },
+            ]}
+          >
+            <View style={{ width: 17, height: 17, alignItems: 'center', justifyContent: 'center' }}>
+              <Ionicons
+                name={tab.icon}
+                size={17}
+                color={isActive ? EM : '#9ca3af'}
+              />
+            </View>
+          </Animated.View>
+
+          {/* Label — always visible, color animates */}
+          <Animated.Text style={[styles.label, { color: labelColor }]}>
+            {tab.label}
+          </Animated.Text>
+
+          {/* Active dash — width expands from dot to bar */}
+          <Animated.View
+            style={[styles.activeDash, { width: dashWidth, opacity: anim }]}
+          />
+
+        </Animated.View>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TabBar — the main container
+// ─────────────────────────────────────────────────────────────────────────────
+
+function TabBar({ state, navigation }: any) {
   const insets = useSafeAreaInsets();
-  const anims = useRef(TABS.map((_, i) => new Animated.Value(i === state.index ? 1 : 0))).current;
+
+  // Lazy init — respects deep-link cold-start active index
+  const anims = useRef(
+    TABS.map((_, i) => new Animated.Value(i === state.index ? 1 : 0))
+  );
 
   useEffect(() => {
     TABS.forEach((_, i) => {
-      Animated.spring(anims[i], {
+      Animated.spring(anims.current[i], {
         toValue: i === state.index ? 1 : 0,
         tension: 80,
-        friction: 13,
+        friction: 12,
         useNativeDriver: false,
       }).start();
     });
   }, [state.index]);
 
-  const total = TABS.length;
-  const active = state.index;
-  const prev = (active - 1 + total) % total;
-  const next = (active + 1) % total;
-  const visible = [prev, active, next];
+  const handlePress = (i: number, name: string) => {
+    if (i === state.index) return;
+    if (Platform.OS !== 'web') {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+    }
+    navigation.navigate(name);
+  };
 
   return (
-    <View style={[styles.wrapper, { paddingBottom: insets.bottom ? insets.bottom : 16 }]}>
-      {/* Top accent line */}
-      <View style={styles.topLine} />
+    <View style={[styles.wrapper, { paddingBottom: insets.bottom || 20 }]}>
 
-      {/* Carousel row */}
-      <View style={styles.row}>
-        {visible.map((tabIdx, position) => {
-          const tab = TABS[tabIdx];
-          const isActive = tabIdx === active;
+      {/* Hairline emerald glow line at the top edge */}
+      <View style={styles.topAccent} />
 
-          const pillW = anims[tabIdx].interpolate({
-            inputRange: [0, 1],
-            outputRange: [SIDE_W, ACTIVE_W],
-          });
-          const bgColor = anims[tabIdx].interpolate({
-            inputRange: [0, 1],
-            outputRange: ['#080808', '#0d0d0d'],
-          });
-          const borderColor = anims[tabIdx].interpolate({
-            inputRange: [0, 1],
-            outputRange: ['#141414', 'rgba(16,185,129,0.45)'],
-          });
-
-          return (
-            <Animated.View
-              key={`${tabIdx}-${position}`}
-              style={[
-                styles.pill,
-                {
-                  width: pillW,
-                  backgroundColor: bgColor,
-                  borderColor,
-                  opacity: isActive ? 1 : 0.5,
-                  transform: [{ scale: isActive ? 1 : 0.9 }],
-                },
-              ]}
-            >
-              <Pressable
-                style={styles.pressable}
-                onPress={() => !isActive && navigation.navigate(tab.name)}
-                android_ripple={{ color: 'rgba(16,185,129,0.12)', borderless: true }}
-              >
-                {/* Glyph circle */}
-                <View style={[styles.glyphWrap, isActive && styles.glyphWrapActive]}>
-                  <Text style={[styles.glyph, isActive && styles.glyphActive]}>
-                    {tab.glyph}
-                  </Text>
-                </View>
-
-                {/* Label: only on active */}
-                {isActive && (
-                  <Text style={styles.label}>{tab.label}</Text>
-                )}
-              </Pressable>
-            </Animated.View>
-          );
-        })}
-      </View>
-
-      {/* Position dots */}
-      <View style={styles.dots}>
-        {TABS.map((_, i) => (
-          <Animated.View
-            key={i}
-            style={[
-              styles.dot,
-              {
-                width: anims[i].interpolate({ inputRange: [0, 1], outputRange: [4, 18] }),
-                backgroundColor: anims[i].interpolate({
-                  inputRange: [0, 1],
-                  outputRange: ['#1a1a1a', '#10b981'],
-                }),
-              },
-            ]}
+      {/* Simple tab bar */}
+      <View style={styles.barOuter}>
+        {TABS.map((tab, i) => (
+          <TabItem
+            key={tab.name}
+            tab={tab}
+            isActive={i === state.index}
+            anim={anims.current![i]}
+            onPress={() => handlePress(i, tab.name)}
           />
         ))}
       </View>
+
     </View>
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// AuthGuard
+// ─────────────────────────────────────────────────────────────────────────────
+
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-
-  if (loading) {
-    return null;
-  }
-
-  if (!user) {
-    return <Redirect href="/auth" />;
-  }
-
+  if (loading) return null;
+  if (!user) return <Redirect href="/auth" />;
   return <>{children}</>;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Layout export
+// ─────────────────────────────────────────────────────────────────────────────
 
 export default function TabLayout() {
   return (
     <AuthGuard>
       <Tabs
-        tabBar={(props) => <CarouselTabBar {...props} />}
+        tabBar={(props) => <TabBar {...props} />}
         screenOptions={{ headerShown: false }}
       >
         <Tabs.Screen name="index" />
@@ -158,82 +213,92 @@ export default function TabLayout() {
   );
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Styles
+// ─────────────────────────────────────────────────────────────────────────────
+
 const styles = StyleSheet.create({
   wrapper: {
     backgroundColor: '#050505',
-    paddingTop: 10,
-    borderTopWidth: 0,
   },
-  topLine: {
+
+  // Hairline across the very top — emits an emerald glow on iOS
+  topAccent: {
     height: 1,
-    marginHorizontal: 24,
-    marginBottom: 12,
-    backgroundColor: 'rgba(16,185,129,0.18)',
-    // glow effect via shadow on iOS
-    shadowColor: '#10b981',
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    shadowColor: EM,
     shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 4,
+    shadowOpacity: 0.9,
+    shadowRadius: 8,
   },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: GAP,
-    paddingHorizontal: 12,
-    marginBottom: 10,
-  },
-  pill: {
-    height: 58,
-    borderRadius: 100,
-    borderWidth: 1,
-    overflow: 'hidden',
-  },
-  pressable: {
-    flex: 1,
+
+  // The floating rounded-pill bar
+  barOuter: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 14,
-    gap: 10,
-  },
-  glyphWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: '#111',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: '#1e1e1e',
-  },
-  glyphWrapActive: {
-    backgroundColor: 'rgba(16,185,129,0.12)',
-    borderColor: 'rgba(16,185,129,0.3)',
-  },
-  glyph: {
-    fontSize: 18,
-    color: '#444444',
-    lineHeight: 22,
-  },
-  glyphActive: {
-    color: '#10b981',
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#ffffff',
-    letterSpacing: 2,
-  },
-  dots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 5,
+    marginHorizontal: 12,
+    marginTop: 10,
     marginBottom: 4,
+    height: PILL_H,
+    backgroundColor: '#090909',
+    borderRadius: 22,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.1)',
+    paddingHorizontal: PAD,
+    // "Floating" shadow
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.5,
+    shadowRadius: 16,
+    elevation: 12,
+    overflow: 'visible',
   },
-  dot: {
-    height: 3,
-    borderRadius: 2,
+
+  tabWrap: {
+    alignItems: 'center',
+    zIndex: 1,
+  },
+
+  tabPress: {
+    width: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 4,
+  },
+
+  // Inner content — receives native-driver press scale
+  tabInner: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'column',
+    rowGap: 4,
+  },
+
+  iconBubble: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    // explicit flex ensures the icon stays perfectly centred
+    // regardless of parent gap or transform origin
+    display: 'flex',
+    flexShrink: 0,
+  },
+
+  label: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+
+  // Animated dash — expands from 4px dot to 14px bar when active
+  activeDash: {
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: EM,
   },
 });

@@ -58,3 +58,12 @@ node_modules
 .env.production
 #google-services.json
 #semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
+check-r2-permissions.py
+MAINTENANCE_NOTIFICATION_GUIDE.md
+test-cloudflare-api.py
+not.py
+send-maintenance-notification.ts
+test-upload.py
+test-r2-http.py
+test-direct-r2.py
+test-presigned-upload.py
