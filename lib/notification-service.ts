@@ -24,107 +24,58 @@ export async function registerAndSavePushToken(): Promise<string | null> {
 
 /**
  * Triggers notifications to notify students about a new document.
- * Uses the same improved targeting as announcements.
+ * Uses class_id for perfect isolation.
  */
 export async function sendDocumentUploadNotification(
+  classId: string,           // Required class_id for perfect isolation
   unitId: string,
   fileName: string,
   uploaderName: string
 ) {
   try {
     console.log('[Semestra-Notify] Initiating document upload notification flow...');
+    console.log('[Semestra-Notify] Target class_id:', classId);
 
-    // 1. Get Unit and Course context (same as announcement notifications)
+    // 1. Get Unit context (optional)
+    let unitName = '';
     const { data: unitData, error: unitError } = await supabase
       .from('units')
       .select('name, course_id, class_id, code')
       .eq('id', unitId)
       .single();
 
-    if (unitError || !unitData) {
-      console.error('[Semestra-Notify] Unit fetch failed:', unitError);
-      return;
+    if (!unitError && unitData) {
+      unitName = unitData.name;
+      console.log('[Semestra-Notify] Document upload unit context:', {
+        unitName,
+        classId: unitData.class_id,
+        unitId
+      });
     }
 
-    const unitName = unitData.name;
-    const actualCourseId = unitData.course_id || unitData.class_id;
-    const classCode = unitData.code;
-
-    console.log('[Semestra-Notify] Document upload unit context:', {
-      unitName,
-      actualCourseId,
-      classCode,
-      unitId
-    });
-
-    // 2. Get all relevant users - same logic as announcement notifications
-    let relevantUsers: any[] = [];
-
-    // Get users enrolled in this specific unit (most reliable)
-    const { data: unitEnrollments, error: unitEnrollError } = await supabase
-      .from('enrollments')
+    // 2. Get users enrolled in this specific class (perfect isolation)
+    console.log('[Semestra-Notify] Getting users from class_id:', classId);
+    
+    const { data: classEnrollments, error: classEnrollError } = await supabase
+      .from('class_enrollments')
       .select('user_id, role')
-      .eq('unit_id', unitId);
+      .eq('class_id', classId)
+      .eq('is_active', true);
 
-    if (!unitEnrollError && unitEnrollments) {
-      relevantUsers.push(...unitEnrollments);
-      console.log('[Semestra-Notify] Found', unitEnrollments.length, 'users enrolled in unit for document');
-    }
-
-    // Get students enrolled in the course (fallback)
-    if (actualCourseId && relevantUsers.length === 0) {
-      const { data: studentsInCourse, error: studentError } = await supabase
-        .from('student_academic_info')
-        .select('user_id, course_code')
-        .eq('course_id', actualCourseId);
-
-      if (!studentError && studentsInCourse) {
-        // Filter by class code if available
-        const filteredStudents = classCode 
-          ? studentsInCourse.filter((s: any) => s.course_code === classCode)
-          : studentsInCourse;
-          
-        relevantUsers.push(...filteredStudents);
-        console.log('[Semestra-Notify] Found', filteredStudents.length, 'students in course/class for document');
-      }
-    }
-
-    // Get class reps for this course/class (if no students found yet)
-    if (actualCourseId && relevantUsers.length === 0) {
-      const { data: classReps, error: repError } = await supabase
-        .from('enrollments')
-        .select('user_id')
-        .eq('course_id', actualCourseId)
-        .eq('role', 'class_rep');
-
-      if (!repError && classReps) {
-        relevantUsers.push(...classReps);
-        console.log('[Semestra-Notify] Added', classReps.length, 'class reps for document');
-      }
-    }
-
-    // If still no users, try to get all users with FCM tokens (fallback for testing)
-    if (relevantUsers.length === 0) {
-      console.log('[Semestra-Notify] No specific users found for document, getting all users with tokens for testing');
-      const { data: allUsersWithTokens, error: allUsersError } = await supabase
-        .from('users')
-        .select('id')
-        .not('fcm_token', 'is', null)
-        .limit(10); // Limit to avoid spamming everyone
-
-      if (!allUsersError && allUsersWithTokens) {
-        relevantUsers = allUsersWithTokens.map((u: any) => ({ user_id: u.id }));
-        console.log('[Semestra-Notify] Using fallback for document - found', relevantUsers.length, 'users with tokens');
-      }
-    }
-
-    if (relevantUsers.length === 0) {
-      console.log('[Semestra-Notify] No relevant users found for document upload');
+    if (classEnrollError) {
+      console.error('[Semestra-Notify] Class enrollments query error:', classEnrollError);
       return;
     }
+
+    if (!classEnrollments || classEnrollments.length === 0) {
+      console.log('[Semestra-Notify] No users found enrolled in class:', classId);
+      return;
+    }
+
+    console.log('[Semestra-Notify] Found', classEnrollments.length, 'users enrolled in class for document');
 
     // Remove duplicates and get user IDs
-    const uniqueUsers = relevantUsers.filter((user, index, self) => 
+    const uniqueUsers = classEnrollments.filter((user, index, self) => 
       index === self.findIndex((u) => u.user_id === user.user_id)
     );
     const userIds = uniqueUsers.map((u: any) => u.user_id);
@@ -167,8 +118,8 @@ export async function sendDocumentUploadNotification(
           body: body,
           data: {
             type: 'document_upload',
+            classId,
             unitId,
-            courseId: unitData.course_id,
             unitName: unitData.name,
           },
           _displayInForeground: true,
@@ -203,10 +154,10 @@ export async function sendDocumentUploadNotification(
 /**
  * Sends notifications to students about a new announcement.
  * Includes deep link to navigate to the unit when tapped.
- * Targets relevant users based on course, unit, and class code.
+ * Targets users enrolled in the specific class only.
  */
 export async function sendAnnouncementNotification(
-  courseId: string,
+  classId: string,           // Required class_id for perfect isolation
   unitId: string | undefined,
   announcementTitle: string,
   authorName: string,
@@ -214,107 +165,58 @@ export async function sendAnnouncementNotification(
 ) {
   try {
     console.log('[Semestra-Notify] Initiating announcement notification flow...');
+    console.log('[Semestra-Notify] Target class_id:', classId);
 
-    // Get unit details and course context
+    // Get unit details for context (optional)
     let unitName = '';
-    let actualCourseId = courseId;
-    let classCode = '';
+    let unitData: any = null;
 
     if (unitId) {
-      const { data: unitData, error: unitError } = await supabase
+      const { data: unitDataResult, error: unitError } = await supabase
         .from('units')
         .select('name, course_id, class_id, code')
         .eq('id', unitId)
         .single();
 
-      if (!unitError && unitData) {
+      if (!unitError && unitDataResult) {
+        unitData = unitDataResult;
         unitName = unitData.name;
-        actualCourseId = unitData.course_id || unitData.class_id; // Use class_id if course_id is null
-        classCode = unitData.code;
         
         console.log('[Semestra-Notify] Unit context:', {
           unitName,
-          actualCourseId,
-          classCode,
+          classId: unitData.class_id,
           unitId
         });
       }
     }
 
-    // Get all relevant users - students in course/unit and class reps
-    let relevantUsers: any[] = [];
+    // Get users enrolled in this specific class (perfect isolation)
+    console.log('[Semestra-Notify] Getting users from class_id:', classId);
+    
+    const { data: classEnrollments, error: classEnrollError } = await supabase
+      .from('class_enrollments')
+      .select('user_id, role')
+      .eq('class_id', classId)
+      .eq('is_active', true);
 
-    // 1. Get users enrolled in this specific unit (most reliable)
-    if (unitId) {
-      const { data: unitEnrollments, error: unitError } = await supabase
-        .from('enrollments')
-        .select('user_id, role')
-        .eq('unit_id', unitId);
-
-      if (!unitError && unitEnrollments) {
-        relevantUsers.push(...unitEnrollments);
-        console.log('[Semestra-Notify] Found', unitEnrollments.length, 'users enrolled in unit');
-      }
-    }
-
-    // 2. Get students enrolled in the course (fallback)
-    if (actualCourseId && actualCourseId !== 'unknown' && relevantUsers.length === 0) {
-      const { data: studentsInCourse, error: studentError } = await supabase
-        .from('student_academic_info')
-        .select('user_id, course_code')
-        .eq('course_id', actualCourseId);
-
-      if (!studentError && studentsInCourse) {
-        // Filter by class code if available
-        const filteredStudents = classCode 
-          ? studentsInCourse.filter((s: any) => s.course_code === classCode)
-          : studentsInCourse;
-          
-        relevantUsers.push(...filteredStudents);
-        console.log('[Semestra-Notify] Found', filteredStudents.length, 'students in course/class');
-      }
-    }
-
-    // 3. Get class reps for this course/class (if no students found yet)
-    if (actualCourseId && actualCourseId !== 'unknown' && relevantUsers.length === 0) {
-      const { data: classReps, error: repError } = await supabase
-        .from('enrollments')
-        .select('user_id')
-        .eq('course_id', actualCourseId)
-        .eq('role', 'class_rep');
-
-      if (!repError && classReps) {
-        relevantUsers.push(...classReps);
-        console.log('[Semestra-Notify] Added', classReps.length, 'class reps');
-      }
-    }
-
-    // 4. If still no users, try to get all users with FCM tokens (fallback for testing)
-    if (relevantUsers.length === 0) {
-      console.log('[Semestra-Notify] No specific users found, getting all users with tokens for testing');
-      const { data: allUsersWithTokens, error: allUsersError } = await supabase
-        .from('users')
-        .select('id')
-        .not('fcm_token', 'is', null)
-        .limit(10); // Limit to avoid spamming everyone
-
-      if (!allUsersError && allUsersWithTokens) {
-        relevantUsers = allUsersWithTokens.map((u: any) => ({ user_id: u.id }));
-        console.log('[Semestra-Notify] Using fallback - found', relevantUsers.length, 'users with tokens');
-      }
-    }
-
-    if (relevantUsers.length === 0) {
-      console.log('[Semestra-Notify] No relevant users found for announcement');
+    if (classEnrollError) {
+      console.error('[Semestra-Notify] Class enrollments query error:', classEnrollError);
       return;
     }
 
+    if (!classEnrollments || classEnrollments.length === 0) {
+      console.log('[Semestra-Notify] No users found enrolled in class:', classId);
+      return;
+    }
+
+    console.log('[Semestra-Notify] Found', classEnrollments.length, 'users enrolled in class for announcement');
+
     // Remove duplicates and get user IDs
-    const uniqueUsers = relevantUsers.filter((user, index, self) => 
+    const uniqueUsers = classEnrollments.filter((user, index, self) => 
       index === self.findIndex((u) => u.user_id === user.user_id)
     );
     const userIds = uniqueUsers.map((u: any) => u.user_id);
-    console.log('[Semestra-Notify] Found', userIds.length, 'students in course');
+    console.log('[Semestra-Notify] Found', userIds.length, 'students in class');
 
     // Get FCM tokens for these users
     const { data: usersWithTokens, error: tokenError } = await supabase
@@ -355,7 +257,7 @@ export async function sendAnnouncementNotification(
           body: body,
           data: {
             type: 'announcement',
-            courseId,
+            classId,
             unitId,
             unitName,
             announcementTitle,
