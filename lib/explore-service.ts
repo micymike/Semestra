@@ -1,389 +1,258 @@
 // Explore Service
 // Fetches data for the explore tab from Supabase
+// Features: Class members discovery, course exploration, study partner matching
 
-import { supabase, SupabaseHelper } from './supabase-client';
+import { supabase } from './supabase-client';
+
+export interface ClassMember {
+  id: string;
+  full_name: string;
+  email: string;
+  role: 'student' | 'class_rep';
+  enrolled_at: string;
+}
+
+export interface CourseInfo {
+  id: string;
+  name: string;
+  faculty: string;
+  department: string;
+  member_count: number;
+  created_at: string;
+}
+
+export interface StudyPartner {
+  id: string;
+  full_name: string;
+  email: string;
+  shared_classes: string[];
+  shared_units: string[];
+  compatibility_score: number;
+}
 
 export interface ExploreStats {
-  totalCourses: number;
-  totalStudyGroups: number;
-  totalResources: number;
-  totalUsers: number;
-  activeUnits: number;
-}
-
-export interface ExploreActivity {
-  id: string;
-  title: string;
-  time: string;
-  type: "course_added" | "study_group_created" | "resource_uploaded" | "announcement" | "user_joined";
-  metadata?: {
-    courseId?: string;
-    courseName?: string;
-    groupId?: string;
-    groupName?: string;
-    resourceId?: string;
-    resourceName?: string;
-    authorName?: string;
-    authorId?: string;
-  };
-}
-
-export interface ExploreCategory {
-  id: string;
-  title: string;
-  description: string;
-  icon: string;
-  count: number;
-  route: string;
+  totalClasses: number;
+  totalStudents: number;
+  totalClassReps: number;
+  totalUnits: number;
+  totalFiles: number;
 }
 
 export interface ExploreData {
   stats: ExploreStats;
-  recentActivities: ExploreActivity[];
-  categories: ExploreCategory[];
+  classMembers: ClassMember[];
+  availableCourses: CourseInfo[];
+  studyPartners: StudyPartner[];
 }
 
 export class ExploreService {
   /**
-   * Get platform-wide statistics for the explore tab
+   * Find study partners based on shared classes and units
+   */
+  static async findStudyPartners(userId: string): Promise<StudyPartner[]> {
+    try {
+      // Get user's enrollments
+      const { data: userEnrollments } = await supabase
+        .from('class_enrollments')
+        .select('class_id')
+        .eq('user_id', userId)
+        .eq('is_active', true);
+
+      if (!userEnrollments || userEnrollments.length === 0) return [];
+
+      const userClassIds = userEnrollments.map((e) => e.class_id);
+
+      // Get other users in the same classes (simplified approach)
+      const { data: potentialPartners, error } = await supabase
+        .from('class_enrollments')
+        .select(`
+          user_id,
+          class_id
+        `)
+        .in('class_id', userClassIds)
+        .eq('is_active', true)
+        .neq('user_id', userId);
+
+      if (error) {
+        console.error('[ExploreService] Error fetching study partners:', error);
+        return [];
+      }
+
+      if (!potentialPartners || potentialPartners.length === 0) return [];
+
+      // Group by user and calculate compatibility
+      const partnerMap = new Map<string, StudyPartner>();
+
+      potentialPartners.forEach((partner: any) => {
+        const partnerId = partner.user_id;
+
+        if (!partnerMap.has(partnerId)) {
+          partnerMap.set(partnerId, {
+            id: partnerId,
+            full_name: 'User ' + partnerId.slice(0, 8),
+            email: '',
+            shared_classes: [],
+            shared_units: [],
+            compatibility_score: 0,
+          });
+        }
+
+        const partnerData = partnerMap.get(partnerId)!;
+        partnerData.shared_classes.push(partner.class_id);
+        // Normalize score to a percentage out of a max of ~5 shared classes
+        const raw = partnerData.shared_classes.length;
+        partnerData.compatibility_score = Math.min(Math.round((raw / 5) * 100), 100);
+      });
+
+      return Array.from(partnerMap.values())
+        .sort((a, b) => b.compatibility_score - a.compatibility_score)
+        .slice(0, 10);
+    } catch (error) {
+      console.error('[ExploreService] Error finding study partners:', error);
+      return [];
+    }
+  }
+
+  /**
+   * Get platform statistics
    */
   static async getPlatformStats(): Promise<ExploreStats> {
     try {
-      const stats: ExploreStats = {
-        totalCourses: 0,
-        totalStudyGroups: 0,
-        totalResources: 0,
-        totalUsers: 0,
-        activeUnits: 0
-      };
-
-      // Get total courses
-      const { count: coursesCount, error: coursesError } = await supabase
-        .from('courses')
-        .select('*', { count: 'exact', head: true });
-      
-      if (!coursesError && coursesCount) {
-        stats.totalCourses = coursesCount;
-      }
-
-      // Get total study groups (using channels table)
-      const { count: groupsCount, error: groupsError } = await supabase
-        .from('channels')
-        .select('*', { count: 'exact', head: true })
-        .eq('type', 'study_group');
-      
-      if (!groupsError && groupsCount) {
-        stats.totalStudyGroups = groupsCount;
-      }
-
-      // Get total resources (files)
-      const { count: resourcesCount, error: resourcesError } = await supabase
-        .from('files')
-        .select('*', { count: 'exact', head: true });
-      
-      if (!resourcesError && resourcesCount) {
-        stats.totalResources = resourcesCount;
-      }
-
-      // Get total users
-      const { count: usersCount, error: usersError } = await supabase
-        .from('users')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_active', true);
-      
-      if (!usersError && usersCount) {
-        stats.totalUsers = usersCount;
-      }
-
-      // Get active units
-      const { count: unitsCount, error: unitsError } = await supabase
-        .from('units')
-        .select('*', { count: 'exact', head: true })
-        .eq('is_active', true);
-      
-      if (!unitsError && unitsCount) {
-        stats.activeUnits = unitsCount;
-      }
-
-      return stats;
-    } catch (error) {
-      console.error('[ExploreService] Error fetching platform stats:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Get recent platform activities
-   */
-  static async getRecentActivities(limit: number = 10): Promise<ExploreActivity[]> {
-    try {
-      const activities: ExploreActivity[] = [];
-
-      // Get recent announcements
-      const { data: announcements, error: announcementsError } = await supabase
-        .from('announcements')
-        .select(`
-          id,
-          title,
-          created_at,
-          units!inner(
-            id,
-            name,
-            course_id
-          ),
-          users!inner(
-            id,
-            full_name
-          )
-        `)
-        .order('created_at', { ascending: false })
-        .limit(limit);
-
-      if (!announcementsError && announcements) {
-        announcements.forEach((announcement: any) => {
-          activities.push({
-            id: announcement.id,
-            title: `New announcement: ${announcement.title}`,
-            time: this.formatTimeAgo(announcement.created_at),
-            type: 'announcement',
-            metadata: {
-              courseId: announcement.units?.course_id,
-              courseName: announcement.units?.name,
-              authorName: announcement.users?.full_name,
-              authorId: announcement.users?.id
-            }
-          });
-        });
-      }
-
-      // Get recent file uploads
-      const { data: files, error: filesError } = await supabase
-        .from('files')
-        .select(`
-          id,
-          title,
-          created_at,
-          units!inner(
-            id,
-            name,
-            course_id
-          ),
-          users!inner(
-            id,
-            full_name
-          )
-        `)
-        .order('created_at', { ascending: false })
-        .limit(limit);
-
-      if (!filesError && files) {
-        files.forEach((file: any) => {
-          activities.push({
-            id: file.id,
-            title: `New resource: ${file.title}`,
-            time: this.formatTimeAgo(file.created_at),
-            type: 'resource_uploaded',
-            metadata: {
-              resourceId: file.id,
-              resourceName: file.title,
-              courseId: file.units?.course_id,
-              courseName: file.units?.name,
-              authorName: file.users?.full_name,
-              authorId: file.users?.id
-            }
-          });
-        });
-      }
-
-      // Get recent study groups
-      const { data: groups, error: groupsError } = await supabase
-        .from('channels')
-        .select(`
-          id,
-          name,
-          created_at,
-          created_by
-        `)
-        .eq('type', 'study_group')
-        .order('created_at', { ascending: false })
-        .limit(limit);
-
-      if (!groupsError && groups) {
-        groups.forEach(group => {
-          activities.push({
-            id: group.id,
-            title: `New study group: ${group.name}`,
-            time: this.formatTimeAgo(group.created_at),
-            type: 'study_group_created',
-            metadata: {
-              groupId: group.id,
-              groupName: group.name,
-              authorId: group.created_by
-            }
-          });
-        });
-      }
-
-      // Sort all activities by time and return the most recent
-      return activities
-        .sort((a, b) => this.getTimeValue(b.time) - this.getTimeValue(a.time))
-        .slice(0, limit);
-    } catch (error) {
-      console.error('[ExploreService] Error fetching recent activities:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Get explore categories with counts
-   */
-  static async getExploreCategories(): Promise<ExploreCategory[]> {
-    try {
-      const categories: ExploreCategory[] = [];
-
-      // Courses category
-      const { count: coursesCount, error: coursesError } = await supabase
-        .from('courses')
-        .select('*', { count: 'exact', head: true });
-
-      if (!coursesError && coursesCount) {
-        categories.push({
-          id: 'courses',
-          title: 'Courses',
-          description: 'Browse available courses',
-          icon: 'book.fill',
-          count: coursesCount,
-          route: '/explore/courses'
-        });
-      }
-
-      // Study Groups category
-      const { count: groupsCount, error: groupsError } = await supabase
-        .from('channels')
-        .select('*', { count: 'exact', head: true })
-        .eq('type', 'study_group');
-
-      if (!groupsError && groupsCount) {
-        categories.push({
-          id: 'study-groups',
-          title: 'Study Groups',
-          description: 'Join study communities',
-          icon: 'person.2.fill',
-          count: groupsCount,
-          route: '/explore/study-groups'
-        });
-      }
-
-      // Resources category
-      const { count: resourcesCount, error: resourcesError } = await supabase
-        .from('files')
-        .select('*', { count: 'exact', head: true });
-
-      if (!resourcesError && resourcesCount) {
-        categories.push({
-          id: 'resources',
-          title: 'Resources',
-          description: 'Access learning materials',
-          icon: 'doc.text.fill',
-          count: resourcesCount,
-          route: '/explore/resources'
-        });
-      }
-
-      return categories;
-    } catch (error) {
-      console.error('[ExploreService] Error fetching explore categories:', error);
-      throw error;
-    }
-  }
-
-  /**
-   * Get all explore data in one call
-   */
-  static async getExploreData(): Promise<ExploreData> {
-    try {
-      const [stats, activities, categories] = await Promise.all([
-        this.getPlatformStats(),
-        this.getRecentActivities(),
-        this.getExploreCategories()
+      const [classCount, studentCount, classRepCount, unitCount, fileCount] = await Promise.all([
+        supabase.from('classes').select('*', { count: 'exact', head: true }),
+        supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'student'),
+        supabase.from('users').select('*', { count: 'exact', head: true }).eq('role', 'class_rep'),
+        supabase.from('units').select('*', { count: 'exact', head: true }).eq('is_active', true),
+        supabase.from('files').select('*', { count: 'exact', head: true }),
       ]);
 
       return {
-        stats,
-        recentActivities: activities,
-        categories
+        totalClasses: classCount.count ?? 0,
+        totalStudents: studentCount.count ?? 0,
+        totalClassReps: classRepCount.count ?? 0,
+        totalUnits: unitCount.count ?? 0,
+        totalFiles: fileCount.count ?? 0,
       };
     } catch (error) {
-      console.error('[ExploreService] Error fetching explore data:', error);
-      throw error;
+      console.error('[ExploreService] Error fetching platform stats:', error);
+      return {
+        totalClasses: 0,
+        totalStudents: 0,
+        totalClassReps: 0,
+        totalUnits: 0,
+        totalFiles: 0,
+      };
     }
   }
 
   /**
-   * Format time ago string
+   * Get user's class members based on enrollment
    */
-  private static formatTimeAgo(dateString: string): string {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-    const diffDays = Math.floor(diffHours / 24);
+  static async getClassMembers(userId: string): Promise<ClassMember[]> {
+    try {
+      console.log('[ExploreService] Getting class members for user:', userId);
 
-    if (diffHours < 1) {
-      return 'Just now';
-    } else if (diffHours < 24) {
-      return `${diffHours}h ago`;
-    } else if (diffDays === 1) {
-      return '1d ago';
-    } else {
-      return `${diffDays}d ago`;
+      // Step 1: get the user's active class
+      const { data: enrollment, error: enrollmentError } = await supabase
+        .from('class_enrollments')
+        .select('class_id')
+        .eq('user_id', userId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      console.log('[ExploreService] User enrollment:', { enrollment, enrollmentError });
+
+      if (!enrollment?.class_id) {
+        console.log('[ExploreService] No class enrollment found for user:', userId);
+        return [];
+      }
+
+      // Step 2: First, let's test if we can see ANY enrollments at all
+      const { data: allEnrollmentsTest, error: testError } = await supabase
+        .from('class_enrollments')
+        .select('count')
+        .eq('class_id', enrollment.class_id);
+
+      console.log('[ExploreService] TOTAL enrollments test:', {
+        count: allEnrollmentsTest?.[0]?.count ?? 0,
+        error: testError,
+        classId: enrollment.class_id,
+      });
+
+      // Step 3: get all other members in that class (simplified)
+      const { data: members, error: membersError } = await supabase
+        .from('class_enrollments')
+        .select(`
+          user_id
+        `)
+        .eq('class_id', enrollment.class_id)
+        .eq('is_active', true)
+        .neq('user_id', userId);
+
+      console.log('[ExploreService] Class members fetched:', {
+        count: members?.length ?? 0,
+        error: membersError,
+        classId: enrollment.class_id,
+        currentUserId: userId,
+        totalTestCount: allEnrollmentsTest?.[0]?.count ?? 0,
+      });
+
+      if (membersError) {
+        console.error('[ExploreService] Members query error:', membersError);
+        return [];
+      }
+
+      const formattedMembers: ClassMember[] = (members ?? [])
+        .map((m: any) => ({
+          id: m.user_id,
+          full_name: 'User ' + m.user_id.slice(0, 8),
+          email: '',
+          role: 'student',
+          enrolled_at: new Date().toISOString(), // Use current time as fallback
+        }));
+
+      console.log('[ExploreService] Formatted class members:', formattedMembers);
+      return formattedMembers;
+    } catch (error) {
+      console.error('[ExploreService] Error fetching class members:', error);
+      return [];
     }
-  }
-
-  /**
-   * Convert time string to numeric value for sorting
-   */
-  private static getTimeValue(timeString: string): number {
-    if (timeString === 'Just now') return 0;
-    
-    const match = timeString.match(/(\d+)([hd])/);
-    if (!match) return 999;
-    
-    const value = parseInt(match[1]);
-    const unit = match[2];
-    
-    return unit === 'h' ? value : value * 24;
   }
 
   /**
    * Get available courses for exploration
    */
-  static async getAvailableCourses(limit: number = 20): Promise<any[]> {
+  static async getAvailableCourses(): Promise<CourseInfo[]> {
     try {
       const { data: courses, error } = await supabase
-        .from('courses')
+        .from('classes')
         .select(`
           id,
-          name,
           code,
-          faculty,
-          department,
-          description,
-          academic_periods!inner(
-            id,
-            name,
-            start_date,
-            end_date
-          )
+          name,
+          course_name,
+          created_at,
+          class_enrollments (count)
         `)
         .order('created_at', { ascending: false })
-        .limit(limit);
+        .limit(20);
 
-      if (error) throw error;
-      return courses || [];
+      if (error) {
+        console.error('[ExploreService] Error fetching courses:', error);
+        return [];
+      }
+
+      return (courses ?? []).map((course: any) => ({
+        id: course.id,
+        name: course.name || course.course_name || 'Unknown Course',
+        faculty: course.course_name || 'General',
+        department: course.course_name || 'General',
+        member_count: course.class_enrollments?.[0]?.count ?? 0,
+        created_at: course.created_at,
+      }));
     } catch (error) {
       console.error('[ExploreService] Error fetching available courses:', error);
-      throw error;
+      return [];
     }
   }
 
@@ -401,7 +270,7 @@ export class ExploreService {
           type,
           created_at,
           members_count,
-          units!inner(
+          units (
             id,
             name,
             code
@@ -412,7 +281,7 @@ export class ExploreService {
         .limit(limit);
 
       if (error) throw error;
-      return groups || [];
+      return groups ?? [];
     } catch (error) {
       console.error('[ExploreService] Error fetching available study groups:', error);
       throw error;
@@ -434,12 +303,12 @@ export class ExploreService {
           file_size,
           category,
           created_at,
-          units!inner(
+          units (
             id,
             name,
             code
           ),
-          users!inner(
+          users (
             id,
             full_name
           )
@@ -449,10 +318,40 @@ export class ExploreService {
         .limit(limit);
 
       if (error) throw error;
-      return resources || [];
+      return resources ?? [];
     } catch (error) {
       console.error('[ExploreService] Error fetching available resources:', error);
       throw error;
+    }
+  }
+
+  /**
+   * Get comprehensive explore data
+   */
+  static async getExploreData(userId: string): Promise<ExploreData> {
+    try {
+      const [stats, classMembers, availableCourses, studyPartners] = await Promise.all([
+        this.getPlatformStats(),
+        this.getClassMembers(userId),
+        this.getAvailableCourses(),
+        this.findStudyPartners(userId),
+      ]);
+
+      return { stats, classMembers, availableCourses, studyPartners };
+    } catch (error) {
+      console.error('[ExploreService] Error fetching explore data:', error);
+      return {
+        stats: {
+          totalClasses: 0,
+          totalStudents: 0,
+          totalClassReps: 0,
+          totalUnits: 0,
+          totalFiles: 0,
+        },
+        classMembers: [],
+        availableCourses: [],
+        studyPartners: [],
+      };
     }
   }
 }
