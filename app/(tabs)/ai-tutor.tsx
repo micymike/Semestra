@@ -5,6 +5,7 @@ import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
 import { FlashcardService } from "@/services/flashcard.service";
 import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { supabase } from "@/lib/supabase-client";
+import { storage } from "@/lib/storage";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
@@ -122,6 +123,7 @@ async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) {
   const [selectedCourse] = useState<any>(null);
+  const [userClassId, setUserClassId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -156,13 +158,71 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  useEffect(() => { setMessages([]); }, []);
+  // Load messages from storage on mount
+  useEffect(() => {
+    const loadMessages = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        
+        const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
+        if (cachedMessages && Array.isArray(cachedMessages)) {
+          // Convert timestamp strings back to Date objects
+          const parsedMessages = cachedMessages.map((msg: any) => ({
+            ...msg,
+            timestamp: new Date(msg.timestamp)
+          }));
+          setMessages(parsedMessages);
+        }
+      } catch (error) {
+        console.error("[AITutor] Error loading messages:", error);
+      }
+    };
+    
+    loadMessages();
+  }, []);
 
-  // ── Fetch files ───────────────────────────────────────────────────────────
+  // Save messages to storage whenever they change
+  useEffect(() => {
+    const saveMessages = async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user || messages.length === 0) return;
+        
+        await storage.saveData(`ai_tutor_messages_${user.id}`, messages);
+      } catch (error) {
+        console.error("[AITutor] Error saving messages:", error);
+      }
+    };
+    
+    if (messages.length > 0) {
+      saveMessages();
+    }
+  }, [messages]);
+
+  // ── Fetch user class and files ───────────────────────────────────────────────────────────
   useEffect(() => {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+      
+      // Get user's enrolled class
+      try {
+        const { data: enrollment } = await supabase
+          .from("class_enrollments")
+          .select("class_id")
+          .eq("user_id", user.id)
+          .eq("is_active", true)
+          .maybeSingle();
+        
+        if (enrollment?.class_id) {
+          setUserClassId(enrollment.class_id);
+          console.log("[AITutor] User class ID:", enrollment.class_id);
+        }
+      } catch (error) {
+        console.error("[AITutor] Error fetching user class:", error);
+      }
+      
       await vaultAIContext.initialize(user.id);
       const { data: files } = await supabase
         .from("files").select("id, title").eq("uploader_id", user.id);
@@ -196,7 +256,16 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   };
 
   // ── Clear ─────────────────────────────────────────────────────────────────
-  const clearHistory = () => {
+  const clearHistory = async () => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        await storage.saveData(`ai_tutor_messages_${user.id}`, null);
+      }
+    } catch (error) {
+      console.error("[AITutor] Error clearing messages from storage:", error);
+    }
+    
     setMessages([]);
     setPendingImage(null);
     setPendingFile(null);
@@ -480,11 +549,43 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       }
 
       if (userText.toLowerCase().includes("deadline") || userText.toLowerCase().includes("when is")) {
-        const { data } = await supabase.from("announcements").select("*").order("created_at", { ascending: false }).limit(10);
+        let query = supabase.from("announcements").select("*").order("created_at", { ascending: false });
+        
+        // Filter by class if user has a class
+        if (userClassId) {
+          // Get units in user's class first
+          const { data: classUnits } = await supabase
+            .from("units")
+            .select("id")
+            .eq("class_id", userClassId);
+          
+          if (classUnits && classUnits.length > 0) {
+            const unitIds = classUnits.map((u: any) => u.id);
+            query = query.in("unit_id", unitIds);
+          }
+        }
+        
+        const { data } = await query;
         extraContext.announcements = data;
       }
       if (userText.toLowerCase().includes("missed") || userText.toLowerCase().includes("notification") || userText.toLowerCase().includes("announcement")) {
-        const { data } = await supabase.from("announcements").select("*").order("created_at", { ascending: false }).limit(15);
+        let query = supabase.from("announcements").select("*").order("created_at", { ascending: false });
+        
+        // Filter by class if user has a class
+        if (userClassId) {
+          // Get units in user's class first
+          const { data: classUnits } = await supabase
+            .from("units")
+            .select("id")
+            .eq("class_id", userClassId);
+          
+          if (classUnits && classUnits.length > 0) {
+            const unitIds = classUnits.map((u: any) => u.id);
+            query = query.in("unit_id", unitIds);
+          }
+        }
+        
+        const { data } = await query;
         extraContext.notifications = data;
       }
 

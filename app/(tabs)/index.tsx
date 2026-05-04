@@ -266,7 +266,6 @@ export default function HomeScreen() {
   const stats = [
     { number: homeData?.stats.activeUnits.toString() || '0', label: 'Active\nUnits', icon: '◈' },
     { number: homeData?.stats.totalMaterials.toString() || '0', label: 'Study\nMaterials', icon: '◉' },
-    { number: homeData?.stats.dueSoon.toString() || '0', label: 'Due\nSoon', icon: '◇' },
   ];
 
   const activities = homeData?.activities.slice(0, 5) || [];
@@ -277,6 +276,8 @@ export default function HomeScreen() {
         return '!';
       case 'assignment':
         return '✓';
+      case 'file':
+        return '+';
       case 'material':
         return '+';
       default:
