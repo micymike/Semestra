@@ -1205,13 +1205,25 @@ export function VaultTab({ unitId }: VaultTabProps) {
         console.error("[VaultTab] Legacy embedding trigger failed:", embedError);
       });
 
-      sendDocumentUploadNotification(
-        options.unitId,
-        options.fileName,
-        user!.user_metadata?.full_name || user!.email || "A user",
-      ).catch((error: Error) => {
-        console.error("[VaultTab] Error sending notification:", error);
-      });
+      // Get unit data to extract class_id for notification
+      const { data: unitData } = await supabase
+        .from('units')
+        .select('class_id')
+        .eq('id', options.unitId)
+        .single();
+
+      if (unitData?.class_id) {
+        sendDocumentUploadNotification(
+          unitData.class_id,
+          options.unitId,
+          options.fileName,
+          user!.user_metadata?.full_name || user!.email || "A user",
+        ).catch((error: Error) => {
+          console.error("[VaultTab] Error sending notification:", error);
+        });
+      } else {
+        console.warn("[VaultTab] No class_id found for unit, skipping notification");
+      }
 
       setResources((prev) => {
         const newResources = [
