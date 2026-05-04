@@ -176,34 +176,35 @@ export class HomeDataService {
           unitIds = units?.map((u: any) => u.id) || [];
         }
       } else {
-        // For students, use the visibility utils with fallback
+        // For students, use class_enrollments to get their class, then get all units in that class
         try {
-          const visibleUnits = await getVisibleUnits(userId);
-          unitIds = visibleUnits?.map((u: any) => u.id) || [];
-          console.log('[HomeStats] Student visible units:', unitIds.length);
+          // Get student's enrolled class
+          const { data: enrollment } = await supabase
+            .from("class_enrollments")
+            .select("class_id")
+            .eq("user_id", userId)
+            .eq("is_active", true)
+            .maybeSingle();
+
+          console.log('[HomeStats] Student class enrollment:', enrollment);
           
-          // If no units found via visibility, try direct enrollment check
-          if (unitIds.length === 0) {
-            console.log('[HomeStats] No units via visibility, trying direct enrollment');
-            const { data: directEnrollments } = await supabase
-              .from("unit_enrollments")
-              .select("unit_id")
-              .eq("user_id", userId);
-            
-            if (directEnrollments && directEnrollments.length > 0) {
-              unitIds = directEnrollments.map((e: any) => e.unit_id);
-              console.log('[HomeStats] Found units via direct enrollment:', unitIds.length);
-            }
+          if (enrollment?.class_id) {
+            // Get all active units in this class
+            const { data: units } = await supabase
+              .from("units")
+              .select("id")
+              .eq("class_id", enrollment.class_id)
+              .eq("is_active", true);
+
+            console.log('[HomeStats] Found units for student class:', enrollment.class_id, units?.length);
+            unitIds = units?.map((u: any) => u.id) || [];
+          } else {
+            console.log('[HomeStats] Student not enrolled in any class');
+            unitIds = [];
           }
         } catch (error) {
-          console.error('[HomeStats] Error getting visible units:', error);
-          // Fallback to direct enrollment
-          const { data: directEnrollments } = await supabase
-            .from("unit_enrollments")
-            .select("unit_id")
-            .eq("user_id", userId);
-          
-          unitIds = directEnrollments?.map((e: any) => e.unit_id) || [];
+          console.error('[HomeStats] Error getting student class enrollment:', error);
+          unitIds = [];
         }
       }
 
@@ -311,30 +312,31 @@ export class HomeDataService {
           unitIds = units?.map((u: any) => u.id) || [];
         }
       } else {
-        // For students, use the visibility utils with fallback
+        // For students, use class_enrollments to get their class, then get all units in that class
         try {
-          const visibleUnits = await getVisibleUnits(userId);
-          unitIds = visibleUnits?.map((u: any) => u.id) || [];
+          // Get student's enrolled class
+          const { data: enrollment } = await supabase
+            .from("class_enrollments")
+            .select("class_id")
+            .eq("user_id", userId)
+            .eq("is_active", true)
+            .maybeSingle();
           
-          // If no units found via visibility, try direct enrollment check
-          if (unitIds.length === 0) {
-            const { data: directEnrollments } = await supabase
-              .from("unit_enrollments")
-              .select("unit_id")
-              .eq("user_id", userId);
-            
-            if (directEnrollments && directEnrollments.length > 0) {
-              unitIds = directEnrollments.map((e: any) => e.unit_id);
-            }
+          if (enrollment?.class_id) {
+            // Get all active units in this class
+            const { data: units } = await supabase
+              .from("units")
+              .select("id")
+              .eq("class_id", enrollment.class_id)
+              .eq("is_active", true);
+
+            unitIds = units?.map((u: any) => u.id) || [];
+          } else {
+            unitIds = [];
           }
         } catch (error) {
-          // Fallback to direct enrollment
-          const { data: directEnrollments } = await supabase
-            .from("unit_enrollments")
-            .select("unit_id")
-            .eq("user_id", userId);
-          
-          unitIds = directEnrollments?.map((e: any) => e.unit_id) || [];
+          console.error('[HomeActivities] Error getting student class enrollment:', error);
+          unitIds = [];
         }
       }
 
@@ -351,6 +353,32 @@ export class HomeDataService {
           priority,
           created_at,
           unit_id,
+          users!announcements_author_fkey (
+            full_name
+          ),
+          units (
+            name,
+            code
+          )
+        `
+        )
+        .in("unit_id", unitIds)
+        .order("created_at", { ascending: false })
+        .limit(limit);
+
+      // Get recent file uploads from these units
+      const { data: files } = await supabase
+        .from("files")
+        .select(
+          `
+          id,
+          title,
+          created_at,
+          unit_id,
+          file_type,
+          users!files_uploader_id_fkey (
+            full_name
+          ),
           units (
             name,
             code
@@ -364,6 +392,7 @@ export class HomeDataService {
       // Transform and combine activities
       const activities: ActivityItem[] = [];
 
+      // Process announcements
       announcements?.forEach((announcement: any) => {
         activities.push({
           id: announcement.id,
@@ -372,8 +401,22 @@ export class HomeDataService {
           type: "announcement",
           unitId: announcement.unit_id,
           unitName: announcement.units?.name,
-          author: "Class Rep",
+          author: announcement.users?.full_name || "Class Rep",
           priority: announcement.priority > 0 ? "high" : "normal",
+        });
+      });
+
+      // Process file uploads
+      files?.forEach((file: any) => {
+        activities.push({
+          id: file.id,
+          title: `New material: ${file.title}`,
+          time: this.formatRelativeTime(file.created_at),
+          type: "file",
+          unitId: file.unit_id,
+          unitName: file.units?.name,
+          author: file.users?.full_name || "Unknown",
+          priority: "normal",
         });
       });
 
@@ -458,39 +501,31 @@ export class HomeDataService {
           allVisibleUnits = units || [];
         }
       } else {
-        // For students, use the visibility utils with fallback
+        // For students, use class_enrollments to get their class, then get all units in that class
         try {
-          allVisibleUnits = await getVisibleUnits(userId);
+          // Get student's enrolled class
+          const { data: enrollment } = await supabase
+            .from("class_enrollments")
+            .select("class_id")
+            .eq("user_id", userId)
+            .eq("is_active", true)
+            .maybeSingle();
           
-          // If no units found via visibility, try direct enrollment check
-          if (allVisibleUnits.length === 0) {
-            const { data: directEnrollments } = await supabase
-              .from("unit_enrollments")
-              .select(`
-                unit_id,
-                units!unit_enrollments_unit_id_fkey (
-                  id, name, code, period_id
-                )
-              `)
-              .eq("user_id", userId);
-            
-            if (directEnrollments && directEnrollments.length > 0) {
-              allVisibleUnits = directEnrollments.map((e: any) => e.units).filter(Boolean);
-            }
+          if (enrollment?.class_id) {
+            // Get all active units in this class
+            const { data: units } = await supabase
+              .from("units")
+              .select("id, name, code, period_id")
+              .eq("class_id", enrollment.class_id)
+              .eq("is_active", true);
+
+            allVisibleUnits = units || [];
+          } else {
+            allVisibleUnits = [];
           }
         } catch (error) {
-          // Fallback to direct enrollment
-          const { data: directEnrollments } = await supabase
-            .from("unit_enrollments")
-            .select(`
-              unit_id,
-              units!unit_enrollments_unit_id_fkey (
-                id, name, code, period_id
-              )
-            `)
-            .eq("user_id", userId);
-          
-          allVisibleUnits = directEnrollments?.map((e: any) => e.units).filter(Boolean) || [];
+          console.error('[HomeEnrolledUnits] Error getting student class enrollment:', error);
+          allVisibleUnits = [];
         }
       }
 
