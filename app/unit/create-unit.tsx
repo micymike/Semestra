@@ -17,7 +17,7 @@ export default function CreateUnitScreen() {
     setIsSubmitting(true);
     
     try {
-        const isAdmin = user.email === 'mosesmichael878@gmail.com';
+        const isAdmin = user.email === 'mosesmichael878@gmail.com' || user.email === 'callhernonne@gmail.com';
         let classId: string | null = null;
 
         if (isAdmin) {
