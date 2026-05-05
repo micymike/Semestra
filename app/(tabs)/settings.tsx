@@ -176,8 +176,8 @@ export default function SettingsScreen() {
     }
   };
 
-  // Check if user is the super admin (Moses Michael)
-  const isSuperAdmin = user?.email?.toLowerCase() === 'mosesmichael878@gmail.com';
+  // Check if user is the super admin (Moses Michael or Nonnie)
+  const isSuperAdmin = user?.email?.toLowerCase() === 'mosesmichael878@gmail.com' || user?.email?.toLowerCase() === 'callhernonnie@gmail.com';
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [darkMode, setDarkMode] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
