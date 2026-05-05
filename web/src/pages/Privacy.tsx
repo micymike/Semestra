@@ -51,7 +51,7 @@ const ADDITIONAL_SECTIONS = [
   },
   {
     title: 'Account Deletion',
-    content: 'You can delete your account at any time through the mobile app settings or by contacting us directly. To delete via app: Go to Settings > Account > Delete Account. To delete via email: Send a request to mosesmichael878@gmail.com with "Delete Account" in the subject line. Upon deletion, all your personal data, uploaded documents, and AI conversations will be permanently removed within 30 days, except where required by law to retain certain information.',
+    content: 'You can delete your account at any time through the mobile app settings or by contacting us directly. To delete via app: Go to Settings > Account > Delete Account. To delete via email: Send a request to mosesmichael878@gmail.com or callhernonne@gmail.com with "Delete Account" in the subject line. Upon deletion, all your personal data, uploaded documents, and AI conversations will be permanently removed within 30 days, except where required by law to retain certain information.',
   },
 ]
 
