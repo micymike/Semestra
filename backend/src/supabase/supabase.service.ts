@@ -1,10 +1,67 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { createClient, SupabaseClient, AuthResponse } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
+
+export interface FileRecord {
+  id: string;
+  unit_id: string;
+  course_id: string;
+  uploader_id: string;
+  title: string;
+  description?: string;
+  file_url: string;
+  file_type: string;
+  file_size?: number;
+  category?: string;
+  tags?: string[];
+  public_id?: string;
+  processing_status?: string;
+  is_starred?: boolean;
+  created_at: string;
+  updated_at: string;
+  users?: {
+    full_name: string;
+  };
+  units?: {
+    name: string;
+  };
+}
+
+interface CreateFileRecordData {
+  id: string;
+  unitId: string;
+  uploaderId: string;
+  title: string;
+  description?: string;
+  fileUrl: string;
+  fileType: string;
+  fileSize?: number;
+  category?: string;
+  tags?: string[];
+  publicId?: string;
+  processingStatus?: string;
+}
+
+interface UpdateFileRecordData {
+  title?: string;
+  description?: string;
+  category?: string;
+  tags?: string[];
+}
+
+interface GetUnitFilesOptions {
+  page: number;
+  limit: number;
+  category?: string;
+  search?: string;
+  sortBy?: string;
+  sortOrder?: 'asc' | 'desc';
+}
 
 @Injectable()
 export class SupabaseService {
+  private readonly logger = new Logger(SupabaseService.name);
   private supabase: SupabaseClient;
 
   constructor(private configService: ConfigService) {
@@ -16,6 +73,291 @@ export class SupabaseService {
 
   getClient(): SupabaseClient {
     return this.supabase;
+  }
+
+  /**
+   * Get current user from auth token
+   */
+  async getCurrentUser(authHeader: string): Promise<any> {
+    try {
+      // Extract token from Bearer header
+      const token = authHeader.replace('Bearer ', '');
+      
+      const { data: { user }, error } = await this.supabase.auth.getUser(token);
+      
+      if (error || !user) {
+        throw new Error('Invalid authentication token');
+      }
+      
+      return user;
+    } catch (error) {
+      this.logger.error('Failed to get current user', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Check if user is enrolled in unit
+   */
+  async isUserEnrolledInUnit(userId: string, unitId: string): Promise<boolean> {
+    try {
+      const { data, error } = await this.supabase
+        .from('unit_enrollments')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('unit_id', unitId)
+        .single();
+      
+      if (error && error.code !== 'PGRST116') { // Not found error
+        throw error;
+      }
+      
+      return !!data;
+    } catch (error) {
+      this.logger.error('Failed to check unit enrollment', error);
+      return false;
+    }
+  }
+
+  /**
+   * Create file record in database
+   */
+  async createFileRecord(data: CreateFileRecordData): Promise<string> {
+    try {
+      const { error } = await this.supabase
+        .from('files')
+        .insert({
+          id: data.id,
+          unit_id: data.unitId,
+          course_id: await this.getCourseIdForUnit(data.unitId),
+          uploader_id: data.uploaderId,
+          title: data.title,
+          description: data.description,
+          file_url: data.fileUrl,
+          file_type: data.fileType,
+          file_size: data.fileSize,
+          category: data.category,
+          tags: data.tags,
+          public_id: data.publicId,
+          processing_status: data.processingStatus || 'pending',
+        });
+      
+      if (error) throw error;
+      return data.id;
+    } catch (error) {
+      this.logger.error('Failed to create file record', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get file record by ID
+   */
+  async getFileRecord(fileId: string): Promise<FileRecord | null> {
+    try {
+      const { data, error } = await this.supabase
+        .from('files')
+        .select('*')
+        .eq('id', fileId)
+        .single();
+      
+      if (error) {
+        if (error.code === 'PGRST116') return null; // Not found
+        throw error;
+      }
+      
+      return data;
+    } catch (error) {
+      this.logger.error('Failed to get file record', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get file record with unit and user info
+   */
+  async getFileRecordWithUnit(fileId: string): Promise<FileRecord | null> {
+    try {
+      const { data, error } = await this.supabase
+        .from('files')
+        .select(`
+          *,
+          users:uploader_id(full_name),
+          units:unit_id(name)
+        `)
+        .eq('id', fileId)
+        .single();
+      
+      if (error) {
+        if (error.code === 'PGRST116') return null; // Not found
+        throw error;
+      }
+      
+      return data;
+    } catch (error) {
+      this.logger.error('Failed to get file record with unit', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Update file record
+   */
+  async updateFileRecord(fileId: string, updates: UpdateFileRecordData): Promise<FileRecord> {
+    try {
+      const { data, error } = await this.supabase
+        .from('files')
+        .update({
+          title: updates.title,
+          description: updates.description,
+          category: updates.category,
+          tags: updates.tags,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', fileId)
+        .select()
+        .single();
+      
+      if (error) throw error;
+      return data;
+    } catch (error) {
+      this.logger.error('Failed to update file record', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Delete file record
+   */
+  async deleteFileRecord(fileId: string): Promise<void> {
+    try {
+      const { error } = await this.supabase
+        .from('files')
+        .delete()
+        .eq('id', fileId);
+      
+      if (error) throw error;
+    } catch (error) {
+      this.logger.error('Failed to delete file record', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Get unit files with pagination and filtering
+   */
+  async getUnitFiles(
+    unitId: string,
+    options: GetUnitFilesOptions,
+  ): Promise<{
+    files: FileRecord[];
+    total: number;
+    page: number;
+    totalPages: number;
+  }> {
+    try {
+      const page = options.page || 1;
+      const limit = Math.min(options.limit || 20, 50);
+      const offset = (page - 1) * limit;
+
+      let query = this.supabase
+        .from('files')
+        .select(`
+          *,
+          users:uploader_id(full_name),
+          units:unit_id(name)
+        `, { count: 'exact' })
+        .eq('unit_id', unitId);
+
+      // Apply filters
+      if (options.category && options.category !== 'ALL') {
+        query = query.eq('category', options.category);
+      }
+
+      if (options.search) {
+        query = query.or(`title.ilike.%${options.search}%,description.ilike.%${options.search}%`);
+      }
+
+      // Apply sorting
+      const sortField = options.sortBy || 'created_at';
+      const sortOrder = options.sortOrder || 'desc';
+      query = query.order(sortField, { ascending: sortOrder === 'asc' });
+
+      // Apply pagination
+      query = query.range(offset, offset + limit - 1);
+
+      const { data, error, count } = await query;
+
+      if (error) throw error;
+
+      const total = count || 0;
+      const totalPages = Math.ceil(total / limit);
+
+      return {
+        files: data || [],
+        total,
+        page,
+        totalPages,
+      };
+    } catch (error) {
+      this.logger.error('Failed to get unit files', error);
+      throw error;
+    }
+  }
+
+  /**
+   * Check if user can edit file
+   */
+  async canUserEditFile(userId: string, fileId: string): Promise<boolean> {
+    try {
+      const file = await this.getFileRecord(fileId);
+      if (!file) return false;
+
+      if (file.uploader_id === userId) return true;
+
+      // Check if user is class rep or lecturer for the unit
+      const { data, error } = await this.supabase
+        .from('unit_enrollments')
+        .select('role')
+        .eq('user_id', userId)
+        .eq('unit_id', file.unit_id)
+        .in('role', ['class_rep', 'lecturer'])
+        .single();
+
+      if (error && error.code !== 'PGRST116') throw error;
+
+      return !!data;
+    } catch (error) {
+      this.logger.error('Failed to check edit permissions', error);
+      return false;
+    }
+  }
+
+  /**
+   * Check if user can delete file
+   */
+  async canUserDeleteFile(userId: string, fileId: string): Promise<boolean> {
+    // Same logic as edit for now
+    return this.canUserEditFile(userId, fileId);
+  }
+
+  /**
+   * Get course ID for a unit
+   */
+  private async getCourseIdForUnit(unitId: string): Promise<string> {
+    try {
+      const { data, error } = await this.supabase
+        .from('units')
+        .select('course_id')
+        .eq('id', unitId)
+        .single();
+
+      if (error) throw error;
+      return data.course_id;
+    } catch (error) {
+      this.logger.error('Failed to get course ID for unit', error);
+      throw error;
+    }
   }
 
   async insertEmbedding(data: {

@@ -1,0 +1,515 @@
+import {
+  Controller,
+  Post,
+  Get,
+  Delete,
+  Body,
+  Param,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+  BadRequestException,
+  UnauthorizedException,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { R2Service, R2UploadOptions, R2UploadResult } from './r2.service';
+import { SupabaseService, FileRecord } from '../supabase/supabase.service';
+
+export interface UploadFileDto {
+  unitId: string;
+  fileName: string;
+  contentType: string;
+  description?: string;
+  category?: 'NOTES' | 'CATS' | 'ASSIGNMENTS' | 'PAST_PAPERS' | 'REFERENCES' | 'EXAM' | 'OTHER';
+  tags?: string[];
+}
+
+export interface GenerateUploadUrlDto extends UploadFileDto {}
+
+export interface UpdateFileDto {
+  title?: string;
+  description?: string;
+  category?: 'NOTES' | 'CATS' | 'ASSIGNMENTS' | 'PAST_PAPERS' | 'REFERENCES' | 'EXAM' | 'OTHER';
+  tags?: string[];
+}
+
+@Controller('storage')
+export class StorageController {
+  private readonly logger = new Logger(StorageController.name);
+
+  constructor(
+    private readonly r2Service: R2Service,
+    private readonly supabaseService: SupabaseService,
+  ) {}
+
+  /**
+   * Generate presigned URL for direct upload
+   */
+  @Post('generate-upload-url')
+  async generateUploadUrl(@Body() body: GenerateUploadUrlDto) {
+    try {
+      // Verify user authorization and unit enrollment
+      const authHeader = this.extractAuthHeader();
+      const user = await this.supabaseService.getCurrentUser(authHeader);
+      
+      if (!user) {
+        throw new UnauthorizedException('User not authenticated');
+      }
+
+      // Check if user is enrolled in the unit
+      const isEnrolled = await this.supabaseService.isUserEnrolledInUnit(
+        user.id,
+        body.unitId,
+      );
+
+      if (!isEnrolled) {
+        throw new UnauthorizedException('User not enrolled in this unit');
+      }
+
+      // Generate presigned URL
+      const options: R2UploadOptions = {
+        unitId: body.unitId,
+        fileName: body.fileName,
+        contentType: body.contentType,
+        metadata: {
+          uploaderId: user.id,
+          description: body.description || '',
+          category: body.category || 'OTHER',
+          tags: body.tags?.join(',') || '',
+        },
+      };
+
+      const result = await this.r2Service.generatePresignedUploadUrl(options);
+
+      // Create file record in database
+      const fileId = await this.supabaseService.createFileRecord({
+        id: result.fileId,
+        unitId: body.unitId,
+        uploaderId: user.id,
+        title: body.fileName,
+        description: body.description,
+        fileUrl: result.publicUrl,
+        fileType: this.getFileTypeFromContentType(body.contentType),
+        category: body.category,
+        tags: body.tags || [],
+        publicId: result.key, // Store R2 key as public_id for migration compatibility
+        processingStatus: 'pending',
+      });
+
+      this.logger.log(`Generated upload URL for file: ${fileId}`);
+
+      return {
+        success: true,
+        uploadUrl: result.uploadUrl,
+        publicUrl: result.publicUrl,
+        fileId: result.fileId,
+        key: result.key,
+      };
+    } catch (error) {
+      this.logger.error('Failed to generate upload URL', error);
+      throw new InternalServerErrorException(
+        `Failed to generate upload URL: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Direct file upload (for mobile apps)
+   */
+  @Post('upload')
+  @UseInterceptors(FileInterceptor('file'))
+  async uploadFile(
+    @UploadedFile() file: Express.Multer.File,
+    @Body() body: UploadFileDto,
+  ) {
+    try {
+      if (!file) {
+        throw new BadRequestException('No file provided');
+      }
+
+      // Verify user authorization and unit enrollment
+      const authHeader = this.extractAuthHeader();
+      const user = await this.supabaseService.getCurrentUser(authHeader);
+      
+      if (!user) {
+        throw new UnauthorizedException('User not authenticated');
+      }
+
+      // Check if user is enrolled in the unit
+      const isEnrolled = await this.supabaseService.isUserEnrolledInUnit(
+        user.id,
+        body.unitId,
+      );
+
+      if (!isEnrolled) {
+        throw new UnauthorizedException('User not enrolled in this unit');
+      }
+
+      // Upload to R2
+      const options: R2UploadOptions = {
+        unitId: body.unitId,
+        fileName: body.fileName,
+        contentType: body.contentType,
+        metadata: {
+          uploaderId: user.id,
+          description: body.description || '',
+          category: body.category || 'OTHER',
+          tags: body.tags?.join(',') || '',
+        },
+      };
+
+      const result = await this.r2Service.uploadFile(file.buffer, options);
+
+      // Create file record in database
+      const fileId = await this.supabaseService.createFileRecord({
+        id: result.fileId,
+        unitId: body.unitId,
+        uploaderId: user.id,
+        title: body.fileName,
+        description: body.description,
+        fileUrl: result.publicUrl,
+        fileType: this.getFileTypeFromContentType(body.contentType),
+        fileSize: file.size,
+        category: body.category,
+        tags: body.tags || [],
+        publicId: result.key, // Store R2 key as public_id for migration compatibility
+        processingStatus: 'completed',
+      });
+
+      this.logger.log(`File uploaded successfully: ${fileId}`);
+
+      return {
+        success: true,
+        fileId: result.fileId,
+        fileUrl: result.publicUrl,
+        publicUrl: result.publicUrl,
+        key: result.key,
+        etag: result.etag,
+      };
+    } catch (error) {
+      this.logger.error('Failed to upload file', error);
+      throw new InternalServerErrorException(
+        `Failed to upload file: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Get download URL for a file
+   */
+  @Get('download-url/:fileId')
+  async getDownloadUrl(@Param('fileId') fileId: string, @Query('fileUrl') fileUrl?: string) {
+    try {
+      // Verify user authorization
+      const authHeader = this.extractAuthHeader();
+      const user = await this.supabaseService.getCurrentUser(authHeader);
+      
+      if (!user) {
+        throw new UnauthorizedException('User not authenticated');
+      }
+
+      // Get file record
+      const fileRecord = await this.supabaseService.getFileRecord(fileId);
+      
+      if (!fileRecord) {
+        throw new BadRequestException('File not found');
+      }
+
+      // Check if user has access to this unit
+      const isEnrolled = await this.supabaseService.isUserEnrolledInUnit(
+        user.id,
+        fileRecord.unit_id,
+      );
+
+      if (!isEnrolled) {
+        throw new UnauthorizedException('Access denied');
+      }
+
+      // Extract key from file URL or public_id
+      const key = fileRecord.public_id || this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+      
+      // Generate presigned download URL
+      const downloadUrl = await this.r2Service.generatePresignedDownloadUrl(key);
+
+      return {
+        success: true,
+        downloadUrl,
+        fileId,
+        fileName: fileRecord.title,
+        fileType: fileRecord.file_type,
+        fileSize: fileRecord.file_size,
+      };
+    } catch (error) {
+      this.logger.error('Failed to get download URL', error);
+      throw new InternalServerErrorException(
+        `Failed to get download URL: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Get file information
+   */
+  @Get('file/:fileId')
+  async getFileInfo(@Param('fileId') fileId: string) {
+    try {
+      // Verify user authorization
+      const authHeader = this.extractAuthHeader();
+      const user = await this.supabaseService.getCurrentUser(authHeader);
+      
+      if (!user) {
+        throw new UnauthorizedException('User not authenticated');
+      }
+
+      // Get file record with unit info
+      const fileRecord = await this.supabaseService.getFileRecordWithUnit(fileId);
+      
+      if (!fileRecord) {
+        throw new BadRequestException('File not found');
+      }
+
+      // Check if user has access to this unit
+      const isEnrolled = await this.supabaseService.isUserEnrolledInUnit(
+        user.id,
+        fileRecord.unit_id,
+      );
+
+      if (!isEnrolled) {
+        throw new UnauthorizedException('Access denied');
+      }
+
+      // Get file metadata from R2
+      let r2Metadata = null;
+      try {
+        const key = fileRecord.public_id || this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+        r2Metadata = await this.r2Service.getFileMetadata(key);
+      } catch (error) {
+        this.logger.warn('Failed to get R2 metadata', error);
+      }
+
+      return {
+        success: true,
+        file: {
+          id: fileRecord.id,
+          title: fileRecord.title,
+          description: fileRecord.description,
+          fileUrl: fileRecord.file_url,
+          fileType: fileRecord.file_type,
+          fileSize: fileRecord.file_size || r2Metadata?.ContentLength,
+          category: fileRecord.category,
+          tags: fileRecord.tags,
+          processingStatus: fileRecord.processing_status,
+          createdAt: fileRecord.created_at,
+          updatedAt: fileRecord.updated_at,
+          uploader: {
+            id: fileRecord.uploader_id,
+            fullName: fileRecord.users?.full_name || 'Unknown',
+          },
+          unit: {
+            id: fileRecord.unit_id,
+            name: fileRecord.units?.name,
+          },
+          r2Metadata: {
+            lastModified: r2Metadata?.LastModified,
+            etag: r2Metadata?.ETag,
+            contentType: r2Metadata?.ContentType,
+          },
+        },
+      };
+    } catch (error) {
+      this.logger.error('Failed to get file info', error);
+      throw new InternalServerErrorException(
+        `Failed to get file info: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Update file metadata
+   */
+  @Post('file/:fileId/update')
+  async updateFile(@Param('fileId') fileId: string, @Body() body: UpdateFileDto) {
+    try {
+      // Verify user authorization
+      const authHeader = this.extractAuthHeader();
+      const user = await this.supabaseService.getCurrentUser(authHeader);
+      
+      if (!user) {
+        throw new UnauthorizedException('User not authenticated');
+      }
+
+      // Get file record
+      const fileRecord = await this.supabaseService.getFileRecord(fileId);
+      
+      if (!fileRecord) {
+        throw new BadRequestException('File not found');
+      }
+
+      // Check if user can edit this file
+      const canEdit = await this.supabaseService.canUserEditFile(user.id, fileId);
+      
+      if (!canEdit) {
+        throw new UnauthorizedException('Insufficient permissions to edit file');
+      }
+
+      // Update file record
+      const updatedFile = await this.supabaseService.updateFileRecord(fileId, body);
+
+      this.logger.log(`File updated: ${fileId}`);
+
+      return {
+        success: true,
+        file: updatedFile,
+      };
+    } catch (error) {
+      this.logger.error('Failed to update file', error);
+      throw new InternalServerErrorException(
+        `Failed to update file: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Delete file
+   */
+  @Delete('file/:fileId')
+  async deleteFile(@Param('fileId') fileId: string) {
+    try {
+      // Verify user authorization
+      const authHeader = this.extractAuthHeader();
+      const user = await this.supabaseService.getCurrentUser(authHeader);
+      
+      if (!user) {
+        throw new UnauthorizedException('User not authenticated');
+      }
+
+      // Get file record
+      const fileRecord = await this.supabaseService.getFileRecord(fileId);
+      
+      if (!fileRecord) {
+        throw new BadRequestException('File not found');
+      }
+
+      // Check if user can delete this file
+      const canDelete = await this.supabaseService.canUserDeleteFile(user.id, fileId);
+      
+      if (!canDelete) {
+        throw new UnauthorizedException('Insufficient permissions to delete file');
+      }
+
+      // Delete from R2
+      const key = fileRecord.public_id || this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+      await this.r2Service.deleteFile(key);
+
+      // Delete from database (cascades to embeddings)
+      await this.supabaseService.deleteFileRecord(fileId);
+
+      this.logger.log(`File deleted: ${fileId}`);
+
+      return {
+        success: true,
+        message: 'File deleted successfully',
+      };
+    } catch (error) {
+      this.logger.error('Failed to delete file', error);
+      throw new InternalServerErrorException(
+        `Failed to delete file: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * List unit files
+   */
+  @Get('unit/:unitId/files')
+  async getUnitFiles(
+    @Param('unitId') unitId: string,
+    @Query('page') page: number = 1,
+    @Query('limit') limit: number = 20,
+    @Query('category') category?: string,
+    @Query('search') search?: string,
+    @Query('sortBy') sortBy: string = 'created_at',
+    @Query('sortOrder') sortOrder: 'asc' | 'desc' = 'desc',
+  ) {
+    try {
+      // Verify user authorization
+      const authHeader = this.extractAuthHeader();
+      const user = await this.supabaseService.getCurrentUser(authHeader);
+      
+      if (!user) {
+        throw new UnauthorizedException('User not authenticated');
+      }
+
+      // Check if user is enrolled in the unit
+      const isEnrolled = await this.supabaseService.isUserEnrolledInUnit(user.id, unitId);
+
+      if (!isEnrolled) {
+        throw new UnauthorizedException('User not enrolled in this unit');
+      }
+
+      // Get files from database
+      const result = await this.supabaseService.getUnitFiles(unitId, {
+        page,
+        limit,
+        category,
+        search,
+        sortBy,
+        sortOrder,
+      });
+
+      return {
+        success: true,
+        ...result,
+      };
+    } catch (error) {
+      this.logger.error('Failed to get unit files', error);
+      throw new InternalServerErrorException(
+        `Failed to get unit files: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Check R2 bucket access
+   */
+  @Get('health')
+  async checkStorageHealth() {
+    try {
+      const isAccessible = await this.r2Service.checkBucketAccess();
+      const bucketInfo = this.r2Service.getBucketInfo();
+
+      return {
+        success: true,
+        accessible: isAccessible,
+        bucket: bucketInfo,
+      };
+    } catch (error) {
+      this.logger.error('Storage health check failed', error);
+      return {
+        success: false,
+        accessible: false,
+        error: error.message,
+      };
+    }
+  }
+
+  private extractAuthHeader(): string {
+    // In a real implementation, this would extract from request headers
+    // For now, we'll use a placeholder
+    return process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  }
+
+  private getFileTypeFromContentType(contentType: string): string {
+    if (contentType.startsWith('image/')) return 'IMAGE';
+    if (contentType.startsWith('video/')) return 'VIDEO';
+    if (contentType.startsWith('audio/')) return 'AUDIO';
+    if (contentType.includes('pdf')) return 'PDF';
+    if (contentType.includes('document') || contentType.includes('word')) return 'DOCUMENT';
+    if (contentType.includes('presentation') || contentType.includes('powerpoint')) return 'PRESENTATION';
+    if (contentType.includes('spreadsheet') || contentType.includes('excel')) return 'SPREADSHEET';
+    if (contentType.includes('text')) return 'TEXT';
+    return 'OTHER';
+  }
+}

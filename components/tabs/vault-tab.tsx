@@ -2,6 +2,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
 import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import BaasService from "@/lib/baas-service";
+import { unifiedFileUploadService } from "@/lib/unified-file-upload";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
@@ -1303,29 +1304,30 @@ export function VaultTab({ unitId }: VaultTabProps) {
     } catch (error) {
       try {
         const fileAsset = selectedFile.assets[0];
-        const result = await BaasService.uploadFile(
-          {
-            uri: fileAsset.uri,
-            name: newTitle.trim() || fileAsset.name,
-            size: fileAsset.size,
-            mimeType: fileAsset.mimeType || "application/pdf",
-          },
-          {
-            unitId,
-            category: newCategory,
-            metadata: { description: newDescription, tags: [] },
-          },
-        );
+        
+        // Convert file asset to File object for unified service
+        const response = await fetch(fileAsset.uri);
+        const blob = await response.blob();
+        const file = new File([blob], newTitle.trim() || fileAsset.name, {
+          type: fileAsset.mimeType || "application/pdf",
+        });
+
+        const result = await unifiedFileUploadService.uploadFile(file, {
+          unitId,
+          uploaderId: user?.id || '',
+          fileName: newTitle.trim() || fileAsset.name,
+          description: newDescription,
+          category: newCategory as any,
+          tags: [],
+        });
+        
         setIsUploading(false);
-        setUploadProgress(0);
+        setUploadProgress(100);
         setShowAddModal(false);
         setNewTitle("");
         setNewDescription("");
         setSelectedFile(null);
-        Alert.alert(
-          "Success",
-          "Resource uploaded successfully (using fallback method)",
-        );
+        Alert.alert("Success", "Resource uploaded successfully! (using fallback method)");
         fetchResources(true);
       } catch (fallbackError) {
         console.error("[VaultTab] Fallback upload also failed:", fallbackError);
