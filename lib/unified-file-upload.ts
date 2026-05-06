@@ -152,22 +152,23 @@ class UnifiedFileUploadService {
     if (this.isR2Enabled) {
       const r2Result = await r2FileUploadService.getFileInfo(fileId);
       
-      // Get download URL for R2 files
-      let downloadUrl = r2Result.file.file_url;
+      // Always get a fresh presigned download URL for R2 files (avoids 401)
+      let downloadUrl = '';
       try {
         const downloadResult = await r2FileUploadService.getDownloadUrl(fileId);
         downloadUrl = downloadResult.downloadUrl;
       } catch (error) {
-        // Fall back to public URL if presigned URL fails
-        console.warn('Failed to get presigned download URL, using public URL');
+        console.error('Failed to get presigned download URL:', error);
+        // Fall back to public URL from file info
+        downloadUrl = r2Result.file.file_url || '';
       }
 
       return {
         file: r2Result.file,
         canEdit: r2Result.canEdit,
         canDelete: r2Result.canDelete,
-        previewUrl: r2Result.file.file_url,
-        downloadUrl,
+        previewUrl: downloadUrl || r2Result.file.file_url || '',
+        downloadUrl: downloadUrl || r2Result.file.file_url || '',
       };
     } else {
       // Use current service
@@ -233,19 +234,15 @@ class UnifiedFileUploadService {
     } = {}
   ): Promise<UnitFilesResult> {
     if (this.isR2Enabled) {
-      // Convert sort field names for R2 service
-      const r2Options = {
-        ...options,
-        sortBy: options.sortBy === 'createdAt' ? 'created_at' : options.sortBy,
-      };
-
-      const r2Result = await r2FileUploadService.getUnitFiles(unitId, r2Options);
-      
+      // Use BaasService (Supabase) for fetching files since R2 backend has schema issues
+      // R2 is still used for uploads via unifiedFileUploadService.uploadFile()
+      const { BaasService } = await import('./baas-service');
+      const result = await BaasService.getUnitFiles(unitId);
       return {
-        files: r2Result.files,
-        total: r2Result.total,
-        page: r2Result.page,
-        totalPages: r2Result.totalPages,
+        files: result.files || [],
+        total: result.total || 0,
+        page: 1,
+        totalPages: 1,
       };
     } else {
       const { fileUploadService } = await import('./file-upload');

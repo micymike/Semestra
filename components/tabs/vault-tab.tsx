@@ -1136,6 +1136,16 @@ export function VaultTab({ unitId }: VaultTabProps) {
       
       onProgress?.(70);
 
+      // Get a fresh presigned download URL (fixes 401 errors)
+      let downloadUrl = uploadResult.secureUrl;
+      try {
+        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
+        const downloadResult = await r2FileUploadService.getDownloadUrl(uploadResult.fileId);
+        downloadUrl = downloadResult.downloadUrl;
+      } catch (urlError) {
+        console.warn('[VaultTab] Failed to get presigned URL, using default:', urlError);
+      }
+
       // Enhance with AI processing (non-blocking)
       enhanceUploadWithAI(
         {
@@ -1185,6 +1195,35 @@ export function VaultTab({ unitId }: VaultTabProps) {
         console.error("[VaultTab] Legacy embedding trigger failed:", embedError);
       });
 
+      // Save file metadata to Supabase files table (so BaasService can find it)
+      try {
+        const { error: dbError } = await supabase
+          .from('files')
+          .insert({
+            id: uploadResult.fileId,
+            unit_id: options.unitId,
+            uploader_id: user!.id,
+            title: options.fileName,
+            description: newDescription || '',
+            file_url: downloadUrl || uploadResult.secureUrl,
+            file_type: (options.fileType || 'application/pdf').split('/')[1] || 'pdf',
+            file_size: options.fileSize || 0,
+            category: newCategory,
+            is_starred: false,
+            is_pinned: false,
+            processing_status: 'pending',
+            public_id: uploadResult.publicId,
+          });
+        
+        if (dbError) {
+          console.error("[VaultTab] Failed to save file metadata to DB:", dbError);
+        } else {
+          console.log("[VaultTab] File metadata saved to Supabase");
+        }
+      } catch (dbError) {
+        console.error("[VaultTab] Error saving file metadata:", dbError);
+      }
+
       // Get unit data to extract class_id for notification
       const { data: unitData } = await supabase
         .from('units')
@@ -1219,7 +1258,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
             pinned: false,
             pin_type: "everyone" as "everyone" | "me",
             cached: false,
-            downloadUrl: uploadResult.secureUrl,
+            downloadUrl: downloadUrl || uploadResult.secureUrl,
             uploaderName: "You",
             public_id: uploadResult.publicId,
             processingStatus: undefined,
@@ -1256,20 +1295,46 @@ export function VaultTab({ unitId }: VaultTabProps) {
       return;
     }
 
-    // Check if user is enrolled in this unit (class reps only)
+    // Check if user is enrolled in the class that this unit belongs to
     try {
-      const { InviteCodeService } = await import('@/lib/invite-code-service');
-      const userEnrollments = await InviteCodeService.getUserClassEnrollments(user?.id || '');
-      
-      const isEnrolledInUnit = userEnrollments.some(enrollment => enrollment.class_id === unitId);
-      
-      if (!isEnrolledInUnit) {
-        Alert.alert("Access Denied", "You are not enrolled in this unit. Please contact your class representative.");
+      // Get the unit's class_id
+      const { data: unitData, error: unitError } = await supabase
+        .from('units')
+        .select('class_id')
+        .eq('id', unitId)
+        .single();
+
+      if (unitError || !unitData?.class_id) {
+        console.error('[VaultTab] Unit not found or no class_id:', unitError);
+        Alert.alert("Error", "Unit not found or not associated with a class.");
+        return;
+      }
+
+      const classId = unitData.class_id;
+
+      // Check if user is enrolled in that class
+      const { data: enrollmentData, error: enrollmentError } = await supabase
+        .from('class_enrollments')
+        .select('class_id')
+        .eq('user_id', user!.id)
+        .eq('class_id', classId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (enrollmentError) {
+        console.error('[VaultTab] Enrollment check error:', enrollmentError);
+        Alert.alert("Error", "Could not verify enrollment. Please try again.");
+        return;
+      }
+
+      if (!enrollmentData) {
+        Alert.alert("Access Denied", "You are not enrolled in this class. Please contact your class representative.");
         return;
       }
     } catch (error) {
       console.error('[VaultTab] Enrollment check failed:', error);
-      // Continue anyway for now, but log the error
+      Alert.alert("Error", "Failed to verify enrollment.");
+      return;
     }
 
     setIsUploading(true);
@@ -1439,22 +1504,43 @@ export function VaultTab({ unitId }: VaultTabProps) {
     );
   };
 
-  const handleOpenFile = (resource: ResourceItem) => {
-    if (!resource.downloadUrl) {
+  const handleOpenFile = async (resource: ResourceItem) => {
+    if (!resource.downloadUrl && !resource.id) {
       Alert.alert("Error", "File URL is not available.");
+      return;
+    }
+
+    let urlToOpen = resource.downloadUrl || '';
+
+    // Always fetch a fresh presigned URL to avoid 401 errors
+    if (resource.id) {
+      try {
+        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
+        const downloadResult = await r2FileUploadService.getDownloadUrl(resource.id);
+        if (downloadResult.downloadUrl) {
+          urlToOpen = downloadResult.downloadUrl;
+        }
+      } catch (error) {
+        console.warn('[VaultTab] Failed to get fresh download URL:', error);
+        // Continue with existing URL if available
+      }
+    }
+
+    if (!urlToOpen) {
+      Alert.alert("Error", "Could not get file URL.");
       return;
     }
 
     const isPdf =
       resource.title.toLowerCase().endsWith(".pdf") ||
-      resource.downloadUrl.toLowerCase().includes(".pdf");
+      urlToOpen.toLowerCase().includes(".pdf");
 
     if (isPdf) {
-      setPdfUrl(resource.downloadUrl);
+      setPdfUrl(urlToOpen);
       setPdfTitle(resource.title);
       setShowPdfViewer(true);
     } else {
-      Linking.openURL(resource.downloadUrl).catch(() =>
+      Linking.openURL(urlToOpen).catch(() =>
         Alert.alert("Error", "Could not open file."),
       );
     }

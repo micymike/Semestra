@@ -133,26 +133,29 @@ class R2FileUploadService {
       
       // Handle React Native File URI vs web File
       if (typeof file === 'string') {
-        // React Native File URI - use RN file format
-        formData.append('file', {
+        // React Native File URI - proper format for React Native FormData
+        const fileObj = {
           uri: file,
+          type: options.contentType || 'application/octet-stream',
           name: options.fileName,
-          type: options.contentType,
-        } as any);
+        };
+        formData.append('file', fileObj as any);
       } else if ((file as any)?.uri) {
         // React Native File object with uri
-        formData.append('file', {
+        const fileObj = {
           uri: (file as any).uri,
+          type: options.contentType || 'application/octet-stream',
           name: options.fileName,
-          type: options.contentType,
-        } as any);
+        };
+        formData.append('file', fileObj as any);
       } else {
         // Web File - append directly
-        formData.append('file', file as File, options.fileName);
+        formData.append('file', file as File);
       }
+      
       formData.append('unitId', options.unitId);
       formData.append('fileName', options.fileName);
-      formData.append('contentType', options.contentType);
+      formData.append('contentType', options.contentType || 'application/octet-stream');
       
       if (options.description) {
         formData.append('description', options.description);
@@ -162,8 +165,9 @@ class R2FileUploadService {
         formData.append('category', options.category);
       }
       
-      if (options.tags) {
-        formData.append('tags', JSON.stringify(options.tags));
+      if (options.tags && Array.isArray(options.tags) && options.tags.length > 0) {
+        // Send tags as comma-separated string for backend to parse
+        formData.append('tags', options.tags.join(','));
       }
 
       const headers = await this.getAuthHeaders('');
