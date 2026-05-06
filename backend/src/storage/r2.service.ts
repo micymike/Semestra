@@ -48,9 +48,9 @@ export class R2Service {
     this.publicUrl = `https://pub-${publicAccountId}.r2.dev`;
   }
 
-  /**
-   * Upload file to R2 storage
-   */
+   /**
+    * Upload file to R2 storage
+    */
   async uploadFile(
     buffer: Buffer,
     options: R2UploadOptions,
@@ -63,6 +63,7 @@ export class R2Service {
         Key: key,
         Body: buffer,
         ContentType: options.contentType,
+        ACL: 'public-read',
         Metadata: {
           unitId: options.unitId,
           originalName: options.fileName,
@@ -89,8 +90,8 @@ export class R2Service {
   }
 
   /**
-   * Generate presigned URL for direct upload
-   */
+    * Generate presigned URL for direct upload
+    */
   async generatePresignedUploadUrl(
     options: R2UploadOptions,
     expiresIn: number = 3600,
@@ -102,6 +103,7 @@ export class R2Service {
         Bucket: this.bucketName,
         Key: key,
         ContentType: options.contentType,
+        ACL: 'public-read',
         Metadata: {
           unitId: options.unitId,
           originalName: options.fileName,
