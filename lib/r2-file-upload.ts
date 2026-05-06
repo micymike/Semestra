@@ -133,22 +133,23 @@ class R2FileUploadService {
       
       // Handle React Native File URI vs web File
       if (typeof file === 'string') {
-  formData.append('file', {
-    uri: file,
-    name: options.fileName,
-    type: options.contentType,
-  } as any);
-
-} else if ((file as any)?.uri) {
-  formData.append('file', {
-    uri: (file as any).uri,
-    name: options.fileName,
-    type: options.contentType,
-  } as any);
-
-} else {
-  formData.append('file', file as File);
-}
+        // React Native File URI - use RN file format
+        formData.append('file', {
+          uri: file,
+          name: options.fileName,
+          type: options.contentType,
+        } as any);
+      } else if ((file as any)?.uri) {
+        // React Native File object with uri
+        formData.append('file', {
+          uri: (file as any).uri,
+          name: options.fileName,
+          type: options.contentType,
+        } as any);
+      } else {
+        // Web File - append directly
+        formData.append('file', file as File, options.fileName);
+      }
       formData.append('unitId', options.unitId);
       formData.append('fileName', options.fileName);
       formData.append('contentType', options.contentType);
