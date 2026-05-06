@@ -1255,6 +1255,23 @@ export function VaultTab({ unitId }: VaultTabProps) {
       Alert.alert("Error", "Please provide a title");
       return;
     }
+
+    // Check if user is enrolled in this unit (class reps only)
+    try {
+      const { InviteCodeService } = await import('@/lib/invite-code-service');
+      const userEnrollments = await InviteCodeService.getUserClassEnrollments(user?.id || '');
+      
+      const isEnrolledInUnit = userEnrollments.some(enrollment => enrollment.class_id === unitId);
+      
+      if (!isEnrolledInUnit) {
+        Alert.alert("Access Denied", "You are not enrolled in this unit. Please contact your class representative.");
+        return;
+      }
+    } catch (error) {
+      console.error('[VaultTab] Enrollment check failed:', error);
+      // Continue anyway for now, but log the error
+    }
+
     setIsUploading(true);
     setUploadProgress(0);
     try {
