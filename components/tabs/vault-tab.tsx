@@ -936,7 +936,12 @@ export function VaultTab({ unitId }: VaultTabProps) {
     async (isSilent = false) => {
       if (!isSilent) setLoading(true);
       try {
-        const result = await BaasService.getUnitFiles(unitId);
+        const result = await unifiedFileUploadService.getUnitFiles(unitId, user?.id || '', {
+          page: 1,
+          limit: 100,
+          sortBy: 'createdAt',
+          sortOrder: 'desc',
+        });
         if (!result.files || result.files.length === 0) {
           setResources([]);
           return;
@@ -953,7 +958,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           starred: f.is_starred || false,
           cached: false,
           downloadUrl: f.file_url,
-          uploaderName: f.uploader?.full_name || "Class Rep",
+          uploaderName: f.users?.full_name || "Class Rep",
           processingStatus: f.processing_status,
           public_id: f.public_id,
           pinned: f.is_pinned || false,
@@ -962,12 +967,41 @@ export function VaultTab({ unitId }: VaultTabProps) {
         await storage.saveData(`VAULT_${unitId}`, mapped);
       } catch (error) {
         console.error("[VaultTab] Error fetching resources:", error);
+        // Fallback to BaasService if unified service fails
+        try {
+          const fallbackResult = await BaasService.getUnitFiles(unitId);
+          if (!fallbackResult.files || fallbackResult.files.length === 0) {
+            setResources([]);
+            return;
+          }
+          const mapped: ResourceItem[] = fallbackResult.files.map((f: any) => ({
+            id: f.id,
+            title: f.title,
+            description: f.description || "",
+            category: f.category as ResourceItem["category"],
+            size: f.file_size
+              ? `${(f.file_size / (1024 * 1024)).toFixed(1)} MB`
+              : "0 KB",
+            uploadDate: formatDate(f.created_at),
+            starred: f.is_starred || false,
+            cached: false,
+            downloadUrl: f.file_url,
+            uploaderName: f.uploader?.full_name || "Class Rep",
+            processingStatus: f.processing_status,
+            public_id: f.public_id,
+            pinned: f.is_pinned || false,
+          }));
+          setResources(mapped);
+          await storage.saveData(`VAULT_${unitId}`, mapped);
+        } catch (fallbackError) {
+          console.error("[VaultTab] Fallback fetch also failed:", fallbackError);
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [unitId],
+    [unitId, user?.id],
   );
 
   useEffect(() => {
@@ -1087,82 +1121,27 @@ export function VaultTab({ unitId }: VaultTabProps) {
   ) => {
     try {
       onProgress?.(10);
-      const tokenResponse = await fetch(
-        "https://xhwpzcqgjfhimxhozzxj.supabase.co/functions/v1/create-upload-url",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhod3B6Y3FnamZoaW14aG96enhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzExNDQwNzAsImV4cCI6MjA4NjcyMDA3MH0.U6S4n5XDPjh8n3dkWCBTTV6IwH_ttyZlEyQLLJ5sMSg`,
-            ...(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY && {
-              apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-            }),
-          },
-          body: JSON.stringify({
-            fileName: options.fileName,
-            unitId: options.unitId,
-            fileSize: options.fileSize,
-            contentType: options.fileType || "application/octet-stream",
-          }),
-        },
-      );
-      if (!tokenResponse.ok)
-        throw new Error(`Failed to get upload URL: ${tokenResponse.status}`);
-      const { uploadUrl, path, publicUrl } = await tokenResponse.json();
+      
       onProgress?.(30);
-
-      const fileResponse = await fetch(fileUri);
-      const blob = await fileResponse.blob();
-      const uploadResponse = await fetch(uploadUrl, {
-        method: "PUT",
-        body: blob,
-        headers: {
-          "Content-Type": options.fileType || "application/octet-stream",
-        },
-      });
-      if (!uploadResponse.ok)
-        throw new Error(`Upload failed: ${uploadResponse.status}`);
-      onProgress?.(60);
-
-      const insertData = {
-        id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        unit_id: options.unitId,
-        course_id: null,
-        uploader_id: user!.id,
-        title: options.fileName,
+      
+      // Use unified service for upload with file URI directly
+      const uploadResult = await unifiedFileUploadService.uploadFile(fileUri as any, {
+        unitId: options.unitId,
+        uploaderId: user!.id,
+        fileName: options.fileName,
         description: newDescription,
-        file_url: publicUrl,
-        file_type: options.fileType?.toUpperCase() || "PDF",
-        file_size: options.fileSize,
-        category: newCategory,
+        category: newCategory as any,
         tags: [],
-        public_id: path,
-        processing_status: "completed",
-        is_starred: false,
-      };
-
-      if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
-        throw new Error(
-          "EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY environment variable is required",
-        );
-      }
-      const serviceRoleClient = createClient(
-        process.env.EXPO_PUBLIC_SUPABASE_URL!,
-        process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
-      );
-      const { error } = await serviceRoleClient
-        .from("files")
-        .insert(insertData);
-      if (error) throw error;
-
-      onProgress?.(90);
+      });
+      
+      onProgress?.(70);
 
       // Enhance with AI processing (non-blocking)
       enhanceUploadWithAI(
         {
-          fileId: insertData.id,
+          fileId: uploadResult.fileId,
           fileName: options.fileName,
-          fileUrl: publicUrl,
+          fileUrl: uploadResult.secureUrl,
           unitId: options.unitId,
           mimeType: options.fileType || 'application/pdf',
         },
@@ -1171,7 +1150,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
         }
       ).then((result) => {
         if (result.aiProcessing) {
-          console.log('[VaultTab] AI processing started for file:', insertData.id);
+          console.log('[VaultTab] AI processing started for file:', uploadResult.fileId);
         } else {
           console.log('[VaultTab] AI processing skipped:', result.message);
         }
@@ -1190,9 +1169,9 @@ export function VaultTab({ unitId }: VaultTabProps) {
             "apikey": process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
           },
           body: JSON.stringify({
-            fileId: insertData.id,
+            fileId: uploadResult.fileId,
             fileName: options.fileName,
-            fileUrl: publicUrl,
+            fileUrl: uploadResult.secureUrl,
             unitId: options.unitId,
             text: newDescription || "",
           }),
@@ -1229,7 +1208,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
       setResources((prev) => {
         const newResources = [
           {
-            id: insertData.id,
+            id: uploadResult.fileId,
             title: options.fileName,
             description: newDescription || "",
             category: newCategory,
@@ -1240,9 +1219,9 @@ export function VaultTab({ unitId }: VaultTabProps) {
             pinned: false,
             pin_type: "everyone" as "everyone" | "me",
             cached: false,
-            downloadUrl: publicUrl,
+            downloadUrl: uploadResult.secureUrl,
             uploaderName: "You",
-            public_id: path,
+            public_id: uploadResult.publicId,
             processingStatus: undefined,
           },
           ...prev,
@@ -1252,7 +1231,11 @@ export function VaultTab({ unitId }: VaultTabProps) {
       });
 
       onProgress?.(100);
-      return { path, publicUrl, error: undefined };
+      return { 
+        path: uploadResult.publicId, 
+        publicUrl: uploadResult.secureUrl, 
+        error: undefined 
+      };
     } catch (err) {
       console.error("[VaultTab] Fast upload failed:", err);
       return {

@@ -102,7 +102,7 @@ class UnifiedFileUploadService {
   }
 
   // Upload file - routes to appropriate service
-  async uploadFile(file: File | Buffer, options: UploadOptions): Promise<UploadResult> {
+  async uploadFile(file: File | Buffer | string, options: UploadOptions): Promise<UploadResult> {
     if (this.isR2Enabled) {
       // Handle R2 upload
       const r2Options = {
@@ -113,7 +113,7 @@ class UnifiedFileUploadService {
         category: options.category as FileCategory,
         tags: options.tags,
       };
-      const r2Result = await r2FileUploadService.uploadFile(file as File, r2Options);
+      const r2Result = await r2FileUploadService.uploadFile(file as any, r2Options);
 
       // Convert R2 result to expected format
       return {
@@ -121,9 +121,9 @@ class UnifiedFileUploadService {
         secureUrl: r2Result.publicUrl,
         publicId: r2Result.key,
         fileType: r2FileUploadService.getFileTypeFromMimeType(
-          (file as File).type || 'application/octet-stream'
+          typeof file === 'string' ? 'application/octet-stream' : (file as File).type || 'application/octet-stream'
         ),
-        fileSize: (file as File).size || 0,
+        fileSize: typeof file === 'string' ? 0 : (file as File).size || 0,
         previewUrl: r2Result.publicUrl, // R2 public URLs serve as preview URLs
       };
     } else {
