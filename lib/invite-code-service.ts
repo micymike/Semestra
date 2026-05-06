@@ -186,12 +186,13 @@ export class InviteCodeService {
 
   
   static async getUserClassEnrollments(userId: string): Promise<{
-  id: string;
-  code: string;
-  name: string;
-  course_name: string;
-  faculty?: string;
-} | null> {
+    id: string;
+    code: string;
+    name: string;
+    course_name: string;
+    faculty?: string;
+    class_id: string;
+  } | null> {
     try {
       const { data, error } = await supabase
         .from('class_enrollments')
@@ -201,7 +202,8 @@ export class InviteCodeService {
             code,
             name,
             course_name,
-            faculty
+            faculty,
+            class_id
           )
         `)
         .eq('user_id', userId)

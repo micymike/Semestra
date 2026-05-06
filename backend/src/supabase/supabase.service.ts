@@ -97,16 +97,52 @@ export class SupabaseService {
   }
 
   /**
-   * Check if user is enrolled in unit (class reps only)
+   * Check if user can upload to unit
+   * Class reps can upload to any unit, others must be enrolled in the class
    */
   async isUserEnrolledInUnit(userId: string, unitId: string): Promise<boolean> {
     try {
-      // Check class_enrollments table (for class reps)
+      // Get user's role
+      const { data: userData, error: userError } = await this.supabase
+        .from('users')
+        .select('role')
+        .eq('id', userId)
+        .single();
+
+      if (userError) {
+        this.logger.error('User role check error:', userError);
+        return false;
+      }
+
+      // Class reps can upload to any unit
+      if (userData?.role === 'class_rep') {
+        this.logger.log(`User ${userId} is class_rep - allowing upload to any unit ${unitId}`);
+        return true;
+      }
+
+      // For other roles, check if enrolled in the class that contains the unit
+      const { data: unit, error: unitError } = await this.supabase
+        .from('units')
+        .select('class_id')
+        .eq('id', unitId)
+        .single();
+
+      if (unitError) {
+        this.logger.error('Unit lookup error:', unitError);
+        return false;
+      }
+
+      if (!unit) {
+        this.logger.warn(`Unit ${unitId} not found`);
+        return false;
+      }
+
+      // Check if user is enrolled in that class
       const { data: classEnrollment, error: classError } = await this.supabase
         .from('class_enrollments')
         .select('class_id, is_active')
         .eq('user_id', userId)
-        .eq('class_id', unitId)
+        .eq('class_id', unit.class_id)
         .eq('is_active', true)
         .single();
 
@@ -115,11 +151,11 @@ export class SupabaseService {
       }
 
       if (classEnrollment) {
-        this.logger.log(`User ${userId} enrolled in unit ${unitId} via class_enrollments`);
+        this.logger.log(`User ${userId} enrolled in class ${unit.class_id} for unit ${unitId}`);
         return true;
       }
 
-      this.logger.warn(`User ${userId} not enrolled in unit ${unitId} via class_enrollments`);
+      this.logger.warn(`User ${userId} not enrolled in class ${unit.class_id} for unit ${unitId}`);
       return false;
       
     } catch (error) {
