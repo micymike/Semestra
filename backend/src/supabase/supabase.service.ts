@@ -97,22 +97,31 @@ export class SupabaseService {
   }
 
   /**
-   * Check if user is enrolled in unit
+   * Check if user is enrolled in unit (class reps only)
    */
   async isUserEnrolledInUnit(userId: string, unitId: string): Promise<boolean> {
     try {
-      const { data, error } = await this.supabase
-        .from('unit_enrollments')
-        .select('id')
+      // Check class_enrollments table (for class reps)
+      const { data: classEnrollment, error: classError } = await this.supabase
+        .from('class_enrollments')
+        .select('class_id, is_active')
         .eq('user_id', userId)
-        .eq('unit_id', unitId)
+        .eq('class_id', unitId)
+        .eq('is_active', true)
         .single();
-      
-      if (error && error.code !== 'PGRST116') { // Not found error
-        throw error;
+
+      if (classError) {
+        this.logger.error('Class enrollment check error:', classError);
       }
+
+      if (classEnrollment) {
+        this.logger.log(`User ${userId} enrolled in unit ${unitId} via class_enrollments`);
+        return true;
+      }
+
+      this.logger.warn(`User ${userId} not enrolled in unit ${unitId} via class_enrollments`);
+      return false;
       
-      return !!data;
     } catch (error) {
       this.logger.error('Failed to check unit enrollment', error);
       return false;
