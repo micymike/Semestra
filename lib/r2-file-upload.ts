@@ -1,0 +1,365 @@
+// R2 File Upload Service for Semestra
+// Handles secure file uploads to Cloudflare R2 through backend API
+
+import { createClient } from '@supabase/supabase-js';
+
+const supabase = createClient(
+  process.env.EXPO_PUBLIC_SUPABASE_URL!,
+  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!
+);
+
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3001';
+
+// Common category types for both services
+export type FileCategory = 
+  | 'NOTES' 
+  | 'CATS' 
+  | 'ASSIGNMENTS' 
+  | 'PAST_PAPERS' 
+  | 'REFERENCES' 
+  | 'EXAM' 
+  | 'OTHER' 
+  | 'ASSIGNMENT' 
+  | 'SLIDES';
+
+interface R2UploadOptions {
+  unitId: string;
+  fileName: string;
+  contentType: string;
+  description?: string;
+  category?: FileCategory;
+  tags?: string[];
+}
+
+interface R2UploadResult {
+  fileId: string;
+  fileUrl: string;
+  publicUrl: string;
+  key: string;
+  etag?: string;
+}
+
+interface R2FileInfo {
+  id: string;
+  unit_id: string;
+  uploader_id: string;
+  title: string;
+  description?: string;
+  file_url: string;
+  file_type: string;
+  file_size?: number;
+  category?: FileCategory;
+  tags?: string[];
+  processing_status?: string;
+  created_at: string;
+  updated_at: string;
+  users?: {
+    full_name: string;
+  };
+  units?: {
+    name: string;
+  };
+}
+
+class R2FileUploadService {
+  private async getAuthHeaders(): Promise<Record<string, string>> {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    
+    return {
+      'Content-Type': 'application/json',
+      'Authorization': token ? `Bearer ${token}` : '',
+    };
+  }
+
+  // Generate presigned upload URL for client-side uploads
+  async generateUploadUrl(options: R2UploadOptions): Promise<{
+    uploadUrl: string;
+    publicUrl: string;
+    fileId: string;
+    key: string;
+  }> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/storage/generate-upload-url`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(options),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to generate upload URL');
+      }
+
+      const result = await response.json();
+      return {
+        uploadUrl: result.uploadUrl,
+        publicUrl: result.publicUrl,
+        fileId: result.fileId,
+        key: result.key,
+      };
+    } catch (error) {
+      console.error('Failed to generate R2 upload URL:', error);
+      throw new Error('Unable to generate upload URL');
+    }
+  }
+
+  // Handle direct file upload (for mobile app or large files)
+  async uploadFile(
+    file: File | Blob,
+    options: R2UploadOptions
+  ): Promise<R2UploadResult> {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('unitId', options.unitId);
+      formData.append('fileName', options.fileName);
+      formData.append('contentType', options.contentType);
+      
+      if (options.description) {
+        formData.append('description', options.description);
+      }
+      
+      if (options.category) {
+        formData.append('category', options.category);
+      }
+      
+      if (options.tags) {
+        formData.append('tags', JSON.stringify(options.tags));
+      }
+
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+
+      const response = await fetch(`${BACKEND_URL}/storage/upload`, {
+        method: 'POST',
+        headers: {
+          'Authorization': token ? `Bearer ${token}` : '',
+        },
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to upload file');
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error('R2 file upload failed:', error);
+      throw new Error('Failed to upload file');
+    }
+  }
+
+  // Get file information and metadata
+  async getFileInfo(fileId: string): Promise<{
+    file: R2FileInfo;
+    canEdit: boolean;
+    canDelete: boolean;
+    downloadUrl?: string;
+  }> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/storage/file/${fileId}`, {
+        method: 'GET',
+        headers,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to get file information');
+      }
+
+      const result = await response.json();
+      return result;
+    } catch (error) {
+      console.error('Failed to get R2 file info:', error);
+      throw new Error('Unable to retrieve file information');
+    }
+  }
+
+  // Get download URL for a file
+  async getDownloadUrl(fileId: string): Promise<{
+    downloadUrl: string;
+    fileName: string;
+    fileSize?: number;
+  }> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/storage/download-url/${fileId}`, {
+        method: 'GET',
+        headers,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to get download URL');
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error('Failed to get R2 download URL:', error);
+      throw new Error('Unable to retrieve download URL');
+    }
+  }
+
+  // Update file metadata
+  async updateFileMetadata(
+    fileId: string,
+    updates: {
+      title?: string;
+      description?: string;
+      category?: 'NOTES' | 'CATS' | 'ASSIGNMENTS' | 'PAST_PAPERS' | 'REFERENCES' | 'EXAM' | 'OTHER';
+      tags?: string[];
+    }
+  ): Promise<void> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/storage/file/${fileId}/update`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(updates),
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to update file metadata');
+      }
+    } catch (error) {
+      console.error('Failed to update R2 file metadata:', error);
+      throw new Error('Unable to update file');
+    }
+  }
+
+  // Delete file
+  async deleteFile(fileId: string): Promise<void> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/storage/file/${fileId}`, {
+        method: 'DELETE',
+        headers,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to delete file');
+      }
+    } catch (error) {
+      console.error('Failed to delete R2 file:', error);
+      throw new Error('Unable to delete file');
+    }
+  }
+
+  // Get unit files with pagination and filtering
+  async getUnitFiles(
+    unitId: string,
+    options: {
+      page?: number;
+      limit?: number;
+      category?: string;
+      search?: string;
+      sortBy?: string;
+      sortOrder?: 'asc' | 'desc';
+    } = {}
+  ): Promise<{
+    files: R2FileInfo[];
+    total: number;
+    page: number;
+    totalPages: number;
+  }> {
+    try {
+      const params = new URLSearchParams({
+        page: (options.page || 1).toString(),
+        limit: Math.min(options.limit || 20, 50).toString(),
+      });
+
+      if (options.category && options.category !== 'ALL') {
+        params.append('category', options.category);
+      }
+
+      if (options.search) {
+        params.append('search', options.search);
+      }
+
+      if (options.sortBy) {
+        params.append('sortBy', options.sortBy);
+      }
+
+      if (options.sortOrder) {
+        params.append('sortOrder', options.sortOrder);
+      }
+
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/storage/unit/${unitId}/files?${params}`, {
+        method: 'GET',
+        headers,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to get unit files');
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error('Failed to get R2 unit files:', error);
+      throw new Error('Unable to retrieve files');
+    }
+  }
+
+  // Check storage health
+  async checkStorageHealth(): Promise<{
+    accessible: boolean;
+    bucket: {
+      name: string;
+      publicUrl: string;
+      endpoint: string;
+    };
+  }> {
+    try {
+      const headers = await this.getAuthHeaders();
+      const response = await fetch(`${BACKEND_URL}/storage/health`, {
+        method: 'GET',
+        headers,
+      });
+
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to check storage health');
+      }
+
+      return await response.json();
+    } catch (error) {
+      console.error('Failed to check R2 storage health:', error);
+      throw new Error('Unable to check storage health');
+    }
+  }
+
+  // Helper method to determine file type from MIME type
+  getFileTypeFromMimeType(mimeType: string): string {
+    if (mimeType.startsWith('image/')) return 'IMAGE';
+    if (mimeType.startsWith('video/')) return 'VIDEO';
+    if (mimeType.startsWith('audio/')) return 'AUDIO';
+    if (mimeType.includes('pdf')) return 'PDF';
+    if (mimeType.includes('document') || mimeType.includes('word')) return 'DOCUMENT';
+    if (mimeType.includes('spreadsheet') || mimeType.includes('excel')) return 'SPREADSHEET';
+    if (mimeType.includes('presentation') || mimeType.includes('powerpoint')) return 'PRESENTATION';
+    if (mimeType.includes('text')) return 'TEXT';
+    return 'OTHER';
+  }
+
+  // Helper method to format file size
+  formatFileSize(bytes: number): string {
+    if (bytes === 0) return '0 Bytes';
+    
+    const k = 1024;
+    const sizes = ['Bytes', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+  }
+}
+
+// Singleton instance
+export const r2FileUploadService = new R2FileUploadService();
