@@ -1,14 +1,9 @@
 // R2 File Upload Service for Semestra
 // Handles secure file uploads to Cloudflare R2 through backend API
 
-import { createClient } from '@supabase/supabase-js';
+import { supabase, SupabaseHelper } from './supabase-client';
 
-const supabase = createClient(
-  process.env.EXPO_PUBLIC_SUPABASE_URL!,
-  process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!
-);
-
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3001';
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 // Common category types for both services
 export type FileCategory = 
@@ -62,14 +57,36 @@ interface R2FileInfo {
 }
 
 class R2FileUploadService {
-  private async getAuthHeaders(): Promise<Record<string, string>> {
-    const { data: { session } } = await supabase.auth.getSession();
-    const token = session?.access_token;
+  // Helper method to get authentication headers
+  private async getAuthHeaders(contentType?: string): Promise<Record<string, string>> {
+    const user = await SupabaseHelper.getCurrentUser();
+    const token = await this.getAuthToken();
     
-    return {
-      'Content-Type': 'application/json',
+    console.log('[R2FileUpload] Auth token available:', !!token);
+    console.log('[R2FileUpload] Session user:', user?.id);
+    
+    const headers: Record<string, string> = {
       'Authorization': token ? `Bearer ${token}` : '',
     };
+    
+    // ONLY set content type when explicitly needed
+    if (contentType) {
+      headers['Content-Type'] = contentType;
+    }
+    
+    console.log('[R2FileUpload] Headers:', headers);
+    return headers;
+  }
+
+  // Helper method to get auth token
+  private async getAuthToken(): Promise<string | null> {
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      return session?.access_token || null;
+    } catch (error) {
+      console.error('[R2FileUpload] Error getting auth token:', error);
+      return null;
+    }
   }
 
   // Generate presigned upload URL for client-side uploads
@@ -107,12 +124,31 @@ class R2FileUploadService {
 
   // Handle direct file upload (for mobile app or large files)
   async uploadFile(
-    file: File | Blob,
+    file: File | Blob | string, // Accept file URI for React Native
     options: R2UploadOptions
   ): Promise<R2UploadResult> {
     try {
+      // Create FormData manually to avoid React Native issues
       const formData = new FormData();
-      formData.append('file', file);
+      
+      // Handle React Native File URI vs web File
+      if (typeof file === 'string') {
+  formData.append('file', {
+    uri: file,
+    name: options.fileName,
+    type: options.contentType,
+  } as any);
+
+} else if ((file as any)?.uri) {
+  formData.append('file', {
+    uri: (file as any).uri,
+    name: options.fileName,
+    type: options.contentType,
+  } as any);
+
+} else {
+  formData.append('file', file as File);
+}
       formData.append('unitId', options.unitId);
       formData.append('fileName', options.fileName);
       formData.append('contentType', options.contentType);
@@ -129,14 +165,11 @@ class R2FileUploadService {
         formData.append('tags', JSON.stringify(options.tags));
       }
 
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const headers = await this.getAuthHeaders('');
 
       const response = await fetch(`${BACKEND_URL}/storage/upload`, {
         method: 'POST',
-        headers: {
-          'Authorization': token ? `Bearer ${token}` : '',
-        },
+        headers,
         body: formData,
       });
 

@@ -12,7 +12,9 @@ import {
   UnauthorizedException,
   InternalServerErrorException,
   Logger,
+  Req,
 } from '@nestjs/common';
+import { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { R2Service, R2UploadOptions, R2UploadResult } from './r2.service';
 import { SupabaseService, FileRecord } from '../supabase/supabase.service';
@@ -48,10 +50,10 @@ export class StorageController {
    * Generate presigned URL for direct upload
    */
   @Post('generate-upload-url')
-  async generateUploadUrl(@Body() body: GenerateUploadUrlDto) {
+  async generateUploadUrl(@Body() body: GenerateUploadUrlDto, @Req() request: Request) {
     try {
       // Verify user authorization and unit enrollment
-      const authHeader = this.extractAuthHeader();
+      const authHeader = this.extractAuthHeader(request);
       const user = await this.supabaseService.getCurrentUser(authHeader);
       
       if (!user) {
@@ -123,6 +125,7 @@ export class StorageController {
   async uploadFile(
     @UploadedFile() file: Express.Multer.File,
     @Body() body: UploadFileDto,
+    @Req() request: Request,
   ) {
     try {
       if (!file) {
@@ -130,7 +133,7 @@ export class StorageController {
       }
 
       // Verify user authorization and unit enrollment
-      const authHeader = this.extractAuthHeader();
+      const authHeader = this.extractAuthHeader(request);
       const user = await this.supabaseService.getCurrentUser(authHeader);
       
       if (!user) {
@@ -200,10 +203,10 @@ export class StorageController {
    * Get download URL for a file
    */
   @Get('download-url/:fileId')
-  async getDownloadUrl(@Param('fileId') fileId: string, @Query('fileUrl') fileUrl?: string) {
+  async getDownloadUrl(@Req() request: Request, @Param('fileId') fileId: string, @Query('fileUrl') fileUrl?: string) {
     try {
       // Verify user authorization
-      const authHeader = this.extractAuthHeader();
+      const authHeader = this.extractAuthHeader(request);
       const user = await this.supabaseService.getCurrentUser(authHeader);
       
       if (!user) {
@@ -253,10 +256,10 @@ export class StorageController {
    * Get file information
    */
   @Get('file/:fileId')
-  async getFileInfo(@Param('fileId') fileId: string) {
+  async getFileInfo(@Req() request: Request, @Param('fileId') fileId: string) {
     try {
       // Verify user authorization
-      const authHeader = this.extractAuthHeader();
+      const authHeader = this.extractAuthHeader(request);
       const user = await this.supabaseService.getCurrentUser(authHeader);
       
       if (!user) {
@@ -330,10 +333,10 @@ export class StorageController {
    * Update file metadata
    */
   @Post('file/:fileId/update')
-  async updateFile(@Param('fileId') fileId: string, @Body() body: UpdateFileDto) {
+  async updateFile(@Req() request: Request, @Param('fileId') fileId: string, @Body() body: UpdateFileDto) {
     try {
       // Verify user authorization
-      const authHeader = this.extractAuthHeader();
+      const authHeader = this.extractAuthHeader(request);
       const user = await this.supabaseService.getCurrentUser(authHeader);
       
       if (!user) {
@@ -375,10 +378,10 @@ export class StorageController {
    * Delete file
    */
   @Delete('file/:fileId')
-  async deleteFile(@Param('fileId') fileId: string) {
+  async deleteFile(@Req() request: Request, @Param('fileId') fileId: string) {
     try {
       // Verify user authorization
-      const authHeader = this.extractAuthHeader();
+      const authHeader = this.extractAuthHeader(request);
       const user = await this.supabaseService.getCurrentUser(authHeader);
       
       if (!user) {
@@ -425,17 +428,18 @@ export class StorageController {
    */
   @Get('unit/:unitId/files')
   async getUnitFiles(
+    @Req() request: Request,
     @Param('unitId') unitId: string,
     @Query('page') page: number = 1,
     @Query('limit') limit: number = 20,
-    @Query('category') category?: string,
-    @Query('search') search?: string,
-    @Query('sortBy') sortBy: string = 'created_at',
+    @Query('category') category: string,
+    @Query('search') search: string,
+    @Query('sortBy') sortBy: string,
     @Query('sortOrder') sortOrder: 'asc' | 'desc' = 'desc',
   ) {
     try {
       // Verify user authorization
-      const authHeader = this.extractAuthHeader();
+      const authHeader = this.extractAuthHeader(request);
       const user = await this.supabaseService.getCurrentUser(authHeader);
       
       if (!user) {
@@ -495,10 +499,16 @@ export class StorageController {
     }
   }
 
-  private extractAuthHeader(): string {
-    // In a real implementation, this would extract from request headers
-    // For now, we'll use a placeholder
-    return process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+  private extractAuthHeader(@Req() request: Request): string {
+    // Extract Bearer token from Authorization header
+    const authHeader = request.headers.authorization;
+    
+    if (!authHeader) {
+      return '';
+    }
+    
+    // Remove 'Bearer ' prefix if present
+    return authHeader.replace('Bearer ', '');
   }
 
   private getFileTypeFromContentType(contentType: string): string {
