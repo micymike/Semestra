@@ -83,7 +83,7 @@ export class R2Service {
       });
 
       const result = await this.s3.send(command);
-
+      
       this.logger.log(`File uploaded successfully: ${key}`);
 
       return {
