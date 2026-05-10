@@ -1195,6 +1195,13 @@ export function VaultTab({ unitId }: VaultTabProps) {
         console.error("[VaultTab] Legacy embedding trigger failed:", embedError);
       });
 
+      // Get course_id from unit for the files table
+      const { data: unitCourseData } = await supabase
+        .from('units')
+        .select('course_id')
+        .eq('id', options.unitId)
+        .single();
+
       // Save file metadata to Supabase files table (so BaasService can find it)
       try {
         const { error: dbError } = await supabase
@@ -1202,6 +1209,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           .insert({
             id: uploadResult.fileId,
             unit_id: options.unitId,
+            course_id: unitCourseData?.course_id,
             uploader_id: user!.id,
             title: options.fileName,
             description: newDescription || '',
@@ -1210,7 +1218,6 @@ export function VaultTab({ unitId }: VaultTabProps) {
             file_size: options.fileSize || 0,
             category: newCategory,
             is_starred: false,
-            is_pinned: false,
             processing_status: 'pending',
             public_id: uploadResult.publicId,
           });
@@ -2374,14 +2381,15 @@ export function VaultTab({ unitId }: VaultTabProps) {
                   <TouchableOpacity
                     style={styles.menuItem}
                     onPress={() => {
-                      Linking.openURL(selectedResource.downloadUrl || "").catch(
-                        () => Alert.alert("Error", "Could not open browser."),
-                      );
+                      // Use the same handleOpenFile function as AI chat
+                      if (selectedResource) {
+                        handleOpenFile(selectedResource);
+                      }
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="safari" size={20} color="#6b7280" />
-                    <Text style={styles.menuItemText}>Open in Browser</Text>
+                    <IconSymbol name="doc.text" size={20} color="#6b7280" />
+                    <Text style={styles.menuItemText}>Open in App</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -2438,9 +2446,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           </View>
           <WebView
             source={{
-              uri: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(
-                pdfUrl,
-              )}`,
+              uri: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(pdfUrl)}`,
             }}
             style={styles.pdfViewer}
             startInLoadingState

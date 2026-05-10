@@ -1,0 +1,56 @@
+{
+  "total_tests": 8,
+  "passed_tests": 8,
+  "failed_tests": 0,
+  "success_rate": 100.0,
+  "results": [
+    {
+      "test": "Basic Upload",
+      "status": "\u2705 PASS",
+      "details": "Size: 44 bytes",
+      "timestamp": 1778394881.355738
+    },
+    {
+      "test": "Content Type Detection",
+      "status": "\u2705 PASS",
+      "details": "Tested 5 file types",
+      "timestamp": 1778394889.1935494
+    },
+    {
+      "test": "Public Access",
+      "status": "\u2705 PASS",
+      "details": "URL accessible: https://f005.backblazeb2.com/file/semestra/tests/test-public.txt",
+      "timestamp": 1778394891.3830492
+    },
+    {
+      "test": "Large File Upload",
+      "status": "\u2705 PASS",
+      "details": "Size: 4200000 bytes, Time: 12.82s",
+      "timestamp": 1778394905.540483
+    },
+    {
+      "test": "File Metadata",
+      "status": "\u2705 PASS",
+      "details": "Stored 5 metadata fields",
+      "timestamp": 1778394907.1630309
+    },
+    {
+      "test": "Folder Structure",
+      "status": "\u2705 PASS",
+      "details": "Tested 5 nested paths",
+      "timestamp": 1778394913.1856997
+    },
+    {
+      "test": "Error Handling",
+      "status": "\u2705 PASS",
+      "details": "All error cases handled correctly",
+      "timestamp": 1778394915.264586
+    },
+    {
+      "test": "Performance Benchmarks",
+      "status": "\u2705 PASS",
+      "details": "Avg throughput: 0.10 MB/s",
+      "timestamp": 1778394922.809073
+    }
+  ]
+}
