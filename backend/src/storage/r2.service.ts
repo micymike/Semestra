@@ -25,27 +25,27 @@ export class R2Service {
   private readonly publicUrl: string;
 
   constructor() {
-    const accountId = process.env.R2_ACCOUNT_ID;
-    const accessKeyId = process.env.R2_ACCESS_KEY_ID;
-    const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
-    this.bucketName = process.env.R2_BUCKET_NAME || 'learninghub';
-    const publicAccountId = process.env.R2_PUBLIC_ACCOUNT_ID || accountId;
+    // Backblaze B2 Configuration
+    const keyId = process.env.B2_KEY_ID;
+    const applicationKey = process.env.B2_APPLICATION_KEY;
+    this.bucketName = process.env.B2_BUCKET_NAME || 'semestra';
+    const region = process.env.B2_REGION || 'us-east-005';
+    const endpoint = process.env.B2_ENDPOINT || `https://s3.${region}.backblazeb2.com`;
+    this.publicUrl = process.env.B2_PUBLIC_URL || `https://f005.backblazeb2.com/file`;
 
-    if (!accountId || !accessKeyId || !secretAccessKey) {
-      throw new Error('R2 credentials not configured');
+    if (!keyId || !applicationKey) {
+      throw new Error('Backblaze B2 credentials not configured');
     }
 
     this.s3 = new S3Client({
-      region: 'auto',
-      endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+      region,
+      endpoint,
       credentials: {
-        accessKeyId,
-        secretAccessKey,
+        accessKeyId: keyId,
+        secretAccessKey: applicationKey,
       },
-      forcePathStyle: true,
+      forcePathStyle: false, // B2 uses different path style than R2
     });
-
-    this.publicUrl = `https://pub-${publicAccountId}.r2.dev`;
   }
 
    /**
@@ -65,10 +65,20 @@ export class R2Service {
         ContentType: options.contentType,
         ACL: 'public-read',
         Metadata: {
-          unitId: options.unitId,
-          originalName: options.fileName,
-          uploadedAt: new Date().toISOString(),
-          ...options.metadata,
+          // Spread filtered lowercased metadata first
+          ...Object.fromEntries(
+            Object.entries(options.metadata || {})
+              .filter(([, v]) => v !== undefined)
+              .map(([k, v]) => [k.toLowerCase(), v])
+          ),
+          // Explicit normalized keys take precedence
+          unitid: options.unitId,  // B2 converts keys to lowercase
+          originalname: options.fileName,
+          uploadedat: new Date().toISOString(),
+          uploaderid: options.metadata?.uploaderId || '',
+          description: options.metadata?.description || '',
+          category: options.metadata?.category || '',
+          tags: options.metadata?.tags || '',
         },
       });
 
@@ -78,8 +88,8 @@ export class R2Service {
 
       return {
         fileId: this.generateFileId(options.unitId, options.fileName),
-        fileUrl: `${this.publicUrl}/${key}`,
-        publicUrl: `${this.publicUrl}/${key}`,
+        fileUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
+        publicUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
         key: key,
         etag: result.ETag,
       };
@@ -105,10 +115,20 @@ export class R2Service {
         ContentType: options.contentType,
         ACL: 'public-read',
         Metadata: {
-          unitId: options.unitId,
-          originalName: options.fileName,
-          uploadedAt: new Date().toISOString(),
-          ...options.metadata,
+          // Spread filtered lowercased metadata first
+          ...Object.fromEntries(
+            Object.entries(options.metadata || {})
+              .filter(([, v]) => v !== undefined)
+              .map(([k, v]) => [k.toLowerCase(), v])
+          ),
+          // Explicit normalized keys take precedence
+          unitid: options.unitId,  // B2 converts keys to lowercase
+          originalname: options.fileName,
+          uploadedat: new Date().toISOString(),
+          uploaderid: options.metadata?.uploaderId || '',
+          description: options.metadata?.description || '',
+          category: options.metadata?.category || '',
+          tags: options.metadata?.tags || '',
         },
       });
 
@@ -116,7 +136,7 @@ export class R2Service {
 
       return {
         uploadUrl,
-        publicUrl: `${this.publicUrl}/${key}`,
+        publicUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
         fileId: this.generateFileId(options.unitId, options.fileName),
         key,
       };
@@ -243,14 +263,17 @@ export class R2Service {
    * Extract key from public URL
    */
   extractKeyFromUrl(publicUrl: string): string {
+    // Extract key from B2 public URL format: https://f005.backblazeb2.com/file/bucket/key
     const urlParts = publicUrl.split('/');
-    const domainIndex = urlParts.findIndex(part => part.includes('r2.dev'));
+    const domainIndex = urlParts.findIndex(part => part.includes('backblazeb2.com'));
     
-    if (domainIndex !== -1 && urlParts.length > domainIndex + 1) {
-      return urlParts.slice(domainIndex + 1).join('/');
+    if (domainIndex !== -1 && urlParts.length > domainIndex + 2) {
+      // Skip 'file' and bucket name, return the key
+      return urlParts.slice(domainIndex + 3).join('/');
     }
     
-    return publicUrl;
+    // Invalid URL format - throw error instead of returning malformed key
+    throw new Error(`Invalid Backblaze B2 URL: ${publicUrl}`);
   }
 
   /**
@@ -260,7 +283,7 @@ export class R2Service {
     return {
       name: this.bucketName,
       publicUrl: this.publicUrl,
-      endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+      endpoint: process.env.B2_ENDPOINT || 'https://s3.us-east-005.backblazeb2.com',
     };
   }
 }

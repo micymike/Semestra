@@ -231,7 +231,17 @@ export class StorageController {
       }
 
       // Extract key from file URL or public_id
-      const key = fileRecord.public_id || this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+      let key: string;
+      if (fileRecord.public_id) {
+        key = fileRecord.public_id;
+      } else {
+        try {
+          key = this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+        } catch (error) {
+          this.logger.error('Failed to extract key from file URL', error);
+          throw new BadRequestException('Invalid file URL format');
+        }
+      }
       
       // Generate presigned download URL
       const downloadUrl = await this.r2Service.generatePresignedDownloadUrl(key);
@@ -286,7 +296,17 @@ export class StorageController {
       // Get file metadata from R2
       let r2Metadata = null;
       try {
-        const key = fileRecord.public_id || this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+        let key: string;
+        if (fileRecord.public_id) {
+          key = fileRecord.public_id;
+        } else {
+          try {
+            key = this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+          } catch (error) {
+            this.logger.warn('Failed to extract key from file URL', error);
+            throw error; // Re-throw to be caught by outer try-catch
+          }
+        }
         r2Metadata = await this.r2Service.getFileMetadata(key);
       } catch (error) {
         this.logger.warn('Failed to get R2 metadata', error);
@@ -403,7 +423,17 @@ export class StorageController {
       }
 
       // Delete from R2
-      const key = fileRecord.public_id || this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+      let key: string;
+      if (fileRecord.public_id) {
+        key = fileRecord.public_id;
+      } else {
+        try {
+          key = this.r2Service.extractKeyFromUrl(fileRecord.file_url);
+        } catch (error) {
+          this.logger.error('Failed to extract key from file URL for deletion', error);
+          throw new BadRequestException('Invalid file URL format');
+        }
+      }
       await this.r2Service.deleteFile(key);
 
       // Delete from database (cascades to embeddings)
