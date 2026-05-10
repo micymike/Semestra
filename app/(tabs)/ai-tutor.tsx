@@ -6,8 +6,9 @@ import { FlashcardService } from "@/services/flashcard.service";
 import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { supabase } from "@/lib/supabase-client";
 import { storage } from "@/lib/storage";
+import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import { useEffect, useRef, useState } from "react";
@@ -86,6 +87,11 @@ function TypingDots() {
 }
 
 
+// ── AI Enhancement Tools ─────────────────────────────────────────────────────
+const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
+
+type AIMode = 'normal' | 'thinking' | 'agents' | 'human';
+
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
   { icon: "clock.arrow.circlepath", label: "Missed this week?", text: "What did I miss this week? Please summarize my recent notifications." },
@@ -136,6 +142,9 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractionProgress, setExtractionProgress] = useState<string>("");
   const [inputFocused, setInputFocused] = useState(false);
+  const [currentAIMode, setCurrentAIMode] = useState<AIMode>('normal');
+    const [availableTools, setAvailableTools] = useState<AITool[]>([]);
+  const [toolHistory, setToolHistory] = useState<ToolExecution[]>([]);
 
   // Flashcard state
   const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
@@ -144,6 +153,22 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   const inputRef = useRef<TextInput>(null);
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const params = useLocalSearchParams();
+
+  // Handle selected tool from AI tools page
+  useEffect(() => {
+    const selectedTool = params.selectedTool as string;
+    console.log('[AITutor] Search params:', params);
+    console.log('[AITutor] Selected tool from params:', selectedTool);
+    
+    if (selectedTool) {
+      console.log('[AITutor] Setting tool command:', selectedTool + ' ');
+      setInput(selectedTool + ' ');
+      setCurrentAIMode(selectedTool as AIMode);
+      // Focus the input
+      setTimeout(() => inputRef.current?.focus(), 300);
+    }
+  }, [params.selectedTool]);
 
   // ── Keyboard ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -174,6 +199,14 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
           }));
           setMessages(parsedMessages);
         }
+
+        // Load available AI tools
+        const tools = getAllTools();
+        setAvailableTools(tools);
+
+        // Load tool execution history
+        const history = aiTutorTools.getExecutionHistory();
+        setToolHistory(history);
       } catch (error) {
         console.error("[AITutor] Error loading messages:", error);
       }
@@ -491,7 +524,6 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     }
   };
 
-  
   // ── Send ──────────────────────────────────────────────────────────────────
   const sendMessage = async (overrideText?: string) => {
     const textContent = (overrideText || input).trim();
@@ -499,6 +531,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     if (!textContent && !hasImage) return;
     if (isLoading) return;
 
+    
     const userText = textContent || "Please analyze this image and describe what you see.";
     const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
     setMessages(prev => [...prev, userMsg]);
@@ -635,6 +668,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         </Modal>
       )}
 
+      
       <LinearGradient colors={["#010904", "#000000"]} style={styles.gradient}>
 
         {/* ── Header ──────────────────────────────────────────────────────── */}
@@ -660,7 +694,6 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
               </View>
             )}
           </View>
-
           <TouchableOpacity
             style={styles.iconBtn}
             onPress={clearHistory}
@@ -860,7 +893,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
                     style={styles.pdfActionGrad}
                   >
                     <IconSymbol name="rectangle.stack.fill" size={13} color={(!extractedPDFText || isExtracting) ? "#4b5563" : "#000"} />
-                    <Text style={[styles.pdfActionText, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>
+                    <Text style={[styles.pdfActionBtn, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>
                       Flashcards
                     </Text>
                   </LinearGradient>
@@ -878,7 +911,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
                     style={styles.pdfActionGrad}
                   >
                     <IconSymbol name="doc.text.fill" size={13} color={(!extractedPDFText || isExtracting) ? "#4b5563" : "#fff"} />
-                    <Text style={[styles.pdfActionText, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>
+                    <Text style={[styles.pdfActionBtn, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>
                       Summary
                     </Text>
                   </LinearGradient>
@@ -966,14 +999,39 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
             <View style={styles.inputFooter}>
               <Text style={styles.inputHint}>@ to mention a unit or file</Text>
-              {isLoading && (
-                <View style={styles.loadingPill}>
-                  <View style={styles.loadingPillDot} />
-                  <Text style={styles.loadingPillText}>
-                    {pendingImage ? "Analyzing image…" : "Generating…"}
-                  </Text>
-                </View>
-              )}
+              {/* AI Tools Button */}
+              <TouchableOpacity
+                onPress={() => router.push('/(tabs)/ai-tools')}
+                style={[
+                  styles.aiToolsBtn,
+                  currentAIMode !== 'normal' && styles.aiToolsBtnActive
+                ]}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <LinearGradient
+                  colors={currentAIMode !== 'normal' 
+                    ? ["rgba(16, 185, 129, 0.15)", "rgba(16, 185, 129, 0.08)"]
+                    : ["rgba(16, 185, 129, 0.08)", "rgba(16, 185, 129, 0.04)"]
+                  }
+                  style={styles.aiToolsBtnGrad}
+                >
+                  <View style={styles.aiToolsBtnContent}>
+                    <Text style={styles.aiToolsBtnIcon}>
+                      {currentAIMode === 'normal' ? '✨' : 
+                       currentAIMode === 'thinking' ? '🧠' :
+                       currentAIMode === 'agents' ? '🤖' : '👤'}
+                    </Text>
+                    <Text style={[
+                      styles.aiToolsBtnText,
+                      currentAIMode !== 'normal' && styles.aiToolsBtnTextActive
+                    ]}>
+                      {currentAIMode === 'normal' ? 'AI Tools' : 
+                       currentAIMode === 'thinking' ? 'Thinking' :
+                       currentAIMode === 'agents' ? 'Agents' : 'Human'}
+                    </Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
             </View>
           </View>
         </KeyboardAvoidingView>
@@ -1143,7 +1201,312 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 6, paddingVertical: 11,
   },
-  pdfActionText: { fontSize: 13, fontWeight: "700", color: "#fff" },
+
+  // ── AI Tools Modal Styles ─────────────────────────────────────────────
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.85)",
+    justifyContent: "flex-end",
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+  },
+  aiToolsModal: {
+    backgroundColor: "#0a0a0a",
+    borderRadius: 24,
+    maxHeight: "90%",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.4,
+    shadowRadius: 20,
+    overflow: "hidden",
+  },
+  aiToolsHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: "rgba(255, 255, 255, 0.06)",
+  },
+  aiToolsHeaderContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 16,
+    flex: 1,
+  },
+  aiToolsHeaderIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  aiToolsHeaderIconGrad: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aiToolsHeaderIconText: {
+    fontSize: 24,
+    color: "#000000",
+  },
+  aiToolsHeaderText: {
+    flex: 1,
+  },
+  aiToolsModalTitle: {
+    fontSize: 22,
+    fontWeight: "800",
+    color: "#ffffff",
+    letterSpacing: -0.5,
+    marginBottom: 4,
+  },
+  aiToolsModalSubtitle: {
+    fontSize: 14,
+    color: "#9ca3af",
+    fontWeight: "500",
+  },
+  aiToolsCloseBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "rgba(255, 255, 255, 0.05)",
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
+  },
+  aiToolsScrollView: {
+    maxHeight: 500,
+  },
+  aiToolsContent: {
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+  },
+  aiToolsGrid: {
+    gap: 16,
+  },
+  aiToolCard: {
+    borderRadius: 20,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.06)",
+  },
+  aiToolCardActive: {
+    borderColor: "rgba(16, 185, 129, 0.4)",
+    shadowColor: "rgba(16, 185, 129, 0.3)",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+  },
+  aiToolCardGrad: {
+    padding: 20,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 16,
+  },
+  aiToolCardIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 16,
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.08)",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  aiToolCardIconActive: {
+    backgroundColor: "rgba(16, 185, 129, 0.15)",
+    borderColor: "rgba(16, 185, 129, 0.3)",
+  },
+  aiToolCardIconText: {
+    fontSize: 28,
+    color: "#ffffff",
+  },
+  aiToolCardIconTextActive: {
+    color: "#10b981",
+  },
+  aiToolCardInfo: {
+    flex: 1,
+    gap: 8,
+  },
+  aiToolCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  aiToolCardTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+    color: "#ffffff",
+    letterSpacing: -0.3,
+  },
+  aiToolCardTitleActive: {
+    color: "#10b981",
+  },
+  aiToolCardBadge: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  aiToolCardBadgeGrad: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aiToolCardCommand: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#6b7280",
+    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+    backgroundColor: "rgba(255, 255, 255, 0.04)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    alignSelf: "flex-start",
+    overflow: "hidden",
+  },
+  aiToolCardCommandActive: {
+    color: "#10b981",
+    backgroundColor: "rgba(16, 185, 129, 0.1)",
+  },
+  aiToolCardDescription: {
+    fontSize: 14,
+    color: "#d1d5db",
+    lineHeight: 20,
+    marginTop: 4,
+  },
+  
+  // Examples Section
+  aiToolsExamplesSection: {
+    marginTop: 24,
+    paddingTop: 24,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.06)",
+  },
+  aiToolsExamplesHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginBottom: 16,
+  },
+  aiToolsExamplesIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: "rgba(251, 191, 36, 0.1)",
+    borderWidth: 1,
+    borderColor: "rgba(251, 191, 36, 0.2)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aiToolsExamplesIconText: {
+    fontSize: 16,
+  },
+  aiToolsExamplesTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    color: "#fbbf24",
+  },
+  aiToolsExamplesList: {
+    gap: 12,
+  },
+  aiToolsExampleCard: {
+    backgroundColor: "rgba(255, 255, 255, 0.02)",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.06)",
+    borderRadius: 12,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  aiToolsExampleCardContent: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+  },
+  aiToolsExampleText: {
+    fontSize: 14,
+    color: "#e5e7eb",
+    lineHeight: 20,
+    flex: 1,
+  },
+  
+  // Footer
+  aiToolsFooter: {
+    paddingHorizontal: 24,
+    paddingVertical: 20,
+    borderTopWidth: 1,
+    borderTopColor: "rgba(255, 255, 255, 0.06)",
+    alignItems: "center",
+    gap: 16,
+  },
+  aiToolsFooterIndicators: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  aiToolsFooterDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "rgba(255, 255, 255, 0.2)",
+  },
+  aiToolsFooterDotActive: {
+    backgroundColor: "#10b981",
+    shadowColor: "rgba(16, 185, 129, 0.5)",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.4,
+    shadowRadius: 6,
+  },
+  aiToolsFooterText: {
+    fontSize: 14,
+    color: "#9ca3af",
+    fontWeight: "500",
+    textAlign: "center",
+    lineHeight: 20,
+  },
+
+  // ── Input Footer Styles ─────────────────────────────────────────────
+  aiToolsBtn: {
+    borderRadius: 12,
+    overflow: "hidden",
+    borderWidth: 1,
+    borderColor: "rgba(16, 185, 129, 0.2)",
+  },
+  aiToolsBtnActive: {
+    borderColor: "rgba(16, 185, 129, 0.4)",
+    shadowColor: "rgba(16, 185, 129, 0.3)",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 6,
+  },
+  aiToolsBtnGrad: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  aiToolsBtnContent: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  aiToolsBtnIcon: {
+    fontSize: 16,
+  },
+  aiToolsBtnText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: "#10b981",
+    letterSpacing: 0.2,
+  },
+  aiToolsBtnTextActive: {
+    color: "#ffffff",
+    fontWeight: "700",
+  },
 
   // ── Input bar ─────────────────────────────────────────────────────────────
   inputBar: {
