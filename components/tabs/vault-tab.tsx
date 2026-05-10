@@ -713,11 +713,14 @@ const styles = StyleSheet.create({
     backgroundColor: "#080808",
     borderBottomWidth: 1,
     borderBottomColor: "#1c2e27",
+    minHeight: 60,
   },
   pdfViewerTitle: {
     color: "#ffffff",
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "700",
+    flex: 1,
+    marginRight: 16,
   },
   pdfViewer: {
     flex: 1,
@@ -1202,33 +1205,19 @@ export function VaultTab({ unitId }: VaultTabProps) {
         .eq('id', options.unitId)
         .single();
 
-      // Save file metadata to Supabase files table (so BaasService can find it)
+      // Save file metadata using backend API (bypasses RLS policies)
       try {
-        const { error: dbError } = await supabase
-          .from('files')
-          .insert({
-            id: uploadResult.fileId,
-            unit_id: options.unitId,
-            course_id: unitCourseData?.course_id,
-            uploader_id: user!.id,
-            title: options.fileName,
-            description: newDescription || '',
-            file_url: downloadUrl || uploadResult.secureUrl,
-            file_type: (options.fileType || 'application/pdf').split('/')[1] || 'pdf',
-            file_size: options.fileSize || 0,
-            category: newCategory,
-            is_starred: false,
-            processing_status: 'pending',
-            public_id: uploadResult.publicId,
-          });
+        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
+        const updateResult = await r2FileUploadService.updateFileMetadata(uploadResult.fileId, {
+          title: options.fileName,
+          description: newDescription || '',
+          category: newCategory as any,
+          tags: [],
+        });
         
-        if (dbError) {
-          console.error("[VaultTab] Failed to save file metadata to DB:", dbError);
-        } else {
-          console.log("[VaultTab] File metadata saved to Supabase");
-        }
-      } catch (dbError) {
-        console.error("[VaultTab] Error saving file metadata:", dbError);
+        console.log("[VaultTab] File metadata updated via backend API");
+      } catch (updateError) {
+        console.error("[VaultTab] Failed to update file metadata via backend:", updateError);
       }
 
       // Get unit data to extract class_id for notification
@@ -1543,10 +1532,12 @@ export function VaultTab({ unitId }: VaultTabProps) {
       urlToOpen.toLowerCase().includes(".pdf");
 
     if (isPdf) {
+      // Use Google Docs viewer for in-app PDF viewing
       setPdfUrl(urlToOpen);
       setPdfTitle(resource.title);
       setShowPdfViewer(true);
     } else {
+      // For non-PDF files, try to open in external app
       Linking.openURL(urlToOpen).catch(() =>
         Alert.alert("Error", "Could not open file."),
       );
@@ -2380,10 +2371,30 @@ export function VaultTab({ unitId }: VaultTabProps) {
 
                   <TouchableOpacity
                     style={styles.menuItem}
-                    onPress={() => {
-                      // Use the same handleOpenFile function as AI chat
+                    onPress={async () => {
                       if (selectedResource) {
-                        handleOpenFile(selectedResource);
+                        let urlToOpen = selectedResource.downloadUrl || '';
+
+                        // Get fresh presigned URL to avoid 401 errors
+                        if (selectedResource.id) {
+                          try {
+                            const { r2FileUploadService } = await import('@/lib/r2-file-upload');
+                            const downloadResult = await r2FileUploadService.getDownloadUrl(selectedResource.id);
+                            if (downloadResult.downloadUrl) {
+                              urlToOpen = downloadResult.downloadUrl;
+                            }
+                          } catch (error) {
+                            console.warn('[VaultTab] Failed to get fresh download URL:', error);
+                          }
+                        }
+
+                        if (urlToOpen) {
+                          setPdfUrl(urlToOpen);
+                          setPdfTitle(selectedResource.title);
+                          setShowPdfViewer(true);
+                        } else {
+                          Alert.alert("Error", "Could not get file URL.");
+                        }
                       }
                       setShowResourceMenu(false);
                     }}
@@ -2435,7 +2446,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
         animationType="slide"
         onRequestClose={() => setShowPdfViewer(false)}
       >
-        <View style={styles.pdfViewerContainer}>
+        <SafeAreaView style={styles.pdfViewerContainer}>
           <View style={styles.pdfViewerHeader}>
             <Text style={styles.pdfViewerTitle} numberOfLines={1}>
               {pdfTitle}
@@ -2453,11 +2464,11 @@ export function VaultTab({ unitId }: VaultTabProps) {
             renderLoading={() => (
               <View style={styles.pdfLoading}>
                 <ActivityIndicator color="#10b981" size="large" />
-                <Text style={styles.pdfLoadingText}>Loading PDF…</Text>
+                <Text style={styles.pdfLoadingText}>Loading document…</Text>
               </View>
-              )}
+            )}
           />
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* AI Chat Modal */}
