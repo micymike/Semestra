@@ -152,7 +152,7 @@ function TabBar({ state, navigation }: any) {
 
   const handlePress = (i: number, name: string) => {
     if (i === state.index) return;
-    if (Platform.OS !== 'web') {
+    if (Platform.OS !== 'web' && Platform.OS !== 'windows') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
     navigation.navigate(name);

@@ -22,5 +22,16 @@
   },
   "submit": {
     "production": {}
+  },
+  "windows": {
+    "production": {
+      "platform": "windows",
+      "channel": "production-windows"
+    },
+    "preview": {
+      "platform": "windows",
+      "channel": "preview-windows",
+      "distribution": "internal"
+    }
   }
 }

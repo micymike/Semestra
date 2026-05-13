@@ -56,6 +56,17 @@ export default {
       bundleIdentifier: 'com.micymike.semestra',
       buildNumber: '1.0.0'
     },
+    windows: {
+      package: 'com.semestra.app',
+      backgroundColor: '#000000',
+      buildNumber: '1.0.0',
+      runtimeVersion: {
+        policy: 'appVersion'
+      },
+      identityName: 'SemestraInc.Semestra',
+      publisherDisplayName: 'Semestra',
+      publisher: 'CN=SemestraInc'
+    },
     androidStatusBar: {
       backgroundColor: '#000000',
       barStyle: 'light-content',
