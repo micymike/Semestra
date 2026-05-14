@@ -87,6 +87,7 @@ export default function HomeScreen() {
   const [availableCourses, setAvailableCourses] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [showCourseSwitcher, setShowCourseSwitcher] = useState(false);
+  const [enrollmentCounts, setEnrollmentCounts] = useState<Record<string, number>>({});
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   // Enrollment check
@@ -134,6 +135,21 @@ export default function HomeScreen() {
           if (classesError) {
             console.error('[Index] Classes data query failed:', classesError);
           } else if (classesData && classesData.length > 0) {
+            // Fetch enrollment counts for each class
+            const counts: Record<string, number> = {};
+            for (const classData of classesData) {
+              const { count, error: countError } = await supabase
+                .from('class_enrollments')
+                .select('*', { count: 'exact', head: true })
+                .eq('class_id', classData.id)
+                .eq('is_active', true);
+              
+              if (!countError && count !== null) {
+                counts[classData.id] = count;
+              }
+            }
+            setEnrollmentCounts(counts);
+            
             // Transform class data for course switcher
             const allCourses = classesData.map(classData => ({
               id: classData.id,
@@ -362,6 +378,13 @@ export default function HomeScreen() {
                     <View style={styles.unitsInfo}>
                       <Text style={styles.unitsCount}>
                         {homeData.enrolledUnits.length} units enrolled
+                      </Text>
+                    </View>
+                  )}
+                  {role === 'class_rep' && enrollmentCounts[selectedCourse?.id] !== undefined && (
+                    <View style={styles.enrollmentInfo}>
+                      <Text style={styles.enrollmentCount}>
+                        {enrollmentCounts[selectedCourse.id]} member{enrollmentCounts[selectedCourse.id] !== 1 ? 's' : ''} enrolled
                       </Text>
                     </View>
                   )}
@@ -668,6 +691,19 @@ const styles = StyleSheet.create({
     borderTopColor: 'rgba(16,185,129,0.1)',
   },
   unitsCount: {
+    fontSize: 11,
+    color: '#10b981',
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  enrollmentInfo: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(16,185,129,0.1)',
+  },
+  enrollmentCount: {
     fontSize: 11,
     color: '#10b981',
     fontWeight: '600',

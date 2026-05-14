@@ -102,6 +102,7 @@ export default function SettingsScreen() {
   // Class enrollment state
   const [enrolledClass, setEnrolledClass] = useState<any>(null);
   const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
+  const [enrollmentCounts, setEnrollmentCounts] = useState<Record<string, number>>({});
 
   // Load class enrollment on mount
   React.useEffect(() => {
@@ -136,30 +137,44 @@ export default function SettingsScreen() {
           console.error('[Settings] Class rep enrollment query failed:', enrollmentError);
           setEnrolledClass(null); // Clear state on enrollment error
         } else if (enrollmentData && enrollmentData.length > 0) {
-          // Get the first class details (for now, we'll use the first enrollment)
-          const firstClassId = enrollmentData[0].class_id;
-          const { data: classData, error: classError } = await supabase
+          // Get all class details for the enrolled classes
+          const classIds = enrollmentData.map(e => e.class_id);
+          const { data: classesData, error: classesError } = await supabase
             .from('classes')
             .select('id, course_name, name, code, faculty')
-            .eq('id', firstClassId)
-            .maybeSingle();
+            .in('id', classIds);
           
-          console.log('[Settings] Class data query result:', { classData, classError });
+          console.log('[Settings] Classes data query result:', { classesData, classesError });
           
-          if (classError) {
-            console.error('[Settings] Class data query failed:', classError);
+          if (classesError) {
+            console.error('[Settings] Classes data query failed:', classesError);
             setEnrolledClass(null); // Clear state on class data error
-          } else if (classData) {
+          } else if (classesData && classesData.length > 0) {
+            // Fetch enrollment counts for each class
+            const counts: Record<string, number> = {};
+            for (const classData of classesData) {
+              const { count, error: countError } = await supabase
+                .from('class_enrollments')
+                .select('*', { count: 'exact', head: true })
+                .eq('class_id', classData.id)
+                .eq('is_active', true);
+              
+              if (!countError && count !== null) {
+                counts[classData.id] = count;
+              }
+            }
+            setEnrollmentCounts(counts);
+            
             setEnrolledClass({
-              id: classData.id,
-              code: classData.code,
-              name: classData.name,
-              course_name: classData.course_name,
-              faculty: classData.faculty || classData.course_name || 'General Studies',
-              allClasses: [classData] // Store the enrolled class for display
+              id: classesData[0].id,
+              code: classesData[0].code,
+              name: classesData[0].name,
+              course_name: classesData[0].course_name,
+              faculty: classesData[0].faculty || classesData[0].course_name || 'General Studies',
+              allClasses: classesData // Store all enrolled classes for display
             });
           } else {
-            console.warn('[Settings] Class not found for enrollment:', firstClassId);
+            console.warn('[Settings] Classes not found for enrollments:', classIds);
             setEnrolledClass(null);
           }
         } else {
@@ -331,7 +346,15 @@ export default function SettingsScreen() {
                       <Text style={s.classCodeValue}>{classItem.code}</Text>
                       <Text style={s.className}>{classItem.name}</Text>
                       <Text style={s.classCourse}>{classItem.course_name}</Text>
-                      <Text style={s.classCodeHint}>Share this code with your class members to join</Text>
+                      {enrollmentCounts[classItem.id] !== undefined && (
+                        <Text style={s.enrollmentCount}>
+                          {enrollmentCounts[classItem.id]} member{enrollmentCounts[classItem.id] !== 1 ? 's' : ''} enrolled
+                        </Text>
+                      )}
+                      <Text style={s.classCodeHint}>
+                        Share this code with your class members to join.{'\n'}
+                        Download the app: https://play.google.com/store/apps/details?id=com.semestra.app&pcampaignid=web_share
+                      </Text>
                     </View>
                   ))}
                 </View>
@@ -830,6 +853,13 @@ const s = StyleSheet.create({
     fontSize: 13,
     color: '#6b7280',
     textAlign: 'center',
+  },
+  enrollmentCount: {
+    fontSize: 12,
+    color: '#10b981',
+    textAlign: 'center',
+    marginTop: 8,
+    fontWeight: '600',
   },
   classCodeHint: {
     fontSize: 11,
