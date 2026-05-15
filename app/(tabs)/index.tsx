@@ -87,6 +87,7 @@ export default function HomeScreen() {
   const [availableCourses, setAvailableCourses] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [showCourseSwitcher, setShowCourseSwitcher] = useState(false);
+  const [enrollmentCounts, setEnrollmentCounts] = useState<Record<string, number>>({});
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   // Enrollment check
@@ -134,6 +135,35 @@ export default function HomeScreen() {
           if (classesError) {
             console.error('[Index] Classes data query failed:', classesError);
           } else if (classesData && classesData.length > 0) {
+            // Fetch enrollment counts for each class
+            const counts: Record<string, number> = {};
+            for (const classData of classesData) {
+              const { count, error: countError } = await supabase
+                .from('class_enrollments')
+                .select('*', { count: 'exact', head: true })
+                .eq('class_id', classData.id)
+                .eq('is_active', true);
+              
+              console.log('[Index] Enrollment count for class', classData.id, ':', count, 'Error:', countError);
+              
+              if (!countError && count !== null) {
+                counts[classData.id] = count;
+              } else if (countError) {
+                console.error('[Index] Failed to get enrollment count for class', classData.id, countError);
+                // Fallback: try without is_active filter
+                const { count: fallbackCount, error: fallbackError } = await supabase
+                  .from('class_enrollments')
+                  .select('*', { count: 'exact', head: true })
+                  .eq('class_id', classData.id);
+                
+                if (!fallbackError && fallbackCount !== null) {
+                  counts[classData.id] = fallbackCount;
+                  console.log('[Index] Fallback count for class', classData.id, ':', fallbackCount);
+                }
+              }
+            }
+            setEnrollmentCounts(counts);
+            
             // Transform class data for course switcher
             const allCourses = classesData.map(classData => ({
               id: classData.id,
@@ -362,6 +392,20 @@ export default function HomeScreen() {
                     <View style={styles.unitsInfo}>
                       <Text style={styles.unitsCount}>
                         {homeData.enrolledUnits.length} units enrolled
+                      </Text>
+                    </View>
+                  )}
+                  {role === 'class_rep' && enrollmentCounts[selectedCourse?.id] !== undefined && (
+                    <View style={styles.enrollmentInfo}>
+                      <Text style={styles.enrollmentCount}>
+                        {enrollmentCounts[selectedCourse.id]} member{enrollmentCounts[selectedCourse.id] !== 1 ? 's' : ''} enrolled
+                      </Text>
+                    </View>
+                  )}
+                  {role === 'class_rep' && (
+                    <View style={styles.playStoreInfo}>
+                      <Text style={styles.playStoreText}>
+                        Share: https://play.google.com/store/apps/details?id=com.semestra.app&pcampaignid=web_share
                       </Text>
                     </View>
                   )}
@@ -673,6 +717,32 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 1,
     textTransform: 'uppercase',
+  },
+  enrollmentInfo: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(16,185,129,0.1)',
+  },
+  enrollmentCount: {
+    fontSize: 11,
+    color: '#10b981',
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  playStoreInfo: {
+    marginTop: 8,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(16,185,129,0.1)',
+  },
+  playStoreText: {
+    fontSize: 10,
+    color: '#6a6a6a',
+    fontWeight: '500',
+    letterSpacing: 0.5,
+    textAlign: 'center',
   },
   noCourseCard: {
     borderRadius: 2,

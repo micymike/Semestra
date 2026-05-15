@@ -73,3 +73,4 @@ components/exam-prep/PracticeSession.tsx
 database/migrations/add_exam_prep_tables.sql
 database/migrations/fix-exams-rls-policy.sql
 lib/exam-prep-service.ts
+windows
