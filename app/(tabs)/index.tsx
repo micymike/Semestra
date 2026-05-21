@@ -227,7 +227,7 @@ export default function HomeScreen() {
     setSelectedCourse(course);
     setShowCourseSwitcher(false);
   };
-
+// add a functionility of indicating when there is no internet instead of routing to the login screen
   // Cache-first data loading: shows cached data immediately, syncs fresh data in background
   const { data: homeData, loading } = useDataWithCache({
     cacheKey: '@cache_home_data',

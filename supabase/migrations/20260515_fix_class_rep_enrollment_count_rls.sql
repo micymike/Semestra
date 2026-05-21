@@ -9,7 +9,7 @@ DROP POLICY IF EXISTS "Students can view own enrollment" ON public.class_enrollm
 DROP POLICY IF EXISTS "Users can insert enrollments" ON public.class_enrollments;
 DROP POLICY IF EXISTS "Users can update own enrollments" ON public.class_enrollments;
 DROP POLICY IF EXISTS "Users can delete own enrollments" ON public.class_enrollments;
-
+ 
 -- Create new policies
 -- Class reps can view all enrollments for classes they created
 CREATE POLICY "Class reps can view all class enrollments" ON public.class_enrollments
