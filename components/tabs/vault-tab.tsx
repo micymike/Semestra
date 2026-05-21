@@ -2,6 +2,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
 import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import BaasService from "@/lib/baas-service";
+import { unifiedFileUploadService } from "@/lib/unified-file-upload";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
@@ -712,11 +713,14 @@ const styles = StyleSheet.create({
     backgroundColor: "#080808",
     borderBottomWidth: 1,
     borderBottomColor: "#1c2e27",
+    minHeight: 60,
   },
   pdfViewerTitle: {
     color: "#ffffff",
-    fontSize: 18,
+    fontSize: 16,
     fontWeight: "700",
+    flex: 1,
+    marginRight: 16,
   },
   pdfViewer: {
     flex: 1,
@@ -935,7 +939,12 @@ export function VaultTab({ unitId }: VaultTabProps) {
     async (isSilent = false) => {
       if (!isSilent) setLoading(true);
       try {
-        const result = await BaasService.getUnitFiles(unitId);
+        const result = await unifiedFileUploadService.getUnitFiles(unitId, user?.id || '', {
+          page: 1,
+          limit: 100,
+          sortBy: 'createdAt',
+          sortOrder: 'desc',
+        });
         if (!result.files || result.files.length === 0) {
           setResources([]);
           return;
@@ -952,7 +961,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           starred: f.is_starred || false,
           cached: false,
           downloadUrl: f.file_url,
-          uploaderName: f.uploader?.full_name || "Class Rep",
+          uploaderName: f.users?.full_name || "Class Rep",
           processingStatus: f.processing_status,
           public_id: f.public_id,
           pinned: f.is_pinned || false,
@@ -961,12 +970,41 @@ export function VaultTab({ unitId }: VaultTabProps) {
         await storage.saveData(`VAULT_${unitId}`, mapped);
       } catch (error) {
         console.error("[VaultTab] Error fetching resources:", error);
+        // Fallback to BaasService if unified service fails
+        try {
+          const fallbackResult = await BaasService.getUnitFiles(unitId);
+          if (!fallbackResult.files || fallbackResult.files.length === 0) {
+            setResources([]);
+            return;
+          }
+          const mapped: ResourceItem[] = fallbackResult.files.map((f: any) => ({
+            id: f.id,
+            title: f.title,
+            description: f.description || "",
+            category: f.category as ResourceItem["category"],
+            size: f.file_size
+              ? `${(f.file_size / (1024 * 1024)).toFixed(1)} MB`
+              : "0 KB",
+            uploadDate: formatDate(f.created_at),
+            starred: f.is_starred || false,
+            cached: false,
+            downloadUrl: f.file_url,
+            uploaderName: f.uploader?.full_name || "Class Rep",
+            processingStatus: f.processing_status,
+            public_id: f.public_id,
+            pinned: f.is_pinned || false,
+          }));
+          setResources(mapped);
+          await storage.saveData(`VAULT_${unitId}`, mapped);
+        } catch (fallbackError) {
+          console.error("[VaultTab] Fallback fetch also failed:", fallbackError);
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [unitId],
+    [unitId, user?.id],
   );
 
   useEffect(() => {
@@ -1086,82 +1124,37 @@ export function VaultTab({ unitId }: VaultTabProps) {
   ) => {
     try {
       onProgress?.(10);
-      const tokenResponse = await fetch(
-        "https://xhwpzcqgjfhimxhozzxj.supabase.co/functions/v1/create-upload-url",
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhod3B6Y3FnamZoaW14aG96enhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzExNDQwNzAsImV4cCI6MjA4NjcyMDA3MH0.U6S4n5XDPjh8n3dkWCBTTV6IwH_ttyZlEyQLLJ5sMSg`,
-            ...(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY && {
-              apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-            }),
-          },
-          body: JSON.stringify({
-            fileName: options.fileName,
-            unitId: options.unitId,
-            fileSize: options.fileSize,
-            contentType: options.fileType || "application/octet-stream",
-          }),
-        },
-      );
-      if (!tokenResponse.ok)
-        throw new Error(`Failed to get upload URL: ${tokenResponse.status}`);
-      const { uploadUrl, path, publicUrl } = await tokenResponse.json();
+      
       onProgress?.(30);
-
-      const fileResponse = await fetch(fileUri);
-      const blob = await fileResponse.blob();
-      const uploadResponse = await fetch(uploadUrl, {
-        method: "PUT",
-        body: blob,
-        headers: {
-          "Content-Type": options.fileType || "application/octet-stream",
-        },
-      });
-      if (!uploadResponse.ok)
-        throw new Error(`Upload failed: ${uploadResponse.status}`);
-      onProgress?.(60);
-
-      const insertData = {
-        id: `file_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-        unit_id: options.unitId,
-        course_id: null,
-        uploader_id: user!.id,
-        title: options.fileName,
+      
+      // Use unified service for upload with file URI directly
+      const uploadResult = await unifiedFileUploadService.uploadFile(fileUri as any, {
+        unitId: options.unitId,
+        uploaderId: user!.id,
+        fileName: options.fileName,
         description: newDescription,
-        file_url: publicUrl,
-        file_type: options.fileType?.toUpperCase() || "PDF",
-        file_size: options.fileSize,
-        category: newCategory,
+        category: newCategory as any,
         tags: [],
-        public_id: path,
-        processing_status: "completed",
-        is_starred: false,
-      };
+      });
+      
+      onProgress?.(70);
 
-      if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
-        throw new Error(
-          "EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY environment variable is required",
-        );
+      // Get a fresh presigned download URL (fixes 401 errors)
+      let downloadUrl = uploadResult.secureUrl;
+      try {
+        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
+        const downloadResult = await r2FileUploadService.getDownloadUrl(uploadResult.fileId);
+        downloadUrl = downloadResult.downloadUrl;
+      } catch (urlError) {
+        console.warn('[VaultTab] Failed to get presigned URL, using default:', urlError);
       }
-      const serviceRoleClient = createClient(
-        process.env.EXPO_PUBLIC_SUPABASE_URL!,
-        process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
-      );
-      const { error } = await serviceRoleClient
-        .from("files")
-        .insert(insertData);
-      if (error) throw error;
-
-      onProgress?.(90);
 
       // Enhance with AI processing (non-blocking)
       enhanceUploadWithAI(
         {
-          fileId: insertData.id,
+          fileId: uploadResult.fileId,
           fileName: options.fileName,
-          fileUrl: publicUrl,
+          fileUrl: uploadResult.secureUrl,
           unitId: options.unitId,
           mimeType: options.fileType || 'application/pdf',
         },
@@ -1170,7 +1163,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
         }
       ).then((result) => {
         if (result.aiProcessing) {
-          console.log('[VaultTab] AI processing started for file:', insertData.id);
+          console.log('[VaultTab] AI processing started for file:', uploadResult.fileId);
         } else {
           console.log('[VaultTab] AI processing skipped:', result.message);
         }
@@ -1189,9 +1182,9 @@ export function VaultTab({ unitId }: VaultTabProps) {
             "apikey": process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
           },
           body: JSON.stringify({
-            fileId: insertData.id,
+            fileId: uploadResult.fileId,
             fileName: options.fileName,
-            fileUrl: publicUrl,
+            fileUrl: uploadResult.secureUrl,
             unitId: options.unitId,
             text: newDescription || "",
           }),
@@ -1204,6 +1197,28 @@ export function VaultTab({ unitId }: VaultTabProps) {
       }).catch((embedError) => {
         console.error("[VaultTab] Legacy embedding trigger failed:", embedError);
       });
+
+      // Get course_id from unit for the files table
+      const { data: unitCourseData } = await supabase
+        .from('units')
+        .select('course_id')
+        .eq('id', options.unitId)
+        .single();
+
+      // Save file metadata using backend API (bypasses RLS policies)
+      try {
+        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
+        const updateResult = await r2FileUploadService.updateFileMetadata(uploadResult.fileId, {
+          title: options.fileName,
+          description: newDescription || '',
+          category: newCategory as any,
+          tags: [],
+        });
+        
+        console.log("[VaultTab] File metadata updated via backend API");
+      } catch (updateError) {
+        console.error("[VaultTab] Failed to update file metadata via backend:", updateError);
+      }
 
       // Get unit data to extract class_id for notification
       const { data: unitData } = await supabase
@@ -1228,7 +1243,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
       setResources((prev) => {
         const newResources = [
           {
-            id: insertData.id,
+            id: uploadResult.fileId,
             title: options.fileName,
             description: newDescription || "",
             category: newCategory,
@@ -1239,9 +1254,9 @@ export function VaultTab({ unitId }: VaultTabProps) {
             pinned: false,
             pin_type: "everyone" as "everyone" | "me",
             cached: false,
-            downloadUrl: publicUrl,
+            downloadUrl: downloadUrl || uploadResult.secureUrl,
             uploaderName: "You",
-            public_id: path,
+            public_id: uploadResult.publicId,
             processingStatus: undefined,
           },
           ...prev,
@@ -1251,7 +1266,11 @@ export function VaultTab({ unitId }: VaultTabProps) {
       });
 
       onProgress?.(100);
-      return { path, publicUrl, error: undefined };
+      return { 
+        path: uploadResult.publicId, 
+        publicUrl: uploadResult.secureUrl, 
+        error: undefined 
+      };
     } catch (err) {
       console.error("[VaultTab] Fast upload failed:", err);
       return {
@@ -1271,6 +1290,49 @@ export function VaultTab({ unitId }: VaultTabProps) {
       Alert.alert("Error", "Please provide a title");
       return;
     }
+
+    // Check if user is enrolled in the class that this unit belongs to
+    try {
+      // Get the unit's class_id
+      const { data: unitData, error: unitError } = await supabase
+        .from('units')
+        .select('class_id')
+        .eq('id', unitId)
+        .single();
+
+      if (unitError || !unitData?.class_id) {
+        console.error('[VaultTab] Unit not found or no class_id:', unitError);
+        Alert.alert("Error", "Unit not found or not associated with a class.");
+        return;
+      }
+
+      const classId = unitData.class_id;
+
+      // Check if user is enrolled in that class
+      const { data: enrollmentData, error: enrollmentError } = await supabase
+        .from('class_enrollments')
+        .select('class_id')
+        .eq('user_id', user!.id)
+        .eq('class_id', classId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (enrollmentError) {
+        console.error('[VaultTab] Enrollment check error:', enrollmentError);
+        Alert.alert("Error", "Could not verify enrollment. Please try again.");
+        return;
+      }
+
+      if (!enrollmentData) {
+        Alert.alert("Access Denied", "You are not enrolled in this class. Please contact your class representative.");
+        return;
+      }
+    } catch (error) {
+      console.error('[VaultTab] Enrollment check failed:', error);
+      Alert.alert("Error", "Failed to verify enrollment.");
+      return;
+    }
+
     setIsUploading(true);
     setUploadProgress(0);
     try {
@@ -1303,29 +1365,30 @@ export function VaultTab({ unitId }: VaultTabProps) {
     } catch (error) {
       try {
         const fileAsset = selectedFile.assets[0];
-        const result = await BaasService.uploadFile(
-          {
-            uri: fileAsset.uri,
-            name: newTitle.trim() || fileAsset.name,
-            size: fileAsset.size,
-            mimeType: fileAsset.mimeType || "application/pdf",
-          },
-          {
-            unitId,
-            category: newCategory,
-            metadata: { description: newDescription, tags: [] },
-          },
-        );
+        
+        // Convert file asset to File object for unified service
+        const response = await fetch(fileAsset.uri);
+        const blob = await response.blob();
+        const file = new File([blob], newTitle.trim() || fileAsset.name, {
+          type: fileAsset.mimeType || "application/pdf",
+        });
+
+        const result = await unifiedFileUploadService.uploadFile(file, {
+          unitId,
+          uploaderId: user?.id || '',
+          fileName: newTitle.trim() || fileAsset.name,
+          description: newDescription,
+          category: newCategory as any,
+          tags: [],
+        });
+        
         setIsUploading(false);
-        setUploadProgress(0);
+        setUploadProgress(100);
         setShowAddModal(false);
         setNewTitle("");
         setNewDescription("");
         setSelectedFile(null);
-        Alert.alert(
-          "Success",
-          "Resource uploaded successfully (using fallback method)",
-        );
+        Alert.alert("Success", "Resource uploaded successfully! (using fallback method)");
         fetchResources(true);
       } catch (fallbackError) {
         console.error("[VaultTab] Fallback upload also failed:", fallbackError);
@@ -1437,22 +1500,45 @@ export function VaultTab({ unitId }: VaultTabProps) {
     );
   };
 
-  const handleOpenFile = (resource: ResourceItem) => {
-    if (!resource.downloadUrl) {
+  const handleOpenFile = async (resource: ResourceItem) => {
+    if (!resource.downloadUrl && !resource.id) {
       Alert.alert("Error", "File URL is not available.");
+      return;
+    }
+
+    let urlToOpen = resource.downloadUrl || '';
+
+    // Always fetch a fresh presigned URL to avoid 401 errors
+    if (resource.id) {
+      try {
+        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
+        const downloadResult = await r2FileUploadService.getDownloadUrl(resource.id);
+        if (downloadResult.downloadUrl) {
+          urlToOpen = downloadResult.downloadUrl;
+        }
+      } catch (error) {
+        console.warn('[VaultTab] Failed to get fresh download URL:', error);
+        // Continue with existing URL if available
+      }
+    }
+
+    if (!urlToOpen) {
+      Alert.alert("Error", "Could not get file URL.");
       return;
     }
 
     const isPdf =
       resource.title.toLowerCase().endsWith(".pdf") ||
-      resource.downloadUrl.toLowerCase().includes(".pdf");
+      urlToOpen.toLowerCase().includes(".pdf");
 
     if (isPdf) {
-      setPdfUrl(resource.downloadUrl);
+      // Use Google Docs viewer for in-app PDF viewing
+      setPdfUrl(urlToOpen);
       setPdfTitle(resource.title);
       setShowPdfViewer(true);
     } else {
-      Linking.openURL(resource.downloadUrl).catch(() =>
+      // For non-PDF files, try to open in external app
+      Linking.openURL(urlToOpen).catch(() =>
         Alert.alert("Error", "Could not open file."),
       );
     }
@@ -2285,15 +2371,36 @@ export function VaultTab({ unitId }: VaultTabProps) {
 
                   <TouchableOpacity
                     style={styles.menuItem}
-                    onPress={() => {
-                      Linking.openURL(selectedResource.downloadUrl || "").catch(
-                        () => Alert.alert("Error", "Could not open browser."),
-                      );
+                    onPress={async () => {
+                      if (selectedResource) {
+                        let urlToOpen = selectedResource.downloadUrl || '';
+
+                        // Get fresh presigned URL to avoid 401 errors
+                        if (selectedResource.id) {
+                          try {
+                            const { r2FileUploadService } = await import('@/lib/r2-file-upload');
+                            const downloadResult = await r2FileUploadService.getDownloadUrl(selectedResource.id);
+                            if (downloadResult.downloadUrl) {
+                              urlToOpen = downloadResult.downloadUrl;
+                            }
+                          } catch (error) {
+                            console.warn('[VaultTab] Failed to get fresh download URL:', error);
+                          }
+                        }
+
+                        if (urlToOpen) {
+                          setPdfUrl(urlToOpen);
+                          setPdfTitle(selectedResource.title);
+                          setShowPdfViewer(true);
+                        } else {
+                          Alert.alert("Error", "Could not get file URL.");
+                        }
+                      }
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="safari" size={20} color="#6b7280" />
-                    <Text style={styles.menuItemText}>Open in Browser</Text>
+                    <IconSymbol name="doc.text" size={20} color="#6b7280" />
+                    <Text style={styles.menuItemText}>Open in App</Text>
                   </TouchableOpacity>
 
                   <TouchableOpacity
@@ -2339,7 +2446,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
         animationType="slide"
         onRequestClose={() => setShowPdfViewer(false)}
       >
-        <View style={styles.pdfViewerContainer}>
+        <SafeAreaView style={styles.pdfViewerContainer}>
           <View style={styles.pdfViewerHeader}>
             <Text style={styles.pdfViewerTitle} numberOfLines={1}>
               {pdfTitle}
@@ -2350,20 +2457,18 @@ export function VaultTab({ unitId }: VaultTabProps) {
           </View>
           <WebView
             source={{
-              uri: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(
-                pdfUrl,
-              )}`,
+              uri: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(pdfUrl)}`,
             }}
             style={styles.pdfViewer}
             startInLoadingState
             renderLoading={() => (
               <View style={styles.pdfLoading}>
                 <ActivityIndicator color="#10b981" size="large" />
-                <Text style={styles.pdfLoadingText}>Loading PDF…</Text>
+                <Text style={styles.pdfLoadingText}>Loading document…</Text>
               </View>
-              )}
+            )}
           />
-        </View>
+        </SafeAreaView>
       </Modal>
 
       {/* AI Chat Modal */}
