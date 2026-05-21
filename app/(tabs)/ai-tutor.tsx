@@ -500,6 +500,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     if (isLoading) return;
 
     const userText = textContent || "Please analyze this image and describe what you see.";
+    const lowerText = userText.toLowerCase();
     const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
     setMessages(prev => [...prev, userMsg]);
     setInput("");
@@ -548,7 +549,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
       }
 
-      if (userText.toLowerCase().includes("deadline") || userText.toLowerCase().includes("when is")) {
+      if (lowerText.includes("deadline") || lowerText.includes("when is")) {
         let query = supabase.from("announcements").select("*").order("created_at", { ascending: false });
         
         // Filter by class if user has a class
@@ -568,7 +569,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         const { data } = await query;
         extraContext.announcements = data;
       }
-      if (userText.toLowerCase().includes("missed") || userText.toLowerCase().includes("notification") || userText.toLowerCase().includes("announcement")) {
+      if (/(missed|notification|announcement|latest|recent|recently|new|posted|updates?|what was posted|what's new|whats new)/.test(lowerText)) {
         let query = supabase.from("announcements").select("*").order("created_at", { ascending: false });
         
         // Filter by class if user has a class
