@@ -2,8 +2,8 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
 import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import BaasService from "@/lib/baas-service";
-import { unifiedFileUploadService } from "@/lib/unified-file-upload";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
+import { r2FileUploadService } from "@/lib/r2-file-upload";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
 import { createClient } from "@supabase/supabase-js";
@@ -939,10 +939,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
     async (isSilent = false) => {
       if (!isSilent) setLoading(true);
       try {
-        const result = await unifiedFileUploadService.getUnitFiles(unitId, user?.id || '', {
+        const result = await r2FileUploadService.getUnitFiles(unitId, {
           page: 1,
           limit: 100,
-          sortBy: 'createdAt',
+          sortBy: 'created_at',
           sortOrder: 'desc',
         });
         if (!result.files || result.files.length === 0) {
@@ -1127,11 +1127,11 @@ export function VaultTab({ unitId }: VaultTabProps) {
       
       onProgress?.(30);
       
-      // Use unified service for upload with file URI directly
-      const uploadResult = await unifiedFileUploadService.uploadFile(fileUri as any, {
+      // Upload through the backend storage API.
+      const uploadResult = await r2FileUploadService.uploadFile(fileUri as any, {
         unitId: options.unitId,
-        uploaderId: user!.id,
         fileName: options.fileName,
+        contentType: options.fileType || "application/octet-stream",
         description: newDescription,
         category: newCategory as any,
         tags: [],
@@ -1140,9 +1140,8 @@ export function VaultTab({ unitId }: VaultTabProps) {
       onProgress?.(70);
 
       // Get a fresh presigned download URL (fixes 401 errors)
-      let downloadUrl = uploadResult.secureUrl;
+      let downloadUrl = uploadResult.publicUrl || uploadResult.fileUrl;
       try {
-        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
         const downloadResult = await r2FileUploadService.getDownloadUrl(uploadResult.fileId);
         downloadUrl = downloadResult.downloadUrl;
       } catch (urlError) {
@@ -1154,7 +1153,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
         {
           fileId: uploadResult.fileId,
           fileName: options.fileName,
-          fileUrl: uploadResult.secureUrl,
+          fileUrl: uploadResult.publicUrl || uploadResult.fileUrl,
           unitId: options.unitId,
           mimeType: options.fileType || 'application/pdf',
         },
@@ -1184,7 +1183,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           body: JSON.stringify({
             fileId: uploadResult.fileId,
             fileName: options.fileName,
-            fileUrl: uploadResult.secureUrl,
+            fileUrl: uploadResult.publicUrl || uploadResult.fileUrl,
             unitId: options.unitId,
             text: newDescription || "",
           }),
@@ -1207,8 +1206,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
 
       // Save file metadata using backend API (bypasses RLS policies)
       try {
-        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
-        const updateResult = await r2FileUploadService.updateFileMetadata(uploadResult.fileId, {
+        await r2FileUploadService.updateFileMetadata(uploadResult.fileId, {
           title: options.fileName,
           description: newDescription || '',
           category: newCategory as any,
@@ -1254,9 +1252,9 @@ export function VaultTab({ unitId }: VaultTabProps) {
             pinned: false,
             pin_type: "everyone" as "everyone" | "me",
             cached: false,
-            downloadUrl: downloadUrl || uploadResult.secureUrl,
+            downloadUrl: downloadUrl || uploadResult.publicUrl || uploadResult.fileUrl,
             uploaderName: "You",
-            public_id: uploadResult.publicId,
+            public_id: uploadResult.key,
             processingStatus: undefined,
           },
           ...prev,
@@ -1266,10 +1264,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
       });
 
       onProgress?.(100);
-      return { 
-        path: uploadResult.publicId, 
-        publicUrl: uploadResult.secureUrl, 
-        error: undefined 
+      return {
+        path: uploadResult.key,
+        publicUrl: uploadResult.publicUrl || uploadResult.fileUrl,
+        error: undefined
       };
     } catch (err) {
       console.error("[VaultTab] Fast upload failed:", err);
@@ -1366,17 +1364,17 @@ export function VaultTab({ unitId }: VaultTabProps) {
       try {
         const fileAsset = selectedFile.assets[0];
         
-        // Convert file asset to File object for unified service
+        // Fallback through the backend storage API.
         const response = await fetch(fileAsset.uri);
         const blob = await response.blob();
         const file = new File([blob], newTitle.trim() || fileAsset.name, {
           type: fileAsset.mimeType || "application/pdf",
         });
 
-        const result = await unifiedFileUploadService.uploadFile(file, {
+        await r2FileUploadService.uploadFile(file, {
           unitId,
-          uploaderId: user?.id || '',
           fileName: newTitle.trim() || fileAsset.name,
+          contentType: fileAsset.mimeType || "application/pdf",
           description: newDescription,
           category: newCategory as any,
           tags: [],
