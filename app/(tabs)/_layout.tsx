@@ -1,12 +1,15 @@
+import { OfflineModal } from '@/components/offline-modal';
 import { useAuth } from '@/contexts/auth-context';
+import { checkConnectivity, useNetwork } from '@/contexts/network-context';
 import { Redirect, Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   Platform,
   Pressable,
   StyleSheet,
+  Text,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -185,11 +188,68 @@ function TabBar({ state, navigation }: any) {
 // AuthGuard
 // ─────────────────────────────────────────────────────────────────────────────
 
+function OfflineBanner() {
+  return (
+    <View style={{
+      backgroundColor: "rgba(245,158,11,0.08)",
+      borderBottomWidth: 1,
+      borderBottomColor: "rgba(245,158,11,0.15)",
+      paddingVertical: 6,
+      paddingHorizontal: 16,
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 6,
+    }}>
+      <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#f59e0b" }} />
+      <Text style={{ fontSize: 11, color: "#f59e0b", fontWeight: "600", letterSpacing: 0.2 }}>
+        Offline — showing cached data
+      </Text>
+    </View>
+  );
+}
+
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const { isConnected } = useNetwork();
+  const [showOffline, setShowOffline] = useState(false);
+
+  useEffect(() => {
+    if (!loading && !user && !isConnected) {
+      setShowOffline(true);
+    } else {
+      setShowOffline(false);
+    }
+  }, [loading, user, isConnected]);
+
+  const handleRetry = useCallback(() => {
+    checkConnectivity().then((ok) => {
+      if (ok) setShowOffline(false);
+    });
+  }, []);
+
   if (loading) return null;
+
+  if (!user && !isConnected) {
+    return (
+      <View style={{ flex: 1, backgroundColor: "#000000" }}>
+        <OfflineModal
+          visible={showOffline}
+          onRetry={handleRetry}
+          message="Could not verify your session. Cached data is still available."
+        />
+      </View>
+    );
+  }
+
   if (!user) return <Redirect href="/auth" />;
-  return <>{children}</>;
+
+  return (
+    <View style={{ flex: 1 }}>
+      {!isConnected && <OfflineBanner />}
+      {children}
+    </View>
+  );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
