@@ -1,6 +1,7 @@
 import { AdminPanel } from '@/components/admin/AdminPanel';
 import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
+import { ClassMembersModal } from '@/components/class-members-modal';
 import { InviteCodesDisplay } from '@/components/admin/InviteCodesDisplay';
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { useAuth } from '@/contexts/auth-context';
@@ -193,6 +194,7 @@ export default function SettingsScreen() {
   const [showClassRepManagement, setShowClassRepManagement] = useState(false);
   const [showClassRepInvite, setShowClassRepInvite] = useState(false);
   const [showInviteCodes, setShowInviteCodes] = useState(false);
+  const [showClassMembers, setShowClassMembers] = useState(false);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [selectedUnitName, setSelectedUnitName] = useState<string>('');
 
@@ -243,6 +245,13 @@ export default function SettingsScreen() {
 
   const handleShowInviteCodes = () => {
     setShowInviteCodes(true);
+  };
+
+  const handleOpenClassMembers = () => {
+    if (!enrolledClass) return;
+    setSelectedUnitId(enrolledClass.id);
+    setSelectedUnitName(enrolledClass.name);
+    setShowClassMembers(true);
   };
 
   return (
@@ -299,11 +308,23 @@ export default function SettingsScreen() {
                   last
                 />
               </Card>
+              {userRole === 'class_rep' && enrolledClass && (
+                <Card>
+                  <SettingRow
+                    glyph="👥"
+                    label="View My Class Members"
+                    sub="See all enrolled students and their emails"
+                    onPress={handleOpenClassMembers}
+                    right={<Text style={s.arrow}>›</Text>}
+                    last
+                  />
+                </Card>
+              )}
               </View>
           </FadeIn>
 
           
-          {/* Class Rep: Show Class Codes */}
+          {/* Class Rep: Show Invite Codes */}
           {enrolledClass?.allClasses && enrolledClass.allClasses.length > 0 && (
             <FadeIn delay={180}>
               <View style={s.section}>
@@ -557,6 +578,13 @@ export default function SettingsScreen() {
         onClose={() => setShowClassRepInvite(false)}
         unitId={null}
         unitName="Global System"
+      />
+
+      <ClassMembersModal
+        visible={showClassMembers}
+        onClose={() => setShowClassMembers(false)}
+        classId={selectedUnitId}
+        className={selectedUnitName}
       />
     </SafeAreaView>
   );
