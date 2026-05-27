@@ -54,34 +54,31 @@ type UploadedFile = {
 
 // ── Typing Indicator ──────────────────────────────────────────────────────────
 function TypingDots() {
-  const dot1 = useRef(new Animated.Value(0.2)).current;
-  const dot2 = useRef(new Animated.Value(0.2)).current;
-  const dot3 = useRef(new Animated.Value(0.2)).current;
+  const dot1 = useRef(new Animated.Value(0.3)).current;
+  const dot2 = useRef(new Animated.Value(0.3)).current;
+  const dot3 = useRef(new Animated.Value(0.3)).current;
 
   useEffect(() => {
     const pulse = (dot: Animated.Value, delay: number) =>
       Animated.loop(
         Animated.sequence([
-          Animated.timing(dot, { toValue: 1, duration: 420, delay, useNativeDriver: true }),
-          Animated.timing(dot, { toValue: 0.2, duration: 420, useNativeDriver: true }),
-          Animated.delay(350),
+          Animated.timing(dot, { toValue: 1, duration: 500, delay, useNativeDriver: true }),
+          Animated.timing(dot, { toValue: 0.3, duration: 500, useNativeDriver: true }),
+          Animated.delay(300),
         ]),
       );
     const a1 = pulse(dot1, 0);
-    const a2 = pulse(dot2, 160);
-    const a3 = pulse(dot3, 320);
+    const a2 = pulse(dot2, 200);
+    const a3 = pulse(dot3, 400);
     a1.start(); a2.start(); a3.start();
     return () => { a1.stop(); a2.stop(); a3.stop(); };
   }, []);
 
   return (
     <View style={typingStyles.wrap}>
-      <Text style={typingStyles.label}>Thinking</Text>
-      <View style={typingStyles.dots}>
-        {[dot1, dot2, dot3].map((dot, i) => (
-          <Animated.View key={i} style={[typingStyles.dot, { opacity: dot }]} />
-        ))}
-      </View>
+      {[dot1, dot2, dot3].map((dot, i) => (
+        <Animated.View key={i} style={[typingStyles.dot, { opacity: dot }]} />
+      ))}
     </View>
   );
 }
@@ -669,39 +666,57 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         </Modal>
       )}
 
-      
-      <LinearGradient colors={["#010904", "#000000"]} style={styles.gradient}>
+      <LinearGradient colors={["#000000", "#030a05"]} style={styles.gradient}>
 
         {/* ── Header ──────────────────────────────────────────────────────── */}
-        <View style={[styles.header, { paddingTop: insets.top + 10 }]}>
+        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <TouchableOpacity
-            style={styles.iconBtn}
+            style={styles.backBtn}
             onPress={() => router.back()}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <IconSymbol name="chevron.left" size={15} color="#10b981" />
+            <IconSymbol name="chevron.left" size={16} color="#10b981" />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
-            <View style={styles.statusRow}>
-              <View style={styles.statusDot} />
-              <Text style={styles.statusText}>SEMESTRA AI</Text>
+            <View style={styles.brandRow}>
+              <View style={styles.brandDot} />
+              <Text style={styles.brandLabel}>AI TUTOR</Text>
             </View>
-            <Text style={styles.headerTitle}>AI Tutor</Text>
-            {selectedCourse?.name && (
-              <View style={styles.contextPill}>
-                <IconSymbol name="arrow.turn.down.right" size={9} color="#10b981" />
-                <Text style={styles.contextPillText}>{selectedCourse.name}</Text>
-              </View>
+            {unitName ? (
+              <Text style={styles.headerContext}>{unitName}</Text>
+            ) : (
+              <Text style={styles.headerTitle}>How can I help?</Text>
             )}
           </View>
-          <TouchableOpacity
-            style={styles.iconBtn}
-            onPress={clearHistory}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
-            <IconSymbol name="trash" size={14} color="#4b5563" />
-          </TouchableOpacity>
+
+          <View style={styles.headerActions}>
+            {!pendingImage && !pendingFile && (
+              <TouchableOpacity
+                style={styles.attachBtn}
+                onPress={pickImage}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <IconSymbol name="photo" size={14} color="#6b7280" />
+              </TouchableOpacity>
+            )}
+            {!pendingImage && !pendingFile && (
+              <TouchableOpacity
+                style={styles.attachBtn}
+                onPress={pickDocument}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <IconSymbol name="doc" size={14} color="#6b7280" />
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity
+              style={styles.clearBtn}
+              onPress={clearHistory}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <IconSymbol name="trash" size={13} color="#6b7280" />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <View style={styles.headerDivider} />
@@ -716,7 +731,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
           <ScrollView
             ref={scrollRef}
             style={styles.chatScroll}
-            contentContainerStyle={[styles.chatContent, { paddingBottom: hasMessages ? 20 : 8 }]}
+            contentContainerStyle={[styles.chatContent, { paddingBottom: hasMessages ? 24 : 8 }]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
@@ -724,15 +739,14 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
             {/* Empty state */}
             {!hasMessages && (
               <View style={styles.emptyState}>
-                <View style={styles.emptyOuter}>
-                  <View style={styles.emptyInner}>
-                    <IconSymbol name="sparkles" size={26} color="#10b981" />
+                <View style={styles.emptyGlow}>
+                  <View style={styles.emptyIconBox}>
+                    <IconSymbol name="sparkles" size={28} color="#10b981" />
                   </View>
                 </View>
-                <Text style={styles.emptyTitle}>Ask me anything</Text>
-                <Text style={styles.emptySubtitle}>
-                  Type a message, attach an image, or pick a quick prompt.{"\n"}
-                  Use @ to mention units or files.
+                <Text style={styles.emptyTitle}>Your AI study partner</Text>
+                <Text style={styles.emptySub}>
+                  Ask about your courses, deadlines, or notes.{"\n"}Use @ to reference files.
                 </Text>
               </View>
             )}
@@ -741,34 +755,40 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
             {messages.map((msg, i) => (
               <View
                 key={i}
-                style={[styles.messageRow, msg.role === "user" ? styles.rowUser : styles.rowAI]}
+                style={[styles.msgRow, msg.role === "user" ? styles.msgRowUser : styles.msgRowAI]}
               >
                 {msg.role === "ai" && (
-                  <View style={styles.aiAvatar}>
-                    <IconSymbol name="sparkles" size={11} color="#10b981" />
+                  <View style={styles.msgAvatar}>
+                    <IconSymbol name="sparkles" size={10} color="#10b981" />
                   </View>
                 )}
-                <View style={[styles.bubble, msg.role === "user" ? styles.bubbleUser : styles.bubbleAI]}>
-                  {msg.imageUri && (
-                    <Image source={{ uri: msg.imageUri }} style={styles.messageImage} />
-                  )}
-                  <Text style={[styles.bubbleText, msg.role === "user" && styles.bubbleTextUser]}>
-                    {msg.content}
-                  </Text>
-                  <Text style={[styles.bubbleTime, msg.role === "user" && styles.bubbleTimeUser]}>
-                    {formatTime(msg.timestamp)}
-                  </Text>
+                <View style={[styles.msgCard, msg.role === "user" ? styles.msgCardUser : styles.msgCardAI]}>
+                  {msg.role === "ai" && <View style={styles.msgAccent} />}
+                  <View style={styles.msgContent}>
+                    {msg.imageUri && (
+                      <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
+                    )}
+                    <Text style={[styles.msgText, msg.role === "user" && styles.msgTextUser]}>
+                      {msg.content}
+                    </Text>
+                    <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
+                      {formatTime(msg.timestamp)}
+                    </Text>
+                  </View>
                 </View>
               </View>
             ))}
 
             {isLoading && (
-              <View style={[styles.messageRow, styles.rowAI]}>
-                <View style={styles.aiAvatar}>
-                  <IconSymbol name="sparkles" size={11} color="#10b981" />
+              <View style={[styles.msgRow, styles.msgRowAI]}>
+                <View style={styles.msgAvatar}>
+                  <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
-                <View style={[styles.bubble, styles.bubbleAI]}>
-                  <TypingDots />
+                <View style={[styles.msgCard, styles.msgCardAI]}>
+                  <View style={styles.msgAccent} />
+                  <View style={styles.msgContent}>
+                    <TypingDots />
+                  </View>
                 </View>
               </View>
             )}
@@ -777,261 +797,167 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
           {/* Quick prompts */}
           {!hasMessages && (
             <View style={styles.quickSection}>
-              <Text style={styles.quickHeading}>Quick prompts</Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.quickContent}
-                keyboardShouldPersistTaps="handled"
-              >
-                {QUICK_PROMPTS.map((q, i) => (
-                  <TouchableOpacity
-                    key={i}
-                    style={styles.quickChip}
-                    onPress={() => sendMessage(q.text)}
-                    activeOpacity={0.7}
-                  >
-                    <View style={styles.quickChipIcon}>
-                      <IconSymbol name={q.icon as any} size={12} color="#10b981" />
-                    </View>
-                    <Text style={styles.quickLabel}>{q.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+              {QUICK_PROMPTS.slice(0, 4).map((q, i) => (
+                <TouchableOpacity
+                  key={i}
+                  style={styles.quickBtn}
+                  onPress={() => sendMessage(q.text)}
+                  activeOpacity={0.7}
+                >
+                  <IconSymbol name={q.icon as any} size={13} color="#10b981" />
+                  <Text style={styles.quickBtnLabel}>{q.label}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
           )}
 
           {/* @ Suggestions */}
           {suggestions.length > 0 && (
-            <View style={styles.suggestContainer}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestContent} keyboardShouldPersistTaps="handled">
-                {suggestions.map((s, i) => (
-                  <TouchableOpacity key={i} style={styles.suggestChip} onPress={() => applySuggestion(s)}>
-                    <IconSymbol name="at" size={10} color="#10b981" />
-                    <Text style={styles.suggestText}>{s.replace("@", "")}</Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
+            <View style={styles.suggestSection}>
+              {suggestions.map((s, i) => (
+                <TouchableOpacity key={i} style={styles.suggestChip} onPress={() => applySuggestion(s)}>
+                  <Text style={styles.suggestIcon}>@</Text>
+                  <Text style={styles.suggestText}>{s.replace("@", "")}</Text>
+                </TouchableOpacity>
+              ))}
             </View>
           )}
 
           {/* ── Pending image preview ──────────────────────────────────────── */}
           {pendingImage && (
-            <View style={styles.attachmentPreview}>
-              <View style={styles.attachPreviewThumbWrap}>
-                <Image source={{ uri: pendingImage.uri }} style={styles.attachPreviewThumb} />
-                <View style={styles.attachPreviewBadge}>
-                  <IconSymbol name="eye.fill" size={9} color="#000000" />
-                </View>
-              </View>
-              <View style={styles.attachPreviewInfo}>
-                <View style={styles.attachPreviewLabelRow}>
+            <View style={styles.previewBar}>
+              <Image source={{ uri: pendingImage.uri }} style={styles.previewThumb} />
+              <View style={styles.previewInfo}>
+                <View style={styles.previewLabelRow}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
-                  <Text style={styles.attachPreviewLabel}>Vision AI ready</Text>
+                  <Text style={styles.previewLabel}>Vision ready</Text>
                 </View>
-                <Text style={styles.attachPreviewName} numberOfLines={1}>{pendingImage.name}</Text>
-                <Text style={styles.attachPreviewHint}>Add a question or tap Send to analyze</Text>
+                <Text style={styles.previewName} numberOfLines={1}>{pendingImage.name}</Text>
               </View>
-              <TouchableOpacity style={styles.attachPreviewRemove} onPress={() => setPendingImage(null)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                <IconSymbol name="xmark.circle.fill" size={20} color="#374151" />
+              <TouchableOpacity onPress={() => setPendingImage(null)} style={styles.previewClose}>
+                <IconSymbol name="xmark.circle.fill" size={18} color="#374151" />
               </TouchableOpacity>
             </View>
           )}
 
           {/* ── PDF Options ────────────────────────────────────────────────── */}
           {showPDFOptions && pendingFile && (
-            <View style={styles.pdfOptionsModal}>
-              <View style={styles.pdfOptionsHeader}>
-                <View style={styles.pdfOptionsTitleRow}>
-                  <View style={styles.pdfOptionsIconWrap}>
-                    <IconSymbol name="doc.fill" size={13} color="#3b82f6" />
+            <View style={styles.pdfPanel}>
+              <View style={styles.pdfPanelHeader}>
+                <View style={styles.pdfPanelTitleRow}>
+                  <View style={styles.pdfPanelIcon}>
+                    <IconSymbol name="doc.fill" size={12} color="#3b82f6" />
                   </View>
-                  <View>
-                    <Text style={styles.pdfOptionsTitle}>PDF Ready</Text>
-                    <Text style={styles.pdfOptionsSubtitle} numberOfLines={1}>{pendingFile.name}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pdfPanelTitle}>Document ready</Text>
+                    <Text style={styles.pdfPanelSub} numberOfLines={1}>{pendingFile.name}</Text>
                   </View>
                 </View>
-                <TouchableOpacity onPress={() => { setShowPDFOptions(false); setPendingFile(null); setExtractedPDFText(null); }} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                  <IconSymbol name="xmark.circle.fill" size={20} color="#374151" />
+                <TouchableOpacity onPress={() => { setShowPDFOptions(false); setPendingFile(null); setExtractedPDFText(null); }}>
+                  <IconSymbol name="xmark.circle.fill" size={18} color="#374151" />
                 </TouchableOpacity>
               </View>
 
-              {/* Status row */}
-              <View style={styles.pdfStatusRow}>
+              <View style={styles.pdfPanelStatus}>
                 {isExtracting ? (
-                  <>
-                    <View style={[styles.pdfStatusDot, { backgroundColor: "#3b82f6" }]} />
-                    <Text style={[styles.pdfStatusText, { color: "#3b82f6" }]}>
-                      {extractionProgress || "Processing document..."}
-                    </Text>
-                  </>
+                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#3b82f6" }]} /></View>
                 ) : extractedPDFText ? (
-                  <>
-                    <View style={[styles.pdfStatusDot, { backgroundColor: "#10b981" }]} />
-                    <Text style={[styles.pdfStatusText, { color: "#10b981" }]}>
-                      {extractedPDFText.length.toLocaleString()} characters extracted
-                    </Text>
-                  </>
+                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#10b981" }]} /></View>
                 ) : (
-                  <>
-                    <View style={[styles.pdfStatusDot, { backgroundColor: "#ef4444" }]} />
-                    <Text style={[styles.pdfStatusText, { color: "#ef4444" }]}>Extraction failed</Text>
-                  </>
+                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#ef4444" }]} /></View>
                 )}
+                <Text style={[styles.pdfStatusTxt, {
+                  color: isExtracting ? "#3b82f6" : extractedPDFText ? "#10b981" : "#ef4444"
+                }]}>
+                  {isExtracting ? extractionProgress || "Processing..." :
+                   extractedPDFText ? `${extractedPDFText.length.toLocaleString()} chars extracted` :
+                   "Extraction failed"}
+                </Text>
               </View>
 
-              {/* Action buttons */}
-              <View style={styles.pdfActionRow}>
+              <View style={styles.pdfPanelActions}>
                 <TouchableOpacity
-                  style={[styles.pdfActionBtn, (!extractedPDFText || isExtracting) && styles.pdfActionBtnDisabled]}
+                  style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
                   onPress={generateFlashcards}
                   disabled={!extractedPDFText || isExtracting}
                   activeOpacity={0.8}
                 >
-                  <LinearGradient
-                    colors={(!extractedPDFText || isExtracting) ? ["#1c1c1c", "#1c1c1c"] : ["#f59e0b", "#d97706"]}
-                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                    style={styles.pdfActionGrad}
-                  >
-                    <IconSymbol name="rectangle.stack.fill" size={13} color={(!extractedPDFText || isExtracting) ? "#4b5563" : "#000"} />
-                    <Text style={[styles.pdfActionBtn, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>
-                      Flashcards
-                    </Text>
-                  </LinearGradient>
+                  <Text style={styles.pdfActionEmoji}>🃏</Text>
+                  <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Flashcards</Text>
                 </TouchableOpacity>
-
                 <TouchableOpacity
-                  style={[styles.pdfActionBtn, (!extractedPDFText || isExtracting) && styles.pdfActionBtnDisabled]}
+                  style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
                   onPress={generateSummary}
                   disabled={!extractedPDFText || isExtracting}
                   activeOpacity={0.8}
                 >
-                  <LinearGradient
-                    colors={(!extractedPDFText || isExtracting) ? ["#1c1c1c", "#1c1c1c"] : ["#3b82f6", "#2563eb"]}
-                    start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}
-                    style={styles.pdfActionGrad}
-                  >
-                    <IconSymbol name="doc.text.fill" size={13} color={(!extractedPDFText || isExtracting) ? "#4b5563" : "#fff"} />
-                    <Text style={[styles.pdfActionBtn, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>
-                      Summary
-                    </Text>
-                  </LinearGradient>
+                  <Text style={styles.pdfActionEmoji}>📝</Text>
+                  <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Summary</Text>
                 </TouchableOpacity>
               </View>
             </View>
           )}
 
           {/* ── Input bar ─────────────────────────────────────────────────── */}
-          <View style={[styles.inputBar, { paddingBottom: insets.bottom > 0 ? insets.bottom : 14 }]}>
-            <View style={styles.inputRow}>
-              {/* ── Text input with integrated icons ─────────────────────────── */}
-              <View style={[
-                styles.inputWrapper,
-                inputFocused && styles.inputWrapperFocused,
-                pendingImage && styles.inputWrapperWithImage,
-              ]}>
-                {/* Attachment Icons inside input */}
-                {!pendingImage && !pendingFile && (
-                  <View style={styles.attachmentIcons}>
-                    <TouchableOpacity
-                      onPress={pickImage}
-                      style={styles.attachIconBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Attach image"
-                    >
-                      <Text style={{ fontSize: 20 }}>📷</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      onPress={pickDocument}
-                      style={styles.attachIconBtn}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Attach PDF or DOCX document"
-                    >
-                      <Text style={{ fontSize: 20 }}>📎</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-
-                <TextInput
-                  ref={inputRef}
-                  style={styles.textInput}
-                  placeholder={
-                    pendingImage ? "Ask about this image… (optional)"
-                    : unitName ? `Ask about ${unitName}…`
-                    : "Ask anything…"
-                  }
-                  placeholderTextColor="#2a3744"
-                  value={input}
-                  onChangeText={text => { setInput(text); updateSuggestions(text); }}
-                  onFocus={() => setInputFocused(true)}
-                  onBlur={() => setInputFocused(false)}
-                  multiline
-                  maxLength={1000}
-                  returnKeyType="default"
-                  blurOnSubmit={false}
-                />
-                {input.length > 0 && (
-                  <TouchableOpacity onPress={() => setInput("")} style={styles.clearInputBtn} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}>
-                    <IconSymbol name="xmark.circle" size={15} color="#374151" />
-                  </TouchableOpacity>
-                )}
-              </View>
-
-              {/* ── Send button ─────────────────────────────────────────────── */}
+          <View style={[styles.inputBar, { paddingBottom: insets.bottom > 0 ? insets.bottom : 16 }]}>
+            <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
+              <TextInput
+                ref={inputRef}
+                style={styles.textInput}
+                placeholder={
+                  pendingImage ? "Ask about this image…"
+                  : unitName ? `Ask about ${unitName}…`
+                  : "Ask anything…"
+                }
+                placeholderTextColor="#2a3744"
+                value={input}
+                onChangeText={text => { setInput(text); updateSuggestions(text); }}
+                onFocus={() => setInputFocused(true)}
+                onBlur={() => setInputFocused(false)}
+                multiline
+                maxLength={1000}
+                returnKeyType="default"
+                blurOnSubmit={false}
+              />
+              {input.length > 0 && (
+                <TouchableOpacity onPress={() => setInput("")} style={styles.inputClear}>
+                  <IconSymbol name="xmark.circle" size={16} color="#374151" />
+                </TouchableOpacity>
+              )}
               <TouchableOpacity
                 style={[styles.sendBtn, !canSend && styles.sendBtnOff]}
                 onPress={() => sendMessage()}
                 disabled={!canSend}
                 activeOpacity={0.85}
               >
-                <LinearGradient
-                  colors={canSend ? ["#10b981", "#059669"] : ["#0e0e0e", "#0e0e0e"]}
-                  start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}
-                  style={styles.sendBtnGrad}
-                >
-                  <IconSymbol
-                    name={isLoading ? "clock" : "arrow.up"}
-                    size={16}
-                    color={canSend ? "#000000" : "#2d3748"}
-                  />
-                </LinearGradient>
+                <IconSymbol
+                  name={isLoading ? "clock" : "arrow.up"}
+                  size={15}
+                  color={canSend ? "#000000" : "#2d3748"}
+                />
               </TouchableOpacity>
             </View>
 
             <View style={styles.inputFooter}>
-              <Text style={styles.inputHint}>@ to mention a unit or file</Text>
-              {/* AI Tools Button */}
+              <Text style={styles.inputHint}>@ to mention a file</Text>
               <TouchableOpacity
                 onPress={() => router.push('/(tabs)/ai-tools')}
-                style={[
-                  styles.aiToolsBtn,
-                  currentAIMode !== 'normal' && styles.aiToolsBtnActive
-                ]}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={styles.modeBtn}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
-                <LinearGradient
-                  colors={currentAIMode !== 'normal' 
-                    ? ["rgba(16, 185, 129, 0.15)", "rgba(16, 185, 129, 0.08)"]
-                    : ["rgba(16, 185, 129, 0.08)", "rgba(16, 185, 129, 0.04)"]
-                  }
-                  style={styles.aiToolsBtnGrad}
-                >
-                  <View style={styles.aiToolsBtnContent}>
-                    <Text style={styles.aiToolsBtnIcon}>
-                      {currentAIMode === 'normal' ? '✨' : 
-                       currentAIMode === 'thinking' ? '🧠' :
-                       currentAIMode === 'agents' ? '🤖' : '👤'}
-                    </Text>
-                    <Text style={[
-                      styles.aiToolsBtnText,
-                      currentAIMode !== 'normal' && styles.aiToolsBtnTextActive
-                    ]}>
-                      {currentAIMode === 'normal' ? 'AI Tools' : 
-                       currentAIMode === 'thinking' ? 'Thinking' :
-                       currentAIMode === 'agents' ? 'Agents' : 'Human'}
-                    </Text>
-                  </View>
-                </LinearGradient>
+                <Text style={styles.modeBtnEmoji}>
+                  {currentAIMode === 'normal' ? '✨' : 
+                   currentAIMode === 'thinking' ? '🧠' :
+                   currentAIMode === 'agents' ? '🤖' : '👤'}
+                </Text>
+                <Text style={[
+                  styles.modeBtnText,
+                  currentAIMode !== 'normal' && styles.modeBtnTextActive
+                ]}>
+                  {currentAIMode === 'normal' ? 'Tools' : 
+                   currentAIMode === 'thinking' ? 'Deep' :
+                   currentAIMode === 'agents' ? 'Agents' : 'Human'}
+                </Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -1043,10 +969,8 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
 // ── Typing dots styles ────────────────────────────────────────────────────────
 const typingStyles = StyleSheet.create({
-  wrap: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },
-  label: { fontSize: 10, color: "#4b5563", fontWeight: "600", letterSpacing: 0.5 },
-  dots: { flexDirection: "row", gap: 4, alignItems: "center" },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
+  wrap: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 4, paddingLeft: 2 },
+  dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: "#10b981" },
 });
 
 
@@ -1057,528 +981,204 @@ const styles = StyleSheet.create({
 
   // ── Header ────────────────────────────────────────────────────────────────
   header: {
-    flexDirection: "row", alignItems: "flex-start",
-    paddingHorizontal: 18, paddingBottom: 16, gap: 12,
+    flexDirection: "row", alignItems: "center",
+    paddingHorizontal: 16, paddingBottom: 14, gap: 10,
   },
-  iconBtn: {
-    width: 36, height: 36, borderRadius: 11,
-    backgroundColor: "#0c0c0c", borderWidth: 1, borderColor: "#1c1c1c",
+  backBtn: {
+    width: 34, height: 34, borderRadius: 10,
+    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
+    alignItems: "center", justifyContent: "center", flexShrink: 0,
+  },
+  headerCenter: { flex: 1, gap: 2 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  brandDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
+  brandLabel: { fontSize: 10, color: "#10b981", fontWeight: "700", letterSpacing: 3 },
+  headerTitle: { fontSize: 22, fontWeight: "800", color: "#f9fafb", letterSpacing: -0.5 },
+  headerContext: { fontSize: 11, color: "#4b5563", fontWeight: "500", letterSpacing: 0.2 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  attachBtn: {
+    width: 34, height: 34, borderRadius: 10,
+    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center",
-    marginTop: 4, flexShrink: 0,
   },
-  headerCenter: { flex: 1, gap: 3 },
-  statusRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  statusDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#10b981" },
-  statusText: { fontSize: 9, color: "#10b981", fontWeight: "700", letterSpacing: 2.5 },
-  headerTitle: { fontSize: 30, fontWeight: "800", color: "#f9fafb", letterSpacing: -1, lineHeight: 34 },
-  contextPill: {
-    flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start",
-    backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.18)", paddingHorizontal: 8,
-    paddingVertical: 3, borderRadius: 6, marginTop: 2,
+  clearBtn: {
+    width: 34, height: 34, borderRadius: 10,
+    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
+    alignItems: "center", justifyContent: "center",
   },
-  contextPillText: { fontSize: 10, color: "#10b981", fontWeight: "600" },
-  headerDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "#141414", marginHorizontal: 18 },
+  headerDivider: { height: 1, backgroundColor: "#0e0e0e", marginHorizontal: 16 },
 
   // ── Layout ────────────────────────────────────────────────────────────────
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
-  chatContent: { paddingHorizontal: 18, paddingTop: 20, gap: 12 },
+  chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14 },
 
   // ── Empty state ───────────────────────────────────────────────────────────
-  emptyState: { alignItems: "center", paddingTop: 36, paddingBottom: 16, gap: 10 },
-  emptyOuter: {
-    width: 72, height: 72, borderRadius: 22,
-    backgroundColor: "rgba(16,185,129,0.04)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.12)", alignItems: "center",
-    justifyContent: "center", marginBottom: 4,
+  emptyState: { alignItems: "center", paddingTop: 48, paddingBottom: 24, gap: 12 },
+  emptyGlow: {
+    width: 80, height: 80, borderRadius: 40,
+    backgroundColor: "rgba(16,185,129,0.06)",
+    alignItems: "center", justifyContent: "center",
+    marginBottom: 4,
   },
-  emptyInner: {
-    width: 50, height: 50, borderRadius: 15,
-    backgroundColor: "rgba(16,185,129,0.1)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.22)", alignItems: "center", justifyContent: "center",
-  },
-  emptyTitle: { fontSize: 18, fontWeight: "700", color: "#374151", letterSpacing: -0.3 },
-  emptySubtitle: { fontSize: 12, color: "#1f2937", lineHeight: 18, textAlign: "center", letterSpacing: 0.1 },
-
-  // ── Messages ──────────────────────────────────────────────────────────────
-  messageRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  rowUser: { justifyContent: "flex-end" },
-  rowAI: { justifyContent: "flex-start" },
-  aiAvatar: {
-    width: 28, height: 28, borderRadius: 9,
-    backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.18)", alignItems: "center", justifyContent: "center", flexShrink: 0,
-  },
-  bubble: { maxWidth: "78%", borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11 },
-  bubbleUser: { backgroundColor: "#10b981", borderBottomRightRadius: 4 },
-  bubbleAI: { backgroundColor: "#0b0b0b", borderWidth: 1, borderColor: "#1a1a1a", borderBottomLeftRadius: 4 },
-  bubbleText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
-  bubbleTextUser: { color: "#000000", fontWeight: "500" },
-  bubbleTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
-  bubbleTimeUser: { color: "rgba(0,0,0,0.3)" },
-  messageImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
-
-  // ── Quick prompts ─────────────────────────────────────────────────────────
-  quickSection: { flexShrink: 0, paddingTop: 6 },
-  quickHeading: { fontSize: 10, color: "#2d3748", fontWeight: "700", letterSpacing: 1.5, paddingHorizontal: 18, marginBottom: 8 },
-  quickContent: { gap: 6, paddingHorizontal: 18, paddingBottom: 12 },
-  quickChip: {
-    flexDirection: "row", alignItems: "center", gap: 7,
-    backgroundColor: "#080808", borderWidth: 1, borderColor: "#161616",
-    paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10,
-  },
-  quickChipIcon: {
-    width: 22, height: 22, borderRadius: 6,
-    backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", alignItems: "center", justifyContent: "center",
-  },
-  quickLabel: { fontSize: 11.5, color: "#4b5563", fontWeight: "600", letterSpacing: 0.1 },
-
-  // ── @ Suggestions ─────────────────────────────────────────────────────────
-  suggestContainer: { flexShrink: 0, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#111111", paddingTop: 8 },
-  suggestContent: { gap: 6, paddingHorizontal: 18, paddingBottom: 8 },
-  suggestChip: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    backgroundColor: "rgba(16,185,129,0.05)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)", paddingHorizontal: 11, paddingVertical: 7, borderRadius: 9,
-  },
-  suggestText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
-
-  // ── Attachment preview (image) ─────────────────────────────────────────────
-  attachmentPreview: {
-    flexDirection: "row", alignItems: "center",
-    marginHorizontal: 18, marginBottom: 8,
-    backgroundColor: "#080808", borderRadius: 14,
-    borderWidth: 1, borderColor: "rgba(16,185,129,0.2)",
-    padding: 12, gap: 12,
-  },
-  attachPreviewThumbWrap: { position: "relative", flexShrink: 0 },
-  attachPreviewThumb: { width: 56, height: 56, borderRadius: 10, backgroundColor: "#1a1a1a" },
-  attachPreviewBadge: {
-    position: "absolute", bottom: -4, right: -4,
-    width: 18, height: 18, borderRadius: 9,
-    backgroundColor: "#10b981", borderWidth: 2, borderColor: "#080808",
+  emptyIconBox: {
+    width: 52, height: 52, borderRadius: 26,
+    backgroundColor: "rgba(16,185,129,0.12)",
     alignItems: "center", justifyContent: "center",
   },
-  attachPreviewInfo: { flex: 1, gap: 3 },
-  attachPreviewLabelRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  attachPreviewLabel: { fontSize: 10, color: "#10b981", fontWeight: "700", letterSpacing: 0.5 },
-  attachPreviewName: { fontSize: 12, color: "#e5e7eb", fontWeight: "600" },
-  attachPreviewHint: { fontSize: 10, color: "#4b5563", fontWeight: "400", lineHeight: 14 },
-  attachPreviewRemove: { flexShrink: 0 },
+  emptyTitle: { fontSize: 17, fontWeight: "700", color: "#4b5563", letterSpacing: -0.2 },
+  emptySub: { fontSize: 12, color: "#1f2937", lineHeight: 18, textAlign: "center" },
 
-  // ── PDF Options ────────────────────────────────────────────────────────────
-  pdfOptionsModal: {
-    marginHorizontal: 18, marginBottom: 8,
-    backgroundColor: "#080808", borderRadius: 14,
+  // ── Messages ──────────────────────────────────────────────────────────────
+  msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  msgRowUser: { justifyContent: "flex-end" },
+  msgRowAI: { justifyContent: "flex-start" },
+  msgAvatar: {
+    width: 26, height: 26, borderRadius: 8,
+    backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.2)", alignItems: "center", justifyContent: "center", flexShrink: 0,
+  },
+  msgCard: {
+    maxWidth: "80%", borderRadius: 14,
+    flexDirection: "row", overflow: "hidden",
+  },
+  msgCardUser: {
+    backgroundColor: "#10b981",
+    borderTopRightRadius: 4, borderBottomRightRadius: 14,
+  },
+  msgCardAI: {
+    backgroundColor: "#0b0b0b",
+    borderWidth: 1, borderColor: "#161616",
+    borderTopLeftRadius: 4, borderBottomLeftRadius: 14,
+  },
+  msgAccent: {
+    width: 3,
+    backgroundColor: "#10b981",
+  },
+  msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
+  msgText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
+  msgTextUser: { color: "#000000", fontWeight: "500" },
+  msgTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
+  msgTimeUser: { color: "rgba(0,0,0,0.3)" },
+  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
+
+  // ── Quick prompts ─────────────────────────────────────────────────────────
+  quickSection: {
+    flexShrink: 0, flexDirection: "row", flexWrap: "wrap",
+    paddingHorizontal: 14, gap: 6, paddingBottom: 12,
+  },
+  quickBtn: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: "#080808", borderWidth: 1, borderColor: "#161616",
+    paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20,
+  },
+  quickBtnLabel: { fontSize: 12, color: "#4b5563", fontWeight: "600", letterSpacing: 0.1 },
+
+  // ── @ Suggestions ─────────────────────────────────────────────────────────
+  suggestSection: {
+    flexShrink: 0, flexDirection: "row", flexWrap: "wrap",
+    paddingHorizontal: 14, gap: 6, paddingBottom: 8,
+  },
+  suggestChip: {
+    flexDirection: "row", alignItems: "center", gap: 5,
+    backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.22)", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16,
+  },
+  suggestIcon: { fontSize: 12, color: "#10b981", fontWeight: "700" },
+  suggestText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
+
+  // ── Image preview ─────────────────────────────────────────────────────────
+  previewBar: {
+    flexDirection: "row", alignItems: "center",
+    marginHorizontal: 14, marginBottom: 8,
+    backgroundColor: "#080808", borderRadius: 12,
+    borderWidth: 1, borderColor: "rgba(16,185,129,0.2)",
+    padding: 10, gap: 10,
+  },
+  previewThumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: "#1a1a1a" },
+  previewInfo: { flex: 1, gap: 2 },
+  previewLabelRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  previewLabel: { fontSize: 10, color: "#10b981", fontWeight: "700", letterSpacing: 0.3 },
+  previewName: { fontSize: 11, color: "#d1d5db", fontWeight: "600" },
+  previewClose: { flexShrink: 0 },
+
+  // ── PDF Panel ────────────────────────────────────────────────────────────
+  pdfPanel: {
+    marginHorizontal: 14, marginBottom: 8,
+    backgroundColor: "#080808", borderRadius: 12,
     borderWidth: 1, borderColor: "rgba(59,130,246,0.2)",
     overflow: "hidden",
   },
-  pdfOptionsHeader: {
+  pdfPanelHeader: {
     flexDirection: "row", justifyContent: "space-between",
-    alignItems: "center", paddingHorizontal: 14, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: "#111111",
+    alignItems: "center", paddingHorizontal: 12, paddingVertical: 10,
+    borderBottomWidth: 1, borderBottomColor: "#0f0f0f",
   },
-  pdfOptionsTitleRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  pdfOptionsIconWrap: {
-    width: 32, height: 32, borderRadius: 9,
+  pdfPanelTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
+  pdfPanelIcon: {
+    width: 28, height: 28, borderRadius: 7,
     backgroundColor: "rgba(59,130,246,0.1)", borderWidth: 1,
     borderColor: "rgba(59,130,246,0.2)", alignItems: "center", justifyContent: "center",
   },
-  pdfOptionsTitle: { fontSize: 13, color: "#93c5fd", fontWeight: "700", letterSpacing: 0.1 },
-  pdfOptionsSubtitle: { fontSize: 10, color: "#374151", fontWeight: "500", marginTop: 1 },
-  pdfStatusRow: {
-    flexDirection: "row", alignItems: "center", gap: 8,
-    paddingHorizontal: 14, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: "#0f0f0f",
+  pdfPanelTitle: { fontSize: 12, color: "#93c5fd", fontWeight: "700" },
+  pdfPanelSub: { fontSize: 10, color: "#374151", fontWeight: "500", marginTop: 1 },
+  pdfPanelStatus: {
+    flexDirection: "row", alignItems: "center", gap: 7,
+    paddingHorizontal: 12, paddingVertical: 8,
+    borderBottomWidth: 1, borderBottomColor: "#0a0a0a",
   },
-  pdfStatusDot: { width: 6, height: 6, borderRadius: 3 },
-  pdfStatusText: { fontSize: 11, fontWeight: "600" },
-  pdfActionRow: { flexDirection: "row", gap: 8, padding: 12 },
-  pdfActionBtn: { flex: 1, borderRadius: 10, overflow: "hidden" },
-  pdfActionBtnDisabled: { opacity: 0.5 },
-  pdfActionGrad: {
+  pdfStatusDot: { width: 6, height: 6, borderRadius: 3, alignItems: "center", justifyContent: "center" },
+  pdfStatusDotInner: { width: 6, height: 6, borderRadius: 3 },
+  pdfStatusTxt: { fontSize: 10, fontWeight: "600" },
+  pdfPanelActions: { flexDirection: "row", gap: 6, padding: 10 },
+  pdfPanelAction: {
+    flex: 1, borderRadius: 8,
+    backgroundColor: "#0f0f0f", borderWidth: 1, borderColor: "#1a1a1a",
     flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 6, paddingVertical: 11,
+    gap: 5, paddingVertical: 10,
   },
-
-  // ── AI Tools Modal Styles ─────────────────────────────────────────────
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.85)",
-    justifyContent: "flex-end",
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-  },
-  aiToolsModal: {
-    backgroundColor: "#0a0a0a",
-    borderRadius: 24,
-    maxHeight: "90%",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
-    shadowColor: "#000000",
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 20,
-    overflow: "hidden",
-  },
-  aiToolsHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-    borderBottomWidth: 1,
-    borderBottomColor: "rgba(255, 255, 255, 0.06)",
-  },
-  aiToolsHeaderContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 16,
-    flex: 1,
-  },
-  aiToolsHeaderIcon: {
-    width: 48,
-    height: 48,
-    borderRadius: 16,
-    overflow: "hidden",
-  },
-  aiToolsHeaderIconGrad: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  aiToolsHeaderIconText: {
-    fontSize: 24,
-    color: "#000000",
-  },
-  aiToolsHeaderText: {
-    flex: 1,
-  },
-  aiToolsModalTitle: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: "#ffffff",
-    letterSpacing: -0.5,
-    marginBottom: 4,
-  },
-  aiToolsModalSubtitle: {
-    fontSize: 14,
-    color: "#9ca3af",
-    fontWeight: "500",
-  },
-  aiToolsCloseBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    backgroundColor: "rgba(255, 255, 255, 0.05)",
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
-  },
-  aiToolsScrollView: {
-    maxHeight: 500,
-  },
-  aiToolsContent: {
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-  },
-  aiToolsGrid: {
-    gap: 16,
-  },
-  aiToolCard: {
-    borderRadius: 20,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
-  },
-  aiToolCardActive: {
-    borderColor: "rgba(16, 185, 129, 0.4)",
-    shadowColor: "rgba(16, 185, 129, 0.3)",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-  },
-  aiToolCardGrad: {
-    padding: 20,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 16,
-  },
-  aiToolCardIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.08)",
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  aiToolCardIconActive: {
-    backgroundColor: "rgba(16, 185, 129, 0.15)",
-    borderColor: "rgba(16, 185, 129, 0.3)",
-  },
-  aiToolCardIconText: {
-    fontSize: 28,
-    color: "#ffffff",
-  },
-  aiToolCardIconTextActive: {
-    color: "#10b981",
-  },
-  aiToolCardInfo: {
-    flex: 1,
-    gap: 8,
-  },
-  aiToolCardHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-  },
-  aiToolCardTitle: {
-    fontSize: 18,
-    fontWeight: "700",
-    color: "#ffffff",
-    letterSpacing: -0.3,
-  },
-  aiToolCardTitleActive: {
-    color: "#10b981",
-  },
-  aiToolCardBadge: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    overflow: "hidden",
-  },
-  aiToolCardBadgeGrad: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  aiToolCardCommand: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#6b7280",
-    fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
-    backgroundColor: "rgba(255, 255, 255, 0.04)",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-    alignSelf: "flex-start",
-    overflow: "hidden",
-  },
-  aiToolCardCommandActive: {
-    color: "#10b981",
-    backgroundColor: "rgba(16, 185, 129, 0.1)",
-  },
-  aiToolCardDescription: {
-    fontSize: 14,
-    color: "#d1d5db",
-    lineHeight: 20,
-    marginTop: 4,
-  },
-  
-  // Examples Section
-  aiToolsExamplesSection: {
-    marginTop: 24,
-    paddingTop: 24,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.06)",
-  },
-  aiToolsExamplesHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    marginBottom: 16,
-  },
-  aiToolsExamplesIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
-    backgroundColor: "rgba(251, 191, 36, 0.1)",
-    borderWidth: 1,
-    borderColor: "rgba(251, 191, 36, 0.2)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  aiToolsExamplesIconText: {
-    fontSize: 16,
-  },
-  aiToolsExamplesTitle: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: "#fbbf24",
-  },
-  aiToolsExamplesList: {
-    gap: 12,
-  },
-  aiToolsExampleCard: {
-    backgroundColor: "rgba(255, 255, 255, 0.02)",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.06)",
-    borderRadius: 12,
-    padding: 16,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-  },
-  aiToolsExampleCardContent: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 12,
-  },
-  aiToolsExampleText: {
-    fontSize: 14,
-    color: "#e5e7eb",
-    lineHeight: 20,
-    flex: 1,
-  },
-  
-  // Footer
-  aiToolsFooter: {
-    paddingHorizontal: 24,
-    paddingVertical: 20,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255, 255, 255, 0.06)",
-    alignItems: "center",
-    gap: 16,
-  },
-  aiToolsFooterIndicators: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  aiToolsFooterDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: "rgba(255, 255, 255, 0.2)",
-  },
-  aiToolsFooterDotActive: {
-    backgroundColor: "#10b981",
-    shadowColor: "rgba(16, 185, 129, 0.5)",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.4,
-    shadowRadius: 6,
-  },
-  aiToolsFooterText: {
-    fontSize: 14,
-    color: "#9ca3af",
-    fontWeight: "500",
-    textAlign: "center",
-    lineHeight: 20,
-  },
-
-  // ── Input Footer Styles ─────────────────────────────────────────────
-  aiToolsBtn: {
-    borderRadius: 12,
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: "rgba(16, 185, 129, 0.2)",
-  },
-  aiToolsBtnActive: {
-    borderColor: "rgba(16, 185, 129, 0.4)",
-    shadowColor: "rgba(16, 185, 129, 0.3)",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 6,
-  },
-  aiToolsBtnGrad: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  aiToolsBtnContent: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  aiToolsBtnIcon: {
-    fontSize: 16,
-  },
-  aiToolsBtnText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: "#10b981",
-    letterSpacing: 0.2,
-  },
-  aiToolsBtnTextActive: {
-    color: "#ffffff",
-    fontWeight: "700",
-  },
+  pdfActionDisabled: { opacity: 0.4 },
+  pdfActionEmoji: { fontSize: 14 },
+  pdfActionLabel: { fontSize: 11, color: "#d1d5db", fontWeight: "600" },
 
   // ── Input bar ─────────────────────────────────────────────────────────────
   inputBar: {
-    flexShrink: 0, backgroundColor: "#010904",
-    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: "#0e1a13",
-    paddingHorizontal: 14, paddingTop: 10, gap: 6,
+    flexShrink: 0, backgroundColor: "#000000",
+    borderTopWidth: 1, borderTopColor: "#0e0e0e",
+    paddingHorizontal: 14, paddingTop: 8, gap: 6,
   },
-  inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-
-  // Attachment column — two stacked icon buttons to the left of the text field
-  attachColumn: {
-    flexShrink: 0,
-    gap: 6,
-    paddingBottom: 4,
+  inputShell: {
+    flexDirection: "row", alignItems: "center",
+    backgroundColor: "#080808", borderRadius: 22,
+    borderWidth: 1, borderColor: "#181818",
+    paddingLeft: 16, paddingRight: 4, minHeight: 48,
   },
-  attachBtn: {
-    width: 38, height: 38, borderRadius: 11,
-    backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)", alignItems: "center", justifyContent: "center",
-  },
-  attachBtnPDF: {
-    backgroundColor: "rgba(59,130,246,0.07)",
-    borderColor: "rgba(59,130,246,0.2)",
-  },
-
-  inputWrapper: {
-    flex: 1, flexDirection: "row", alignItems: "flex-end",
-    backgroundColor: "#080808", borderRadius: 13,
-    borderWidth: 1, borderColor: "#1c1c1c",
-    paddingHorizontal: 14, minHeight: 48,
-  },
-  inputWrapperFocused: { borderColor: "rgba(16,185,129,0.3)", backgroundColor: "#090d0a" },
-  inputWrapperWithImage: { borderColor: "rgba(16,185,129,0.25)", backgroundColor: "#07100a" },
+  inputShellFocused: { borderColor: "rgba(16,185,129,0.35)", backgroundColor: "#090d0a" },
   textInput: {
-    flex: 1, color: "#f3f4f6", fontSize: 13.5, lineHeight: 20,
-    paddingVertical: 13, maxHeight: 130, textAlignVertical: "top", fontWeight: "400",
+    flex: 1, color: "#f3f4f6", fontSize: 14, lineHeight: 20,
+    paddingVertical: 12, maxHeight: 120, textAlignVertical: "top", fontWeight: "400",
   },
-  clearInputBtn: { paddingBottom: 14, paddingLeft: 6 },
-
-  sendBtn: { width: 46, height: 46, borderRadius: 13, overflow: "hidden", flexShrink: 0 },
-  sendBtnOff: { opacity: 0.4 },
-  sendBtnGrad: { flex: 1, alignItems: "center", justifyContent: "center" },
+  inputClear: { paddingRight: 6, paddingLeft: 2 },
+  sendBtn: {
+    width: 38, height: 38, borderRadius: 19,
+    backgroundColor: "#10b981",
+    alignItems: "center", justifyContent: "center", flexShrink: 0,
+  },
+  sendBtnOff: { backgroundColor: "#181818", opacity: 0.5 },
 
   inputFooter: {
     flexDirection: "row", alignItems: "center",
-    justifyContent: "space-between", paddingHorizontal: 2,
+    justifyContent: "space-between", paddingHorizontal: 4, paddingBottom: 2,
   },
-  inputHint: { fontSize: 10, color: "#1f2937", letterSpacing: 0.3, fontWeight: "500" },
-  loadingPill: {
-    flexDirection: "row", alignItems: "center", gap: 5,
-    backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6,
+  inputHint: { fontSize: 10, color: "#1f2937", fontWeight: "500" },
+  modeBtn: {
+    flexDirection: "row", alignItems: "center", gap: 4,
+    backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
   },
-  loadingPillDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#10b981" },
-  loadingPillText: { fontSize: 10, color: "#10b981", fontWeight: "600", letterSpacing: 0.3 },
-
-  // Attachment icons
-  attachmentIcons: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-    paddingLeft: 6,
-    paddingRight: 4,
-    paddingVertical: 10,
-  },
-  attachIconBtn: {
-    padding: 8,
-    borderRadius: 8,
-    justifyContent: "center",
-    alignItems: "center",
-  },
+  modeBtnEmoji: { fontSize: 12 },
+  modeBtnText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
+  modeBtnTextActive: { color: "#ffffff" },
 });
 
 
