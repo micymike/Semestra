@@ -52,6 +52,7 @@ interface ResourceItem {
   uploaderName: string;
   processingStatus?: string;
   public_id?: string;
+  fileType?: string;
   cached: boolean;
   embeddingProgress?: number; // 0-100, undefined means not started
 }
@@ -965,6 +966,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           processingStatus: f.processing_status,
           public_id: f.public_id,
           pinned: f.is_pinned || false,
+          fileType: f.file_type,
         }));
         setResources(mapped);
         await storage.saveData(`VAULT_${unitId}`, mapped);
@@ -992,6 +994,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
             uploaderName: f.uploader?.full_name || "Class Rep",
             processingStatus: f.processing_status,
             public_id: f.public_id,
+            fileType: f.file_type,
             pinned: f.is_pinned || false,
           }));
           setResources(mapped);
@@ -1256,6 +1259,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
             uploaderName: "You",
             public_id: uploadResult.key,
             processingStatus: undefined,
+            fileType: options.fileType,
           },
           ...prev,
         ];
@@ -1526,6 +1530,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
     }
 
     const isPdf =
+      resource.fileType === "application/pdf" ||
       resource.title.toLowerCase().endsWith(".pdf") ||
       urlToOpen.toLowerCase().includes(".pdf");
 

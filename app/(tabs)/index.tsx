@@ -646,7 +646,7 @@ export default function HomeScreen() {
             courseInfo = {
               id: enrolledClass.id,
               name: enrolledClass.course_name,
-              faculty: enrolledClass.faculty || enrolledClass.course_name || 'General Studies',
+              faculty: enrolledClass.course_name || 'General Studies',
               department: enrolledClass.course_name || 'General Studies'
             };
           }
