@@ -394,11 +394,13 @@ function useUserUnits() {
     } catch (err: any) {
       console.error("Error loading unit dashboard:", err);
       setError("Failed to load units. Please try again.");
-      const cachedUnits = await storage.getData<Unit[]>("USER_UNITS");
-      if (cachedUnits) {
-        setUnits(cachedUnits);
-        setError(null);
-      }
+      const [cachedUnits, cachedInfo] = await Promise.all([
+        storage.getData<Unit[]>("USER_UNITS"),
+        storage.getData<AcademicInfo>("ACADEMIC_INFO"),
+      ]);
+      if (cachedUnits) setUnits(cachedUnits);
+      if (cachedInfo) setAcademicInfo(cachedInfo);
+      if (cachedUnits || cachedInfo) setError(null);
     } finally {
       if (timeout) clearTimeout(timeout);
       setLoading(false);
@@ -951,8 +953,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             </FadeIn>
           )}
           
-          {/* Retry button - only show when no academic info */}
-          {!academicInfo && (
+          {/* Retry button - only show when no academic info and no units */}
+          {!academicInfo && units.length === 0 && (
             <View style={styles.centered}>
               <Text style={styles.errorText}>No Course Linked</Text>
               <Text style={styles.errorSubtext}>

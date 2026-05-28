@@ -75,7 +75,9 @@ export class EmbeddingService {
       dotProduct += embedding1[i] * embedding2[i];
       norm1 += embedding1[i] * embedding1[i];
       norm2 += embedding2[i] * embedding2[i];
+
     }
+   
 
     return dotProduct / (Math.sqrt(norm1) * Math.sqrt(norm2));
   }
@@ -86,7 +88,7 @@ export class EmbeddingService {
 
   async searchSimilarEmbeddings(queryEmbedding: number[], threshold: number = 0.7): Promise<any[]> {
     // This would typically query your vector database
-   /*    async query_vector_db(embedding: number[], threshold: number): Promise<any[]> {
+   /*     async query_vector_db(embedding: number[], threshold: number): Promise<any[]> {
         select * from 'embeddings'
         where cosine_similarity(embedding, query_embedding) > threshold
         order by cosine_similarity(embedding, query_embedding) desc

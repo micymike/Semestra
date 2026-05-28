@@ -53,7 +53,7 @@ function classifyIntent(query: string): QueryIntent {
   )
     return "study_plan";
   if (
-    /\b(missed|what did i miss|catch up|absent|behind|last lecture|last class)\b/.test(
+    /\b(missed|what did i miss|catch up|absent|behind|last lecture|last class|latest|recent|recently|new|posted|updates?)\b/.test(
       q,
     )
   )
@@ -90,7 +90,7 @@ function getIntentInstructions(intent: QueryIntent, context: any): string {
       return `Task: Answer about deadlines. Use provided data only. Never fabricate dates. If no deadlines found, say so honestly.`;
 
     case "summarise":
-      return `Task: Summarize notes or topics. Use vault context. Structure: Key Points (3-5 bullets), Important Concepts, Quick Takeaway.`;
+      return `Task: Summarize notes or topics. Use vault context. Structure: Key Points (7- 10) bullets), Important Concepts, Quick Takeaway.`;
 
     case "explain":
       return `Task: Explain concepts clearly. Use simple language. Structure: Simple Definition, How It Works (3-5 bullets), Real-World Example, Connection to unit.`;
