@@ -276,16 +276,30 @@ function useUserUnits() {
       let periodId: string | null = validInfo.current_period_id ?? null;
       let periodName: string | null = null;
 
-      // Parse year level from class name for class reps
+      // Parse year info from class name when academic info is missing
       const parseYearLevelFromClassName = (className: string): number | null => {
         const yearMatch = className.match(/(\d+)(?:st|nd|rd|th)\s+Year/i);
         return yearMatch ? parseInt(yearMatch[1]) : null;
       };
+      const parseIntakeYearFromClassName = (className: string): number | null => {
+        const intakeMatch = className.match(/^(\d{4})\s/);
+        return intakeMatch ? parseInt(intakeMatch[1]) : null;
+      };
+
+      const className = validInfo.name || validInfo.course_name;
+      const parsedYearLevel = className ? parseYearLevelFromClassName(className) : null;
+      const parsedIntakeYear = className ? parseIntakeYearFromClassName(className) : null;
+
+      if (!validInfo.current_year && parsedYearLevel !== null) {
+        validInfo.current_year = parsedYearLevel;
+      }
+      if (!validInfo.joining_year && (parsedIntakeYear ?? parsedYearLevel) !== null) {
+        validInfo.joining_year = parsedIntakeYear ?? parsedYearLevel;
+      }
 
       const resolveActivePeriod = async () => {
         if (isUserClassRep) return null;
 
-        // Only query if we have valid course_id and joining_year
         if (!validInfo.course_id || !validInfo.joining_year) {
           console.warn("[UnitDashboard] Missing course_id or joining_year for active period lookup");
           return null;
@@ -343,15 +357,14 @@ function useUserUnits() {
         activePeriodName = p?.name || "Archive";
       }
 
-      // Parse year level from class name for class reps
-      const parsedYear = isUserClassRep && validInfo.name ? parseYearLevelFromClassName(validInfo.name) : null;
-      const currentYear = isUserClassRep && parsedYear !== null ? parsedYear : validInfo.current_year;
-      const joiningYear = isUserClassRep && parsedYear !== null ? parsedYear : validInfo.joining_year;
+      const currentYear = parsedYearLevel ?? validInfo.current_year;
+      const joiningYear = parsedIntakeYear ?? parsedYearLevel ?? validInfo.joining_year;
 
       console.log("[UnitDashboard] Parsed year info:", { 
         isUserClassRep, 
-        className: validInfo.name, 
-        parsedYear, 
+        className, 
+        parsedYearLevel, 
+        parsedIntakeYear, 
         currentYear, 
         joiningYear 
       });
