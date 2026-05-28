@@ -27,6 +27,14 @@ const MAPPING = {
   'clock.arrow.circlepath': 'update',
   'calendar.badge.exclamationmark': 'event-available',
   'doc.text.magnifyingglass': 'search',
+  'photo': 'image',
+  'doc': 'description',
+  'arrow.up': 'arrow-upward',
+  'clock': 'access-time',
+  'lightbulb': 'lightbulb',
+  'archivebox': 'archive',
+  'star': 'star',
+  'magnifyingglass': 'search',
 } as IconMapping;
 
 /**
