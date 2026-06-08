@@ -5,9 +5,14 @@ import { ClassMembersModal } from '@/components/class-members-modal';
 import { InviteCodesDisplay } from '@/components/admin/InviteCodesDisplay';
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { useAuth } from '@/contexts/auth-context';
+import { ArchiveModeService } from '@/lib/archive-mode-service';
+import HomeDataService from '@/lib/home-data-service';
 import { InviteCodeService } from '@/lib/invite-code-service';
+import { SemesterArchiveService, SemesterStatus } from '@/lib/semester-archive-service';
+import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
+import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import {
   Alert,
@@ -99,11 +104,15 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 
 export default function SettingsScreen() {
   const { signOut, user, role: userRole } = useAuth();
+  const router = useRouter();
   
   // Class enrollment state
   const [enrolledClass, setEnrolledClass] = useState<any>(null);
   const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
   const [enrollmentCounts, setEnrollmentCounts] = useState<Record<string, number>>({});
+  const [semesterStatus, setSemesterStatus] = useState<SemesterStatus | null>(null);
+  const [isArchivingSemester, setIsArchivingSemester] = useState(false);
+  const [isCreatingSemester, setIsCreatingSemester] = useState(false);
 
   // Load class enrollment on mount
   React.useEffect(() => {
@@ -174,18 +183,22 @@ export default function SettingsScreen() {
               faculty: classesData[0].faculty || classesData[0].course_name || 'General Studies',
               allClasses: classesData // Store all enrolled classes for display
             });
+            setSemesterStatus(await SemesterArchiveService.getSemesterStatus(classesData[0].id));
           } else {
             console.warn('[Settings] Classes not found for enrollments:', classIds);
             setEnrolledClass(null);
+            setSemesterStatus(null);
           }
         } else {
           console.warn('[Settings] Class rep not enrolled in any class:', user.id);
           setEnrolledClass(null);
+          setSemesterStatus(null);
         }
       } else {
         // For students, use the existing method
         const classData = await InviteCodeService.getUserClassEnrollments(user.id);
         setEnrolledClass(classData);
+        setSemesterStatus(classData?.id ? await SemesterArchiveService.getSemesterStatus(classData.id) : null);
       }
     } catch (error) {
       console.error('Error loading class enrollment:', error);
@@ -269,6 +282,99 @@ export default function SettingsScreen() {
     setShowClassMembers(true);
   };
 
+  const handleArchiveSemester = () => {
+    if (!user?.id || !enrolledClass?.id || !semesterStatus?.activePeriod) {
+      Alert.alert('No Active Semester', 'There is no active semester to archive right now.');
+      return;
+    }
+
+    Alert.alert(
+      'End Current Semester?',
+      `Archive "${semesterStatus.activePeriod.name}" and move the class into the long holiday state? Current units will become inactive, but class membership stays intact.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Archive Semester',
+          style: 'destructive',
+          onPress: async () => {
+            setIsArchivingSemester(true);
+            const result = await SemesterArchiveService.archiveCurrentSemester(enrolledClass.id, user.id);
+            setIsArchivingSemester(false);
+
+            if (!result.success) {
+              Alert.alert('Archive Failed', result.error || 'Could not archive the semester.');
+              return;
+            }
+
+            await HomeDataService.clearUserCache(user.id);
+            await storage.saveData('USER_UNITS', null);
+            await storage.saveData('ACADEMIC_INFO', null);
+            await loadClassEnrollment();
+            Alert.alert(
+              'Semester Archived',
+              `${result.archivedPeriodName || 'The semester'} has ended. Students will see the long holiday state until the next semester is created.`,
+            );
+          },
+        },
+      ],
+    );
+  };
+
+  const handleEnterArchiveMode = async (period: { id: string; name: string }) => {
+    if (!enrolledClass?.id) return;
+
+    await ArchiveModeService.enter({
+      periodId: period.id,
+      periodName: period.name,
+      classId: enrolledClass.id,
+    });
+
+    if (user?.id) await HomeDataService.clearUserCache(user.id);
+    await storage.saveData('USER_UNITS', null);
+    router.push('/(tabs)/unit-dashboard');
+  };
+
+  const handleCreateNewSemester = () => {
+    if (!user?.id || !enrolledClass?.id) return;
+
+    Alert.alert(
+      'Create New Semester?',
+      'This opens the next semester for the same class. Students stay enrolled, and you can start adding the new semester units.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Create',
+          onPress: async () => {
+            setIsCreatingSemester(true);
+            const result = await SemesterArchiveService.createNextSemester(enrolledClass.id, user.id);
+            setIsCreatingSemester(false);
+
+            if (!result.success) {
+              Alert.alert('Could Not Create Semester', result.error || 'Failed to create the next semester.');
+              return;
+            }
+
+            await HomeDataService.clearUserCache(user.id);
+            await storage.saveData('USER_UNITS', null);
+            await storage.saveData('ACADEMIC_INFO', null);
+            await loadClassEnrollment();
+            Alert.alert(
+              'New Semester Created',
+              `${result.period?.name || 'The new semester'} is open. You can now create units for it.`,
+              [
+                {
+                  text: 'Create Units',
+                  onPress: () => router.push('/unit/create-unit'),
+                },
+                { text: 'Later', style: 'cancel' },
+              ],
+            );
+          },
+        },
+      ],
+    );
+  };
+
   return (
     <SafeAreaView style={s.container}>
       <View style={s.grid} pointerEvents="none">
@@ -337,6 +443,94 @@ export default function SettingsScreen() {
               )}
               </View>
           </FadeIn>
+
+          {enrolledClass && (
+            <FadeIn delay={160}>
+              <View style={s.section}>
+                <SectionLabel text={userRole === 'class_rep' ? "SEMESTER LIFECYCLE" : "ARCHIVED SEMESTERS"} />
+                <Card>
+                  {userRole === 'class_rep' && (
+                    <View style={[s.row, s.rowBorder]}>
+                      <View style={s.rowGlyph}>
+                        <Text style={s.rowGlyphText}>◈</Text>
+                      </View>
+                      <View style={s.rowContent}>
+                        <Text style={s.rowLabel}>
+                          {semesterStatus?.activePeriod?.name || 'Long Holiday'}
+                        </Text>
+                        <Text style={s.rowSub}>
+                          {semesterStatus?.activePeriod
+                            ? 'Active semester is still open'
+                            : semesterStatus?.latestArchivedPeriod
+                            ? `Last archived: ${semesterStatus.latestArchivedPeriod.name}`
+                            : 'No active semester configured'}
+                        </Text>
+                      </View>
+                      <View style={semesterStatus?.activePeriod ? s.statusPillActive : s.statusPillMuted}>
+                        <Text style={semesterStatus?.activePeriod ? s.statusPillTextActive : s.statusPillTextMuted}>
+                          {semesterStatus?.activePeriod ? 'ACTIVE' : 'HOLIDAY'}
+                        </Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {semesterStatus?.archivedPeriods.length ? (
+                    semesterStatus.archivedPeriods.map((period, index) => (
+                      <TouchableOpacity
+                        key={period.id}
+                        style={[
+                          s.archivePeriodRow,
+                          (userRole === 'class_rep' || index < semesterStatus.archivedPeriods.length - 1) && s.rowBorder,
+                        ]}
+                        activeOpacity={0.7}
+                        onPress={() => handleEnterArchiveMode(period)}
+                      >
+                        <View style={s.rowGlyph}>
+                          <Text style={s.rowGlyphText}>▤</Text>
+                        </View>
+                        <View style={s.rowContent}>
+                          <Text style={s.rowLabel}>{period.name}</Text>
+                          <Text style={s.rowSub}>Tap to view this semester as read-only</Text>
+                        </View>
+                        <Text style={s.arrow}>›</Text>
+                      </TouchableOpacity>
+                    ))
+                  ) : (
+                    <View style={[s.row, userRole === 'class_rep' && s.rowBorder]}>
+                      <View style={s.rowGlyph}>
+                        <Text style={s.rowGlyphText}>▤</Text>
+                      </View>
+                      <View style={s.rowContent}>
+                        <Text style={s.rowLabel}>No archived semesters yet</Text>
+                        <Text style={s.rowSub}>Previous semesters will appear here</Text>
+                      </View>
+                    </View>
+                  )}
+
+                  {userRole === 'class_rep' && (
+                    <>
+                      <SettingRow
+                        glyph="▣"
+                        label="End Current Semester"
+                        sub={semesterStatus?.activePeriod ? 'Archive this semester and notify the class' : 'No active semester to archive'}
+                        onPress={semesterStatus?.activePeriod && !isArchivingSemester ? handleArchiveSemester : undefined}
+                        right={<Text style={s.arrow}>{isArchivingSemester ? '...' : '›'}</Text>}
+                        danger={!!semesterStatus?.activePeriod}
+                      />
+                      <SettingRow
+                        glyph="＋"
+                        label="Create New Semester"
+                        sub={!semesterStatus?.activePeriod ? 'Open the next semester for this existing class' : 'Archive the active semester first'}
+                        onPress={!semesterStatus?.activePeriod && !isCreatingSemester ? handleCreateNewSemester : undefined}
+                        right={<Text style={s.arrow}>{isCreatingSemester ? '...' : '›'}</Text>}
+                        last
+                      />
+                    </>
+                  )}
+                </Card>
+              </View>
+            </FadeIn>
+          )}
 
           
           {/* Class Rep: Show Invite Codes */}
@@ -714,9 +908,44 @@ const s = StyleSheet.create({
   arrow: {
     fontSize: 22, color: '#2a2a2a', fontWeight: '300',
   },
+  archivePeriodRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    gap: 14,
+  },
   metaValue: {
     fontSize: 12, color: '#3a3a3a',
     fontWeight: '600', letterSpacing: 0.5,
+  },
+  statusPillActive: {
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.35)',
+    backgroundColor: 'rgba(16,185,129,0.08)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 2,
+  },
+  statusPillMuted: {
+    borderWidth: 1,
+    borderColor: '#222',
+    backgroundColor: '#050505',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 2,
+  },
+  statusPillTextActive: {
+    fontSize: 9,
+    color: '#10b981',
+    fontWeight: '800',
+    letterSpacing: 1.5,
+  },
+  statusPillTextMuted: {
+    fontSize: 9,
+    color: '#555',
+    fontWeight: '800',
+    letterSpacing: 1.5,
   },
   courseCode: {
     fontSize: 9, color: '#10b981', fontWeight: '700',

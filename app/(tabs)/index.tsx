@@ -1,10 +1,12 @@
 import { useAuth } from '@/contexts/auth-context';
+import { ArchiveMode, ArchiveModeService } from '@/lib/archive-mode-service';
 import HomeDataService from '@/lib/home-data-service';
 import { SupabaseHelper, supabase } from '@/lib/supabase-client';
 import { storage } from '@/lib/storage';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
@@ -264,6 +266,71 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
+  },
+  holidayCard: {
+    backgroundColor: '#080808',
+    borderRadius: 2,
+    padding: 20,
+    marginBottom: 28,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.18)',
+  },
+  holidayEyebrow: {
+    fontSize: 9,
+    color: '#10b981',
+    fontWeight: '800',
+    letterSpacing: 2,
+    marginBottom: 8,
+  },
+  holidayTitle: {
+    fontSize: 18,
+    color: '#ffffff',
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  holidayText: {
+    fontSize: 12,
+    color: '#5a5a5a',
+    lineHeight: 18,
+  },
+  archiveModeCard: {
+    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderRadius: 2,
+    padding: 14,
+    marginBottom: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.24)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  archiveModeTextWrap: {
+    flex: 1,
+  },
+  archiveModeLabel: {
+    fontSize: 9,
+    color: '#10b981',
+    fontWeight: '800',
+    letterSpacing: 1.8,
+    marginBottom: 3,
+  },
+  archiveModeTitle: {
+    fontSize: 13,
+    color: '#ffffff',
+    fontWeight: '700',
+  },
+  archiveExitButton: {
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.35)',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 2,
+  },
+  archiveExitText: {
+    color: '#10b981',
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 1,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -532,6 +599,7 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showCourseSwitcher, setShowCourseSwitcher] = useState(false);
   const [enrollmentCounts, setEnrollmentCounts] = useState<Record<string, number>>({});
+  const [archiveMode, setArchiveMode] = useState<ArchiveMode | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   // Enrollment check
@@ -672,38 +740,28 @@ export default function HomeScreen() {
   };
 // add a functionility of indicating when there is no internet instead of routing to the login screen
   // Cache-first data loading: shows cached data immediately, syncs fresh data in background
-  const { data: homeData, loading } = useDataWithCache({
+  const { data: homeData, loading, refresh: refreshHomeData } = useDataWithCache({
     cacheKey: '@cache_home_data',
     fetchFn: () => HomeDataService.getHomeData(false),
   });
 
   
-  const handleRefresh = useCallback(() => {
+  const handleRefresh = useCallback(async () => {
     setRefreshing(true);
-    // Clear cache first to force fresh fetch
-    if (user?.id) {
-      HomeDataService.clearUserCache(user.id).then(() => {
-        return HomeDataService.getHomeData(false);
-      }).then(() => {
-        setRefreshing(false);
-        refreshCourse();
-      }).catch((err) => {
-        console.error('[Home] Refresh failed:', err);
-        setRefreshing(false);
-      });
-    } else {
-      // Fallback if no user ID
-      storage.clearCache().then(() => {
-        return HomeDataService.getHomeData(false);
-      }).then(() => {
-        setRefreshing(false);
-        refreshCourse();
-      }).catch((err) => {
-        console.error('[Home] Refresh failed:', err);
-        setRefreshing(false);
-      });
+    try {
+      if (user?.id) {
+        await HomeDataService.clearUserCache(user.id);
+      } else {
+        await storage.clearCache();
+      }
+      await refreshHomeData();
+      await refreshCourse();
+    } catch (err) {
+      console.error('[Home] Refresh failed:', err);
+    } finally {
+      setRefreshing(false);
     }
-  }, [refreshCourse, user?.id]);
+  }, [refreshCourse, refreshHomeData, user?.id]);
 
   // Load course on component mount (only if no course already selected)
   useEffect(() => {
@@ -724,7 +782,7 @@ export default function HomeScreen() {
         currentUser.id,
         () => {
           // Refresh data when real-time updates arrive
-          HomeDataService.getHomeData(false).catch(console.error);
+          refreshHomeData().catch(console.error);
         }
       );
     });
@@ -736,12 +794,33 @@ export default function HomeScreen() {
     };
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      let mounted = true;
+      ArchiveModeService.get().then((mode) => {
+        if (mounted) setArchiveMode(mode);
+      });
+      refreshHomeData().catch(console.error);
+      return () => {
+        mounted = false;
+      };
+    }, [refreshHomeData]),
+  );
+
   const stats = [
     { number: homeData?.stats.activeUnits.toString() || '0', label: 'Active\nUnits', icon: '◈' },
     { number: homeData?.stats.totalMaterials.toString() || '0', label: 'Study\nMaterials', icon: '◉' },
   ];
 
   const activities = homeData?.activities.slice(0, 5) || [];
+  const isHolidayState = !!selectedCourse && !loading && !archiveMode && (homeData?.stats.activeUnits || 0) === 0;
+
+  const exitArchiveMode = async () => {
+    await ArchiveModeService.exit();
+    setArchiveMode(null);
+    if (user?.id) await HomeDataService.clearUserCache(user.id);
+    await refreshHomeData();
+  };
 
   const getActivityIcon = (type: string) => {
     switch (type) {
@@ -865,6 +944,32 @@ export default function HomeScreen() {
             )}
           </FadeInView>
 
+          {archiveMode && (
+            <FadeInView delay={170}>
+              <View style={styles.archiveModeCard}>
+                <View style={styles.archiveModeTextWrap}>
+                  <Text style={styles.archiveModeLabel}>ARCHIVE MODE</Text>
+                  <Text style={styles.archiveModeTitle}>{archiveMode.periodName}</Text>
+                </View>
+                <TouchableOpacity style={styles.archiveExitButton} onPress={exitArchiveMode}>
+                  <Text style={styles.archiveExitText}>EXIT</Text>
+                </TouchableOpacity>
+              </View>
+            </FadeInView>
+          )}
+
+          {isHolidayState && (
+            <FadeInView delay={180}>
+              <View style={styles.holidayCard}>
+                <Text style={styles.holidayEyebrow}>SEMESTER ENDED</Text>
+                <Text style={styles.holidayTitle}>Long holiday mode</Text>
+                <Text style={styles.holidayText}>
+                  Your class is between semesters right now. Current units are paused until your class representative opens the next semester.
+                </Text>
+              </View>
+            </FadeInView>
+          )}
+
           {/* Stats */}
           <FadeInView delay={220} style={styles.statsSection}>
             <View style={styles.sectionHeader}>
@@ -910,7 +1015,9 @@ export default function HomeScreen() {
                 <View style={styles.noActivity}>
                   <Text style={styles.noActivityText}>No recent activity</Text>
                   <Text style={styles.noActivitySubtext}>
-                    Activity from your enrolled units will appear here
+                    {isHolidayState
+                      ? 'New updates will appear when the next semester starts.'
+                      : 'Activity from your enrolled units will appear here'}
                   </Text>
                 </View>
               )}
