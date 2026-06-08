@@ -197,6 +197,17 @@ function buildSystemPrompt(query: string, context: any): string {
     contextStr += `\n\nVault Notes:\n${context.vaultContext}`;
   }
 
+  if (context.academicContext) {
+    contextStr += `\n\nStudent Academic Context:\n${JSON.stringify(context.academicContext)}`;
+  }
+
+  if (context.units && context.units.length > 0) {
+    contextStr += `\n\nStudent Units:\n${context.units
+      .slice(0, 20)
+      .map((unit: any, i: number) => `${i + 1}. ${unit.code ? `${unit.code} - ` : ""}${unit.name}`)
+      .join("\n")}`;
+  }
+
   if (context.retrievedContext) {
     contextStr += `\n\nDocument Context:\n${context.retrievedContext}`;
   }

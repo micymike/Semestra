@@ -3,6 +3,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
 import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
 import { FlashcardService } from "@/services/flashcard.service";
+import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { supabase } from "@/lib/supabase-client";
 import { storage } from "@/lib/storage";
@@ -126,7 +127,6 @@ async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) {
   const [selectedCourse] = useState<any>(null);
-  const [userClassId, setUserClassId] = useState<string | null>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -236,24 +236,8 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
       
-      // Get user's enrolled class
-      try {
-        const { data: enrollment } = await supabase
-          .from("class_enrollments")
-          .select("class_id")
-          .eq("user_id", user.id)
-          .eq("is_active", true)
-          .maybeSingle();
-        
-        if (enrollment?.class_id) {
-          setUserClassId(enrollment.class_id);
-          console.log("[AITutor] User class ID:", enrollment.class_id);
-        }
-      } catch (error) {
-        console.error("[AITutor] Error fetching user class:", error);
-      }
-      
       await vaultAIContext.initialize(user.id);
+      await enhancedAIContext.initialize(user.id);
       const { data: files } = await supabase
         .from("files").select("id, title").eq("uploader_id", user.id);
       if (files)
@@ -530,7 +514,6 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
     
     const userText = textContent || "Please analyze this image and describe what you see.";
-    const lowerText = userText.toLowerCase();
     const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
     setMessages(prev => [...prev, userMsg]);
     setInput("");
@@ -545,14 +528,8 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error("User not authenticated");
 
-      let enhancedContext = "";
       let extraContext: Record<string, any> = {};
-
-      try {
-        enhancedContext = await enhancedAIContext.getContextForAI(userText, unitId, { useSemanticSearch: true, maxResults: 5 });
-      } catch {
-        enhancedContext = await vaultAIContext.getContextForAI();
-      }
+      const tutorContext = await buildAITutorContext(user.id, userText, unitId);
 
       const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
       if (mentionedFiles.length > 0) {
@@ -579,55 +556,18 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
       }
 
-      if (lowerText.includes("deadline") || lowerText.includes("when is")) {
-        let query = supabase.from("announcements").select("*").order("created_at", { ascending: false });
-        
-        // Filter by class if user has a class
-        if (userClassId) {
-          // Get units in user's class first
-          const { data: classUnits } = await supabase
-            .from("units")
-            .select("id")
-            .eq("class_id", userClassId);
-          
-          if (classUnits && classUnits.length > 0) {
-            const unitIds = classUnits.map((u: any) => u.id);
-            query = query.in("unit_id", unitIds);
-          }
-        }
-        
-        const { data } = await query;
-        extraContext.announcements = data;
-      }
-      if (/(missed|notification|announcement|latest|recent|recently|new|posted|updates?|what was posted|what's new|whats new)/.test(lowerText)) {
-        let query = supabase.from("announcements").select("*").order("created_at", { ascending: false });
-        
-        // Filter by class if user has a class
-        if (userClassId) {
-          // Get units in user's class first
-          const { data: classUnits } = await supabase
-            .from("units")
-            .select("id")
-            .eq("class_id", userClassId);
-          
-          if (classUnits && classUnits.length > 0) {
-            const unitIds = classUnits.map((u: any) => u.id);
-            query = query.in("unit_id", unitIds);
-          }
-        }
-        
-        const { data } = await query;
-        extraContext.notifications = data;
-      }
-
       const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
       const context = {
         currentUnit: unitId || "main_dashboard",
-        unitName: selectedCourse?.name || "Main Dashboard",
-        courseName: selectedCourse?.name,
+        unitName: unitName || selectedCourse?.name || "Main Dashboard",
+        courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
         searchScope: ["notifications", "notes", "pdfs", "assignments"],
         conversationHistory,
-        vaultContext: enhancedContext || vaultAIContext.getContextForAI(),
+        vaultContext: tutorContext.vaultContext,
+        academicContext: tutorContext.academicContext,
+        units: tutorContext.units,
+        announcements: tutorContext.announcements,
+        notifications: tutorContext.notifications,
         query: userText,
         ...extraContext,
       };
