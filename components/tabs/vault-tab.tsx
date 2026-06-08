@@ -59,6 +59,7 @@ interface ResourceItem {
 
 interface VaultTabProps {
   unitId: string;
+  readOnly?: boolean;
 }
 
 // ─── Category config ──────────────────────────────────────────────────────────
@@ -882,7 +883,7 @@ const styles = StyleSheet.create({
   },
 });
 
-export function VaultTab({ unitId }: VaultTabProps) {
+export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const { user, role } = useAuth();
   const [resources, setResources] = useState<ResourceItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -1934,7 +1935,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           </TouchableOpacity>
 
           {/* Delete button - only for class reps */}
-          {role === "class_rep" && (
+          {role === "class_rep" && !readOnly && (
             <TouchableOpacity
               style={[styles.actionBtn, styles.actionBtnDelete]}
               onPress={() => handleDeleteResource(resource)}
@@ -2121,7 +2122,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
       </LinearGradient>
 
       {/* FAB */}
-      {role === "class_rep" && (
+      {role === "class_rep" && !readOnly && (
         <TouchableOpacity
           style={styles.fab}
           onPress={() => setShowAddModal(true)}
@@ -2423,7 +2424,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
                   </TouchableOpacity>
 
                   {/* Delete option - only for class reps */}
-                  {role === "class_rep" && (
+                  {role === "class_rep" && !readOnly && (
                     <TouchableOpacity
                       style={styles.menuItem}
                       onPress={() => {
