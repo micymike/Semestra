@@ -1,0 +1,15 @@
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+[33668:0619/095215.721:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[33668:0619/095215.723:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[33668:0619/095215.767:ERROR:disk_cache.cc(208)] Unable to create cache
+[33668:0619/095215.770:ERROR:gpu_disk_cache.cc(713)] Gpu Cache Creation failed: -2
+[33668:0619/095215.772:ERROR:disk_cache.cc(208)] Unable to create cache
+[33668:0619/095215.775:ERROR:gpu_disk_cache.cc(713)] Gpu Cache Creation failed: -2
+[33668:0619/095216.068:ERROR:cache_util_win.cc(20)] Unable to move the cache: Access is denied. (0x5)
+[33668:0619/095216.068:ERROR:disk_cache.cc(208)] Unable to create cache
+[33668:0619/095216.069:ERROR:gpu_disk_cache.cc(713)] Gpu Cache Creation failed: -2
+(node:33668) electron: Failed to load URL: https://docs.google.com/gview?embedded=true&url=https%3A%2F%2Fxhwpzcqgjfhimxhozzxj.supabase.co%2Fstorage%2Fv1%2Fobject%2Fpublic%2Ffiles%2Funits%2Fcc5f8ce6-231a-4be9-840e-c91df9bce44c%2F1776372222732_Doument_1_Annotation_Instructions with error: ERR_BLOCKED_BY_CSP
+(Use `electron --trace-warnings ...` to show where the warning was created)
+(node:33668) electron: Failed to load URL: https://docs.google.com/gview?embedded=true&url=https%3A%2F%2Fxhwpzcqgjfhimxhozzxj.supabase.co%2Fstorage%2Fv1%2Fobject%2Fpublic%2Ffiles%2Funits%2Fcc5f8ce6-231a-4be9-840e-c91df9bce44c%2F1776372222732_Doument_1_Annotation_Instructions with error: ERR_BLOCKED_BY_CSP
+(node:33668) electron: Failed to load URL: blob:http://localhost:5173/6af00ac6-f293-4d7a-a248-1f4a5e305c2e with error: ERR_BLOCKED_BY_CSP
+ERROR: The process "33668" not found.

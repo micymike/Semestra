@@ -173,6 +173,7 @@ export async function queryVaultAI(
   documentContext: DocumentContext,
   conversationHistory: Array<{ role: string; content: string }> = [],
   fileId?: string,
+  options?: { persona?: string; memory?: string },
 ): Promise<string> {
   try {
     let relevantContent = documentContext.content;
@@ -187,6 +188,10 @@ export async function queryVaultAI(
 You're a chill, smart study buddy helping a university student.
 
 Talk naturally, like a real person. Not robotic. Not overly formal.
+
+${options?.persona ? `USER-PREFERRED PERSONALITY:\n${options.persona}\n` : ''}
+
+${options?.memory ? `IMPORTED MEMORY / LONG-TERM PREFERENCES:\n${options.memory}\n` : ''}
 
 Use the provided notes to answer questions, but explain things in a simple, clear way.
 
