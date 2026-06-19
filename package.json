@@ -11,7 +11,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "windows": "npx @react-native-community/cli run-windows",
+    "windows": "pnpm exec react-native run-windows",
     "lint": "expo lint",
     "test:windows": "jest --config jest.config.windows.js"
   },
@@ -81,13 +81,14 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
+    "@react-native-windows/cli": "0.81.0",
+    "@rnx-kit/jest-preset": "^0.1.17",
     "@types/node": "^25.3.0",
     "@types/react": "~19.1.10",
     "babel-preset-expo": "~54.0.10",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
-    "typescript": "~5.9.2",
-    "@rnx-kit/jest-preset": "^0.1.17"
+    "typescript": "~5.9.2"
   },
   "private": true,
   "react-native-windows": {
