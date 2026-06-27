@@ -105,6 +105,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 export default function SettingsScreen() {
   const { signOut, user, role: userRole } = useAuth();
   const router = useRouter();
+  const isGuest = !user;
   
   // Class enrollment state
   const [enrolledClass, setEnrolledClass] = useState<any>(null);
@@ -394,11 +395,32 @@ export default function SettingsScreen() {
               <View style={s.badge}>
                 <Text style={s.badgeText}>◧ CONFIG</Text>
               </View>
-              <Text style={s.title}>Settings.</Text>
+              <Text style={s.title}>{isGuest ? 'Explore.' : 'Settings.'}</Text>
               <View style={s.titleLine} />
-              <Text style={s.subtitle}>Manage your academic profile</Text>
+              <Text style={s.subtitle}>
+                {isGuest ? 'Browse the app and sign in when you need personal tools' : 'Manage your academic profile'}
+              </Text>
             </View>
           </FadeIn>
+
+          {isGuest && (
+            <FadeIn delay={80}>
+              <Card>
+                <View style={s.guestCard}>
+                  <Text style={s.guestTitle}>Guest mode is open</Text>
+                  <Text style={s.guestSub}>
+                    You can explore the app freely. Sign in to download notes, upload files, sync progress, and use personalized study tools.
+                  </Text>
+                  <TouchableOpacity
+                    style={s.guestButton}
+                    onPress={() => router.push('/auth')}
+                  >
+                    <Text style={s.guestButtonText}>Sign in</Text>
+                  </TouchableOpacity>
+                </View>
+              </Card>
+            </FadeIn>
+          )}
 
           <FadeIn delay={100}>
             <View style={s.section}>
@@ -429,7 +451,7 @@ export default function SettingsScreen() {
                   last
                 />
               </Card>
-              {userRole === 'class_rep' && enrolledClass && (
+              {!isGuest && userRole === 'class_rep' && enrolledClass && (
                 <Card>
                   <SettingRow
                     glyph="👥"
@@ -447,9 +469,9 @@ export default function SettingsScreen() {
           {enrolledClass && (
             <FadeIn delay={160}>
               <View style={s.section}>
-                <SectionLabel text={userRole === 'class_rep' ? "SEMESTER LIFECYCLE" : "ARCHIVED SEMESTERS"} />
+                <SectionLabel text={(!isGuest && userRole === 'class_rep') ? "SEMESTER LIFECYCLE" : "ARCHIVED SEMESTERS"} />
                 <Card>
-                  {userRole === 'class_rep' && (
+                  {!isGuest && userRole === 'class_rep' && (
                     <View style={[s.row, s.rowBorder]}>
                       <View style={s.rowGlyph}>
                         <Text style={s.rowGlyphText}>◈</Text>
@@ -480,7 +502,7 @@ export default function SettingsScreen() {
                         key={period.id}
                         style={[
                           s.archivePeriodRow,
-                          (userRole === 'class_rep' || index < semesterStatus.archivedPeriods.length - 1) && s.rowBorder,
+                          ((!isGuest && userRole === 'class_rep') || index < semesterStatus.archivedPeriods.length - 1) && s.rowBorder,
                         ]}
                         activeOpacity={0.7}
                         onPress={() => handleEnterArchiveMode(period)}
@@ -496,7 +518,7 @@ export default function SettingsScreen() {
                       </TouchableOpacity>
                     ))
                   ) : (
-                    <View style={[s.row, userRole === 'class_rep' && s.rowBorder]}>
+                    <View style={[s.row, (!isGuest && userRole === 'class_rep') && s.rowBorder]}>
                       <View style={s.rowGlyph}>
                         <Text style={s.rowGlyphText}>▤</Text>
                       </View>
@@ -507,7 +529,7 @@ export default function SettingsScreen() {
                     </View>
                   )}
 
-                  {userRole === 'class_rep' && (
+                  {!isGuest && userRole === 'class_rep' && (
                     <>
                       <SettingRow
                         glyph="▣"
@@ -869,6 +891,36 @@ const s = StyleSheet.create({
     backgroundColor: '#080808',
     borderRadius: 2, borderWidth: 1, borderColor: '#141414',
     overflow: 'hidden',
+  },
+  guestCard: {
+    padding: 16,
+    gap: 8,
+  },
+  guestTitle: {
+    fontSize: 16,
+    color: '#ffffff',
+    fontWeight: '800',
+  },
+  guestSub: {
+    fontSize: 12,
+    color: '#8a8a8a',
+    lineHeight: 18,
+  },
+  guestButton: {
+    marginTop: 4,
+    alignSelf: 'flex-start',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(16,185,129,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.22)',
+  },
+  guestButtonText: {
+    color: '#10b981',
+    fontWeight: '800',
+    fontSize: 12,
+    letterSpacing: 0.5,
   },
   row: {
     flexDirection: 'row', alignItems: 'center',

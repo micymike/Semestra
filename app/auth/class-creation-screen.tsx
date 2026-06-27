@@ -424,7 +424,7 @@ export default function ClassCreationScreen() {
       setStep('success');
     } catch (error: any) {
       console.error('Error creating class:', error);
-      Alert.alert('Error', error.message || 'OOpps!!!😂😂 Please use class rep invite code in order to create class.');
+      Alert.alert('Error', error.message || 'Please use a valid class management invite or access token to create a class.');
     } finally {
       setSubmitting(false);
     }

@@ -115,11 +115,14 @@ const styles = StyleSheet.create({
     flexDirection: "column",
   },
   chatHeader: {
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
     backgroundColor: "#080808",
     borderBottomWidth: 1,
     borderBottomColor: "#1c2e27",
+    gap: 12,
   },
   chatHeaderTitle: {
     color: "#ffffff",
@@ -244,6 +247,38 @@ const styles = StyleSheet.create({
     color: "#6b7280",
     fontSize: 11,
   },
+  pdfContainerFull: {
+    flex: 1,
+    borderBottomWidth: 0,
+  },
+  chatCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: "#0a0a0a",
+    borderWidth: 1,
+    borderColor: "#1a1a1a",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  floatingChatBtn: {
+    position: "absolute",
+    bottom: 140,
+    right: 20,
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: "#10b981",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#10b981",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.15)",
+  },
 });
 
 export function VaultAIChatModal({
@@ -268,11 +303,13 @@ export function VaultAIChatModal({
   // regardless of whether extraction succeeded.
   const [contextReady, setContextReady] = useState(false);
   const [extracting, setExtracting] = useState(false);
+  const [chatVisible, setChatVisible] = useState(true);
 
   useEffect(() => {
     if (!visible) return;
 
     // Reset when modal re-opens
+    setChatVisible(true);
     setContextReady(false);
     setDocumentContext(null);
     setMessages([]);
@@ -410,16 +447,14 @@ export function VaultAIChatModal({
 
           {/* Split View Container */}
           <View style={styles.splitContainer}>
-            {/* PDF Viewer (Top 40%) */}
-            <View style={styles.pdfContainer}>
+            {/* PDF Viewer (flex: 1 when chat hidden, 0.4 when visible) */}
+            <View style={[styles.pdfContainer, !chatVisible && styles.pdfContainerFull]}>
               <View style={styles.pdfHeader}>
                 <Text style={styles.pdfHeaderText}>📄 Document Preview</Text>
               </View>
               {pdfUrl ? (
                 <WebView
-                  source={{
-                    uri: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(pdfUrl)}`,
-                  }}
+                  source={{ uri: `https://docs.google.com/viewer?url=${encodeURIComponent(pdfUrl)}&embedded=true` }}
                   style={styles.pdfViewer}
                   startInLoadingState
                   renderLoading={() => (
@@ -428,6 +463,7 @@ export function VaultAIChatModal({
                       <Text style={styles.pdfLoadingText}>Loading document…</Text>
                     </View>
                   )}
+                  onError={() => {}}
                 />
               ) : (
                 <View style={styles.pdfLoading}>
@@ -438,14 +474,20 @@ export function VaultAIChatModal({
             </View>
 
             {/* Chat Interface (Bottom 60%) */}
+            {chatVisible && (
             <View style={styles.chatContainer}>
               <View style={styles.chatHeader}>
-                <Text style={styles.chatHeaderTitle}>💬 AI Assistant</Text>
-                <Text style={styles.chatHeaderSubtitle}>
-                  {contextReady
-                    ? "Ask questions about your document"
-                    : "Preparing document context…"}
-                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.chatHeaderTitle}>💬 AI Assistant</Text>
+                  <Text style={styles.chatHeaderSubtitle}>
+                    {contextReady
+                      ? "Ask questions about your document"
+                      : "Preparing document context…"}
+                  </Text>
+                </View>
+                <TouchableOpacity onPress={() => setChatVisible(false)} style={styles.chatCloseBtn}>
+                  <IconSymbol name="xmark.circle.fill" size={22} color="#6b7280" />
+                </TouchableOpacity>
               </View>
 
               {/* Messages */}
@@ -537,6 +579,17 @@ export function VaultAIChatModal({
                 </TouchableOpacity>
               </View>
             </View>
+            )}
+
+            {!chatVisible && (
+              <TouchableOpacity
+                style={styles.floatingChatBtn}
+                onPress={() => setChatVisible(true)}
+                activeOpacity={0.8}
+              >
+                <IconSymbol name="sparkles" size={20} color="#000000" />
+              </TouchableOpacity>
+            )}
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>

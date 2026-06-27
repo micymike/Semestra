@@ -1,7 +1,7 @@
 import { OfflineModal } from '@/components/offline-modal';
 import { useAuth } from '@/contexts/auth-context';
 import { checkConnectivity, useNetwork } from '@/contexts/network-context';
-import { Redirect, Tabs } from 'expo-router';
+import { useRouter, Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -13,7 +13,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Config
@@ -136,6 +136,11 @@ function TabItem({
 
 function TabBar({ state, navigation }: any) {
   const insets = useSafeAreaInsets();
+  const { user } = useAuth();
+  const isGuest = !user;
+  const visibleTabs = isGuest
+    ? TABS.filter((tab) => ['index', 'ai-tutor'].includes(tab.name))
+    : TABS;
 
   // Lazy init — respects deep-link cold-start active index
   const anims = useRef(
@@ -143,7 +148,7 @@ function TabBar({ state, navigation }: any) {
   );
 
   useEffect(() => {
-    TABS.forEach((_, i) => {
+    visibleTabs.forEach((_, i) => {
       Animated.spring(anims.current[i], {
         toValue: i === state.index ? 1 : 0,
         tension: 80,
@@ -151,7 +156,7 @@ function TabBar({ state, navigation }: any) {
         useNativeDriver: false,
       }).start();
     });
-  }, [state.index]);
+  }, [state.index, isGuest]);
 
   const handlePress = (i: number, name: string) => {
     if (i === state.index) return;
@@ -169,7 +174,7 @@ function TabBar({ state, navigation }: any) {
 
       {/* Simple tab bar */}
       <View style={styles.barOuter}>
-        {TABS.map((tab, i) => (
+        {visibleTabs.map((tab, i) => (
           <TabItem
             key={tab.name}
             tab={tab}
@@ -212,6 +217,7 @@ function OfflineBanner() {
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const { isConnected } = useNetwork();
+  const router = useRouter();
   const [showOffline, setShowOffline] = useState(false);
 
   useEffect(() => {
@@ -242,13 +248,48 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user) return <Redirect href="/auth" />;
-
   return (
-    <View style={{ flex: 1 }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#050505" }} edges={["top"]}>
+      {!user && (
+        <View style={{
+          backgroundColor: "rgba(16,185,129,0.08)",
+          borderBottomWidth: 1,
+          borderBottomColor: "rgba(16,185,129,0.16)",
+          paddingVertical: 8,
+          paddingHorizontal: 16,
+          flexDirection: "row",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 12,
+        }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 11, color: "#10b981", fontWeight: "700", letterSpacing: 1.2 }}>
+              GUEST MODE
+            </Text>
+            <Text style={{ fontSize: 12, color: "#d1d5db", marginTop: 2 }}>
+              Browse and preview the app. Sign in to download, upload, and sync your work.
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => router.push('/auth')}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+              borderRadius: 999,
+              backgroundColor: "rgba(16,185,129,0.18)",
+              borderWidth: 1,
+              borderColor: "rgba(16,185,129,0.28)",
+            }}
+          >
+            <Text style={{ color: "#10b981", fontSize: 11, fontWeight: "700" }}>
+              Sign in
+            </Text>
+          </Pressable>
+        </View>
+      )}
       {!isConnected && <OfflineBanner />}
       {children}
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -257,6 +298,9 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 export default function TabLayout() {
+  const { user } = useAuth();
+  const isGuest = !user;
+
   return (
     <AuthGuard>
       <Tabs
@@ -264,9 +308,9 @@ export default function TabLayout() {
         screenOptions={{ headerShown: false }}
       >
         <Tabs.Screen name="index" />
-        <Tabs.Screen name="unit-dashboard" />
         <Tabs.Screen name="ai-tutor" />
-        <Tabs.Screen name="settings" />
+        <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
+        <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
         <Tabs.Screen name="explore" options={{ href: null }} />
       </Tabs>
     </AuthGuard>
