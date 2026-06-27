@@ -140,6 +140,41 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     fontWeight: '500',
   },
+  featureGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 22,
+  },
+  featureCard: {
+    width: '48%',
+    backgroundColor: '#080808',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#161616',
+    padding: 16,
+    minHeight: 126,
+    justifyContent: 'space-between',
+  },
+  featureTitle: {
+    color: '#ffffff',
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  featureDesc: {
+    color: '#8b8b8b',
+    fontSize: 12,
+    lineHeight: 17,
+    marginBottom: 12,
+  },
+  featureCTA: {
+    color: '#10b981',
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
   courseCard: {
     borderRadius: 2,
     marginBottom: 32,
@@ -815,18 +850,21 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 16,
   },
-  featureCTA: {
+  featureCtaPill: {
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderRadius: 12,
     borderWidth: 1,
     borderColor: 'rgba(16,185,129,0.3)',
-    paddingVertical: 14,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
     alignItems: 'center',
+    marginTop: 'auto',
   },
   featureCTAText: {
     color: '#10b981',
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
+    letterSpacing: 0.5,
   },
   statsSection: {
     marginBottom: 32,
@@ -1068,7 +1106,7 @@ function PulsingDot() {
 }
 
 export default function HomeScreen() {
-  const { user, role, isEnrolled, loading: authLoading } = useAuth();
+  const { user, role, isEnrolled, loading: authLoading, subscriptionTier } = useAuth();
   const router = useRouter();
   const isGuest = !user;
 
@@ -1134,24 +1172,24 @@ export default function HomeScreen() {
   }, [authLoading, user, isEnrolled, role]);
 
   useEffect(() => {
-    if (!isGuest) return;
-    const loadGuestCourseOptions = async () => {
+    const loadCourseOptions = async () => {
       try {
         const { data, error } = await supabase
           .from('courses')
           .select('name')
           .order('name', { ascending: true });
-
         if (error) throw error;
         const uniqueCourses = Array.from(new Set((data || []).map((course: any) => course.name).filter(Boolean)));
         setGuestCourseOptions(uniqueCourses);
       } catch (error) {
-        console.error('[Home] Guest course options load failed:', error);
+        console.error('[Home] Course options load failed:', error);
       }
     };
+    loadCourseOptions();
+  }, []);
 
-    loadGuestCourseOptions();
-    const loadGuestNotes = async () => {
+  useEffect(() => {
+    const loadNotes = async () => {
       if (guestNotesLoading || !guestNotesHasMore) return;
       setGuestNotesLoading(true);
       try {
@@ -1224,13 +1262,13 @@ export default function HomeScreen() {
         });
         setGuestNotesHasMore((fileRows || []).length === 12);
       } catch (error) {
-        console.error('[Home] Guest notes load failed:', error);
+        console.error('[Home] Notes load failed:', error);
       } finally {
         setGuestNotesLoading(false);
       }
     };
-    loadGuestNotes();
-  }, [isGuest, guestNotesPage]);
+    loadNotes();
+  }, [guestNotesPage]);
 
   // Simplified functions - using same method as settings.tsx
   const refreshCourse = async () => {
@@ -1394,6 +1432,48 @@ export default function HomeScreen() {
       return 0;
     });
   const guestNotesPreview = filteredGuestNotes.slice(0, 6);
+  const tierFeatures = useMemo(() => {
+    const base = [
+      {
+        key: 'class',
+        title: 'Class management',
+        desc: 'Announcements, unit work, rep tools, and class coordination.',
+        cta: 'Open class tools',
+        onPress: () => router.push('/unit-dashboard'),
+      },
+      {
+        key: 'study',
+        title: 'Study hub',
+        desc: subscriptionTier === 'free'
+          ? 'Offline notes, flashcards, and local organization.'
+          : 'Cloud notes, flashcards, quiz tools, and organized study flows.',
+        cta: 'Open study tools',
+        onPress: () => router.push('/ai-tools'),
+      },
+      {
+        key: 'social',
+        title: 'Study partners',
+        desc: subscriptionTier === 'free'
+          ? 'Find partners, chat, and build daily streaks.'
+          : 'Chat, notes sharing, and stronger collaboration tools.',
+        cta: 'Find partners',
+        onPress: () => router.push('/explore'),
+      },
+      {
+        key: 'live',
+        title: 'Live study',
+        desc: subscriptionTier === 'premium'
+          ? 'Video sessions, transcription, and blackboard support.'
+          : subscriptionTier === 'go'
+            ? 'Google Meet study sessions and shared notes.'
+            : 'Upgrade to unlock live collaboration.',
+        cta: subscriptionTier === 'free' ? 'See plans' : 'Start live study',
+        onPress: () => router.push('/settings'),
+      },
+    ];
+
+    return base;
+  }, [router, subscriptionTier]);
 // add a functionility of indicating when there is no internet instead of routing to the login screen
   // Cache-first data loading: shows cached data immediately, syncs fresh data in background
   const { data: homeData, loading, refresh: refreshHomeData } = useDataWithCache({
@@ -1618,6 +1698,20 @@ Separate each question with a blank line.`;
 
           {/* Course Card */}
           <FadeInView delay={120}>
+            <View style={styles.featureGrid}>
+              {tierFeatures.map((feature) => (
+                <TouchableOpacity key={feature.key} style={styles.featureCard} onPress={feature.onPress}>
+                  <Text style={styles.featureTitle}>{feature.title}</Text>
+                  <Text style={styles.featureDesc}>{feature.desc}</Text>
+                  <View style={styles.featureCtaPill}>
+                    <Text style={styles.featureCTAText}>{feature.cta}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </FadeInView>
+
+          <FadeInView delay={180}>
             {selectedCourse ? (
               <View style={styles.courseCard}>
                 <LinearGradient
@@ -1685,9 +1779,9 @@ Separate each question with a blank line.`;
             )}
           </FadeInView>
 
-          {isGuest && (
-            <FadeInView delay={150} style={styles.statsSection}>
-              <View style={styles.sectionHeader}>
+          {/* Notes Feed - shown for ALL users (logged-in get extra features) */}
+          <FadeInView delay={150}>
+            <View style={styles.sectionHeader}>
                 <Text style={styles.sectionLabel}>PUBLIC NOTES</Text>
                 <View style={styles.sectionLine} />
               </View>
@@ -1882,7 +1976,6 @@ Separate each question with a blank line.`;
                 </TouchableOpacity>
               </View>
             </FadeInView>
-          )}
 
           {archiveMode && (
             <FadeInView delay={170}>
@@ -2143,19 +2236,44 @@ Separate each question with a blank line.`;
                         <Text style={[styles.studyBtnText, { color: '#3b82f6' }]}>Quiz</Text>
                       </TouchableOpacity>
                     </View>
-                    <TouchableOpacity
-                      style={styles.noteDetailAIButton}
-                      onPress={() => {
-                        setShowGuestNoteDetail(false);
-                        setSelectedGuestNote(null);
-                        setGuestAIChatFileId(selectedGuestNote.id);
-                        setGuestAIChatPdfUrl(selectedGuestNote.downloadUrl);
-                        setGuestAIChatPdfTitle(selectedGuestNote.title);
-                        setShowGuestAIChat(true);
-                      }}
-                    >
-                      <Text style={styles.noteDetailAIButtonText}>✦ Chat with AI about this note</Text>
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+                      {!isGuest && (
+                        <TouchableOpacity
+                          style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
+                          onPress={async () => {
+                            const { NoteOrganizerService } = await import('@/lib/note-organizer-service');
+                            const note = NoteOrganizerService.organizeFromText({
+                              title: selectedGuestNote.title,
+                              body: selectedGuestNote.description || 'No description',
+                              folder: 'General',
+                              label: 'Study',
+                              tags: [selectedGuestNote.category || 'NOTES', ...(selectedGuestNote.tags || [])],
+                              source: subscriptionTier === 'free' ? 'device' : 'cloud',
+                              uploadType: 'text',
+                            });
+                            await NoteOrganizerService.saveLocalNote(note);
+                            Alert.alert('Saved', 'Note added to your Notes Organizer in Study Hub.');
+                          }}
+                        >
+                          <Text style={{ fontSize: 14 }}>📥</Text>
+                          <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Save</Text>
+                        </TouchableOpacity>
+                      )}
+                      <TouchableOpacity
+                        style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
+                        onPress={() => {
+                          setShowGuestNoteDetail(false);
+                          setSelectedGuestNote(null);
+                          setGuestAIChatFileId(selectedGuestNote.id);
+                          setGuestAIChatPdfUrl(selectedGuestNote.downloadUrl);
+                          setGuestAIChatPdfTitle(selectedGuestNote.title);
+                          setShowGuestAIChat(true);
+                        }}
+                      >
+                        <Text style={{ fontSize: 14 }}>✦</Text>
+                        <Text style={[styles.studyBtnText, { color: '#10b981' }]}>AI Chat</Text>
+                      </TouchableOpacity>
+                    </View>
                   </>
                 ) : guestStudyLoading ? (
                   <View style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>

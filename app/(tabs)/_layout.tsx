@@ -31,10 +31,11 @@ type TabCfg = {
 };
 
 const TABS: TabCfg[] = [
-  { name: 'index',          label: 'Home',   icon: 'home',            flex: 1.25 },
-  { name: 'unit-dashboard', label: 'Units',  icon: 'grid',            flex: 1    },
-  { name: 'ai-tutor',       label: 'AI',     icon: 'sparkles',        flex: 1    },
-  { name: 'settings',       label: 'Config', icon: 'settings-sharp',  flex: 1    },
+  { name: 'index',            label: 'Home',      icon: 'home',             flex: 1.15 },
+  { name: 'unit-dashboard',   label: 'Class Mgmt',icon: 'layers',           flex: 1    },
+  { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles',         flex: 1.15 },
+  { name: 'explore',          label: 'Social',     icon: 'people',           flex: 1    },
+  { name: 'settings',         label: 'Account',    icon: 'settings-sharp',   flex: 1    },
 ];
 
 
@@ -139,7 +140,7 @@ function TabBar({ state, navigation }: any) {
   const { user } = useAuth();
   const isGuest = !user;
   const visibleTabs = isGuest
-    ? TABS.filter((tab) => ['index', 'ai-tutor'].includes(tab.name))
+    ? TABS.filter((tab) => ['index', 'ai-tools', 'settings'].includes(tab.name))
     : TABS;
 
   // Lazy init — respects deep-link cold-start active index
@@ -308,10 +309,10 @@ export default function TabLayout() {
         screenOptions={{ headerShown: false }}
       >
         <Tabs.Screen name="index" />
-        <Tabs.Screen name="ai-tutor" />
         <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
+        <Tabs.Screen name="ai-tools" />
+        <Tabs.Screen name="explore" options={isGuest ? { href: null } : undefined} />
         <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
-        <Tabs.Screen name="explore" options={{ href: null }} />
       </Tabs>
     </AuthGuard>
   );
