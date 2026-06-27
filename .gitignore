@@ -73,3 +73,5 @@ components/exam-prep/PracticeSession.tsx
 database/migrations/add_exam_prep_tables.sql
 database/migrations/fix-exams-rls-policy.sql
 lib/exam-prep-service.ts
+electron-app/out/Semestra-win32-x64/resources/app.asar
+electron-app/release/Semestra-win32-x64/resources/app.asar
