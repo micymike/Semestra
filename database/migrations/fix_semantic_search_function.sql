@@ -1,16 +1,17 @@
--- Fix semantic search function name
--- The function should be named search_similar_chunks instead of match_document_chunks
+-- Fix semantic search function name and type mismatches
+-- document_embeddings.file_id is TEXT, not UUID
 
 DROP FUNCTION IF EXISTS match_document_chunks;
+DROP FUNCTION IF EXISTS search_similar_chunks;
 
 CREATE OR REPLACE FUNCTION search_similar_chunks (
   query_embedding vector(384),
-  match_file_id uuid,
+  match_file_id text,
   match_count int default 5
 )
 returns table (
-  id uuid,
-  file_id uuid,
+  id text,
+  file_id text,
   chunk_text text,
   chunk_index int,
   similarity float

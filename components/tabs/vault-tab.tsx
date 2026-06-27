@@ -2,6 +2,7 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
 import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import BaasService from "@/lib/baas-service";
+import { GUEST_LEARNING_FEATURES } from "@/lib/guest-learning-features";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
 import { r2FileUploadService } from "@/lib/r2-file-upload";
 import { storage } from "@/lib/storage";
@@ -412,6 +413,43 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
     paddingHorizontal: 32,
+  },
+  guestFeatureGrid: {
+    gap: 12,
+    marginBottom: 18,
+  },
+  guestFeatureCard: {
+    backgroundColor: "#080808",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#1a1a1a",
+    padding: 16,
+    gap: 8,
+  },
+  guestFeatureTitle: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  guestFeatureSubtitle: {
+    color: "#10b981",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+  },
+  guestFeatureDescription: {
+    color: "#9ca3af",
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  guestFeatureBullets: {
+    gap: 4,
+    marginTop: 2,
+  },
+  guestFeatureBullet: {
+    color: "#d1d5db",
+    fontSize: 11,
+    lineHeight: 16,
   },
 
   // ── FAB ──────────────────────────────────────────────────────────────────────
@@ -885,6 +923,7 @@ const styles = StyleSheet.create({
 
 export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const { user, role } = useAuth();
+  const isGuest = !user;
   const [resources, setResources] = useState<ResourceItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -910,7 +949,6 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const [showPdfViewer, setShowPdfViewer] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string>("");
   const [pdfTitle, setPdfTitle] = useState<string>("");
-  
   // AI Chat Modal
   const [showAIChat, setShowAIChat] = useState(false);
   const [aiChatFileId, setAiChatFileId] = useState<string>("");
@@ -1126,6 +1164,10 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     },
     onProgress?: (progress: number) => void,
   ) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Uploading notes and resources requires an account.");
+      return { success: false, error: "Guest users cannot upload files." };
+    }
     try {
       onProgress?.(10);
       
@@ -1327,7 +1369,10 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       }
 
       if (!enrollmentData) {
-        Alert.alert("Access Denied", "You are not enrolled in this class. Please contact your class representative.");
+        Alert.alert(
+          "Access Denied",
+          "You are not enrolled in this class yet. Sign in and join a class to unlock uploads and class-specific actions."
+        );
         return;
       }
     } catch (error) {
@@ -1406,6 +1451,10 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   };
 
   const handleDeleteResource = async (resource: ResourceItem) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Deleting resources requires an account.");
+      return;
+    }
     Alert.alert(
       "Delete Resource",
       `Are you sure you want to delete "${resource.title}"? This action cannot be undone.`,
@@ -1453,6 +1502,10 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   };
 
   const handleEditDescription = (resource: ResourceItem) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Editing resource details requires an account.");
+      return;
+    }
     Alert.prompt(
       "Edit Description",
       "Update the description for this resource:",
@@ -1602,6 +1655,10 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     resource: ResourceItem,
     forMeOnly: boolean,
   ) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Starring resources requires an account.");
+      return;
+    }
     try {
       if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
         throw new Error(
@@ -1679,6 +1736,10 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     resource: ResourceItem,
     forMeOnly: boolean,
   ) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Pinning resources requires an account.");
+      return;
+    }
     try {
       if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
         throw new Error(
@@ -1953,6 +2014,23 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
   const ListHeader = (
     <View>
+      {isGuest && (
+        <View style={styles.guestFeatureGrid}>
+          {GUEST_LEARNING_FEATURES.map((feature) => (
+            <View key={feature.key} style={styles.guestFeatureCard}>
+              <Text style={styles.guestFeatureSubtitle}>{feature.subtitle}</Text>
+              <Text style={styles.guestFeatureTitle}>{feature.title}</Text>
+              <Text style={styles.guestFeatureDescription}>{feature.description}</Text>
+              <View style={styles.guestFeatureBullets}>
+                {feature.bullets.map((bullet) => (
+                  <Text key={bullet} style={styles.guestFeatureBullet}>• {bullet}</Text>
+                ))}
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
       {/* Search */}
       <View style={styles.searchWrapper}>
         <IconSymbol name="magnifyingglass" size={16} color="#4b5563" />
@@ -2459,19 +2537,24 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <IconSymbol name="xmark" size={20} color="#ffffff" />
             </TouchableOpacity>
           </View>
-          <WebView
-            source={{
-              uri: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(pdfUrl)}`,
-            }}
-            style={styles.pdfViewer}
-            startInLoadingState
-            renderLoading={() => (
-              <View style={styles.pdfLoading}>
-                <ActivityIndicator color="#10b981" size="large" />
-                <Text style={styles.pdfLoadingText}>Loading document…</Text>
-              </View>
-            )}
-          />
+          {pdfUrl ? (
+            <WebView
+              source={{ uri: `https://docs.google.com/viewer?url=${encodeURIComponent(pdfUrl)}&embedded=true` }}
+              style={styles.pdfViewer}
+              startInLoadingState
+              renderLoading={() => (
+                <View style={styles.pdfLoading}>
+                  <ActivityIndicator color="#10b981" size="large" />
+                  <Text style={styles.pdfLoadingText}>Loading document…</Text>
+                </View>
+              )}
+              onError={() => {}}
+            />
+          ) : (
+            <View style={styles.pdfLoading}>
+              <Text style={styles.pdfLoadingText}>No document selected</Text>
+            </View>
+          )}
         </SafeAreaView>
       </Modal>
 

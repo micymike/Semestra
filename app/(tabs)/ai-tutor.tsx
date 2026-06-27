@@ -8,6 +8,7 @@ import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { supabase } from "@/lib/supabase-client";
 import { storage } from "@/lib/storage";
 import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
+import { useAuth } from "@/contexts/auth-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
@@ -105,6 +106,19 @@ const QUICK_PROMPTS = [
 const formatTime = (date: Date) =>
   date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
+const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
+  if (!isGuest) return true;
+  Alert.alert(
+    "Sign in required",
+    `${actionLabel} is available after you sign in. Guest mode is for browsing and previewing only.`,
+    [
+      { text: "Later", style: "cancel" },
+      { text: "Sign in", onPress: () => router.push("/auth") },
+    ]
+  );
+  return false;
+};
+
 async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -126,6 +140,7 @@ async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string
 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) {
+  const { user } = useAuth();
   const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -151,6 +166,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const params = useLocalSearchParams();
+  const isGuest = !user;
 
   // Handle selected tool from AI tools page
   useEffect(() => {
@@ -289,6 +305,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
   // ── Pick image ────────────────────────────────────────────────────────────
   const pickImage = async () => {
+    if (!requireAuth("Uploading images", router, isGuest)) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["image/*"],
@@ -312,6 +329,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
   // ── Pick Document (PDF or DOCX) ─────────────────────────────────────────
   const pickDocument = async () => {
+    if (!requireAuth("Uploading documents", router, isGuest)) return;
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
@@ -423,6 +441,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
   // ── Generate Flashcards ────────────────────────────────────────────────────
   const generateFlashcards = async () => {
+    if (!requireAuth("Generating flashcards", router, isGuest)) return;
     if (!extractedPDFText || !pendingFile) return;
 
     setIsLoading(true);
