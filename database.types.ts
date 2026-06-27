@@ -116,16 +116,18 @@ export interface Database {
       }
       search_similar_chunks: {
         Args: {
-          query_embedding: number[]
-          match_file_id: string
-          match_count: number
+          query_vector: number[]
+          target_unit_id: string
+          similarity_threshold: number
+          max_results: number
         }
         Returns: Array<{
-          id: string
-          file_id: string
           chunk_text: string
+          file_id: string
           chunk_index: number
+          file_title: string
           similarity: number
+          embedding_id: string
         }>
       }
       hybrid_search: {

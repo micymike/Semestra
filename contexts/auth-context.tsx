@@ -52,7 +52,7 @@ async function generateTokenManually(): Promise<void> {
 async function forceNotificationPermissionInline(): Promise<void> {
   console.log('Forcing notification permission check...');
   
-  if (!Device.isDevice && Platform.OS !== 'windows') {
+  if (!Device.isDevice) {
     Alert.alert('Device Check', 'Push notifications only work on physical devices, not simulators.');
     return;
   }

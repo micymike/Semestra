@@ -10,7 +10,7 @@ class GenerateEmbeddingDto {
 
   @IsOptional()
   @IsString()
-  provider?: string;
+  provider?: 'huggingface';
 }
 
 class BatchEmbeddingDto {
@@ -20,7 +20,7 @@ class BatchEmbeddingDto {
 
   @IsOptional()
   @IsString()
-  provider?: string;
+  provider?: 'huggingface';
 }
 
 class SearchEmbeddingDto {
@@ -43,7 +43,7 @@ export class EmbeddingController {
   @ApiBody({ type: GenerateEmbeddingDto })
   @ApiResponse({ status: 200, description: 'Embedding generated successfully' })
   async generateEmbedding(@Body() generateEmbeddingDto: GenerateEmbeddingDto) {
-    const { text, provider = 'openrouter' } = generateEmbeddingDto;
+    const { text, provider = 'huggingface' } = generateEmbeddingDto;
     
     const embedding = await this.embeddingService.generateEmbedding(text, provider);
     
@@ -62,7 +62,7 @@ export class EmbeddingController {
   @ApiBody({ type: BatchEmbeddingDto })
   @ApiResponse({ status: 200, description: 'Batch embeddings generated successfully' })
   async generateBatchEmbeddings(@Body() batchEmbeddingDto: BatchEmbeddingDto) {
-    const { texts, provider = 'openrouter' } = batchEmbeddingDto;
+    const { texts, provider = 'huggingface' } = batchEmbeddingDto;
     
     const embeddings = await this.embeddingService.generateBatchEmbeddings(texts, provider);
     

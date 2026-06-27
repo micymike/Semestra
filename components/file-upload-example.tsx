@@ -1,9 +1,9 @@
 // File Upload Component Example
-// Shows how to upload through the backend storage API
+// Shows how to use the unified file upload service with R2
 
 import React, { useState } from 'react';
 import { Alert, Button, Text, View, ActivityIndicator } from 'react-native';
-import { r2FileUploadService, R2UploadOptions } from '../lib/r2-file-upload';
+import { unifiedFileUploadService, UploadOptions } from '../lib/unified-file-upload';
 
 interface FileUploadExampleProps {
   unitId: string;
@@ -18,6 +18,24 @@ export const FileUploadExample: React.FC<FileUploadExampleProps> = ({
 }) => {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState<string>('');
+  const [storageMode, setStorageMode] = useState<'r2' | 'current'>('current');
+
+  const checkStorageMode = () => {
+    const mode = unifiedFileUploadService.getStorageMode();
+    setStorageMode(mode);
+  };
+
+  const switchToR2 = () => {
+    unifiedFileUploadService.enableR2Storage();
+    checkStorageMode();
+    Alert.alert('Storage Mode', 'Switched to R2 storage for new uploads');
+  };
+
+  const switchToCurrent = () => {
+    unifiedFileUploadService.disableR2Storage();
+    checkStorageMode();
+    Alert.alert('Storage Mode', 'Switched back to current storage');
+  };
 
   const uploadFile = async (file: File) => {
     if (!unitId || !userId) {
@@ -29,24 +47,24 @@ export const FileUploadExample: React.FC<FileUploadExampleProps> = ({
     setProgress('Preparing upload...');
 
     try {
-      const uploadOptions: R2UploadOptions = {
+      const uploadOptions: UploadOptions = {
         unitId,
+        uploaderId: userId,
         fileName: file.name,
-        contentType: file.type || 'application/octet-stream',
-        description: 'Uploaded through backend storage API',
+        description: `Uploaded via ${storageMode} storage`,
         category: 'NOTES',
-        tags: ['mobile-upload', 'backend-api'],
+        tags: ['mobile-upload', storageMode],
       };
 
       setProgress('Uploading file...');
       
-      const result = await r2FileUploadService.uploadFile(file, uploadOptions);
+      const result = await unifiedFileUploadService.uploadFile(file, uploadOptions);
       
       setProgress('Upload complete!');
       
       Alert.alert(
         'Success',
-        `File uploaded successfully!\n\nFile ID: ${result.fileId}`,
+        `File uploaded successfully!\n\nFile ID: ${result.fileId}\nStorage: ${storageMode}`,
         [
           { text: 'OK', onPress: () => onUploadComplete?.(result.fileId) }
         ]
@@ -72,8 +90,13 @@ export const FileUploadExample: React.FC<FileUploadExampleProps> = ({
   };
 
   const testStorageHealth = async () => {
+    if (storageMode !== 'r2') {
+      Alert.alert('Info', 'Switch to R2 mode to test storage health');
+      return;
+    }
+
     try {
-      const health = await r2FileUploadService.checkStorageHealth();
+      const health = await unifiedFileUploadService.checkStorageHealth();
       
       Alert.alert(
         'Storage Health',
@@ -84,6 +107,10 @@ export const FileUploadExample: React.FC<FileUploadExampleProps> = ({
     }
   };
 
+  React.useEffect(() => {
+    checkStorageMode();
+  }, []);
+
   return (
     <View style={{ padding: 16 }}>
       <Text style={{ fontSize: 18, fontWeight: 'bold', marginBottom: 16 }}>
@@ -91,15 +118,26 @@ export const FileUploadExample: React.FC<FileUploadExampleProps> = ({
       </Text>
 
       <View style={{ marginBottom: 16 }}>
-        <Text>Storage: Backend API</Text>
+        <Text>Current Storage Mode: {storageMode.toUpperCase()}</Text>
         <Text>Unit ID: {unitId}</Text>
         <Text>User ID: {userId}</Text>
       </View>
 
       <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
         <Button
+          title="Use R2 Storage"
+          onPress={switchToR2}
+          disabled={storageMode === 'r2'}
+        />
+        <Button
+          title="Use Current Storage"
+          onPress={switchToCurrent}
+          disabled={storageMode === 'current'}
+        />
+        <Button
           title="Test Health"
           onPress={testStorageHealth}
+          disabled={storageMode !== 'r2'}
         />
       </View>
 
@@ -121,10 +159,10 @@ export const FileUploadExample: React.FC<FileUploadExampleProps> = ({
           Usage Instructions:
         </Text>
         <Text style={{ fontSize: 12, marginBottom: 4 }}>
-          1. Uploads go through the backend storage API
+          1. Switch between R2 and current storage modes
         </Text>
         <Text style={{ fontSize: 12, marginBottom: 4 }}>
-          2. Test storage health through the backend
+          2. Test R2 storage health (R2 mode only)
         </Text>
         <Text style={{ fontSize: 12, marginBottom: 4 }}>
           3. Upload a test file to verify functionality

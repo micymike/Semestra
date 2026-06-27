@@ -21,7 +21,6 @@ import {
 
 export function BulletinTab() {
   const { user, role } = useAuth();
-  const isGuest = !user;
   const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -143,10 +142,6 @@ export function BulletinTab() {
   }, [refresh]);
 
   const handleAddAnnouncement = async () => {
-    if (isGuest) {
-      Alert.alert('Sign in required', 'Posting announcements is available after you sign in.');
-      return;
-    }
     if (!newTitle.trim() || !newContent.trim()) {
       Alert.alert('Error', 'Please provide both a title and content.');
       return;
@@ -222,29 +217,6 @@ export function BulletinTab() {
   academicInfo: academicInfo?.course?.name,
   userRole: role 
 });
-
-  if (isGuest) {
-    return (
-      <View style={{ flex: 1, backgroundColor: '#000000', padding: 20, justifyContent: 'center' }}>
-        <View style={{
-          backgroundColor: '#0b0b0b',
-          borderWidth: 1,
-          borderColor: '#14231d',
-          borderRadius: 16,
-          padding: 18,
-          gap: 10,
-        }}>
-          <Text style={{ color: '#ffffff', fontSize: 22, fontWeight: '800' }}>Bulletins are class-based</Text>
-          <Text style={{ color: '#8a8a8a', fontSize: 13, lineHeight: 19 }}>
-            Guest users can explore the app, but announcements and class bulletin boards become available after sign in and class access.
-          </Text>
-          <Text style={{ color: '#10b981', fontSize: 12, fontWeight: '700' }}>
-            Sign in to view your class announcements.
-          </Text>
-        </View>
-      </View>
-    );
-  }
 
   return (
     <View style={{ flex: 1 }}>

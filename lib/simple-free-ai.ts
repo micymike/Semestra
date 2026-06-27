@@ -444,18 +444,6 @@ function buildSystemPrompt(context: Record<string, any>): string {
     parts.push(`\nRelevant context from the student's vault:\n${context.vaultContext}`);
   }
 
-  if (context.academicContext) {
-    parts.push(`\nStudent academic context:\n${JSON.stringify(context.academicContext)}`);
-  }
-
-  if (context.units?.length) {
-    const units = context.units
-      .slice(0, 20)
-      .map((unit: any, index: number) => `${index + 1}. ${unit.code ? `${unit.code} - ` : ""}${unit.name}`)
-      .join("\n");
-    parts.push(`\nStudent units:\n${units}`);
-  }
-
   if (context.retrievedContext) {
     parts.push(`\nRetrieved file content:\n${context.retrievedContext}`);
   }

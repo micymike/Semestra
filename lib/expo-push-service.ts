@@ -7,7 +7,7 @@ import { Platform } from 'react-native';
 import { supabase } from './supabase-client';
 
 export async function registerForPushNotificationsExpo(): Promise<string | null> {
-  if (!Device.isDevice && Platform.OS !== 'windows') {
+  if (!Device.isDevice) {
     console.log('[ExpoPush] Push notifications only work on physical devices');
     return null;
   }

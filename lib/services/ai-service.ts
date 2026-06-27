@@ -53,7 +53,7 @@ function classifyIntent(query: string): QueryIntent {
   )
     return "study_plan";
   if (
-    /\b(missed|what did i miss|catch up|absent|behind|last lecture|last class|latest|recent|recently|new|posted|updates?)\b/.test(
+    /\b(missed|what did i miss|catch up|absent|behind|last lecture|last class)\b/.test(
       q,
     )
   )
@@ -90,7 +90,7 @@ function getIntentInstructions(intent: QueryIntent, context: any): string {
       return `Task: Answer about deadlines. Use provided data only. Never fabricate dates. If no deadlines found, say so honestly.`;
 
     case "summarise":
-      return `Task: Summarize notes or topics. Use vault context. Structure: Key Points (7- 10) bullets), Important Concepts, Quick Takeaway.`;
+      return `Task: Summarize notes or topics. Use vault context. Structure: Key Points (3-5 bullets), Important Concepts, Quick Takeaway.`;
 
     case "explain":
       return `Task: Explain concepts clearly. Use simple language. Structure: Simple Definition, How It Works (3-5 bullets), Real-World Example, Connection to unit.`;
@@ -195,17 +195,6 @@ function buildSystemPrompt(query: string, context: any): string {
 
   if (context.vaultContext) {
     contextStr += `\n\nVault Notes:\n${context.vaultContext}`;
-  }
-
-  if (context.academicContext) {
-    contextStr += `\n\nStudent Academic Context:\n${JSON.stringify(context.academicContext)}`;
-  }
-
-  if (context.units && context.units.length > 0) {
-    contextStr += `\n\nStudent Units:\n${context.units
-      .slice(0, 20)
-      .map((unit: any, i: number) => `${i + 1}. ${unit.code ? `${unit.code} - ` : ""}${unit.name}`)
-      .join("\n")}`;
   }
 
   if (context.retrievedContext) {

@@ -1,6 +1,5 @@
 import { queryAI } from "@/lib/services/ai-service";
 import { supabase } from "@/lib/supabase-client";
-import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { vaultAIContext } from "@/lib/vault-ai-context.service";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
@@ -110,16 +109,9 @@ export function AITutorModal({
 
   const fetchFiles = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
-
-      await vaultAIContext.initialize(user.id);
-      await enhancedAIContext.initialize(user.id);
-
       const { data: files } = await supabase
         .from("files")
         .select("id, title")
-        .eq("uploader_id", user.id)
         .limit(50);
       
       if (files) {
@@ -196,10 +188,18 @@ export function AITutorModal({
 
     try {
       // Use enhanced AI context with semantic search
+      let enhancedContext = "";
       let extraContext = {};
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("User not authenticated");
-      const tutorContext = await buildAITutorContext(user.id, content, unitId);
+
+      try {
+        enhancedContext = await enhancedAIContext.getContextForAI(content, unitId, {
+          useSemanticSearch: true,
+          maxResults: 3,
+        });
+        console.log("[AI Modal] Using enhanced semantic context");
+      } catch (error) {
+        console.error("[AI Modal] Enhanced context failed, using fallback:", error);
+      }
 
       // Check for @ mentions and fetch embedded file content
       const mentionedFiles = userFiles.filter((f) => content.includes(f.label));
@@ -260,16 +260,36 @@ export function AITutorModal({
         }
       }
 
+      if (
+        content.toLowerCase().includes("deadline") ||
+        content.toLowerCase().includes("when is")
+      ) {
+        const { data: announcements } = await supabase
+          .from("announcements")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(10);
+        extraContext = { ...extraContext, announcements };
+      }
+
+      if (
+        content.toLowerCase().includes("missed") ||
+        content.toLowerCase().includes("notification") ||
+        content.toLowerCase().includes("announcement")
+      ) {
+        const { data: notifications } = await supabase
+          .from("announcements")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .limit(15);
+        extraContext = { ...extraContext, notifications };
+      }
+
       const response = await queryAI(content, {
         currentUnit: unitId || unitName,
         unitName: unitName,
-        courseName: tutorContext.academicContext?.courseName,
         searchScope: ["notifications", "notes", "pdfs", "assignments"],
-        vaultContext: tutorContext.vaultContext,
-        academicContext: tutorContext.academicContext,
-        units: tutorContext.units,
-        announcements: tutorContext.announcements,
-        notifications: tutorContext.notifications,
+        vaultContext: enhancedContext || extraContext,
         ...extraContext,
       });
       
