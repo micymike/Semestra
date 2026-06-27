@@ -19,7 +19,9 @@
     "contexts/**/*.ts",
     "contexts/**/*.tsx",
     "lib/**/*.ts",
-    "hooks/**/*.ts"
+    "hooks/**/*.ts",
+    "windows-app/**/*.ts",
+    "windows-app/**/*.tsx"
   ],
   "exclude": [
     "__tests__",

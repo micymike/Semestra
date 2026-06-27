@@ -3,6 +3,7 @@
 // Uses cache-first strategy to prevent race conditions on app startup
 
 import { DataCache } from "./data-cache";
+import { ArchiveModeService } from "./archive-mode-service";
 import { supabase, SupabaseHelper } from "./supabase-client";
 //import { getVisibleUnits } from "./visibility.utils";
 import { getVisibleUnits } from "./visibility.utils";
@@ -103,9 +104,9 @@ export class HomeDataService {
    */
   private static async getHomeDataFresh(userId: string): Promise<HomeData> {
     const [stats, activities, enrolledUnits] = await Promise.all([
-      this.getHomeStats(userId),
-      this.getRecentActivities(userId),
-      this.getEnrolledUnits(userId),
+      this.getHomeStats(userId, false),
+      this.getRecentActivities(userId, 10, false),
+      this.getEnrolledUnits(userId, false),
     ]);
 
     const data = { stats, activities, enrolledUnits };
@@ -117,11 +118,11 @@ export class HomeDataService {
    * Get home screen statistics
    * Cached to prevent duplicate queries
    */
-  static async getHomeStats(userId: string): Promise<HomeStats> {
+  static async getHomeStats(userId: string, useCache = true): Promise<HomeStats> {
     try {
       // Check cache first
       const cacheKey = `@cache_home_stats_${userId}`;
-      const cached = await DataCache.getCachedData(cacheKey);
+      const cached = useCache ? await DataCache.getCachedData(cacheKey) : null;
       if (cached) {
         return cached as HomeStats;
       }
@@ -134,9 +135,18 @@ export class HomeDataService {
         .maybeSingle();
 
       const isClassRep = userData?.role === "class_rep";
+      const archiveMode = await ArchiveModeService.get();
       let unitIds: string[] = [];
 
-      if (isClassRep) {
+      if (archiveMode) {
+        const { data: archiveUnits } = await supabase
+          .from("units")
+          .select("id")
+          .eq("class_id", archiveMode.classId)
+          .eq("period_id", archiveMode.periodId);
+
+        unitIds = archiveUnits?.map((u: any) => u.id) || [];
+      } else if (isClassRep) {
         // For class reps, first try to get enrolled class, fallback to created class
         let classId: string | null = null;
         
@@ -257,12 +267,13 @@ export class HomeDataService {
    */
   static async getRecentActivities(
     userId: string,
-    limit: number = 10
+    limit: number = 10,
+    useCache = true,
   ): Promise<ActivityItem[]> {
     try {
       // Check cache first
       const cacheKey = `@cache_activities_${userId}`;
-      const cached = await DataCache.getCachedData(cacheKey);
+      const cached = useCache ? await DataCache.getCachedData(cacheKey) : null;
       if (cached) {
         return cached as ActivityItem[];
       }
@@ -275,9 +286,18 @@ export class HomeDataService {
         .maybeSingle();
 
       const isClassRep = userData?.role === "class_rep";
+      const archiveMode = await ArchiveModeService.get();
       let unitIds: string[] = [];
 
-      if (isClassRep) {
+      if (archiveMode) {
+        const { data: archiveUnits } = await supabase
+          .from("units")
+          .select("id")
+          .eq("class_id", archiveMode.classId)
+          .eq("period_id", archiveMode.periodId);
+
+        unitIds = archiveUnits?.map((u: any) => u.id) || [];
+      } else if (isClassRep) {
         // For class reps, first try to get enrolled class, fallback to created class
         let classId: string | null = null;
         
@@ -441,11 +461,11 @@ export class HomeDataService {
    * Get user's enrolled units
    * Cached to prevent duplicate queries
    */
-  static async getEnrolledUnits(userId: string) {
+  static async getEnrolledUnits(userId: string, useCache = true) {
     try {
       // Check cache first
       const cacheKey = `@cache_enrolled_units_${userId}`;
-      const cached = await DataCache.getCachedData(cacheKey);
+      const cached = useCache ? await DataCache.getCachedData(cacheKey) : null;
       if (cached) {
         return cached as Array<{
           id: string;
@@ -464,9 +484,18 @@ export class HomeDataService {
         .maybeSingle();
 
       const isClassRep = userData?.role === "class_rep";
+      const archiveMode = await ArchiveModeService.get();
       let allVisibleUnits: any[] = [];
 
-      if (isClassRep) {
+      if (archiveMode) {
+        const { data: units } = await supabase
+          .from("units")
+          .select("id, name, code, period_id")
+          .eq("class_id", archiveMode.classId)
+          .eq("period_id", archiveMode.periodId);
+
+        allVisibleUnits = units || [];
+      } else if (isClassRep) {
         // For class reps, first try to get enrolled class, fallback to created class
         let classId: string | null = null;
         

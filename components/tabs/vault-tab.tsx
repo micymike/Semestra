@@ -2,8 +2,9 @@ import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
 import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import BaasService from "@/lib/baas-service";
-import { unifiedFileUploadService } from "@/lib/unified-file-upload";
+import { GUEST_LEARNING_FEATURES } from "@/lib/guest-learning-features";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
+import { r2FileUploadService } from "@/lib/r2-file-upload";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
 import { createClient } from "@supabase/supabase-js";
@@ -52,12 +53,14 @@ interface ResourceItem {
   uploaderName: string;
   processingStatus?: string;
   public_id?: string;
+  fileType?: string;
   cached: boolean;
   embeddingProgress?: number; // 0-100, undefined means not started
 }
 
 interface VaultTabProps {
   unitId: string;
+  readOnly?: boolean;
 }
 
 // ─── Category config ──────────────────────────────────────────────────────────
@@ -410,6 +413,43 @@ const styles = StyleSheet.create({
     textAlign: "center",
     lineHeight: 20,
     paddingHorizontal: 32,
+  },
+  guestFeatureGrid: {
+    gap: 12,
+    marginBottom: 18,
+  },
+  guestFeatureCard: {
+    backgroundColor: "#080808",
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: "#1a1a1a",
+    padding: 16,
+    gap: 8,
+  },
+  guestFeatureTitle: {
+    color: "#ffffff",
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  guestFeatureSubtitle: {
+    color: "#10b981",
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.8,
+  },
+  guestFeatureDescription: {
+    color: "#9ca3af",
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  guestFeatureBullets: {
+    gap: 4,
+    marginTop: 2,
+  },
+  guestFeatureBullet: {
+    color: "#d1d5db",
+    fontSize: 11,
+    lineHeight: 16,
   },
 
   // ── FAB ──────────────────────────────────────────────────────────────────────
@@ -881,8 +921,9 @@ const styles = StyleSheet.create({
   },
 });
 
-export function VaultTab({ unitId }: VaultTabProps) {
+export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const { user, role } = useAuth();
+  const isGuest = !user;
   const [resources, setResources] = useState<ResourceItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -908,7 +949,6 @@ export function VaultTab({ unitId }: VaultTabProps) {
   const [showPdfViewer, setShowPdfViewer] = useState(false);
   const [pdfUrl, setPdfUrl] = useState<string>("");
   const [pdfTitle, setPdfTitle] = useState<string>("");
-  
   // AI Chat Modal
   const [showAIChat, setShowAIChat] = useState(false);
   const [aiChatFileId, setAiChatFileId] = useState<string>("");
@@ -939,10 +979,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
     async (isSilent = false) => {
       if (!isSilent) setLoading(true);
       try {
-        const result = await unifiedFileUploadService.getUnitFiles(unitId, user?.id || '', {
+        const result = await r2FileUploadService.getUnitFiles(unitId, {
           page: 1,
           limit: 100,
-          sortBy: 'createdAt',
+          sortBy: 'created_at',
           sortOrder: 'desc',
         });
         if (!result.files || result.files.length === 0) {
@@ -965,6 +1005,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           processingStatus: f.processing_status,
           public_id: f.public_id,
           pinned: f.is_pinned || false,
+          fileType: f.file_type,
         }));
         setResources(mapped);
         await storage.saveData(`VAULT_${unitId}`, mapped);
@@ -992,6 +1033,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
             uploaderName: f.uploader?.full_name || "Class Rep",
             processingStatus: f.processing_status,
             public_id: f.public_id,
+            fileType: f.file_type,
             pinned: f.is_pinned || false,
           }));
           setResources(mapped);
@@ -1122,16 +1164,20 @@ export function VaultTab({ unitId }: VaultTabProps) {
     },
     onProgress?: (progress: number) => void,
   ) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Uploading notes and resources requires an account.");
+      return { success: false, error: "Guest users cannot upload files." };
+    }
     try {
       onProgress?.(10);
       
       onProgress?.(30);
       
-      // Use unified service for upload with file URI directly
-      const uploadResult = await unifiedFileUploadService.uploadFile(fileUri as any, {
+      // Upload through the backend storage API.
+      const uploadResult = await r2FileUploadService.uploadFile(fileUri as any, {
         unitId: options.unitId,
-        uploaderId: user!.id,
         fileName: options.fileName,
+        contentType: options.fileType || "application/octet-stream",
         description: newDescription,
         category: newCategory as any,
         tags: [],
@@ -1140,9 +1186,8 @@ export function VaultTab({ unitId }: VaultTabProps) {
       onProgress?.(70);
 
       // Get a fresh presigned download URL (fixes 401 errors)
-      let downloadUrl = uploadResult.secureUrl;
+      let downloadUrl = uploadResult.publicUrl || uploadResult.fileUrl;
       try {
-        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
         const downloadResult = await r2FileUploadService.getDownloadUrl(uploadResult.fileId);
         downloadUrl = downloadResult.downloadUrl;
       } catch (urlError) {
@@ -1154,7 +1199,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
         {
           fileId: uploadResult.fileId,
           fileName: options.fileName,
-          fileUrl: uploadResult.secureUrl,
+          fileUrl: uploadResult.publicUrl || uploadResult.fileUrl,
           unitId: options.unitId,
           mimeType: options.fileType || 'application/pdf',
         },
@@ -1184,7 +1229,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           body: JSON.stringify({
             fileId: uploadResult.fileId,
             fileName: options.fileName,
-            fileUrl: uploadResult.secureUrl,
+            fileUrl: uploadResult.publicUrl || uploadResult.fileUrl,
             unitId: options.unitId,
             text: newDescription || "",
           }),
@@ -1207,8 +1252,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
 
       // Save file metadata using backend API (bypasses RLS policies)
       try {
-        const { r2FileUploadService } = await import('@/lib/r2-file-upload');
-        const updateResult = await r2FileUploadService.updateFileMetadata(uploadResult.fileId, {
+        await r2FileUploadService.updateFileMetadata(uploadResult.fileId, {
           title: options.fileName,
           description: newDescription || '',
           category: newCategory as any,
@@ -1254,10 +1298,11 @@ export function VaultTab({ unitId }: VaultTabProps) {
             pinned: false,
             pin_type: "everyone" as "everyone" | "me",
             cached: false,
-            downloadUrl: downloadUrl || uploadResult.secureUrl,
+            downloadUrl: downloadUrl || uploadResult.publicUrl || uploadResult.fileUrl,
             uploaderName: "You",
-            public_id: uploadResult.publicId,
+            public_id: uploadResult.key,
             processingStatus: undefined,
+            fileType: options.fileType,
           },
           ...prev,
         ];
@@ -1266,10 +1311,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
       });
 
       onProgress?.(100);
-      return { 
-        path: uploadResult.publicId, 
-        publicUrl: uploadResult.secureUrl, 
-        error: undefined 
+      return {
+        path: uploadResult.key,
+        publicUrl: uploadResult.publicUrl || uploadResult.fileUrl,
+        error: undefined
       };
     } catch (err) {
       console.error("[VaultTab] Fast upload failed:", err);
@@ -1324,7 +1369,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
       }
 
       if (!enrollmentData) {
-        Alert.alert("Access Denied", "You are not enrolled in this class. Please contact your class representative.");
+        Alert.alert(
+          "Access Denied",
+          "You are not enrolled in this class yet. Sign in and join a class to unlock uploads and class-specific actions."
+        );
         return;
       }
     } catch (error) {
@@ -1366,17 +1414,17 @@ export function VaultTab({ unitId }: VaultTabProps) {
       try {
         const fileAsset = selectedFile.assets[0];
         
-        // Convert file asset to File object for unified service
+        // Fallback through the backend storage API.
         const response = await fetch(fileAsset.uri);
         const blob = await response.blob();
         const file = new File([blob], newTitle.trim() || fileAsset.name, {
           type: fileAsset.mimeType || "application/pdf",
         });
 
-        const result = await unifiedFileUploadService.uploadFile(file, {
+        await r2FileUploadService.uploadFile(file, {
           unitId,
-          uploaderId: user?.id || '',
           fileName: newTitle.trim() || fileAsset.name,
+          contentType: fileAsset.mimeType || "application/pdf",
           description: newDescription,
           category: newCategory as any,
           tags: [],
@@ -1403,6 +1451,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
   };
 
   const handleDeleteResource = async (resource: ResourceItem) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Deleting resources requires an account.");
+      return;
+    }
     Alert.alert(
       "Delete Resource",
       `Are you sure you want to delete "${resource.title}"? This action cannot be undone.`,
@@ -1450,6 +1502,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
   };
 
   const handleEditDescription = (resource: ResourceItem) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Editing resource details requires an account.");
+      return;
+    }
     Alert.prompt(
       "Edit Description",
       "Update the description for this resource:",
@@ -1528,6 +1584,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
     }
 
     const isPdf =
+      resource.fileType === "application/pdf" ||
       resource.title.toLowerCase().endsWith(".pdf") ||
       urlToOpen.toLowerCase().includes(".pdf");
 
@@ -1598,6 +1655,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
     resource: ResourceItem,
     forMeOnly: boolean,
   ) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Starring resources requires an account.");
+      return;
+    }
     try {
       if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
         throw new Error(
@@ -1675,6 +1736,10 @@ export function VaultTab({ unitId }: VaultTabProps) {
     resource: ResourceItem,
     forMeOnly: boolean,
   ) => {
+    if (isGuest) {
+      Alert.alert("Sign in required", "Pinning resources requires an account.");
+      return;
+    }
     try {
       if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
         throw new Error(
@@ -1931,7 +1996,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
           </TouchableOpacity>
 
           {/* Delete button - only for class reps */}
-          {role === "class_rep" && (
+          {role === "class_rep" && !readOnly && (
             <TouchableOpacity
               style={[styles.actionBtn, styles.actionBtnDelete]}
               onPress={() => handleDeleteResource(resource)}
@@ -1949,6 +2014,23 @@ export function VaultTab({ unitId }: VaultTabProps) {
 
   const ListHeader = (
     <View>
+      {isGuest && (
+        <View style={styles.guestFeatureGrid}>
+          {GUEST_LEARNING_FEATURES.map((feature) => (
+            <View key={feature.key} style={styles.guestFeatureCard}>
+              <Text style={styles.guestFeatureSubtitle}>{feature.subtitle}</Text>
+              <Text style={styles.guestFeatureTitle}>{feature.title}</Text>
+              <Text style={styles.guestFeatureDescription}>{feature.description}</Text>
+              <View style={styles.guestFeatureBullets}>
+                {feature.bullets.map((bullet) => (
+                  <Text key={bullet} style={styles.guestFeatureBullet}>• {bullet}</Text>
+                ))}
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
       {/* Search */}
       <View style={styles.searchWrapper}>
         <IconSymbol name="magnifyingglass" size={16} color="#4b5563" />
@@ -2118,7 +2200,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
       </LinearGradient>
 
       {/* FAB */}
-      {role === "class_rep" && (
+      {role === "class_rep" && !readOnly && (
         <TouchableOpacity
           style={styles.fab}
           onPress={() => setShowAddModal(true)}
@@ -2420,7 +2502,7 @@ export function VaultTab({ unitId }: VaultTabProps) {
                   </TouchableOpacity>
 
                   {/* Delete option - only for class reps */}
-                  {role === "class_rep" && (
+                  {role === "class_rep" && !readOnly && (
                     <TouchableOpacity
                       style={styles.menuItem}
                       onPress={() => {
@@ -2455,19 +2537,24 @@ export function VaultTab({ unitId }: VaultTabProps) {
               <IconSymbol name="xmark" size={20} color="#ffffff" />
             </TouchableOpacity>
           </View>
-          <WebView
-            source={{
-              uri: `https://docs.google.com/gview?embedded=true&url=${encodeURIComponent(pdfUrl)}`,
-            }}
-            style={styles.pdfViewer}
-            startInLoadingState
-            renderLoading={() => (
-              <View style={styles.pdfLoading}>
-                <ActivityIndicator color="#10b981" size="large" />
-                <Text style={styles.pdfLoadingText}>Loading document…</Text>
-              </View>
-            )}
-          />
+          {pdfUrl ? (
+            <WebView
+              source={{ uri: `https://docs.google.com/viewer?url=${encodeURIComponent(pdfUrl)}&embedded=true` }}
+              style={styles.pdfViewer}
+              startInLoadingState
+              renderLoading={() => (
+                <View style={styles.pdfLoading}>
+                  <ActivityIndicator color="#10b981" size="large" />
+                  <Text style={styles.pdfLoadingText}>Loading document…</Text>
+                </View>
+              )}
+              onError={() => {}}
+            />
+          ) : (
+            <View style={styles.pdfLoading}>
+              <Text style={styles.pdfLoadingText}>No document selected</Text>
+            </View>
+          )}
         </SafeAreaView>
       </Modal>
 
