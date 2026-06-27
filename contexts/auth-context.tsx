@@ -17,6 +17,7 @@ import {
 import { Alert, Linking, Platform } from 'react-native';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
+import { SubscriptionService, SubscriptionTier } from '@/lib/subscription-service';
 
 // Manual token generation function
 async function generateTokenManually(): Promise<void> {
@@ -193,6 +194,8 @@ interface AuthContextType {
   viewingPeriodId: string | null;
   setViewingPeriodId: (id: string | null) => void;
   needsAcademicSetup: boolean;
+  subscriptionTier: SubscriptionTier;
+  setSubscriptionTier: (tier: SubscriptionTier) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -202,6 +205,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [isEnrolled, setIsEnrolled] = useState(false);
+  const [subscriptionTier, setSubscriptionTierState] = useState<SubscriptionTier>('free');
 
   const mountedRef = useRef(true);
   const processingOAuthRef = useRef(false);
@@ -723,9 +727,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Initialize auth state and listen for auth changes
+  const setSubscriptionTier = useCallback(async (tier: SubscriptionTier) => {
+    await SubscriptionService.setTier(tier);
+    safeSetState(setSubscriptionTierState, tier);
+  }, [safeSetState]);
+
+    // Initialize auth state and listen for auth changes
   useEffect(() => {
     mountedRef.current = true;
+    SubscriptionService.getTier().then((tier) => {
+      if (mountedRef.current) safeSetState(setSubscriptionTierState, tier);
+    }).catch(() => {});
 
     // Subscribe to auth state changes - this handles ALL auth state including initialization
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
@@ -794,8 +806,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       viewingPeriodId: null,
       setViewingPeriodId: () => {},
       needsAcademicSetup: false,
+      subscriptionTier,
+      setSubscriptionTier,
     }),
-    [user, loading, role, signIn, signUp, signInWithGoogle, isEnrolled]
+    [user, loading, role, signIn, signUp, signInWithGoogle, isEnrolled, subscriptionTier, setSubscriptionTier]
   );
 
   // Show loader while initializing

@@ -33,7 +33,7 @@ export function BulletinTab() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Cache-first data loading
-  const { data: announcements = [], loading, error, refresh } = useDataWithCache({
+  const { data: announcementsData, loading, error, refresh } = useDataWithCache({
     cacheKey: `@cache_bulletins_unit_${academicInfo?.course?.id}`,
     fetchFn: async () => {
       // Fetch by unitId since announcements have course_id: null and unit_id set
@@ -44,6 +44,7 @@ export function BulletinTab() {
       return result;
     },
   });
+  const announcements = Array.isArray(announcementsData) ? announcementsData : [];
 
   // Load academic info - using same approach as index.tsx
   useEffect(() => {
