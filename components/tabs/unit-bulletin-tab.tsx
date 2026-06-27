@@ -21,7 +21,7 @@ import {
   View
 } from 'react-native';
 
-export function UnitBulletinTab({ unitId }: { unitId: string }) {
+export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; readOnly?: boolean }) {
   console.log('[UnitBulletin] Component mounted with unitId:', unitId);
   const { role, user } = useAuth();
   const [academicInfo, setAcademicInfo] = useState<any>(null);
@@ -436,7 +436,7 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
             ) : announcements.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>No announcements yet.</Text>
-                {isClassRep && (
+                {isClassRep && !readOnly && (
                   <Text style={styles.emptySubtext}>Tap the + button to share notes or news!</Text>
                 )}
               </View>
@@ -456,7 +456,7 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
                       </View>
                     </View>
 
-                    {isClassRep && (
+                    {isClassRep && !readOnly && (
                       <View style={styles.adminActions}>
                         <TouchableOpacity onPress={() => openEditModal(item)} style={styles.actionBtn}>
                           <Text style={styles.actionIcon}>✎</Text>
@@ -494,7 +494,7 @@ export function UnitBulletinTab({ unitId }: { unitId: string }) {
         </LinearGradient>
       </ScrollView>
 
-      {isClassRep && (
+      {isClassRep && !readOnly && (
         <TouchableOpacity 
           style={styles.fab} 
           onPress={() => setShowAddModal(true)}
