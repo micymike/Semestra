@@ -17,7 +17,7 @@ export type FileCategory =
   | 'ASSIGNMENT' 
   | 'SLIDES';
 
-export interface R2UploadOptions {
+interface R2UploadOptions {
   unitId: string;
   fileName: string;
   contentType: string;
@@ -26,7 +26,7 @@ export interface R2UploadOptions {
   tags?: string[];
 }
 
-export interface R2UploadResult {
+interface R2UploadResult {
   fileId: string;
   fileUrl: string;
   publicUrl: string;
@@ -34,7 +34,7 @@ export interface R2UploadResult {
   etag?: string;
 }
 
-export interface R2FileInfo {
+interface R2FileInfo {
   id: string;
   unit_id: string;
   uploader_id: string;
@@ -74,6 +74,7 @@ class R2FileUploadService {
       headers['Content-Type'] = contentType;
     }
     
+    console.log('[R2FileUpload] Headers:', headers);
     return headers;
   }
 
@@ -96,7 +97,7 @@ class R2FileUploadService {
     key: string;
   }> {
     try {
-      const headers = await this.getAuthHeaders('application/json');
+      const headers = await this.getAuthHeaders();
       const response = await fetch(`${BACKEND_URL}/storage/generate-upload-url`, {
         method: 'POST',
         headers,
@@ -252,7 +253,7 @@ class R2FileUploadService {
     }
   ): Promise<void> {
     try {
-      const headers = await this.getAuthHeaders('application/json');
+      const headers = await this.getAuthHeaders();
       const response = await fetch(`${BACKEND_URL}/storage/file/${fileId}/update`, {
         method: 'POST',
         headers,

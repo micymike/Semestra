@@ -72,28 +72,12 @@ export default function CreateUnitScreen() {
           classId = enrollmentData.class_id;
         }
 
-        const { data: activePeriod } = await supabase
-          .from('academic_periods')
-          .select('id')
-          .or(`class_id.eq.${classId},course_id.eq.${classId}`)
-          .eq('is_active', true)
-          .eq('is_archived', false)
-          .order('sequence', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        if (!activePeriod?.id) {
-          throw new Error('No active semester found. Create the new semester in Config first.');
-        }
-
         const { error } = await supabase
             .from('units')
             .insert({
                 name: name.trim(),
                 code: code.trim().toUpperCase(),
                 class_id: classId,
-                course_id: classId,
-                period_id: activePeriod.id,
                 created_by: user.id
             });
 

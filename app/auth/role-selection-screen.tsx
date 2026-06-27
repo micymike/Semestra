@@ -200,7 +200,7 @@ export default function RoleSelectionScreen() {
             <View style={styles.header}>
               <Text style={styles.eyebrow}>SEMESTRA</Text>
               <Text style={styles.title}>Choose your role</Text>
-              <Text style={styles.subtitle}>Select how you want to join the app</Text>
+              <Text style={styles.subtitle}>Select how you want to join your class</Text>
             </View>
 
             {/* Role Selection */}
@@ -220,7 +220,7 @@ export default function RoleSelectionScreen() {
                     Student
                   </Text>
                   <Text style={[styles.roleDesc, isStudent && styles.roleDescSelected]}>
-                    Access materials, assignments, and study tools
+                    Access materials, assignments, and class announcements
                   </Text>
                 </View>
                 <View style={[styles.radioOuter, isStudent && styles.radioOuterSelected]}>
@@ -246,7 +246,7 @@ export default function RoleSelectionScreen() {
                     Class representative
                   </Text>
                   <Text style={[styles.roleDesc, !isStudent && styles.roleDescSelected]}>
-                    Manage class spaces, post announcements, and support students
+                    Manage class, post announcements, and support students
                   </Text>
                 </View>
                 <View style={[styles.radioOuter, !isStudent && styles.radioOuterSelected]}>
@@ -274,8 +274,8 @@ export default function RoleSelectionScreen() {
               />
               <Text style={styles.inputHint}>
                 {isStudent
-                  ? 'Enter a code if your class uses one, or continue to browse'
-                  : 'Contact your administrator only if you need class rep access'}
+                  ? 'Enter student code provided by your class rep'
+                  : 'Contact your administrator to receive a class rep code'}
               </Text>
               {!isStudent && (
                 <TouchableOpacity 
@@ -324,8 +324,8 @@ export default function RoleSelectionScreen() {
                   </View>
                   <Text style={styles.stepText}>
                     {isStudent
-                      ? 'Use a student code if your class provides one, otherwise continue and explore'
-                      : 'Class rep access is optional and only needed for managing class spaces'}
+                      ? 'Ask your class representative for the student invite code'
+                      : 'Contact your administrator to receive a class rep invite code'}
                   </Text>
                 </View>
                 <View style={styles.step}>
@@ -342,9 +342,9 @@ export default function RoleSelectionScreen() {
             {/* Admin Contact for users who need help */}
             <AdminContact 
               message={`${isStudent 
-                ? "Need help getting started? Don't have a code?" 
-                : "Want class rep access or need help with class management?"} Get help from the administrator.`}
-              customMessage={`Hi Semestra Admin, I need help with Semestra. I want to join as a ${isStudent ? 'student' : 'class representative'} and I’m not blocked by a class rep. My email is ${user?.email || 'N/A'}. Can you please assist me?`}
+                ? "Can't find your class representative? Don't have an invite code?" 
+                : "Want to become a class representative? Need help getting started?"} Get help from the administrator.`}
+              customMessage={`Hi Semestra Admin, I need help with Semestra. I want to join as a ${isStudent ? 'student' : 'class representative'} but don't have an invite code. My email is ${user?.email || 'N/A'}. Can you please assist me?`}
             />
 
           </View>

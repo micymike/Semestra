@@ -1,16 +1,14 @@
 import 'dotenv/config'
 
-declare const process: { env: Record<string, string | undefined> };
-
 export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.1',
+    version: '1.0.0',
     scheme: 'semestra',
-    icon: './assets/images/new_icon.png',
+    icon: './assets/icon.png',
     splash: {
-      image: './assets/images/new_splash_icon.png',
+      image: './assets/images/splash-icon.png',
       resizeMode: 'contain',
       backgroundColor: '#000000'
     },
@@ -19,7 +17,7 @@ export default {
       [
         'expo-notifications',
         {
-          icon: './assets/images/new_icon.png',
+          icon: './assets/icon.png',
           color: '#10b981',
           sounds: [],
         },
@@ -28,15 +26,8 @@ export default {
     android: {
       package: 'com.semestra.app',
       googleServicesFile: './google-services.json',
-      permissions: ['INTERNET'],
-      blockedPermissions: [
-    'android.permission.READ_EXTERNAL_STORAGE',
-    'android.permission.WRITE_EXTERNAL_STORAGE',
-    'android.permission.READ_MEDIA_IMAGES',
-    'android.permission.READ_MEDIA_VIDEO'
-  ],
       adaptiveIcon: {
-        foregroundImage: './assets/images/new_icon.png',
+        foregroundImage: './assets/images/adaptive-icon.png',
         backgroundColor: '#000000'
       },
       statusBar: {
