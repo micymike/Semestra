@@ -3,12 +3,15 @@ import { SubscriptionService } from './subscription-service';
 export interface QuizQuestion {
   id: string;
   question: string;
-  type: 'multiple_choice' | 'short_answer' | 'true_false';
-  options?: string[]; // For multiple choice
+  type: 'multiple_choice' | 'short_answer' | 'true_false' | 'essay';
+  options?: string[];
   correctAnswer: string;
   explanation?: string;
+  hint?: string;
   difficulty: 'easy' | 'medium' | 'hard';
   points: number;
+  section?: 'A' | 'B' | 'C';
+  marks?: number;
 }
 
 export interface Quiz {
@@ -41,8 +44,7 @@ const LOCAL_ATTEMPTS_KEY = '@semestra_quiz_attempts';
 
 export const QuizGeneratorService = {
   async canGenerateQuiz(): Promise<boolean> {
-    const tier = await SubscriptionService.getTier();
-    return tier === 'go' || tier === 'premium';
+    return true;
   },
 
   async generateFromText(
@@ -232,6 +234,13 @@ export const QuizGeneratorService = {
       
       if (question.type === 'multiple_choice' || question.type === 'true_false') {
         isCorrect = userAnswer === correctAnswer;
+      } else if (question.type === 'essay') {
+        const userWords = userAnswer.split(' ').filter(w => w.length > 4);
+        const correctWords = correctAnswer.split(' ').filter(w => w.length > 4);
+        const matchCount = userWords.filter(uw =>
+          correctWords.some(cw => cw.includes(uw) || uw.includes(cw))
+        ).length;
+        isCorrect = matchCount >= Math.ceil(correctWords.length * 0.3);
       } else if (question.type === 'short_answer') {
         // Simple keyword matching for short answers
         const userWords = userAnswer.split(' ').filter(w => w.length > 3);
