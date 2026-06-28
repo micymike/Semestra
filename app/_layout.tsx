@@ -12,10 +12,19 @@ import { useEffect, useState } from 'react';
 ExpoSplashScreen.preventAutoHideAsync();
 
 function AppContent() {
-  const { loading } = useAuth();
+  const { loading, user } = useAuth();
   const [appReady, setAppReady] = useState(false);
   const [showCustomSplash, setShowCustomSplash] = useState(true);
-  useNotificationHandler();
+  useNotificationHandler(user);
+
+  // Register for push notifications on login
+  useEffect(() => {
+    if (user?.id) {
+      import('@/lib/expo-push-service').then(({ registerAndSaveExpoPushToken }) => {
+        registerAndSaveExpoPushToken();
+      });
+    }
+  }, [user?.id]);
 
   useEffect(() => {
     // Mark app as ready when auth is loaded
