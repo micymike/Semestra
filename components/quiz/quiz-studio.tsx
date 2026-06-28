@@ -1,6 +1,7 @@
-import { useAuth } from '@/contexts/auth-context';
+import { supabase } from '@/lib/supabase-client';
 import { QuizGeneratorService, Quiz, QuizQuestion, QuizAttempt } from '@/lib/quiz-generator-service';
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
+import * as DocumentPicker from 'expo-document-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -30,8 +31,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 }
 
 export function QuizStudio({ subscriptionTier, isGuest }: SectionProps) {
-  const canGenerate = subscriptionTier === 'go' || subscriptionTier === 'premium';
-  const { user } = useAuth();
+  const canGenerate = true;
 
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
@@ -39,6 +39,9 @@ export function QuizStudio({ subscriptionTier, isGuest }: SectionProps) {
   const [quizTitle, setQuizTitle] = useState('');
   const [noteContent, setNoteContent] = useState('');
   const [generating, setGenerating] = useState(false);
+  const [selectedFile, setSelectedFile] = useState<{ uri: string; name: string; mimeType: string } | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const [quizMode, setQuizMode] = useState<'mcq' | 'written'>('mcq');
 
   const [activeQuiz, setActiveQuiz] = useState<Quiz | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -46,6 +49,8 @@ export function QuizStudio({ subscriptionTier, isGuest }: SectionProps) {
   const [quizResult, setQuizResult] = useState<any>(null);
   const [currentQ, setCurrentQ] = useState(0);
   const [showResults, setShowResults] = useState(false);
+  const [revealedHints, setRevealedHints] = useState<Record<string, boolean>>({});
+  const [lastAnswerResult, setLastAnswerResult] = useState<{ correct: boolean; yourAnswer: string; correctAnswer: string } | null>(null);
 
   useEffect(() => {
     loadData();
@@ -58,43 +63,140 @@ export function QuizStudio({ subscriptionTier, isGuest }: SectionProps) {
     setAttempts(a);
   };
 
+  const handlePickFile = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      setSelectedFile({
+        uri: asset.uri,
+        name: asset.name,
+        mimeType: asset.mimeType || 'application/pdf',
+      });
+    } catch (e) {
+      console.error('[QuizStudio] File pick error:', e);
+      Alert.alert('Error', 'Failed to pick file.');
+    }
+  };
+
+  const extractTextFromFile = async (fileUri: string, fileName: string, mimeType: string): Promise<string> => {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) throw new Error('Not authenticated');
+
+    const formData = new FormData();
+    formData.append('file', { uri: fileUri, name: fileName, type: mimeType } as any);
+
+    const apiBase = process.env.EXPO_PUBLIC_FILE_EXTRACTION_URL || 'http://localhost:3001';
+    const response = await fetch(`${apiBase}/file-extraction/extract-text`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Text extraction failed');
+    return result.data.extractedText;
+  };
+
   const handleGenerate = async () => {
-    if (!quizTitle.trim() || !noteContent.trim()) return;
-    if (!canGenerate) {
-      Alert.alert('Upgrade Required', 'Quiz generation is available for GO and Premium users.');
+    if (!quizTitle.trim()) {
+      Alert.alert('Error', 'Please enter a quiz title.');
       return;
     }
+    if (!selectedFile && !noteContent.trim()) {
+      Alert.alert('Error', 'Please select a file or paste notes.');
+      return;
+    }
+    let content = noteContent;
     setGenerating(true);
     try {
+      if (selectedFile) {
+        setExtracting(true);
+        try {
+          content = await extractTextFromFile(selectedFile.uri, selectedFile.name, selectedFile.mimeType);
+          if (!quizTitle.trim()) {
+            setQuizTitle(selectedFile.name.replace(/\.(pdf|docx)$/i, ''));
+          }
+        } catch (e) {
+          console.error('[QuizStudio] Extract failed:', e);
+          Alert.alert('Error', 'Failed to extract text from file. Try pasting notes manually.');
+          setGenerating(false);
+          setExtracting(false);
+          return;
+        }
+        setExtracting(false);
+      }
+
       const ctx = {
         title: quizTitle,
-        content: noteContent,
+        content,
         type: 'document' as const,
       };
-      const prompt = `Generate 20 exam-quality questions from this study material. Include a mix of:
-1. Multiple choice questions (4 options each, A/B/C/D)
-2. Short answer questions
-3. True/false questions
+      const isMcq = quizMode === 'mcq';
+      const prompt = `You are a university exam setter. Generate revision questions from the provided study material in ${isMcq ? 'MULTIPLE CHOICE' : 'WRITTEN ANSWER'} format.
 
-Format each question as:
-TYPE: [multiple_choice|short_answer|true_false]
+Follow this exam structure:
+1. Mix direct theory, explanation, application, comparison, and problem-solving questions.
+2. Use university exam wording such as:
+   - Define...
+   - State and explain...
+   - Discuss...
+   - Differentiate between...
+   - Describe...
+   - Outline...
+   - With examples...
+3. Questions should look like real exam questions, not simple trivia.
+4. Include marks allocation for each question.
+5. Include model answers after the questions.
+6. Make the difficulty balanced: 30% easy, 40% medium, 30% hard.
+7. Use the same terminology and topics from the notes.
+
+Output format — separate each question with "---":
+
+SECTION: A|B|C
+TYPE: ${isMcq ? 'multiple_choice' : 'short_answer|essay'}
+MARKS: [number]
 Q: [question text]
-${'A) [option1]\nB) [option2]\nC) [option3]\nD) [option4]'}
-Correct: [answer]
+Hint: [brief hint to guide the student]${isMcq ? `
+A) [option]
+B) [option]
+C) [option]
+D) [option]` : ''}
+Model: [model answer]
 
-Separate each question with "---"`;
+- Section A: Short answer questions (2-4 marks each, easy/medium)
+- Section B: Structured questions (5-8 marks each, medium/hard)
+- Section C: Long essay / problem-solving questions (10-15 marks each, hard)`;
 
       const response = await queryVaultAI(prompt, ctx, [], 'quiz-gen');
+      console.log('[QuizStudio] AI raw response:', response.substring(0, 2000));
       const questions = parseAIResponse(response);
 
+      console.log('[QuizStudio] Parsed questions:', questions.length, JSON.stringify(questions.map(q => ({ section: q.section, type: q.type, q: q.question.substring(0, 50) }))));
       if (questions.length < 5) {
-        const fallback = await QuizGeneratorService.generateFromText(noteContent, quizTitle, 'medium', 20);
-        const quiz = await QuizGeneratorService.createQuizFromNote(quizTitle, noteContent);
+        console.log('[QuizStudio] Too few questions from AI, using fallback with content length:', content.length);
+        const fallbackQuestions = await QuizGeneratorService.generateFromText(content, quizTitle, 'medium', 20);
+        const quiz: Quiz = {
+          id: `quiz-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          title: `${quizTitle} - Quiz`,
+          description: `AI-generated quiz from: ${quizTitle}`,
+          sourceNoteTitle: quizTitle,
+          questions: fallbackQuestions,
+          totalPoints: fallbackQuestions.reduce((s, q) => s + q.points, 0),
+          timeLimit: 30,
+          createdAt: new Date().toISOString(),
+          difficulty: 'medium',
+        };
+        await QuizGeneratorService.saveQuiz(quiz);
         setQuizzes((prev) => [...prev, quiz]);
         Alert.alert('Quiz Created', `"${quiz.title}" with ${quiz.questions.length} questions.`);
         setCreateModal(false);
         setQuizTitle('');
         setNoteContent('');
+        setSelectedFile(null);
         setGenerating(false);
         return;
       }
@@ -119,9 +221,21 @@ Separate each question with "---"`;
     } catch (e) {
       console.error('[QuizStudio] Generate failed:', e);
       try {
-        const fallback = await QuizGeneratorService.createQuizFromNote(quizTitle, noteContent);
-        setQuizzes((prev) => [...prev, fallback]);
-        Alert.alert('Quiz Created (Basic)', `"${fallback.title}" with ${fallback.questions.length} questions (AI unavailable, used text extraction).`);
+        const fallbackQuestions = await QuizGeneratorService.generateFromText(content, quizTitle, 'medium', 20);
+        const quiz: Quiz = {
+          id: `quiz-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          title: `${quizTitle} - Quiz`,
+          description: `AI-generated quiz from: ${quizTitle}`,
+          sourceNoteTitle: quizTitle,
+          questions: fallbackQuestions,
+          totalPoints: fallbackQuestions.reduce((s, q) => s + q.points, 0),
+          timeLimit: 30,
+          createdAt: new Date().toISOString(),
+          difficulty: 'medium',
+        };
+        await QuizGeneratorService.saveQuiz(quiz);
+        setQuizzes((prev) => [...prev, quiz]);
+        Alert.alert('Quiz Created (Basic)', `"${quiz.title}" with ${quiz.questions.length} questions (AI unavailable, used text extraction).`);
         setCreateModal(false);
         setQuizTitle('');
         setNoteContent('');
@@ -135,37 +249,75 @@ Separate each question with "---"`;
 
   const parseAIResponse = (text: string): QuizQuestion[] => {
     const questions: QuizQuestion[] = [];
-    const blocks = text.split('---').filter((b) => b.trim());
+    const blocks = text.split(/---+/).filter((b) => b.trim());
+    console.log('[QuizStudio] Parser blocks count:', blocks.length, 'first 100 chars:', blocks[0]?.substring(0, 100));
     for (const block of blocks) {
       try {
-        const typeMatch = block.match(/TYPE:\s*(\w+)/i);
-        const qMatch = block.match(/Q:\s*(.+)/i);
-        const options = Array.from(block.matchAll(/[A-D]\)\s*(.+)/g)).map((m) => m[1].trim());
-        const correctMatch = block.match(/Correct:\s*(.+)/i);
-        if (!qMatch) continue;
+        const lines = block.trim().split('\n');
+        let section: 'A' | 'B' | 'C' | undefined;
+        let type: 'short_answer' | 'essay' | 'multiple_choice' = 'short_answer';
+        let marks: number | undefined;
+        let question = '';
+        let hint = '';
+        let options: string[] = [];
+        let modelLines: string[] = [];
+        let inModel = false;
 
-        let type: 'multiple_choice' | 'short_answer' | 'true_false' = 'multiple_choice';
-        if (typeMatch) {
-          const t = typeMatch[1].toLowerCase();
-          if (t.includes('short')) type = 'short_answer';
-          else if (t.includes('true') || t.includes('false')) type = 'true_false';
+        for (const line of lines) {
+          const s = line.match(/^SECTION:\s*([A-C])/i);
+          if (s) { section = s[1].toUpperCase() as 'A' | 'B' | 'C'; continue; }
+          const t = line.match(/^TYPE:\s*(.+)/i);
+          if (t) {
+            const raw = t[1].trim().toLowerCase();
+            type = raw.includes('essay') ? 'essay' : raw.includes('multiple') ? 'multiple_choice' : 'short_answer';
+            continue;
+          }
+          const m = line.match(/^MARKS:\s*(\d+)/i);
+          if (m) { marks = parseInt(m[1], 10); continue; }
+          const q = line.match(/^Q:\s*(.+)/i);
+          if (q) { question = q[1].trim(); continue; }
+          const h = line.match(/^Hint:\s*(.+)/i);
+          if (h) { hint = h[1].trim(); continue; }
+          const opt = line.match(/^([A-D])\)\s*(.+)/i);
+          if (opt) { options.push(`${opt[1]}) ${opt[2].trim()}`); continue; }
+          const ml = line.match(/^Model:\s*(.+)/i);
+          if (ml) { inModel = true; modelLines.push(ml[1]); continue; }
+          if (inModel && line.trim()) modelLines.push(line);
         }
 
-        const correctAnswer = correctMatch ? correctMatch[1].trim() : '';
-        const difficulty = block.includes('hard') ? 'hard' : block.includes('easy') ? 'easy' : 'medium';
+        if (!question) continue;
+
+        let correctAnswer = modelLines.join(' ').trim() || 'See model answer';
+        if (type === 'multiple_choice' && options.length > 0) {
+          const correctLetter = correctAnswer.match(/^([A-D])/i);
+          if (correctLetter) {
+            const matched = options.find(o => o.startsWith(correctLetter[1].toUpperCase()));
+            if (matched) correctAnswer = matched;
+          }
+        }
+        const difficulty = section === 'C' ? 'hard' : section === 'B' ? 'medium' : 'easy';
+        console.log('[QuizStudio] Parsed question:', { section, type, q: question.substring(0, 40) });
 
         questions.push({
           id: `ai-q-${Date.now()}-${questions.length}`,
-          question: qMatch[1].trim(),
+          question,
           type,
           options: options.length > 0 ? options : undefined,
           correctAnswer,
+          hint: hint || undefined,
           difficulty,
-          points: difficulty === 'easy' ? 1 : difficulty === 'medium' ? 2 : 3,
+          points: marks || (section === 'C' ? 10 : section === 'B' ? 5 : 2),
+          section,
+          marks,
         });
       } catch {}
     }
     return questions;
+  };
+
+  const handleDeleteQuiz = async (quizId: string) => {
+    await QuizGeneratorService.deleteQuiz(quizId);
+    setQuizzes((prev) => prev.filter((q) => q.id !== quizId));
   };
 
   const handleStartQuiz = (quiz: Quiz) => {
@@ -175,10 +327,38 @@ Separate each question with "---"`;
     setQuizResult(null);
     setCurrentQ(0);
     setShowResults(false);
+    setRevealedHints({});
   };
 
   const handleSubmitAnswer = (questionId: string, answer: string) => {
     setAnswers((prev) => ({ ...prev, [questionId]: answer }));
+  };
+
+  const gradeAnswer = (q: QuizQuestion, answer: string): { correct: boolean; correctAnswer: string } => {
+    const userAns = answer?.trim().toLowerCase() || '';
+    let correct = false;
+
+    if (q.type === 'multiple_choice') {
+      const correctLetter = q.correctAnswer.match(/^([A-D])/i);
+      correct = correctLetter ? userAns === correctLetter[1].toLowerCase() : false;
+    } else {
+      const correctAns = q.correctAnswer.trim().toLowerCase().replace(/^[a-d]\)\s*/i, '');
+      const userWords = userAns.split(' ').filter(w => w.length > 3);
+      const correctWords = correctAns.split(' ').filter(w => w.length > 3);
+      const matchCount = userWords.filter(uw => correctWords.some(cw => cw.includes(uw) || uw.includes(cw))).length;
+      correct = matchCount >= Math.ceil(correctWords.length * 0.3);
+    }
+
+    return { correct, correctAnswer: q.correctAnswer };
+  };
+
+  const handleAnswerAndCheck = (questionId: string, answer: string) => {
+    setAnswers((prev) => ({ ...prev, [questionId]: answer }));
+    const q = activeQuiz?.questions.find(qq => qq.id === questionId);
+    if (q) {
+      const result = gradeAnswer(q, answer);
+      setLastAnswerResult(result);
+    }
   };
 
   const handleSubmitQuiz = async () => {
@@ -186,6 +366,7 @@ Separate each question with "---"`;
     const result = await QuizGeneratorService.gradeQuiz(activeQuiz, answers);
     setQuizResult(result);
     setQuizSubmitted(true);
+    setShowResults(true);
 
     const attempt: QuizAttempt = {
       id: `attempt-${Date.now()}`,
@@ -200,6 +381,16 @@ Separate each question with "---"`;
     };
     await QuizGeneratorService.saveAttempt(attempt);
     await loadData();
+  };
+
+  const handleNextQuestion = () => {
+    if (!activeQuiz) return;
+    if (currentQ < activeQuiz.questions.length - 1) {
+      setCurrentQ((p) => p + 1);
+      setLastAnswerResult(null);
+    } else {
+      handleSubmitQuiz();
+    }
   };
 
   const attemptsForQuiz = (quizId: string) => attempts.filter((a) => a.quizId === quizId);
@@ -230,7 +421,7 @@ Separate each question with "---"`;
             <Text style={styles.headerTitle}>Quiz Generator</Text>
             <Text style={styles.headerSub}>{quizzes.length} quizzes created</Text>
           </View>
-          <TouchableOpacity style={styles.createBtn} onPress={() => setCreateModal(true)}>
+          <TouchableOpacity style={styles.createBtn} onPress={() => { setCreateModal(true); setSelectedFile(null); setNoteContent(''); setQuizMode('mcq'); }}>
             <Text style={styles.createBtnText}>+ Generate</Text>
           </TouchableOpacity>
         </View>
@@ -260,7 +451,12 @@ Separate each question with "---"`;
                 <View style={styles.quizCard}>
                   <View style={styles.quizTop}>
                     <Text style={styles.quizTitle}>{quiz.title}</Text>
-                    <Text style={styles.quizCount}>{quiz.questions.length} Qs</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                      <Text style={styles.quizCount}>{quiz.questions.length} Qs</Text>
+                      <TouchableOpacity onPress={() => handleDeleteQuiz(quiz.id)}>
+                        <Text style={{ color: '#4a4a4a', fontSize: 14 }}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                   <Text style={styles.quizDesc}>{quiz.description}</Text>
                   <View style={styles.quizMeta}>
@@ -287,32 +483,70 @@ Separate each question with "---"`;
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Generate Quiz</Text>
-            <Text style={styles.modalSub}>Paste your notes or study material to generate 20 exam-quality questions using AI</Text>
+            <Text style={styles.modalSub}>Choose the question format and paste your notes or upload a file. AI will create instant-feedback questions.</Text>
             <TextInput
               style={styles.modalInput}
-              placeholder="Quiz title"
+              placeholder="Quiz title (optional — auto-filled from file name)"
               placeholderTextColor="#4a4a4a"
               value={quizTitle}
               onChangeText={setQuizTitle}
             />
+
+            <View style={styles.modeToggleRow}>
+              <TouchableOpacity
+                style={[styles.modeBtn, quizMode === 'mcq' && styles.modeBtnActive]}
+                onPress={() => setQuizMode('mcq')}
+              >
+                <Text style={[styles.modeBtnText, quizMode === 'mcq' && styles.modeBtnTextActive]}>Multiple Choice</Text>
+                <Text style={styles.modeBtnSub}>Pick the right option</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modeBtn, quizMode === 'written' && styles.modeBtnActive]}
+                onPress={() => setQuizMode('written')}
+              >
+                <Text style={[styles.modeBtnText, quizMode === 'written' && styles.modeBtnTextActive]}>Written Answer</Text>
+                <Text style={styles.modeBtnSub}>Type your own response</Text>
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity style={styles.filePickerBtn} onPress={handlePickFile}>
+              <Text style={styles.filePickerIcon}>📄</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.filePickerText}>
+                  {selectedFile ? selectedFile.name : 'Tap to select PDF or DOCX'}
+                </Text>
+                {selectedFile && (
+                  <Text style={styles.filePickerSub}>Tap to change file</Text>
+                )}
+              </View>
+            </TouchableOpacity>
+
             <TextInput
               style={[styles.modalInput, styles.modalBodyInput]}
-              placeholder="Paste your study notes here..."
+              placeholder="Or paste your study notes here..."
               placeholderTextColor="#4a4a4a"
               value={noteContent}
               onChangeText={setNoteContent}
               multiline
             />
+
             <TouchableOpacity
-              style={[styles.generateBtn, (!quizTitle.trim() || !noteContent.trim() || generating) && { opacity: 0.5 }]}
+              style={[styles.generateBtn, ((!selectedFile && !noteContent.trim()) || generating || extracting) && { opacity: 0.5 }]}
               onPress={handleGenerate}
-              disabled={!quizTitle.trim() || !noteContent.trim() || generating}
+              disabled={(!selectedFile && !noteContent.trim()) || generating || extracting}
             >
-              <Text style={styles.generateBtnText}>
-                {generating ? 'Generating 20 Questions...' : 'Generate Quiz'}
-              </Text>
+              {extracting ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                  <ActivityIndicator size="small" color="#04130d" />
+                  <Text style={styles.generateBtnText}>Extracting text from file...</Text>
+                </View>
+              ) : (
+                <Text style={styles.generateBtnText}>
+                  {generating ? 'Generating Exam Questions...' : 'Generate Exam'}
+                </Text>
+              )}
             </TouchableOpacity>
-            {generating && (
+            {(generating || extracting) && (
               <View style={{ alignItems: 'center', marginTop: 8 }}>
                 <ActivityIndicator size="small" color="#10b981" />
               </View>
@@ -324,142 +558,184 @@ Separate each question with "---"`;
         </View>
       </Modal>
 
-      {/* Quiz Taking Modal */}
-      <Modal transparent visible={!!activeQuiz && !showResults} animationType="slide" onRequestClose={() => setActiveQuiz(null)}>
-        <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, { maxHeight: '90%' }]}>
-            <View style={styles.modalHandle} />
-            {activeQuiz && !quizSubmitted && (
+      {/* Quiz Taking Full Screen — Instant Feedback */}
+      <Modal visible={!!activeQuiz && !showResults} animationType="slide" onRequestClose={() => { setActiveQuiz(null); setShowResults(false); }}>
+        <View style={styles.fullscreenQuiz}>
+          {activeQuiz && !quizSubmitted && (() => {
+            const q = activeQuiz.questions[currentQ];
+            const isAnswered = !!answers[q?.id];
+            const answeredCount = Object.keys(answers).length;
+            return (
               <>
-                <View style={styles.quizHeader}>
-                  <Text style={styles.quizHeaderTitle}>{activeQuiz.title}</Text>
-                  <Text style={styles.quizProgress}>
-                    {currentQ + 1} / {activeQuiz.questions.length}
-                  </Text>
-                </View>
-                <ScrollView style={styles.questionArea} showsVerticalScrollIndicator={false}>
-                  {(() => {
-                    const q = activeQuiz.questions[currentQ];
-                    if (!q) return null;
-                    return (
-                      <View>
-                        <Text style={styles.questionText}>{q.question}</Text>
-                        {q.type === 'multiple_choice' && q.options && (
-                          <View style={styles.optionsList}>
-                            {q.options.map((opt, oi) => {
-                              const letter = String.fromCharCode(65 + oi);
-                              const selected = answers[q.id] === letter;
-                              return (
-                                <TouchableOpacity
-                                  key={oi}
-                                  style={[styles.option, selected && styles.optionSelected]}
-                                  onPress={() => handleSubmitAnswer(q.id, letter)}
-                                >
-                                  <View style={[styles.radio, selected && styles.radioSelected]}>
-                                    {selected && <View style={styles.radioInner} />}
-                                  </View>
-                                  <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
-                                    {letter}) {opt}
-                                  </Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
-                        )}
-                        {q.type === 'short_answer' && (
-                          <TextInput
-                            style={[styles.modalInput, { minHeight: 80, textAlignVertical: 'top' }]}
-                            placeholder="Type your answer..."
-                            placeholderTextColor="#4a4a4a"
-                            value={answers[q.id] || ''}
-                            onChangeText={(v) => handleSubmitAnswer(q.id, v)}
-                            multiline
-                          />
-                        )}
-                        {q.type === 'true_false' && (
-                          <View style={styles.optionsList}>
-                            {['True', 'False'].map((opt) => {
-                              const selected = answers[q.id] === opt;
-                              return (
-                                <TouchableOpacity
-                                  key={opt}
-                                  style={[styles.option, selected && styles.optionSelected]}
-                                  onPress={() => handleSubmitAnswer(q.id, opt)}
-                                >
-                                  <View style={[styles.radio, selected && styles.radioSelected]}>
-                                    {selected && <View style={styles.radioInner} />}
-                                  </View>
-                                  <Text style={[styles.optionText, selected && styles.optionTextSelected]}>{opt}</Text>
-                                </TouchableOpacity>
-                              );
-                            })}
-                          </View>
-                        )}
-                      </View>
-                    );
-                  })()}
-                </ScrollView>
-                <View style={styles.quizNav}>
-                  <TouchableOpacity
-                    style={[styles.navBtn, currentQ === 0 && { opacity: 0.3 }]}
-                    disabled={currentQ === 0}
-                    onPress={() => setCurrentQ((p) => p - 1)}
-                  >
-                    <Text style={styles.navBtnText}>← Back</Text>
+                <View style={styles.fullscreenHeader}>
+                  <TouchableOpacity onPress={() => setActiveQuiz(null)}>
+                    <Text style={styles.fullscreenClose}>✕</Text>
                   </TouchableOpacity>
-                  {currentQ < activeQuiz.questions.length - 1 ? (
-                    <TouchableOpacity style={styles.navBtn} onPress={() => setCurrentQ((p) => p + 1)}>
-                      <Text style={styles.navBtnText}>Next →</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <TouchableOpacity
-                      style={[styles.submitBtn, Object.keys(answers).length < activeQuiz.questions.length && { opacity: 0.5 }]}
-                      disabled={Object.keys(answers).length < activeQuiz.questions.length}
-                      onPress={handleSubmitQuiz}
-                    >
-                      <Text style={styles.submitBtnText}>Submit</Text>
-                    </TouchableOpacity>
-                  )}
+                  <View style={{ flex: 1 }} />
+                  <Text style={styles.fullscreenProgress}>{currentQ + 1} / {activeQuiz.questions.length}</Text>
                 </View>
-                <Text style={styles.answeredCount}>
-                  {Object.keys(answers).length} of {activeQuiz.questions.length} answered
-                </Text>
+                <ScrollView style={styles.fullscreenBody} showsVerticalScrollIndicator={false}>
+                  {q && (
+                    <View>
+                      <View style={styles.questionMetaRow}>
+                        {q.section && <View style={styles.sectionBadge}><Text style={styles.sectionBadgeText}>Section {q.section}</Text></View>}
+                        {q.marks && <Text style={styles.marksText}>{q.marks} marks</Text>}
+                      </View>
+                      <Text style={styles.questionText}>{q.question}</Text>
+
+                      {q.hint && (
+                        <View style={{ marginBottom: 12 }}>
+                          {revealedHints[q.id] ? (
+                            <View style={styles.hintBox}><Text style={styles.hintLabel}>HINT</Text><Text style={styles.hintText}>{q.hint}</Text></View>
+                          ) : (
+                            <TouchableOpacity style={styles.hintBtn} onPress={() => setRevealedHints(p => ({ ...p, [q.id]: true }))}>
+                              <Text style={styles.hintBtnText}>💡 Need a hint?</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      )}
+
+                      {/* MCQ options */}
+                      {q.type === 'multiple_choice' && q.options && (
+                        <View style={styles.optionsList}>
+                          {q.options.map((opt, oi) => {
+                            const letter = String.fromCharCode(65 + oi);
+                            const selected = answers[q.id] === letter;
+                            const disabled = isAnswered;
+                            const isCorrect = lastAnswerResult?.correct && selected;
+                            const isWrong = lastAnswerResult && !lastAnswerResult.correct && selected;
+                            return (
+                              <TouchableOpacity
+                                key={oi}
+                                style={[
+                                  styles.option,
+                                  selected && styles.optionSelected,
+                                  isCorrect && styles.optionCorrect,
+                                  isWrong && styles.optionWrong,
+                                  disabled && !selected && { opacity: 0.5 },
+                                ]}
+                                disabled={disabled}
+                                onPress={() => handleAnswerAndCheck(q.id, letter)}
+                              >
+                                <View style={[styles.radio, selected && styles.radioSelected]}>
+                                  {selected && <View style={styles.radioInner} />}
+                                </View>
+                                <Text style={[styles.optionText, selected && styles.optionTextSelected]}>
+                                  {letter}) {opt.replace(/^[A-D]\)\s*/, '')}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </View>
+                      )}
+
+                      {/* Written answer input */}
+                      {(q.type === 'short_answer' || q.type === 'essay') && (
+                        <TextInput
+                          style={[styles.fsInput, q.type === 'essay' ? styles.essayInput : { minHeight: 80, textAlignVertical: 'top' }]}
+                          placeholder={q.type === 'essay' ? 'Write your essay answer here...' : 'Type your answer...'}
+                          placeholderTextColor="#4a4a4a"
+                          value={answers[q.id] || ''}
+                          onChangeText={(v) => handleSubmitAnswer(q.id, v)}
+                          multiline
+                          editable={!isAnswered}
+                        />
+                      )}
+
+                      {/* Check button for written answers */}
+                      {(q.type === 'short_answer' || q.type === 'essay') && !isAnswered && (
+                        <TouchableOpacity
+                          style={[styles.checkBtn, !answers[q.id]?.trim() && { opacity: 0.4 }]}
+                          disabled={!answers[q.id]?.trim()}
+                          onPress={() => handleAnswerAndCheck(q.id, answers[q.id])}
+                        >
+                          <Text style={styles.checkBtnText}>Check Answer</Text>
+                        </TouchableOpacity>
+                      )}
+
+                      {/* Instant feedback */}
+                      {lastAnswerResult && isAnswered && (
+                        <View style={[styles.feedbackBox, lastAnswerResult.correct ? styles.feedbackCorrect : styles.feedbackWrong]}>
+                          <Text style={styles.feedbackIcon}>{lastAnswerResult.correct ? '✓' : '✕'}</Text>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.feedbackTitle}>
+                              {lastAnswerResult.correct ? 'Correct!' : 'Not quite'}
+                            </Text>
+                            <Text style={styles.feedbackLabel}>Model answer — use this phrasing in exams:</Text>
+                            <Text style={styles.feedbackAnswer}>{lastAnswerResult.correctAnswer}</Text>
+                          </View>
+                        </View>
+                      )}
+                    </View>
+                  )}
+                </ScrollView>
+                <View style={styles.fullscreenFooter}>
+                  <Text style={styles.answeredCount}>{answeredCount} of {activeQuiz.questions.length} answered</Text>
+                  <View style={styles.quizNav}>
+                    {currentQ > 0 && (
+                      <TouchableOpacity style={styles.navBtn} onPress={() => { setCurrentQ(p => p - 1); setLastAnswerResult(null); }}>
+                        <Text style={styles.navBtnText}>← Back</Text>
+                      </TouchableOpacity>
+                    )}
+                    <TouchableOpacity
+                      style={[styles.nextBtn, !isAnswered && { opacity: 0.4 }]}
+                      disabled={!isAnswered}
+                      onPress={handleNextQuestion}
+                    >
+                      <Text style={styles.nextBtnText}>
+                        {currentQ < activeQuiz.questions.length - 1 ? 'Next →' : 'Finish →'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
               </>
-            )}
-          </View>
+            );
+          })()}
         </View>
       </Modal>
 
-      {/* Results Modal */}
-      <Modal transparent visible={showResults} animationType="slide" onRequestClose={() => { setShowResults(false); setActiveQuiz(null); }}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHandle} />
-            {quizResult && (
-              <>
-                <Text style={styles.resultTitle}>Quiz Complete!</Text>
-                <View style={styles.scoreCircle}>
-                  <Text style={styles.scoreNum}>{quizResult.percentage}%</Text>
-                  <Text style={styles.scoreSub}>{quizResult.score} / {quizResult.totalPoints} pts</Text>
-                </View>
-                <ScrollView style={styles.resultList} showsVerticalScrollIndicator={false}>
-                  {quizResult.results.slice(0, 10).map((r, i) => (
+      {/* Results Full Screen */}
+      <Modal visible={showResults} animationType="slide" onRequestClose={() => { setShowResults(false); setActiveQuiz(null); }}>
+        <View style={styles.fullscreenQuiz}>
+          <View style={styles.fullscreenHeader}>
+            <TouchableOpacity onPress={() => { setShowResults(false); setActiveQuiz(null); }}>
+              <Text style={styles.fullscreenClose}>✕</Text>
+            </TouchableOpacity>
+            <View style={{ flex: 1 }} />
+            <Text style={styles.fullscreenProgress}>Results</Text>
+          </View>
+          {quizResult && (
+            <View style={{ flex: 1 }}>
+              <View style={styles.scoreCircle}>
+                <Text style={styles.scoreNum}>{quizResult.percentage}%</Text>
+                <Text style={styles.scoreSub}>{quizResult.score} / {quizResult.totalPoints} pts</Text>
+              </View>
+              <ScrollView style={{ flex: 1, paddingHorizontal: 20 }} showsVerticalScrollIndicator={false}>
+                {quizResult.results.slice(0, 15).map((r, i) => {
+                  const q = activeQuiz?.questions[i];
+                  return (
                     <View key={r.questionId} style={[styles.resultItem, r.correct ? styles.resultCorrect : styles.resultWrong]}>
                       <Text style={styles.resultIcon}>{r.correct ? '✓' : '✕'}</Text>
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.resultQ} numberOfLines={2}>Question {i + 1}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <Text style={styles.resultQ} numberOfLines={2}>Question {i + 1}</Text>
+                          {q?.section && <Text style={{ color: '#10b981', fontSize: 8, fontWeight: '700' }}>Sec {q.section}</Text>}
+                          {q?.marks && <Text style={{ color: '#f59e0b', fontSize: 8, fontWeight: '700' }}>{q.marks}mk</Text>}
+                        </View>
                         <Text style={styles.resultA}>Your answer: {r.yourAnswer}</Text>
                         {!r.correct && <Text style={styles.resultCA}>Correct: {r.correctAnswer}</Text>}
                       </View>
                     </View>
-                  ))}
-                </ScrollView>
+                  );
+                })}
+              </ScrollView>
+              <View style={styles.fullscreenFooter}>
                 <TouchableOpacity style={styles.doneBtn} onPress={() => { setShowResults(false); setActiveQuiz(null); }}>
                   <Text style={styles.doneBtnText}>Done</Text>
                 </TouchableOpacity>
-              </>
-            )}
-          </View>
+              </View>
+            </View>
+          )}
         </View>
       </Modal>
     </View>
@@ -502,19 +778,61 @@ const styles = StyleSheet.create({
   modalTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 6 },
   modalSub: { fontSize: 12, color: '#6b7280', marginBottom: 16, lineHeight: 17 },
   modalInput: { backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff', marginBottom: 12 },
-  modalBodyInput: { minHeight: 120, textAlignVertical: 'top' },
+  modalBodyInput: { minHeight: 80, textAlignVertical: 'top' },
+  filePickerBtn: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#080808', borderRadius: 12, borderWidth: 1, borderColor: '#161616', padding: 16, gap: 12, marginBottom: 12,
+  },
+  filePickerIcon: { fontSize: 20 },
+  filePickerText: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
+  filePickerSub: { color: '#4a4a4a', fontSize: 10, marginTop: 2 },
+  modeToggleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  modeBtn: { flex: 1, padding: 12, borderRadius: 10, backgroundColor: '#080808', borderWidth: 1, borderColor: '#1a1a1a', alignItems: 'center' },
+  modeBtnActive: { borderColor: 'rgba(16,185,129,0.4)', backgroundColor: 'rgba(16,185,129,0.06)' },
+  modeBtnText: { color: '#6b7280', fontSize: 12, fontWeight: '700' },
+  modeBtnTextActive: { color: '#10b981' },
+  modeBtnSub: { color: '#4a4a4a', fontSize: 9, marginTop: 2 },
   generateBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', marginBottom: 10 },
   generateBtnText: { color: '#04130d', fontSize: 13, fontWeight: '900' },
   cancelBtn: { paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   cancelBtnText: { color: '#6b7280', fontSize: 13, fontWeight: '600' },
+  fullscreenQuiz: { flex: 1, backgroundColor: '#000000' },
+  fullscreenHeader: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingTop: 60, paddingBottom: 12, backgroundColor: '#0a0a0a', borderBottomWidth: 1, borderBottomColor: '#161616' },
+  fullscreenClose: { color: '#ffffff', fontSize: 20, fontWeight: '700', padding: 4 },
+  fullscreenProgress: { color: '#10b981', fontSize: 14, fontWeight: '800' },
+  fullscreenBody: { flex: 1, padding: 20 },
+  fullscreenFooter: { paddingHorizontal: 20, paddingBottom: 40, paddingTop: 12, backgroundColor: '#0a0a0a', borderTopWidth: 1, borderTopColor: '#161616' },
+  fsInput: { backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff', marginBottom: 12 },
+  checkBtn: { paddingVertical: 12, borderRadius: 10, backgroundColor: '#10b981', alignItems: 'center', marginBottom: 16 },
+  checkBtnText: { color: '#000000', fontSize: 13, fontWeight: '800' },
+  feedbackBox: { flexDirection: 'row', gap: 12, padding: 16, borderRadius: 12, borderWidth: 1, marginBottom: 16 },
+  feedbackCorrect: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.3)' },
+  feedbackWrong: { backgroundColor: 'rgba(239,68,68,0.08)', borderColor: 'rgba(239,68,68,0.3)' },
+  feedbackIcon: { fontSize: 24, marginTop: 2 },
+  feedbackTitle: { color: '#ffffff', fontSize: 15, fontWeight: '800', marginBottom: 8 },
+  feedbackLabel: { color: '#9ca3af', fontSize: 11, fontWeight: '600', marginBottom: 4 },
+  feedbackAnswer: { color: '#d1fae5', fontSize: 13, lineHeight: 18, fontWeight: '500' },
+  nextBtn: { flex: 1, paddingVertical: 14, borderRadius: 10, backgroundColor: '#10b981', alignItems: 'center' },
+  nextBtnText: { color: '#000000', fontSize: 13, fontWeight: '800' },
   quizHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   quizHeaderTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff', flex: 1 },
   quizProgress: { color: '#10b981', fontSize: 12, fontWeight: '700' },
   questionArea: { flex: 1, marginBottom: 16 },
+  questionMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 12 },
+  sectionBadge: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 6, backgroundColor: 'rgba(16,185,129,0.1)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)' },
+  sectionBadgeText: { color: '#10b981', fontSize: 9, fontWeight: '800', letterSpacing: 1 },
+  marksText: { color: '#f59e0b', fontSize: 12, fontWeight: '700' },
+  essayInput: { minHeight: 180, textAlignVertical: 'top' },
+  hintBtn: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: 8, backgroundColor: 'rgba(251,191,36,0.1)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.25)', alignSelf: 'flex-start' },
+  hintBtnText: { color: '#f59e0b', fontSize: 11, fontWeight: '700' },
+  hintBox: { backgroundColor: 'rgba(251,191,36,0.06)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.2)', borderRadius: 10, padding: 12 },
+  hintLabel: { color: '#f59e0b', fontSize: 9, fontWeight: '800', letterSpacing: 1, marginBottom: 4 },
+  hintText: { color: '#fbbf24', fontSize: 13, lineHeight: 18 },
   questionText: { color: '#ffffff', fontSize: 16, fontWeight: '700', lineHeight: 24, marginBottom: 20 },
   optionsList: { gap: 10 },
   option: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, borderWidth: 1, borderColor: '#1e1e1e', backgroundColor: '#080808' },
   optionSelected: { borderColor: 'rgba(16,185,129,0.4)', backgroundColor: 'rgba(16,185,129,0.08)' },
+  optionCorrect: { borderColor: 'rgba(16,185,129,0.6)', backgroundColor: 'rgba(16,185,129,0.15)' },
+  optionWrong: { borderColor: 'rgba(239,68,68,0.5)', backgroundColor: 'rgba(239,68,68,0.12)' },
   radio: { width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: '#3a3a3a', alignItems: 'center', justifyContent: 'center' },
   radioSelected: { borderColor: '#10b981' },
   radioInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: '#10b981' },
