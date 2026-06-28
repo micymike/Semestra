@@ -1468,7 +1468,7 @@ export default function HomeScreen() {
             ? 'Google Meet study sessions and shared notes.'
             : 'Upgrade to unlock live collaboration.',
         cta: subscriptionTier === 'free' ? 'See plans' : 'Start live study',
-        onPress: () => router.push('/settings'),
+        onPress: () => router.push('/explore'),
       },
     ];
 

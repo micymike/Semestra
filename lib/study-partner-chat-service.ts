@@ -47,11 +47,120 @@ export interface StudyPartnerChat {
   unreadCount: number;
 }
 
+export interface PartnerRealtimeStatus {
+  userId: string;
+  isOnline: boolean;
+  isTyping: boolean;
+  lastSeenAt: string;
+}
+
+export interface PartnerRealtimeEvent extends PartnerRealtimeStatus {
+  type: 'presence' | 'typing' | 'read_receipt';
+  partnerId?: string;
+  messageId?: string;
+  readerId?: string;
+  readAt?: string;
+}
+
 const LOCAL_CHATS_KEY = '@semestra_partner_chats';
 const LOCAL_STREAKS_KEY = '@semestra_study_streaks';
-const LOCAL_REQUESTS_KEY = '@semestra_partner_requests';
+const ONLINE_TIMEOUT_MS = 30000;
+
+// Module-level array to track realtime channels
+let realtimeChannels: any[] = [];
+let presenceHeartbeat: ReturnType<typeof setInterval> | null = null;
+let cachedTypingTimeouts: Record<string, ReturnType<typeof setTimeout>> = {};
+let cachedPresence: Record<string, PartnerRealtimeStatus> = {};
+
+const statusChannelName = (userId: string) => `study-partner-status-${userId}`;
 
 export const StudyPartnerChatService = {
+  getCachedPresence(userId: string): PartnerRealtimeStatus | null {
+    return cachedPresence[userId] ?? null;
+  },
+
+  async setOnlinePresence(userId: string, isTyping = false): Promise<void> {
+    const next: PartnerRealtimeStatus = {
+      userId,
+      isOnline: true,
+      isTyping,
+      lastSeenAt: new Date().toISOString(),
+    };
+    cachedPresence[userId] = next;
+    try {
+      await supabase.channel(statusChannelName(userId)).send({
+        type: 'broadcast',
+        event: 'presence',
+        payload: next,
+      });
+    } catch (error) {
+      console.error('[PartnerChat] Failed to broadcast presence:', error);
+    }
+  },
+
+  async setTyping(userId: string, isTyping: boolean): Promise<void> {
+    const next: PartnerRealtimeStatus = {
+      userId,
+      isOnline: true,
+      isTyping,
+      lastSeenAt: new Date().toISOString(),
+    };
+    cachedPresence[userId] = next;
+    try {
+      await supabase.channel(statusChannelName(userId)).send({
+        type: 'broadcast',
+        event: 'typing',
+        payload: next,
+      });
+    } catch (error) {
+      console.error('[PartnerChat] Failed to broadcast typing:', error);
+    }
+
+    if (cachedTypingTimeouts[userId]) clearTimeout(cachedTypingTimeouts[userId]);
+    if (isTyping) {
+      cachedTypingTimeouts[userId] = setTimeout(() => {
+        cachedPresence[userId] = {
+          userId,
+          isOnline: true,
+          isTyping: false,
+          lastSeenAt: new Date().toISOString(),
+        };
+      }, 3500);
+    }
+  },
+
+  async sendReadReceipt(partnerId: string, messageId: string, readerId: string): Promise<void> {
+    try {
+      await supabase.channel(statusChannelName(partnerId)).send({
+        type: 'broadcast',
+        event: 'read_receipt',
+        payload: {
+          partnerId,
+          messageId,
+          readerId,
+          readAt: new Date().toISOString(),
+        },
+      });
+    } catch (error) {
+      console.error('[PartnerChat] Failed to send read receipt:', error);
+    }
+  },
+
+  startPresenceHeartbeat(userId: string): void {
+    this.stopPresenceHeartbeat();
+    this.setOnlinePresence(userId, false);
+    presenceHeartbeat = setInterval(() => {
+      this.setOnlinePresence(userId, false);
+    }, 15000);
+  },
+
+  stopPresenceHeartbeat(): void {
+    if (presenceHeartbeat) {
+      clearInterval(presenceHeartbeat);
+      presenceHeartbeat = null;
+    }
+  },
+
   async sendPartnerRequest(
     fromUserId: string,
     toUserId: string,
@@ -97,28 +206,200 @@ export const StudyPartnerChatService = {
     }
   },
 
-  async sendPartnerRequestNotification(userId: string, senderName: string): Promise<void> {
+  async sendTestNotification(userId: string): Promise<void> {
     try {
-      // Get user's push token from database
       const { data: user } = await supabase
         .from('users')
-        .select('push_token')
+        .select('full_name, fcm_token')
         .eq('id', userId)
-        .single();
+        .maybeSingle();
 
-      if (user?.push_token) {
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title: 'New Study Partner Request',
-            body: `${senderName} wants to be your study partner!`,
-            data: { type: 'partner_request', senderId: userId },
-            sound: 'default',
+      const token = user?.fcm_token;
+      if (!token) {
+        console.log('[PartnerChat] No fcm_token for test');
+        return;
+      }
+
+      const name = user.full_name || 'Your classmate';
+
+      await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: token,
+          sound: 'default',
+          title: '📚 Study Partner Request',
+          body: `${name} invited you to be study partners! 🙌 Keep each other accountable with daily streaks, share revision notes, and crush your semester goals together. Click here to learn more.`,
+          data: {
+            type: 'partner_request',
+            senderId: userId,
+            senderName: name,
           },
-          trigger: null,
-        });
+          _displayInForeground: true,
+        }),
+      });
+      console.log('[PartnerChat] Test notification sent');
+    } catch (error) {
+      console.error('[PartnerChat] Failed to send test notification:', error);
+    }
+  },
+
+  async sendPartnerRequestNotification(userId: string, senderName: string): Promise<void> {
+    try {
+      const { data: user } = await supabase
+        .from('users')
+        .select('fcm_token, full_name, email')
+        .eq('id', userId)
+        .maybeSingle();
+
+      const token = user?.fcm_token;
+      console.log(`[PartnerChat] sendNotification → to user ${userId} (${user?.full_name || user?.email || 'unknown'}), fcm_token: ${token ? token.slice(0, 20) + '...' : 'null'}`);
+
+      if (!token) {
+        console.log(`[PartnerChat] ⚠️ No push token for ${senderName}'s request to ${user?.full_name || userId}. They won't get a push notification until they register their device.`);
+        return;
+      }
+
+      const title = '📚 Study Partner Request';
+      const body = `${senderName} invited you to be study partners! 🙌 Keep each other accountable with daily streaks, share revision notes, and crush your semester goals together. Click here to learn more.`;
+
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: token,
+          sound: 'default',
+          title,
+          body,
+          data: {
+            type: 'partner_request',
+            senderId: userId,
+            senderName,
+          },
+          _displayInForeground: true,
+        }),
+      });
+
+      const result = await response.json();
+      console.log(`[PartnerChat] ✅ Expo push response:`, JSON.stringify(result).slice(0, 200));
+    } catch (error) {
+      console.error('[PartnerChat] Failed to send push notification:', error);
+    }
+  },
+
+  async sendMessageNotification(recipientId: string, senderUserId: string, senderName: string, messageContent: string): Promise<void> {
+    try {
+      const { data: user } = await supabase
+        .from('users')
+        .select('fcm_token')
+        .eq('id', recipientId)
+        .maybeSingle();
+
+      const token = user?.fcm_token;
+      if (!token) {
+        console.log(`[PartnerChat] No fcm_token for message recipient ${recipientId}`);
+        return;
+      }
+
+      const preview = messageContent.length > 80 ? messageContent.slice(0, 80) + '…' : messageContent;
+
+      await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: token,
+          sound: 'default',
+          title: `💬 ${senderName}`,
+          body: preview,
+          categoryId: 'chat_message',
+          data: {
+            type: 'chat_message',
+            senderUserId,
+            senderName,
+          },
+          _displayInForeground: true,
+        }),
+      });
+
+      console.log(`[PartnerChat] ✅ Message notification sent to ${recipientId}`);
+    } catch (error) {
+      console.error('[PartnerChat] Failed to send message notification:', error);
+    }
+  },
+
+  async sendTestChatNotification(userId: string, myName: string): Promise<void> {
+    try {
+      const { data: user } = await supabase
+        .from('users')
+        .select('fcm_token, email')
+        .eq('id', userId)
+        .maybeSingle();
+
+      const token = user?.fcm_token;
+      console.log(`[PartnerChat] sendTestChatNotification: user ${userId}, fcm_token: ${token ? token.slice(0, 30) + '...' : 'NULL'}, email: ${user?.email}`);
+
+      if (!token) {
+        console.log('[PartnerChat] ⚠️ No fcm_token — register push first (re-log or check expo-push-service)');
+        return;
+      }
+
+      const response = await fetch('https://exp.host/--/api/v2/push/send', {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'Accept-Encoding': 'gzip, deflate',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          to: token,
+          sound: 'default',
+          title: `💬 ${myName}`,
+          body: 'Hey! Are we still studying for the exam tomorrow? 📚',
+          categoryId: 'chat_message',
+          data: {
+            type: 'chat_message',
+            senderUserId: userId,
+            senderName: myName,
+          },
+          _displayInForeground: true,
+        }),
+      });
+
+      const result = await response.json();
+      console.log(`[PartnerChat] Expo push response:`, JSON.stringify(result).slice(0, 300));
+
+      if (result.data?.status === 'error') {
+        console.error('[PartnerChat] ❌ Push delivery error:', result.data?.message);
       }
     } catch (error) {
-      console.error('Failed to send notification:', error);
+      console.error('[PartnerChat] Failed to send test chat notification:', error);
+    }
+  },
+
+  async cancelSentRequest(requestId: string): Promise<boolean> {
+    try {
+      const { error } = await supabase
+        .from('study_partner_requests')
+        .delete()
+        .eq('id', requestId);
+
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      console.error('Failed to cancel request:', error);
+      return false;
     }
   },
 
@@ -165,24 +446,26 @@ export const StudyPartnerChatService = {
     user1Name: string,
     user2Name: string
   ): Promise<void> {
-    try {
-      const partnershipId = `partnership-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      
-      await supabase.from('study_partnerships').insert({
-        id: partnershipId,
-        user1_id: user1Id,
-        user2_id: user2Id,
-        user1_name: user1Name,
-        user2_name: user2Name,
-        created_at: new Date().toISOString(),
-        is_active: true,
-      });
+    const partnershipId = `partnership-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    
+    const { error } = await supabase.from('study_partnerships').insert({
+      id: partnershipId,
+      user1_id: user1Id,
+      user2_id: user2Id,
+      user1_name: user1Name,
+      user2_name: user2Name,
+      created_at: new Date().toISOString(),
+      is_active: true,
+    });
 
-      // Initialize streak for both users
+    if (error) throw error;
+
+    // Initialize streak for both users (non-fatal if it fails)
+    try {
       await this.initializeStreak(user1Id, user2Id);
       await this.initializeStreak(user2Id, user1Id);
-    } catch (error) {
-      console.error('Failed to create partnership:', error);
+    } catch (e) {
+      console.error('Failed to initialize streaks:', e);
     }
   },
 
@@ -219,7 +502,7 @@ export const StudyPartnerChatService = {
     };
 
     // Save to local storage
-    const chats = await this.getChats();
+    const chats = await this.getChats(senderId);
     if (!chats[partnerId]) {
       chats[partnerId] = {
         partnerId,
@@ -248,6 +531,7 @@ export const StudyPartnerChatService = {
         type,
         metadata: metadata || null,
         created_at: message.timestamp,
+        is_read: false,
       });
     } catch (error) {
       console.error('Failed to sync message to database:', error);
@@ -256,8 +540,96 @@ export const StudyPartnerChatService = {
     return message;
   },
 
-  async getChats(): Promise<Record<string, StudyPartnerChat>> {
-    return (await storage.getRawData<Record<string, StudyPartnerChat>>(LOCAL_CHATS_KEY)) ?? {};
+  async markConversationRead(partnerId: string, readerId: string): Promise<void> {
+    try {
+      const { error } = await supabase
+        .from('chat_messages')
+        .update({ is_read: true })
+        .eq('sender_id', partnerId)
+        .eq('partner_id', readerId)
+        .eq('is_read', false);
+      if (error) throw error;
+    } catch (error) {
+      console.error('[PartnerChat] Failed to persist read state:', error);
+    }
+
+    const chats = await this.getChats(readerId);
+    if (!chats[partnerId]) return;
+    const unreadMessages = chats[partnerId].messages.filter((msg) => msg.senderId !== readerId && !msg.isRead);
+    unreadMessages.forEach((msg) => (msg.isRead = true));
+    chats[partnerId].unreadCount = 0;
+    await storage.saveRawData(LOCAL_CHATS_KEY, chats);
+    await Promise.all(unreadMessages.map((msg) => this.sendReadReceipt(partnerId, msg.id, readerId)));
+  },
+
+  async getChats(userId?: string): Promise<Record<string, StudyPartnerChat>> {
+    const cached = (await storage.getRawData<Record<string, StudyPartnerChat>>(LOCAL_CHATS_KEY)) ?? {};
+    if (!userId) return cached;
+
+    try {
+      const partnerships = await this.getActivePartnerships(userId);
+      const partnerIds = partnerships.map((p) => p.partnerId);
+      if (partnerIds.length === 0) {
+        await storage.saveRawData(LOCAL_CHATS_KEY, {});
+        return {};
+      }
+
+      const { data, error } = await supabase
+        .from('chat_messages')
+        .select('id, partner_id, sender_id, content, type, metadata, created_at, is_read')
+        .or(`sender_id.eq.${userId},partner_id.in.(${partnerIds.join(',')})`)
+        .order('created_at', { ascending: true });
+
+      if (error) throw error;
+
+      const chats: Record<string, StudyPartnerChat> = {};
+      for (const partnership of partnerships) {
+        chats[partnership.partnerId] = {
+          partnerId: partnership.partnerId,
+          partnerName: partnership.partnerName,
+          partnerEmail: partnership.partnerEmail,
+          messages: [],
+          streak: await this.getStreak(partnership.partnerId),
+          unreadCount: 0,
+        };
+      }
+
+      (data || []).forEach((row: any) => {
+        const convPartnerId = row.sender_id === userId ? row.partner_id : row.sender_id;
+        if (!chats[convPartnerId]) {
+          chats[convPartnerId] = {
+            partnerId: convPartnerId,
+            partnerName: 'Partner',
+            partnerEmail: '',
+            messages: [],
+            streak: { partnerId: convPartnerId, currentStreak: 0, longestStreak: 0, lastChatDate: '', totalDays: 0 },
+            unreadCount: 0,
+          };
+        }
+
+        const msg: ChatMessage = {
+          id: row.id,
+          partnerId: convPartnerId,
+          senderId: row.sender_id,
+          content: row.content,
+          type: row.type || 'text',
+          metadata: row.metadata || undefined,
+          timestamp: row.created_at,
+          isRead: row.is_read ?? row.sender_id === userId,
+        };
+        chats[convPartnerId].messages.push(msg);
+        chats[convPartnerId].lastMessage = msg;
+        if (msg.senderId !== userId && !msg.isRead) {
+          chats[convPartnerId].unreadCount += 1;
+        }
+      });
+
+      await storage.saveRawData(LOCAL_CHATS_KEY, chats);
+      return chats;
+    } catch (error) {
+      console.error('[PartnerChat] Failed to load chats from DB:', error);
+      return cached;
+    }
   },
 
   async getStreaks(): Promise<Record<string, StudyStreak>> {
@@ -422,6 +794,215 @@ export const StudyPartnerChatService = {
     }
   },
 
+  // ── Realtime Subscriptions ──────────────────────────────────────────────────
+
+  /**
+   * Subscribe to new incoming partner requests in realtime.
+   * Fires callback when a new request arrives or gets updated.
+   */
+  subscribeToRequests(
+    userId: string,
+    onNewRequest: (request: PartnershipRequest) => void,
+    onRequestUpdated: (request: PartnershipRequest) => void,
+  ) {
+    const channel = supabase
+      .channel('study-partner-requests')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'study_partner_requests',
+          filter: `to_user_id=eq.${userId}`,
+        },
+        (payload) => {
+          const req = payload.new as any;
+          onNewRequest({
+            id: req.id,
+            fromUserId: req.from_user_id,
+            toUserId: req.to_user_id,
+            fromUserName: req.from_user_name,
+            toUserName: req.to_user_name,
+            status: req.status,
+            message: req.message,
+            createdAt: req.created_at,
+            respondedAt: req.responded_at,
+          });
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'study_partner_requests',
+          filter: `to_user_id=eq.${userId}`,
+        },
+        (payload) => {
+          const req = payload.new as any;
+          onRequestUpdated({
+            id: req.id,
+            fromUserId: req.from_user_id,
+            toUserId: req.to_user_id,
+            fromUserName: req.from_user_name,
+            toUserName: req.to_user_name,
+            status: req.status,
+            message: req.message,
+            createdAt: req.created_at,
+            respondedAt: req.responded_at,
+          });
+        },
+      )
+      .subscribe();
+
+    realtimeChannels.push(channel);
+    return channel;
+  },
+
+  /**
+   * Subscribe to new chat messages from partners.
+   */
+  subscribeToMessages(
+    userId: string,
+    onNewMessage: (message: ChatMessage) => void,
+  ) {
+    const channel = supabase
+      .channel('study-partner-messages')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'chat_messages',
+        },
+        async (payload) => {
+          const msg = payload.new as any;
+          if (msg.sender_id === userId) return;
+          const partnerId = msg.sender_id === userId ? msg.partner_id : msg.sender_id;
+          const isInPartnership = await this.checkPartnership(userId, partnerId);
+          if (!isInPartnership) return;
+
+          const message: ChatMessage = {
+            id: msg.id,
+            partnerId,
+            senderId: msg.sender_id,
+            content: msg.content,
+            type: msg.type || 'text',
+            metadata: msg.metadata,
+            timestamp: msg.created_at,
+            isRead: msg.is_read || false,
+          };
+
+          onNewMessage(message);
+        },
+      )
+      .subscribe();
+
+    realtimeChannels.push(channel);
+    return channel;
+  },
+
+  subscribeToPartnerStatus(
+    userId: string,
+    onStatus: (status: PartnerRealtimeEvent) => void,
+  ) {
+    const channel = supabase
+      .channel(statusChannelName(userId))
+      .on('broadcast', { event: 'presence' }, ({ payload }) => onStatus({ ...(payload as any), type: 'presence' }))
+      .on('broadcast', { event: 'typing' }, ({ payload }) => onStatus({ ...(payload as any), type: 'typing' }))
+      .on('broadcast', { event: 'read_receipt' }, ({ payload }) => onStatus({ ...(payload as any), type: 'read_receipt' }))
+      .subscribe();
+
+    realtimeChannels.push(channel);
+    return channel;
+  },
+
+  /**
+   * Check if a message's partner_id matches one of the user's partnerships.
+   */
+  async checkPartnership(userId: string, partnerId: string): Promise<boolean> {
+    try {
+      const { data } = await supabase
+        .from('study_partnerships')
+        .select('user1_id,user2_id,is_active')
+        .or(`and(user1_id.eq.${userId},user2_id.eq.${partnerId}),and(user1_id.eq.${partnerId},user2_id.eq.${userId})`)
+        .eq('is_active', true)
+        .maybeSingle();
+      return !!data;
+    } catch {
+      return false;
+    }
+  },
+
+  /**
+   * Subscribe to new partnerships being created (e.g. when our request is accepted).
+   */
+  subscribeToPartnerships(
+    userId: string,
+    onNewPartnership: (partnership: { partnerId: string; partnerName: string; partnerEmail: string }) => void,
+  ) {
+    const channel = supabase
+      .channel('study-partner-partnerships')
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'study_partnerships',
+          filter: `user2_id=eq.${userId}`,
+        },
+        async (payload) => {
+          const p = payload.new as any;
+          const { data: userData } = await supabase
+            .from('users')
+            .select('full_name, email')
+            .eq('id', p.user1_id)
+            .maybeSingle();
+
+          onNewPartnership({
+            partnerId: p.user1_id,
+            partnerName: userData?.full_name || p.user1_name,
+            partnerEmail: userData?.email || '',
+          });
+        },
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'INSERT',
+          schema: 'public',
+          table: 'study_partnerships',
+          filter: `user1_id=eq.${userId}`,
+        },
+        async (payload) => {
+          const p = payload.new as any;
+          const { data: userData } = await supabase
+            .from('users')
+            .select('full_name, email')
+            .eq('id', p.user2_id)
+            .maybeSingle();
+
+          onNewPartnership({
+            partnerId: p.user2_id,
+            partnerName: userData?.full_name || p.user2_name,
+            partnerEmail: userData?.email || '',
+          });
+        },
+      )
+      .subscribe();
+
+    realtimeChannels.push(channel);
+    return channel;
+  },
+
+  /**
+   * Unsubscribe all realtime channels.
+   */
+  unsubscribeAll(): void {
+    realtimeChannels.forEach(ch => ch.unsubscribe());
+    realtimeChannels = [];
+  },
+
   async getStreakLeaderboard(): Promise<Array<{
     partnerId: string;
     partnerName: string;
@@ -433,7 +1014,7 @@ export const StudyPartnerChatService = {
       (await supabase.auth.getUser()).data.user?.id || ''
     );
 
-    return Object.values(streaks)
+    return (Object.values(streaks) as StudyStreak[])
       .map(streak => {
         const partner = partnerships.find(p => p.partnerId === streak.partnerId);
         return {

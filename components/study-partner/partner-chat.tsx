@@ -1,4 +1,5 @@
 import { useAuth } from '@/contexts/auth-context';
+import { ExploreService } from '@/lib/explore-service';
 import { StudyPartnerChatService, StudyPartnerChat, ChatMessage } from '@/lib/study-partner-chat-service';
 import { StudyPartnerService } from '@/lib/study-partner-service';
 import { NoteOrganizerService } from '@/lib/note-organizer-service';
@@ -19,9 +20,19 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export function PartnerChat() {
+interface PartnerChatProps {
+  onNavigateToMembers?: () => void;
+  initialPartnerId?: string;
+  initialPartnerName?: string;
+}
+
+export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPartnerName }: PartnerChatProps) {
   const { user, subscriptionTier } = useAuth();
+  const insets = useSafeAreaInsets();
+  const messageListRef = useRef<FlatList<ChatMessage> | null>(null);
+  const activePartnerIdRef = useRef<string | null>(null);
   const [chats, setChats] = useState<StudyPartnerChat[]>([]);
   const [activeChat, setActiveChat] = useState<StudyPartnerChat | null>(null);
   const [messageText, setMessageText] = useState('');
@@ -34,10 +45,153 @@ export function PartnerChat() {
   const [loading, setLoading] = useState(false);
   const [notesForShare, setNotesForShare] = useState<any[]>([]);
   const [showNotePicker, setShowNotePicker] = useState(false);
+  const [suggestions, setSuggestions] = useState<any[]>([]);
+  const [myName, setMyName] = useState('');
+  const [partnerTyping, setPartnerTyping] = useState(false);
+  const [partnerOnline, setPartnerOnline] = useState(false);
+  const [partnerLastSeenAt, setPartnerLastSeenAt] = useState<string | null>(null);
+  const [partnerRead, setPartnerRead] = useState(false);
+
+  // Auto-open chat when navigated from a notification deep link
+  useEffect(() => {
+    if (initialPartnerId && partnerships.length > 0) {
+      const partner = partnerships.find((p) => p.partnerId === initialPartnerId);
+      if (partner) {
+        handleOpenChat(initialPartnerId);
+      }
+    } else if (initialPartnerId && initialPartnerName) {
+      // Partnership not loaded yet, create a temporary chat entry
+      const existing = chats.find((c) => c.partnerId === initialPartnerId);
+      if (existing) {
+        setActiveChat(existing);
+      } else {
+        setActiveChat({
+          partnerId: initialPartnerId,
+          partnerName: initialPartnerName,
+          partnerEmail: '',
+          messages: [],
+          streak: { partnerId: initialPartnerId, currentStreak: 0, longestStreak: 0, lastChatDate: '', totalDays: 0 },
+          unreadCount: 0,
+        });
+      }
+    }
+  }, [initialPartnerId, partnerships]);
 
   useEffect(() => {
-    if (user?.id) loadData();
+    if (!activeChat) return;
+    const timer = setTimeout(() => {
+      messageListRef.current?.scrollToEnd({ animated: true });
+    }, 50);
+    return () => clearTimeout(timer);
+  }, [activeChat?.partnerId, activeChat?.messages?.length]);
+
+  useEffect(() => {
+    if (!user?.id) { console.log('[PartnerChat] No user id'); return; }
+    loadData();
+    loadSuggestions();
+    StudyPartnerChatService.startPresenceHeartbeat(user.id);
+
+    // Poll for partnership/request updates every 10s
+    const pollInterval = setInterval(() => loadData(), 10000);
+
+    // ── Wire up Realtime Subscriptions ──
+    // 1. Live partner requests (new incoming + status updates)
+    const reqChannel = StudyPartnerChatService.subscribeToRequests(
+      user.id,
+      // New request arrives
+      (newReq) => {
+        setIncomingRequests(prev => [newReq, ...prev.filter(r => r.id !== newReq.id)]);
+        setShowRequests(true);
+      },
+      // Request status updated (accepted/declined)
+      (updatedReq) => {
+        setIncomingRequests(prev => prev.filter(r => r.id !== updatedReq.id));
+        // If accepted, reload partnerships to show new partner
+        if (updatedReq.status === 'accepted') {
+          loadData();
+        }
+      },
+    );
+
+    // 2. Live messages from partners
+    const msgChannel = StudyPartnerChatService.subscribeToMessages(
+      user.id,
+      (newMessage) => {
+        // Update the chat list with the new message
+        setChats(prev => {
+          const updated = [...prev];
+          const chatIdx = updated.findIndex(c => c.partnerId === newMessage.partnerId);
+          if (chatIdx >= 0) {
+            const chat = { ...updated[chatIdx] };
+            chat.messages = [...chat.messages, newMessage];
+            chat.lastMessage = newMessage;
+            if (!chat.unreadCount) chat.unreadCount = 0;
+            chat.unreadCount += 1;
+            updated[chatIdx] = chat;
+          }
+          return updated;
+        });
+
+        // If we're actively viewing this chat, append message in realtime
+        setActiveChat(prev => {
+          if (prev && prev.partnerId === newMessage.partnerId) {
+            return {
+              ...prev,
+              messages: [...prev.messages, newMessage],
+              lastMessage: newMessage,
+            };
+          }
+          // If viewing different chat, mark unread
+          return prev;
+        });
+      },
+    );
+
+    // 3. Live new partnerships (when our request gets accepted)
+    const partnerChannel = StudyPartnerChatService.subscribeToPartnerships(
+      user.id,
+      () => {
+        loadData();
+      },
+    );
+
+    const statusChannel = StudyPartnerChatService.subscribeToPartnerStatus(user.id, (status) => {
+      if (status.userId !== activePartnerIdRef.current) return;
+      if (status.type === 'typing') {
+        setPartnerTyping(Boolean(status.isTyping));
+        setPartnerOnline(true);
+        setPartnerLastSeenAt(status.lastSeenAt);
+      } else if (status.type === 'presence') {
+        setPartnerOnline(Boolean(status.isOnline));
+        setPartnerTyping(Boolean(status.isTyping));
+        setPartnerLastSeenAt(status.lastSeenAt);
+      } else if (status.type === 'read_receipt') {
+        setPartnerOnline(true);
+        setPartnerTyping(false);
+        setPartnerRead(true);
+      }
+    });
+
+    // Cleanup on unmount
+    return () => {
+      StudyPartnerChatService.unsubscribeAll();
+      StudyPartnerChatService.stopPresenceHeartbeat();
+      clearInterval(pollInterval);
+    };
   }, [user?.id]);
+
+  useEffect(() => {
+    if (!activeChat?.partnerId) return;
+    activePartnerIdRef.current = activeChat.partnerId;
+    const cached = StudyPartnerChatService.getCachedPresence(activeChat.partnerId);
+    setPartnerOnline(Boolean(cached?.isOnline));
+    setPartnerTyping(Boolean(cached?.isTyping));
+    setPartnerLastSeenAt(cached?.lastSeenAt || null);
+    setPartnerRead(false);
+    if (user?.id) {
+      StudyPartnerChatService.markConversationRead(activeChat.partnerId, user.id);
+    }
+  }, [activeChat?.partnerId]);
 
   const loadData = async () => {
     if (!user?.id) return;
@@ -45,7 +199,7 @@ export function PartnerChat() {
       const [partnershipsData, requestsData, chatsData] = await Promise.all([
         StudyPartnerChatService.getActivePartnerships(user.id),
         StudyPartnerChatService.getPartnerRequests(user.id),
-        StudyPartnerChatService.getChats(),
+        StudyPartnerChatService.getChats(user.id),
       ]);
       setPartnerships(partnershipsData);
       setIncomingRequests(requestsData.filter((r: any) => r.toUserId === user.id && r.status === 'pending'));
@@ -60,6 +214,10 @@ export function PartnerChat() {
         };
       });
       setChats(enriched);
+      // Auto-show request modal when pending requests exist
+      if (requestsData.filter((r: any) => r.toUserId === user.id && r.status === 'pending').length > 0) {
+        setShowRequests(true);
+      }
     } catch (e) {
       console.error('[PartnerChat] loadData error:', e);
     }
@@ -100,11 +258,12 @@ export function PartnerChat() {
   };
 
   const handleOpenChat = async (partnerId: string) => {
-    const chatsData = await StudyPartnerChatService.getChats();
+    if (!user?.id) return;
+    const chatsData = await StudyPartnerChatService.getChats(user.id);
     const chat = chatsData[partnerId];
     if (chat) {
       setActiveChat(chat);
-      await StudyPartnerChatService.markMessagesAsRead(partnerId);
+      await StudyPartnerChatService.markConversationRead(partnerId, user.id);
       await loadData();
     } else {
       // Create a new chat
@@ -123,6 +282,35 @@ export function PartnerChat() {
     }
   };
 
+  const loadSuggestions = async () => {
+    if (!user?.id) { console.log('[PartnerChat] loadSuggestions: no user'); return; }
+    console.log('[PartnerChat] loadSuggestions: fetching for user', user.id);
+    try {
+      const [members, { data: userData }] = await Promise.all([
+        ExploreService.getClassMembers(user.id),
+        supabase.from('users').select('full_name').eq('id', user.id).maybeSingle(),
+      ]);
+      console.log('[PartnerChat] loadSuggestions: members returned', members?.length, JSON.stringify(members?.slice(0, 2)));
+      const filtered = members.filter((m: any) => !chats.find(c => c.partnerId === m.id));
+      console.log('[PartnerChat] loadSuggestions: after filter', filtered.length);
+      setSuggestions(filtered);
+      if (userData?.full_name) setMyName(userData.full_name);
+    } catch (e) {
+      console.error('[PartnerChat] loadSuggestions error:', e);
+    }
+  };
+
+  const handleInvite = async (memberId: string, memberName: string) => {
+    if (!user?.id || !myName) return;
+    const ok = await StudyPartnerChatService.sendPartnerRequest(user.id, memberId, myName, memberName);
+    if (ok) {
+      Alert.alert('Invite Sent', `Study partner request sent to ${memberName}.`);
+      setSuggestions((prev) => prev.filter((s) => s.id !== memberId));
+    } else {
+      Alert.alert('Error', 'Failed to send request.');
+    }
+  };
+
   const handleSendMessage = async () => {
     if (!messageText.trim() || !activeChat || !user?.id) return;
     const msg = await StudyPartnerChatService.sendMessage(
@@ -131,6 +319,7 @@ export function PartnerChat() {
       user.id
     );
     setMessageText('');
+    StudyPartnerChatService.setTyping(user.id, false);
     setActiveChat((prev) => {
       if (!prev) return prev;
       return {
@@ -140,6 +329,9 @@ export function PartnerChat() {
       };
     });
     await loadData();
+    // Send push notification to the partner
+    const senderName = myName || user.email || 'Your study partner';
+    StudyPartnerChatService.sendMessageNotification(activeChat.partnerId, user.id, senderName, msg.content);
   };
 
   const handleShareNote = async (noteId: string, noteTitle: string) => {
@@ -153,7 +345,7 @@ export function PartnerChat() {
     setShowNotePicker(false);
     await loadData();
     // Refresh active chat
-    const chatsData = await StudyPartnerChatService.getChats();
+    const chatsData = await StudyPartnerChatService.getChats(user.id);
     if (chatsData[activeChat.partnerId]) {
       setActiveChat(chatsData[activeChat.partnerId]);
     }
@@ -167,119 +359,14 @@ export function PartnerChat() {
 
   const isFree = subscriptionTier === 'free';
   const unreadTotal = chats.reduce((s, c) => s + c.unreadCount, 0);
-
-  if (activeChat) {
-    return (
-      <KeyboardAvoidingView style={styles.container} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        {/* Chat Header */}
-        <View style={styles.chatHeader}>
-          <TouchableOpacity onPress={() => setActiveChat(null)} style={styles.backBtn}>
-            <Text style={styles.backBtnText}>←</Text>
-          </TouchableOpacity>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.chatPartnerName}>{activeChat.partnerName}</Text>
-            <Text style={styles.chatStreak}>
-              🔥 {activeChat.streak.currentStreak} day streak
-            </Text>
-          </View>
-          <TouchableOpacity style={styles.shareNoteBtn} onPress={openNotePicker}>
-            <Text style={styles.shareNoteBtnText}>📎</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Messages */}
-        <FlatList
-          style={styles.messageList}
-          data={activeChat.messages}
-          keyExtractor={(item) => item.id}
-          inverted={false}
-          renderItem={({ item }) => {
-            const isMine = item.senderId === user?.id;
-            return (
-              <View style={[styles.messageBubble, isMine ? styles.myMessage : styles.theirMessage]}>
-                {item.type === 'note_share' ? (
-                  <View>
-                    <Text style={styles.shareLabel}>📄 Shared Note</Text>
-                    <Text style={styles.shareTitle}>{item.metadata?.noteTitle || 'Note'}</Text>
-                  </View>
-                ) : (
-                  <Text style={[styles.messageText, isMine ? styles.myMessageText : styles.theirMessageText]}>
-                    {item.content}
-                  </Text>
-                )}
-                <Text style={styles.messageTime}>
-                  {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </Text>
-              </View>
-            );
-          }}
-          ListEmptyComponent={
-            <View style={styles.emptyChat}>
-              <Text style={styles.emptyChatEmoji}>💬</Text>
-              <Text style={styles.emptyChatTitle}>Start studying together</Text>
-              <Text style={styles.emptyChatSub}>
-                Send a message to begin your study streak!
-              </Text>
-            </View>
-          }
-        />
-
-        {/* Input */}
-        <View style={styles.inputRow}>
-          <TextInput
-            style={styles.messageInput}
-            placeholder={isFree ? "Type a message..." : "Type a message..."}
-            placeholderTextColor="#4a4a4a"
-            value={messageText}
-            onChangeText={setMessageText}
-            multiline
-            maxLength={500}
-          />
-          <TouchableOpacity
-            style={[styles.sendBtn, !messageText.trim() && { opacity: 0.4 }]}
-            onPress={handleSendMessage}
-            disabled={!messageText.trim()}
-          >
-            <Text style={styles.sendBtnText}>→</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Note Picker Modal */}
-        <Modal transparent visible={showNotePicker} animationType="slide" onRequestClose={() => setShowNotePicker(false)}>
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalCard}>
-              <View style={styles.modalHandle} />
-              <Text style={styles.modalTitle}>Share a Note</Text>
-              <ScrollView>
-                {notesForShare.length === 0 ? (
-                  <Text style={{ color: '#4a4a4a', textAlign: 'center', paddingVertical: 20 }}>
-                    No notes to share. Create notes in Study Hub first.
-                  </Text>
-                ) : (
-                  notesForShare.map((note) => (
-                    <TouchableOpacity
-                      key={note.id}
-                      style={styles.noteItem}
-                      onPress={() => handleShareNote(note.id, note.title)}
-                    >
-                      <Text style={styles.noteItemTitle}>{note.title}</Text>
-                      <Text style={styles.noteItemMeta}>{note.folder}</Text>
-                    </TouchableOpacity>
-                  ))
-                )}
-              </ScrollView>
-              <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowNotePicker(false)}>
-                <Text style={styles.cancelBtnText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
-      </KeyboardAvoidingView>
-    );
-  }
+  const latestMine = activeChat?.messages?.filter((m) => m.senderId === user?.id).slice(-1)[0] || null;
+  const latestMineStatusEmoji = partnerRead ? '🎉' : partnerOnline ? '🙂' : '🩶';
 
   return (
-    <View style={styles.container}>
+    <>
+      {/* Normal List View */}
+      <SafeAreaView style={styles.container} edges={['top']}>
+      <View style={styles.containerInner}>
       {/* Header */}
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Study Partners</Text>
@@ -289,8 +376,8 @@ export function PartnerChat() {
               <Text style={styles.requestBadgeText}>{incomingRequests.length}</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={styles.findBtn} onPress={() => setShowSearch(true)}>
-            <Text style={styles.findBtnText}>+ Find</Text>
+          <TouchableOpacity style={styles.findBtn} onPress={() => onNavigateToMembers?.()}>
+            <Text style={styles.findBtnText}>🔍 Find</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -324,48 +411,68 @@ export function PartnerChat() {
       )}
 
       {/* Chat List */}
-      <FlatList
-        style={styles.chatList}
-        data={chats}
-        keyExtractor={(item) => item.partnerId}
-        renderItem={({ item }) => (
-          <TouchableOpacity
-            style={styles.chatItem}
-            onPress={() => handleOpenChat(item.partnerId)}
-          >
-            <View style={styles.chatAvatar}>
-              <Text style={styles.chatAvatarText}>{item.partnerName.charAt(0).toUpperCase()}</Text>
-            </View>
-            <View style={styles.chatInfo}>
-              <View style={styles.chatInfoTop}>
-                <Text style={styles.chatName}>{item.partnerName}</Text>
-                <Text style={styles.chatStreakSmall}>🔥 {item.streak.currentStreak}</Text>
-              </View>
-              <Text style={styles.chatPreview} numberOfLines={1}>
-                {item.lastMessage?.content || 'Start a conversation'}
-              </Text>
-            </View>
-            {item.unreadCount > 0 && (
-              <View style={styles.unreadDot}>
-                <Text style={styles.unreadDotText}>{item.unreadCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        )}
-        ListEmptyComponent={
+      <View style={styles.chatList}>
+        {chats.length === 0 ? (
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>🤝</Text>
             <Text style={styles.emptyTitle}>No study partners yet</Text>
             <Text style={styles.emptySub}>
-              Find classmates to study with and build daily streaks together.
-              {isFree ? ' Free users can chat and maintain streaks.' : ' GO and Premium can share notes and more.'}
+              Invite classmates below to start studying together!
             </Text>
             <TouchableOpacity style={styles.findPartnerBtn} onPress={() => setShowSearch(true)}>
-              <Text style={styles.findPartnerBtnText}>Find Study Partners</Text>
+              <Text style={styles.findPartnerBtnText}>Search All Users</Text>
             </TouchableOpacity>
           </View>
-        }
-      />
+        ) : (
+          chats.map((item) => (
+            <TouchableOpacity
+              key={item.partnerId}
+              style={styles.chatItem}
+              onPress={() => handleOpenChat(item.partnerId)}
+            >
+              <View style={styles.chatAvatar}>
+                <Text style={styles.chatAvatarText}>{item.partnerName.charAt(0).toUpperCase()}</Text>
+              </View>
+              <View style={styles.chatInfo}>
+                <View style={styles.chatInfoTop}>
+                  <Text style={styles.chatName}>{item.partnerName}</Text>
+                  <Text style={styles.chatStreakSmall}>🔥 {item.streak.currentStreak}</Text>
+                </View>
+                <Text style={styles.chatPreview} numberOfLines={1}>
+                  {item.lastMessage?.content || 'Start a conversation'}
+                </Text>
+              </View>
+              {item.unreadCount > 0 && (
+                <View style={styles.unreadDot}>
+                  <Text style={styles.unreadDotText}>{item.unreadCount}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          ))
+        )}
+
+        {/* Suggestions from class */}
+        {suggestions.length > 0 && (
+          <View style={styles.suggestionsSection}>
+            <Text style={styles.suggestionsTitle}>Suggestions from your class</Text>
+            {suggestions.map((s) => (
+              <View key={s.id} style={styles.memberRow}>
+                <View style={styles.memberAvatar}>
+                  <Text style={styles.memberAvatarText}>{s.full_name?.charAt(0) || '?'}</Text>
+                </View>
+                <View style={styles.memberInfo}>
+                  <Text style={styles.memberName}>{s.full_name}</Text>
+                </View>
+                <TouchableOpacity style={styles.inviteBtn} onPress={() => handleInvite(s.id, s.full_name)}>
+                  <Text style={styles.inviteBtnText}>Invite</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+      </View>
+      </SafeAreaView>
 
       {/* Search Modal */}
       <Modal transparent visible={showSearch} animationType="slide" onRequestClose={() => setShowSearch(false)}>
@@ -392,10 +499,10 @@ export function PartnerChat() {
                     <Text style={styles.searchResultEmail}>{u.email}</Text>
                   </View>
                   <TouchableOpacity
-                    style={styles.inviteBtn}
+                    style={styles.searchInviteBtn}
                     onPress={() => handleSendRequest(u.id, u.full_name)}
                   >
-                    <Text style={styles.inviteBtnText}>Invite</Text>
+                    <Text style={styles.searchInviteBtnText}>Invite</Text>
                   </TouchableOpacity>
                 </View>
               ))}
@@ -417,13 +524,23 @@ export function PartnerChat() {
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>Partner Requests</Text>
+            <Text style={styles.modalTitle}>📬 Partner Requests</Text>
             {incomingRequests.length === 0 ? (
-              <Text style={{ color: '#4a4a4a', textAlign: 'center', paddingVertical: 20 }}>No pending requests</Text>
+              <View style={{ paddingVertical: 30, alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 28 }}>✅</Text>
+                <Text style={{ color: '#4a4a4a', fontSize: 13 }}>All caught up — no pending requests</Text>
+              </View>
             ) : (
               incomingRequests.map((req) => (
                 <View key={req.id} style={styles.requestItem}>
-                  <Text style={styles.requestName}>{req.fromUserName}</Text>
+                  <View style={styles.reqAvatar}>
+                    <Text style={styles.reqAvatarText}>{req.fromUserName.charAt(0).toUpperCase()}</Text>
+                  </View>
+                  <View style={styles.reqBody}>
+                    <Text style={styles.requestName}>{req.fromUserName}</Text>
+                    <Text style={styles.reqSubtext}>Wants to be your study partner 🙌</Text>
+                    <Text style={styles.reqBenefits}>🔥 Daily streaks · 📝 Share notes · 🎯 Stay motivated</Text>
+                  </View>
                   <View style={styles.requestActions}>
                     <TouchableOpacity
                       style={styles.acceptBtn}
@@ -447,12 +564,208 @@ export function PartnerChat() {
           </View>
         </View>
       </Modal>
-    </View>
+
+      {/* ── Full-screen Chat Modal ── */}
+      <Modal visible={!!activeChat} animationType="slide" onRequestClose={() => setActiveChat(null)}>
+        <SafeAreaView style={styles.fullscreenChat} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView
+          style={[styles.fullscreenChatInner, { paddingBottom: Math.max(insets.bottom, 12) }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 12 : 0}
+        >
+          {/* Chat Header */}
+          <View style={styles.chatHeader}>
+            <TouchableOpacity onPress={() => setActiveChat(null)} style={styles.backBtn}>
+              <Text style={styles.backBtnText}>←</Text>
+            </TouchableOpacity>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.chatPartnerName}>{activeChat?.partnerName}</Text>
+              <Text style={styles.chatStatusLine}>
+                {partnerTyping
+                  ? 'Typing...'
+                  : partnerOnline
+                    ? 'Online now'
+                    : partnerLastSeenAt
+                      ? `Last seen ${new Date(partnerLastSeenAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+                      : 'Offline'}
+              </Text>
+            </View>
+            <TouchableOpacity style={styles.shareNoteBtn} onPress={openNotePicker}>
+              <Text style={styles.shareNoteBtnText}>📎</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.chatMetaRow}>
+            <Text style={styles.chatStreak}>🔥 {activeChat?.streak.currentStreak || 0} day streak</Text>
+            <Text style={styles.chatMetaDot}>•</Text>
+            <Text style={styles.chatMetaText}>
+              {isFree ? 'Free: chat stays local and private' : subscriptionTier === 'go' ? 'GO: cloud chat and sharing' : 'Premium: advanced study tools enabled'}
+            </Text>
+          </View>
+
+          {/* Virtual Meeting Toolbar */}
+          <View style={styles.meetingBar}>
+            <TouchableOpacity
+              style={[styles.meetingBtn, subscriptionTier === 'free' && styles.meetingBtnLocked]}
+              onPress={() => {
+                if (subscriptionTier === 'free') {
+                  Alert.alert('Upgrade Required', 'Video conference is available for GO+ and Premium users.');
+                  return;
+                }
+                Alert.alert('Video Conference', 'Google Meet integration coming soon.');
+              }}
+            >
+              <Text style={styles.meetingBtnIcon}>📹</Text>
+              <Text style={styles.meetingBtnLabel}>Video</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.meetingBtn, subscriptionTier === 'free' && styles.meetingBtnLocked]}
+              onPress={() => {
+                if (subscriptionTier !== 'premium') {
+                  Alert.alert('Upgrade Required', 'AI Blackboard is available for Premium users.');
+                  return;
+                }
+                Alert.alert('AI Blackboard', 'Coming soon.');
+              }}
+            >
+              <Text style={styles.meetingBtnIcon}>🖊️</Text>
+              <Text style={styles.meetingBtnLabel}>Blackboard</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.meetingBtn, subscriptionTier === 'free' && styles.meetingBtnLocked]}
+              onPress={() => {
+                if (subscriptionTier !== 'premium') {
+                  Alert.alert('Upgrade Required', 'AI Transcription is available for Premium users.');
+                  return;
+                }
+                Alert.alert('AI Transcription', 'Coming soon.');
+              }}
+            >
+              <Text style={styles.meetingBtnIcon}>🎙️</Text>
+              <Text style={styles.meetingBtnLabel}>Transcribe</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Messages */}
+          <FlatList
+            ref={messageListRef}
+            style={styles.messageList}
+            contentContainerStyle={{ paddingBottom: 12 }}
+            data={activeChat?.messages || []}
+            keyExtractor={(item) => item.id}
+            inverted={false}
+            renderItem={({ item }) => {
+              const isMine = item.senderId === user?.id;
+              const isLatestMine = isMine && latestMine?.id === item.id;
+              return (
+                <View style={[styles.messageBubble, isMine ? styles.myMessage : styles.theirMessage]}>
+                  {item.type === 'note_share' ? (
+                    <View>
+                      <Text style={styles.shareLabel}>📄 Shared Note</Text>
+                      <Text style={styles.shareTitle}>{item.metadata?.noteTitle || 'Note'}</Text>
+                    </View>
+                  ) : (
+                    <Text style={[styles.messageText, isMine ? styles.myMessageText : styles.theirMessageText]}>
+                      {item.content}
+                    </Text>
+                  )}
+                  <Text style={styles.messageTime}>
+                    {new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                  </Text>
+                  {isLatestMine && (
+                    <Text style={styles.messageStateEmoji}>
+                      {latestMineStatusEmoji}
+                      {' '}
+                      {partnerRead ? 'Read' : partnerOnline ? 'Online' : 'Unread'}
+                    </Text>
+                  )}
+                </View>
+              );
+            }}
+            ListEmptyComponent={
+              <View style={styles.emptyChat}>
+                <Text style={styles.emptyChatEmoji}>💬</Text>
+                <Text style={styles.emptyChatTitle}>Start studying together</Text>
+                <Text style={styles.emptyChatSub}>
+                  Send a message to begin your study streak!
+                </Text>
+              </View>
+            }
+            onContentSizeChange={() => {
+              messageListRef.current?.scrollToEnd({ animated: false });
+            }}
+          />
+
+          {/* Input */}
+          <View style={[styles.inputRow, { paddingBottom: Math.max(insets.bottom, 10) + 6 }]}>
+            <TextInput
+              style={styles.messageInput}
+              placeholder="Type a message..."
+              placeholderTextColor="#4a4a4a"
+              value={messageText}
+              onChangeText={(text) => {
+                setMessageText(text);
+                if (user?.id) {
+                  StudyPartnerChatService.setTyping(user.id, text.trim().length > 0);
+                }
+              }}
+              onBlur={() => {
+                if (user?.id) StudyPartnerChatService.setTyping(user.id, false);
+              }}
+              multiline
+              maxLength={500}
+            />
+            <TouchableOpacity
+              style={[styles.sendBtn, !messageText.trim() && { opacity: 0.4 }]}
+              onPress={handleSendMessage}
+              disabled={!messageText.trim()}
+            >
+              <Text style={styles.sendBtnText}>→</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Note Picker Modal */}
+          <Modal transparent visible={showNotePicker} animationType="slide" onRequestClose={() => setShowNotePicker(false)}>
+            <View style={styles.modalOverlay}>
+              <View style={styles.modalCard}>
+                <View style={styles.modalHandle} />
+                <Text style={styles.modalTitle}>Share a Note</Text>
+                <ScrollView>
+                  {notesForShare.length === 0 ? (
+                    <Text style={{ color: '#4a4a4a', textAlign: 'center', paddingVertical: 20 }}>
+                      No notes to share. Create notes in Study Hub first.
+                    </Text>
+                  ) : (
+                    notesForShare.map((note) => (
+                      <TouchableOpacity
+                        key={note.id}
+                        style={styles.noteItem}
+                        onPress={() => handleShareNote(note.id, note.title)}
+                      >
+                        <Text style={styles.noteItemTitle}>{note.title}</Text>
+                        <Text style={styles.noteItemMeta}>{note.folder}</Text>
+                      </TouchableOpacity>
+                    ))
+                  )}
+                </ScrollView>
+                <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowNotePicker(false)}>
+                  <Text style={styles.cancelBtnText}>Cancel</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </Modal>
+        </KeyboardAvoidingView>
+        </SafeAreaView>
+      </Modal>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
+  container: { flex: 1, backgroundColor: '#000000' },
+  containerInner: { flex: 1, paddingHorizontal: 16, paddingTop: 12 },
+  fullscreenChat: { flex: 1, backgroundColor: '#000000' },
+  fullscreenChatInner: { flex: 1 },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
   headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
@@ -467,7 +780,7 @@ const styles = StyleSheet.create({
   partnerCardStreak: { color: '#f59e0b', fontSize: 10, fontWeight: '600' },
   unreadBadge: { position: 'absolute', top: -4, right: -4, width: 20, height: 20, borderRadius: 10, backgroundColor: '#10b981', alignItems: 'center', justifyContent: 'center' },
   unreadBadgeText: { color: '#000000', fontSize: 9, fontWeight: '800' },
-  chatList: { flex: 1 },
+  chatList: { flex: 1, paddingBottom: 8 },
   chatItem: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#111111' },
   chatAvatar: { width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(16,185,129,0.1)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)', alignItems: 'center', justifyContent: 'center' },
   chatAvatarText: { fontSize: 18, fontWeight: '800', color: '#10b981' },
@@ -495,10 +808,17 @@ const styles = StyleSheet.create({
   searchResultAvatarText: { fontSize: 14, fontWeight: '700', color: '#10b981' },
   searchResultName: { color: '#ffffff', fontSize: 14, fontWeight: '600' },
   searchResultEmail: { color: '#4a4a4a', fontSize: 11 },
-  inviteBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
-  inviteBtnText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
-  requestItem: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#111111' },
-  requestName: { color: '#ffffff', fontSize: 14, fontWeight: '600', flex: 1 },
+  searchInviteBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
+  searchInviteBtnText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
+  inviteBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
+  inviteBtnText: { color: '#10b981', fontSize: 10, fontWeight: '700' },
+  requestItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: '#111111' },
+  reqAvatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(16,185,129,0.1)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)', alignItems: 'center', justifyContent: 'center' },
+  reqAvatarText: { fontSize: 16, fontWeight: '800', color: '#10b981' },
+  reqBody: { flex: 1 },
+  requestName: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
+  reqSubtext: { color: '#9ca3af', fontSize: 11, marginTop: 2 },
+  reqBenefits: { color: '#4a4a4a', fontSize: 9, marginTop: 2 },
   requestActions: { flexDirection: 'row', gap: 8 },
   acceptBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
   acceptBtnText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
@@ -510,9 +830,18 @@ const styles = StyleSheet.create({
   backBtn: { width: 36, height: 36, borderRadius: 10, borderWidth: 1, borderColor: '#1e1e1e', alignItems: 'center', justifyContent: 'center' },
   backBtnText: { color: '#ffffff', fontSize: 18, fontWeight: '600' },
   chatPartnerName: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
+  chatStatusLine: { color: '#9ca3af', fontSize: 11, fontWeight: '600', marginTop: 2 },
   chatStreak: { color: '#f59e0b', fontSize: 11, fontWeight: '600', marginTop: 2 },
+  chatMetaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8, paddingHorizontal: 2 },
+  chatMetaDot: { color: '#4a4a4a', fontSize: 12 },
+  chatMetaText: { flex: 1, color: '#6b7280', fontSize: 10, fontWeight: '500' },
   shareNoteBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.1)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)', alignItems: 'center', justifyContent: 'center' },
   shareNoteBtnText: { fontSize: 18 },
+  meetingBar: { flexDirection: 'row', gap: 8, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#111111', marginBottom: 8 },
+  meetingBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)' },
+  meetingBtnLocked: { opacity: 0.45, borderColor: '#1e1e1e', backgroundColor: '#080808' },
+  meetingBtnIcon: { fontSize: 14 },
+  meetingBtnLabel: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 0.3 },
   messageList: { flex: 1, paddingHorizontal: 4 },
   messageBubble: { maxWidth: '80%', padding: 12, borderRadius: 14, marginBottom: 10 },
   myMessage: { backgroundColor: 'rgba(16,185,129,0.15)', borderTopRightRadius: 4, alignSelf: 'flex-end', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)' },
@@ -521,13 +850,21 @@ const styles = StyleSheet.create({
   myMessageText: { color: '#d1fae5' },
   theirMessageText: { color: '#e5e7eb' },
   messageTime: { color: '#4a4a4a', fontSize: 9, marginTop: 4, alignSelf: 'flex-end' },
+  messageStateEmoji: { color: '#9ca3af', fontSize: 10, fontWeight: '700', marginTop: 3, alignSelf: 'flex-end' },
   shareLabel: { color: '#10b981', fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginBottom: 4 },
   shareTitle: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
+  suggestionsSection: { marginTop: 16, borderTopWidth: 1, borderTopColor: '#111111', paddingTop: 14 },
+  suggestionsTitle: { fontSize: 11, color: '#4a4a4a', fontWeight: '700', letterSpacing: 1, marginBottom: 10 },
+  memberRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#111111' },
+  memberAvatar: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(16,185,129,0.1)', alignItems: 'center', justifyContent: 'center' },
+  memberAvatarText: { fontSize: 14, fontWeight: '700', color: '#10b981' },
+  memberInfo: { flex: 1 },
+  memberName: { color: '#ffffff', fontSize: 13, fontWeight: '600' },
   emptyChat: { alignItems: 'center', paddingVertical: 60, gap: 8 },
   emptyChatEmoji: { fontSize: 40 },
   emptyChatTitle: { color: '#ffffff', fontSize: 16, fontWeight: '700' },
   emptyChatSub: { color: '#4a4a4a', fontSize: 12, textAlign: 'center' },
-  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#111111' },
+  inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: '#111111', backgroundColor: '#000000' },
   messageInput: { flex: 1, backgroundColor: '#0a0a0a', borderWidth: 1, borderColor: '#1e1e1e', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 10, fontSize: 14, color: '#ffffff', maxHeight: 80 },
   sendBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#10b981', alignItems: 'center', justifyContent: 'center' },
   sendBtnText: { color: '#000000', fontSize: 18, fontWeight: '800' },
