@@ -204,6 +204,20 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
       setPartnerships(partnershipsData);
       setIncomingRequests(requestsData.filter((r: any) => r.toUserId === user.id && r.status === 'pending'));
       const chatList = Object.values(chatsData) as StudyPartnerChat[];
+      // Merge partnerships into chat list — create placeholder entries for partners with no messages yet
+      const partnerIdsInChats = new Set(chatList.map((c) => c.partnerId));
+      for (const p of partnershipsData) {
+        if (!partnerIdsInChats.has(p.partnerId)) {
+          chatList.push({
+            partnerId: p.partnerId,
+            partnerName: p.partnerName,
+            partnerEmail: p.partnerEmail || '',
+            messages: [],
+            streak: { partnerId: p.partnerId, currentStreak: 0, longestStreak: 0, lastChatDate: '', totalDays: 0 },
+            unreadCount: 0,
+          });
+        }
+      }
       // Enrich with names from partnerships
       const enriched = chatList.map((chat) => {
         const partner = partnershipsData.find((p: any) => p.partnerId === chat.partnerId);
