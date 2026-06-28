@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { ScreenWrapper } from '@/components/ui';
 
-type TabKey = 'chat' | 'members' | 'courses';
+type TabKey = 'chat' | 'members';
 
 export default function ExploreScreen() {
   const { subscriptionTier, user } = useAuth();
@@ -154,7 +154,6 @@ export default function ExploreScreen() {
   const TABS: { key: TabKey; label: string; icon: string }[] = [
     { key: 'chat', label: 'Study Partners', icon: '💬' },
     { key: 'members', label: 'Members', icon: '👥' },
-    { key: 'courses', label: 'Courses', icon: '📚' },
   ];
 
   if (loading) {
@@ -277,27 +276,6 @@ export default function ExploreScreen() {
             <TouchableOpacity style={styles.testNotifBtn} onPress={handleTestNotification}>
               <Text style={styles.testNotifBtnText}>🔔 Send Test Notification</Text>
             </TouchableOpacity>
-          </View>
-        )}
-
-        {activeTab === 'courses' && (
-          <View>
-            {exploreData?.availableCourses.map((course) => (
-              <View key={course.id} style={styles.memberRow}>
-                <View style={[styles.memberAvatar, { backgroundColor: 'rgba(16,185,129,0.08)' }]}>
-                  <Text style={[styles.memberAvatarText, { color: '#10b981' }]}>◈</Text>
-                </View>
-                <View style={styles.memberInfo}>
-                  <Text style={styles.memberName}>{course.name}</Text>
-                  <Text style={styles.memberRole}>{course.member_count} members</Text>
-                </View>
-              </View>
-            ))}
-            {(!exploreData?.availableCourses || exploreData.availableCourses.length === 0) && (
-              <View style={styles.emptySection}>
-                <Text style={{ color: '#4a4a4a', textAlign: 'center' }}>No course data</Text>
-              </View>
-            )}
           </View>
         )}
       </ScrollView>
