@@ -40,7 +40,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: string }[] = [
 ];
 
 export default function StudyHubScreen() {
-  const { subscriptionTier, user } = useAuth();
+  const { user, subscriptionTier } = useAuth();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
   const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
@@ -48,11 +48,11 @@ export default function StudyHubScreen() {
   const renderSection = () => {
     switch (activeSection) {
       case 'organizer':
-        return <NotesOrganizer subscriptionTier={subscriptionTier} isGuest={isGuest} />;
+        return <NotesOrganizer isGuest={isGuest} />;
       case 'flashcards':
-        return <FlashcardStudio subscriptionTier={subscriptionTier} isGuest={isGuest} />;
+        return <FlashcardStudio isGuest={isGuest} subscriptionTier={subscriptionTier} />;
       case 'quiz':
-        return <QuizStudio subscriptionTier={subscriptionTier} isGuest={isGuest} />;
+        return <QuizStudio isGuest={isGuest} subscriptionTier={subscriptionTier} />;
       default:
         return null;
     }

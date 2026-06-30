@@ -299,11 +299,12 @@ export const StudyPartnerChatService = {
     try {
       const { data: user } = await supabase
         .from('users')
-        .select('fcm_token')
+        .select('fcm_token, email')
         .eq('id', recipientId)
         .maybeSingle();
 
       const token = user?.fcm_token;
+      console.log(`[PartnerChat] sendMessageNotification: recipient=${recipientId}, email=${user?.email}, token=${token ? token.slice(0, 30) + '...' : 'NULL'}`);
       if (!token) {
         console.log(`[PartnerChat] No fcm_token for message recipient ${recipientId}`);
         return;
@@ -311,7 +312,7 @@ export const StudyPartnerChatService = {
 
       const preview = messageContent.length > 80 ? messageContent.slice(0, 80) + '…' : messageContent;
 
-      await fetch('https://exp.host/--/api/v2/push/send', {
+      const result = await fetch('https://exp.host/--/api/v2/push/send', {
         method: 'POST',
         headers: {
           'Accept': 'application/json',
@@ -333,7 +334,8 @@ export const StudyPartnerChatService = {
         }),
       });
 
-      console.log(`[PartnerChat] ✅ Message notification sent to ${recipientId}`);
+      const responseJson = await result.json();
+      console.log(`[PartnerChat] ✅ Message notification sent to ${recipientId} — Expo response:`, JSON.stringify(responseJson).slice(0, 400));
     } catch (error) {
       console.error('[PartnerChat] Failed to send message notification:', error);
     }
@@ -519,7 +521,7 @@ export const StudyPartnerChatService = {
     await storage.saveRawData(LOCAL_CHATS_KEY, chats);
 
     // Update streak
-    await this.updateStreak(partnerId);
+    await this.updateStreak(partnerId, senderId);
 
     // Send to database (in production)
     try {
@@ -625,6 +627,25 @@ export const StudyPartnerChatService = {
       });
 
       await storage.saveRawData(LOCAL_CHATS_KEY, chats);
+
+      // Merge read status from cached data so local read state survives reload
+      for (const [partnerId, cachedChat] of Object.entries(cached)) {
+        if (!chats[partnerId]) continue;
+        const cachedUnread = cachedChat.unreadCount || 0;
+        const cachedReadMap = new Map(
+          cachedChat.messages.filter(m => m.isRead).map(m => [m.id, true])
+        );
+        let restoredUnread = 0;
+        for (const msg of chats[partnerId].messages) {
+          const wasRead = cachedReadMap.has(msg.id);
+          msg.isRead = wasRead || msg.isRead;
+          if (msg.senderId !== userId && !msg.isRead) {
+            restoredUnread += 1;
+          }
+        }
+        chats[partnerId].unreadCount = restoredUnread;
+      }
+
       return chats;
     } catch (error) {
       console.error('[PartnerChat] Failed to load chats from DB:', error);
@@ -647,11 +668,30 @@ export const StudyPartnerChatService = {
     };
   },
 
-  async updateStreak(partnerId: string): Promise<StudyStreak> {
+  async updateStreak(partnerId: string, senderId?: string): Promise<StudyStreak> {
     const streaks = await this.getStreaks();
     const streak = streaks[partnerId] || await this.getStreak(partnerId);
     
-    const today = new Date().toDateString();
+    const now = new Date();
+
+    // Depletion: check if this reply took > 24h since partner's last message
+    if (senderId) {
+      const chats = await this.getChats();
+      const chat = chats[partnerId];
+      if (chat?.messages.length) {
+        // Find the last message FROM the partner (not from sender)
+        const lastPartnerMsg = [...chat.messages].reverse().find(m => m.senderId !== senderId);
+        if (lastPartnerMsg) {
+          const sinceLastPartner = (now.getTime() - new Date(lastPartnerMsg.timestamp).getTime()) / (1000 * 60 * 60);
+          if (sinceLastPartner >= 24) {
+            const depleteDays = Math.floor(sinceLastPartner / 24);
+            streak.currentStreak = Math.max(0, streak.currentStreak - depleteDays);
+          }
+        }
+      }
+    }
+    
+    const today = now.toDateString();
     const lastChatDate = streak.lastChatDate ? new Date(streak.lastChatDate).toDateString() : '';
     
     if (lastChatDate !== today) {
@@ -668,9 +708,11 @@ export const StudyPartnerChatService = {
         streak.currentStreak = 1;
         streak.totalDays = 1;
       } else {
-        // Streak broken - restart
-        streak.currentStreak = 1;
-        streak.totalDays++;
+        // Streak broken - restart (but don't go lower than depletion already brought it)
+        if (streak.currentStreak <= 0) {
+          streak.currentStreak = 1;
+          streak.totalDays++;
+        }
       }
       
       // Update longest streak
@@ -678,7 +720,7 @@ export const StudyPartnerChatService = {
         streak.longestStreak = streak.currentStreak;
       }
       
-      streak.lastChatDate = new Date().toISOString();
+      streak.lastChatDate = now.toISOString();
       streaks[partnerId] = streak;
       await storage.saveRawData(LOCAL_STREAKS_KEY, streaks);
 
@@ -707,12 +749,25 @@ export const StudyPartnerChatService = {
     }
   },
 
-  async markMessagesAsRead(partnerId: string): Promise<void> {
+  async markMessagesAsRead(partnerId: string, userId?: string): Promise<void> {
     const chats = await this.getChats();
     if (chats[partnerId]) {
       chats[partnerId].messages.forEach(msg => msg.isRead = true);
       chats[partnerId].unreadCount = 0;
       await storage.saveRawData(LOCAL_CHATS_KEY, chats);
+    }
+    // Persist to Supabase so read status survives reload
+    if (userId) {
+      try {
+        await supabase
+          .from('chat_messages')
+          .update({ is_read: true })
+          .eq('partner_id', partnerId)
+          .neq('sender_id', userId)
+          .is('is_read', null);
+      } catch (e) {
+        console.error('[PartnerChat] Failed to sync read status to DB:', e);
+      }
     }
   },
 

@@ -47,8 +47,26 @@ export class ExploreService {
       console.log('[ExploreService] enrollments:', enrollments, 'error:', enrolErr);
 
       if (!enrollments || enrollments.length === 0) {
-        console.log('[ExploreService] no enrollments found');
-        return [];
+        console.log('[ExploreService] no enrollments found, falling back to global users');
+        const { data: users, error: userError } = await supabase
+          .from('users')
+          .select('id, full_name, email, role')
+          .eq('is_active', true)
+          .neq('id', userId)
+          .limit(50);
+
+        if (userError) {
+          console.error('[ExploreService] Global users query error:', userError);
+          return [];
+        }
+
+        return (users || []).map((u: any) => ({
+          id: u.id,
+          full_name: u.full_name || 'Study partner',
+          email: u.email || '',
+          role: u.role === 'class_rep' ? 'class_rep' : 'student',
+          enrolled_at: new Date().toISOString(),
+        }));
       }
 
       const classId = enrollments[0].class_id;
@@ -100,6 +118,31 @@ export class ExploreService {
       return result;
     } catch (error) {
       console.error('[ExploreService] Error fetching class members:', error);
+      return [];
+    }
+  }
+
+  static async getAllUsers(userId: string): Promise<ClassMember[]> {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('id, full_name, email, role, created_at')
+        .eq('is_active', true)
+        .neq('id', userId)
+        .order('created_at', { ascending: false })
+        .limit(100);
+
+      if (error) throw error;
+
+      return (data || []).map((u: any) => ({
+        id: u.id,
+        full_name: u.full_name || 'Study partner',
+        email: u.email || '',
+        role: u.role === 'class_rep' ? 'class_rep' : 'student',
+        enrolled_at: u.created_at || new Date().toISOString(),
+      }));
+    } catch (error) {
+      console.error('[ExploreService] Error fetching all users:', error);
       return [];
     }
   }

@@ -232,7 +232,7 @@ The OCR service would return structured text that can be organized into notes wi
     error?: string;
   }> {
     if (tier === 'free') {
-      return { success: false, error: 'Cloud upload requires GO or Premium subscription' };
+      return { success: false, error: 'Cloud upload requires Pro or Premium subscription' };
     }
 
     try {

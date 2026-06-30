@@ -44,17 +44,21 @@ const LOCAL_ATTEMPTS_KEY = '@semestra_quiz_attempts';
 
 export const QuizGeneratorService = {
   async canGenerateQuiz(): Promise<boolean> {
-    return true;
+    return SubscriptionService.hasFeature('quiz_generator');
   },
 
   async generateFromText(
     text: string, 
     title: string, 
     difficulty: 'easy' | 'medium' | 'hard' = 'medium',
-    questionCount: number = 20
+    questionCount: number = 20,
+    consumeCredit: boolean = true
   ): Promise<QuizQuestion[]> {
     if (!await this.canGenerateQuiz()) {
-      throw new Error('Quiz generation requires GO or Premium subscription');
+      throw new Error('Quiz generation requires Pro or Premium subscription');
+    }
+    if (consumeCredit) {
+      await SubscriptionService.consumeAiCredit('quiz_generator');
     }
 
     // This is a simplified version - in production, use AI

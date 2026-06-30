@@ -19,7 +19,6 @@ import {
 import { BookmarkTagManager, CardView, MockExamGenerator } from './premium-notes-features';
 
 interface SectionProps {
-  subscriptionTier: string;
   isGuest: boolean;
 }
 
@@ -35,7 +34,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
   return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
-export function NotesOrganizer({ subscriptionTier, isGuest }: SectionProps) {
+export function NotesOrganizer({ isGuest }: SectionProps) {
   const { user } = useAuth();
   const [notes, setNotes] = useState<OrganizedNote[]>([]);
   const [filteredNotes, setFilteredNotes] = useState<OrganizedNote[]>([]);
@@ -51,8 +50,8 @@ export function NotesOrganizer({ subscriptionTier, isGuest }: SectionProps) {
   const [uploading, setUploading] = useState(false);
   const [extractionProgress, setExtractionProgress] = useState('');
 
-  const isCloud = subscriptionTier === 'go' || subscriptionTier === 'premium';
-  const isPremium = subscriptionTier === 'premium';
+  const isCloud = true;
+  const isPremium = true;
   const [showCardView, setShowCardView] = useState(false);
   const [selectedNotes, setSelectedNotes] = useState<string[]>([]);
   const [selectionMode, setSelectionMode] = useState(false);
@@ -336,15 +335,6 @@ export function NotesOrganizer({ subscriptionTier, isGuest }: SectionProps) {
             <Text style={styles.premiumToolIcon}>📝</Text>
             <Text style={styles.premiumToolText}>Exam</Text>
           </TouchableOpacity>
-        </View>
-      )}
-
-      {!isPremium && subscriptionTier !== 'free' && (
-        <View style={styles.upgradeBanner}>
-          <Text style={styles.upgradeBannerIcon}>⭐</Text>
-          <Text style={styles.upgradeBannerText}>
-            Premium: bookmark tags, card view, and mock exam generator
-          </Text>
         </View>
       )}
 

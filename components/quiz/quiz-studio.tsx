@@ -18,8 +18,8 @@ import {
 } from 'react-native';
 
 interface SectionProps {
-  subscriptionTier: string;
   isGuest: boolean;
+  subscriptionTier: string;
 }
 
 function FadeIn({ delay = 0, children }: { delay?: number; children: React.ReactNode }) {
@@ -30,8 +30,8 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
   return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
-export function QuizStudio({ subscriptionTier, isGuest }: SectionProps) {
-  const canGenerate = true;
+export function QuizStudio({ isGuest, subscriptionTier }: SectionProps) {
+  const canGenerate = !isGuest;
 
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
   const [attempts, setAttempts] = useState<QuizAttempt[]>([]);
@@ -171,14 +171,19 @@ Model: [model answer]
 - Section B: Structured questions (5-8 marks each, medium/hard)
 - Section C: Long essay / problem-solving questions (10-15 marks each, hard)`;
 
-      const response = await queryVaultAI(prompt, ctx, [], 'quiz-gen');
+      const response = await queryVaultAI(prompt, ctx, [], 'quiz-gen', {
+        action: 'quiz_generator',
+      });
+      if (/not authenticated|upgrade|limit|subscription|forbidden/i.test(response)) {
+        throw new Error(response);
+      }
       console.log('[QuizStudio] AI raw response:', response.substring(0, 2000));
       const questions = parseAIResponse(response);
 
       console.log('[QuizStudio] Parsed questions:', questions.length, JSON.stringify(questions.map(q => ({ section: q.section, type: q.type, q: q.question.substring(0, 50) }))));
       if (questions.length < 5) {
         console.log('[QuizStudio] Too few questions from AI, using fallback with content length:', content.length);
-        const fallbackQuestions = await QuizGeneratorService.generateFromText(content, quizTitle, 'medium', 20);
+        const fallbackQuestions = await QuizGeneratorService.generateFromText(content, quizTitle, 'medium', 20, false);
         const quiz: Quiz = {
           id: `quiz-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           title: `${quizTitle} - Quiz`,
@@ -220,8 +225,12 @@ Model: [model answer]
       Alert.alert('Quiz Created', `"${quiz.title}" with ${quiz.questions.length} AI-generated questions.`);
     } catch (e) {
       console.error('[QuizStudio] Generate failed:', e);
+      if (e instanceof Error && /upgrade|limit|subscription|forbidden/i.test(e.message)) {
+        Alert.alert('Upgrade needed', e.message);
+        return;
+      }
       try {
-        const fallbackQuestions = await QuizGeneratorService.generateFromText(content, quizTitle, 'medium', 20);
+        const fallbackQuestions = await QuizGeneratorService.generateFromText(content, quizTitle, 'medium', 20, false);
         const quiz: Quiz = {
           id: `quiz-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
           title: `${quizTitle} - Quiz`,
@@ -334,7 +343,7 @@ Model: [model answer]
     setAnswers((prev) => ({ ...prev, [questionId]: answer }));
   };
 
-  const gradeAnswer = (q: QuizQuestion, answer: string): { correct: boolean; correctAnswer: string } => {
+  const gradeAnswer = (q: QuizQuestion, answer: string): { correct: boolean; yourAnswer: string; correctAnswer: string } => {
     const userAns = answer?.trim().toLowerCase() || '';
     let correct = false;
 
@@ -349,7 +358,7 @@ Model: [model answer]
       correct = matchCount >= Math.ceil(correctWords.length * 0.3);
     }
 
-    return { correct, correctAnswer: q.correctAnswer };
+    return { correct, yourAnswer: answer, correctAnswer: q.correctAnswer };
   };
 
   const handleAnswerAndCheck = (questionId: string, answer: string) => {
@@ -401,16 +410,21 @@ Model: [model answer]
 
   return (
     <View style={styles.container}>
-      {/* Hero section for non-GO users */}
-      {!canGenerate && (
+      {/* Hero section for users without paid quiz generation */}
+      {(!canGenerate || subscriptionTier === 'free') && (
         <View style={styles.heroCard}>
           <Text style={styles.heroIcon}>✍️</Text>
           <Text style={styles.heroTitle}>AI Quiz Generator</Text>
           <Text style={styles.heroText}>
-            Generate 20 exam-quality questions from your notes with AI. Available for GO and Premium users.
+            Generate 20 exam-quality questions from your notes with AI. Available for Pro and Premium users.
           </Text>
+          {subscriptionTier === 'free' && !isGuest && (
+            <Text style={styles.heroText}>
+              Free includes 1 quiz per day. Upgrade for unlimited quiz generation.
+            </Text>
+          )}
           <View style={styles.heroBadge}>
-            <Text style={styles.heroBadgeText}>GO & PREMIUM FEATURE</Text>
+            <Text style={styles.heroBadgeText}>PRO & PREMIUM FEATURE</Text>
           </View>
         </View>
       )}
@@ -435,7 +449,7 @@ Model: [model answer]
             <Text style={styles.emptySub}>
               {canGenerate
                 ? 'Generate a quiz from your notes to test your knowledge'
-                : 'Upgrade to GO or Premium to generate AI quizzes'}
+                : 'Upgrade to Pro or Premium to generate AI quizzes'}
             </Text>
             {canGenerate && (
               <TouchableOpacity style={styles.emptyBtn} onPress={() => setCreateModal(true)}>

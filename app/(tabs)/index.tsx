@@ -1464,7 +1464,7 @@ export default function HomeScreen() {
         title: 'Live study',
         desc: subscriptionTier === 'premium'
           ? 'Video sessions, transcription, and blackboard support.'
-          : subscriptionTier === 'go'
+          : subscriptionTier === 'pro'
             ? 'Google Meet study sessions and shared notes.'
             : 'Upgrade to unlock live collaboration.',
         cta: subscriptionTier === 'free' ? 'See plans' : 'Start live study',

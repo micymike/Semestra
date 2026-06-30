@@ -1,5 +1,5 @@
 import { FlashcardApi } from '@/api/flashcard-api';
-import { FlashcardService, FlashcardDeck, StudySession, getTierLimits } from '@/lib/flashcard-service';
+import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -43,9 +43,6 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
   const [cardCount, setCardCount] = useState(10);
   const [selectedFile, setSelectedFile] = useState<{ uri: string; name: string; mimeType: string } | null>(null);
 
-  const isFree = subscriptionTier === 'free';
-  const tierLimits = getTierLimits(subscriptionTier);
-
   useEffect(() => {
     loadData();
   }, []);
@@ -59,7 +56,7 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
 
   const handleOpenCreateModal = () => {
     setSelectedFile(null);
-    setCardCount(Math.min(10, tierLimits.maxCardsPerDeck));
+    setCardCount(10);
     setCreateModal(true);
   };
 
@@ -85,12 +82,6 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
   const handleGenerate = async () => {
     if (!selectedFile) {
       Alert.alert('Error', 'Please select a file first.');
-      return;
-    }
-
-    const limitCheck = await FlashcardService.checkDailyDeckLimit(subscriptionTier);
-    if (!limitCheck.allowed) {
-      Alert.alert('Daily Limit Reached', limitCheck.message || 'Upgrade to create more decks today.');
       return;
     }
 
@@ -217,28 +208,12 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
         </View>
       </View>
 
-      {/* Premium upsell for free users */}
-      {isFree && (
-        <View style={styles.heroCard}>
-          <Text style={styles.heroIcon}>🃏</Text>
-          <Text style={styles.heroTitle}>AI Flashcard Generator</Text>
-          <Text style={styles.heroText}>
-            Upload PDFs and generate AI flashcards from your study materials. Upgrade to GO or Premium for more decks per day and larger card sets.
-          </Text>
-          <View style={styles.heroBadge}>
-            <Text style={styles.heroBadgeText}>DAILY LIMIT: {tierLimits.maxDecksPerDay} DECKS • {tierLimits.maxCardsPerDeck} CARDS</Text>
-          </View>
-        </View>
-      )}
-
       {/* Header + Create */}
       <View style={styles.headerRow}>
         <Text style={styles.headerTitle}>Flashcard Decks</Text>
-        {!isFree && (
-          <TouchableOpacity style={styles.createBtn} onPress={handleOpenCreateModal}>
-            <Text style={styles.createBtnText}>+ New Deck</Text>
-          </TouchableOpacity>
-        )}
+        <TouchableOpacity style={styles.createBtn} onPress={handleOpenCreateModal}>
+          <Text style={styles.createBtnText}>+ New Deck</Text>
+        </TouchableOpacity>
       </View>
 
       {/* Deck List */}
@@ -247,14 +222,10 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
           <View style={styles.emptyState}>
             <Text style={styles.emptyIcon}>🃏</Text>
             <Text style={styles.emptyTitle}>No flashcard decks</Text>
-            <Text style={styles.emptySub}>
-              {isFree ? 'Upgrade to GO or Premium to generate AI flashcards from your documents' : 'Upload a PDF or DOCX to generate flashcards'}
-            </Text>
-            {!isFree && (
-              <TouchableOpacity style={styles.emptyBtn} onPress={handleOpenCreateModal}>
-                <Text style={styles.emptyBtnText}>Upload a document</Text>
-              </TouchableOpacity>
-            )}
+            <Text style={styles.emptySub}>Upload a PDF or DOCX to generate flashcards</Text>
+            <TouchableOpacity style={styles.emptyBtn} onPress={handleOpenCreateModal}>
+              <Text style={styles.emptyBtnText}>Upload a document</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           decks.map((deck) => {
@@ -352,7 +323,7 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
                 <Text style={styles.cardCountValue}>{cardCount}</Text>
               </View>
               <View style={styles.cardCountRow}>
-                {[5, 10, 15, 20, 30, 40].filter(n => n <= tierLimits.maxCardsPerDeck).map((n) => (
+                {[5, 10, 15, 20, 30, 40, 50].map((n) => (
                   <TouchableOpacity
                     key={n}
                     style={[styles.cardCountBtn, cardCount === n && styles.cardCountBtnActive]}
@@ -368,15 +339,15 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
                   placeholder="Custom"
                   placeholderTextColor="#4a4a4a"
                   keyboardType="number-pad"
-                  value={cardCount > 40 ? String(cardCount) : ''}
+                  value={cardCount > 50 ? String(cardCount) : ''}
                   onChangeText={(val) => {
                     const num = parseInt(val, 10);
-                    if (!isNaN(num) && num > 0 && num <= tierLimits.maxCardsPerDeck) {
+                    if (!isNaN(num) && num > 0 && num <= 50) {
                       setCardCount(num);
                     }
                   }}
                 />
-                <Text style={styles.cardCountHint}>Max: {tierLimits.maxCardsPerDeck}</Text>
+                <Text style={styles.cardCountHint}>Max: 50</Text>
               </View>
             </View>
 
@@ -424,12 +395,6 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  heroCard: { backgroundColor: '#0a0a0a', borderRadius: 18, borderWidth: 1, borderColor: '#1a1a1a', padding: 18, marginBottom: 16, alignItems: 'center' },
-  heroIcon: { fontSize: 32, marginBottom: 12 },
-  heroTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff', marginBottom: 8 },
-  heroText: { fontSize: 13, color: '#9ca3af', lineHeight: 19, textAlign: 'center', marginBottom: 12 },
-  heroBadge: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)' },
-  heroBadgeText: { color: '#10b981', fontSize: 9, fontWeight: '800', letterSpacing: 1 },
   statsRow: { flexDirection: 'row', backgroundColor: '#090909', borderRadius: 14, borderWidth: 1, borderColor: '#161616', marginBottom: 8, overflow: 'hidden' },
   statBlock: { flex: 1, alignItems: 'center', paddingVertical: 16 },
   statNum: { fontSize: 22, fontWeight: '900', color: '#ffffff' },

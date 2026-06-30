@@ -19,7 +19,7 @@ export interface OrganizedNote {
 
 const LOCAL_NOTES_KEY = '@semestra_local_notes';
 
-const canUseCloud = (tier: SubscriptionTier) => tier === 'go' || tier === 'premium';
+const canUseCloud = (tier: SubscriptionTier) => tier === 'pro' || tier === 'premium';
 
 export const NoteOrganizerService = {
   getMode(tier: SubscriptionTier): NoteStorageMode {

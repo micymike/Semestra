@@ -1,5 +1,5 @@
 import { storage } from './storage';
-import { simpleFreeAI } from './simple-free-ai';
+import { FlashcardApi } from '@/api/flashcard-api';
 
 export interface Flashcard {
   id: string;
@@ -45,15 +45,8 @@ export interface TierLimits {
   maxCardsPerDeck: number;
 }
 
-export function getTierLimits(tier: string): TierLimits {
-  switch (tier) {
-    case 'premium':
-      return { maxDecksPerDay: Infinity, maxCardsPerDeck: 40 };
-    case 'go':
-      return { maxDecksPerDay: 10, maxCardsPerDeck: 30 };
-    default:
-      return { maxDecksPerDay: 2, maxCardsPerDeck: 20 };
-  }
+export function getTierLimits(_tier: string): TierLimits {
+  return { maxDecksPerDay: 100, maxCardsPerDeck: 50 };
 }
 
 export const FlashcardService = {
@@ -110,16 +103,13 @@ export const FlashcardService = {
    */
   async checkDailyDeckLimit(tier: string): Promise<{ allowed: boolean; remaining: number; message?: string }> {
     const limits = getTierLimits(tier);
-    if (limits.maxDecksPerDay === Infinity) {
-      return { allowed: true, remaining: Infinity };
-    }
     const todayCount = await this.getTodayDeckCount();
-    const remaining = limits.maxDecksPerDay - todayCount;
-    if (remaining <= 0) {
-      return { 
-        allowed: false, 
-        remaining: 0, 
-        message: `You've reached your daily limit of ${limits.maxDecksPerDay} decks. Upgrade to GO for 10/day or Premium for unlimited.`
+    const remaining = Math.max(0, limits.maxDecksPerDay - todayCount);
+    if (todayCount >= limits.maxDecksPerDay) {
+      return {
+        allowed: false,
+        remaining: 0,
+        message: `You've reached your daily limit of ${limits.maxDecksPerDay} decks. Upgrade to Pro for more daily study runs or Premium for unlimited.`
       };
     }
     return { allowed: true, remaining };
@@ -134,6 +124,8 @@ export const FlashcardService = {
         throw new Error('Note content is empty or contains only file metadata — no study material to generate from.');
       }
 
+      const aiCards = await FlashcardApi.generateFromCloud(text, cardCount, title);
+      /*
       const systemPrompt = `You are a flashcard generation assistant. Given the following study notes, create high-quality flashcards based ONLY on the content provided.
 
 Rules:
@@ -154,7 +146,11 @@ Rules:
       const response = await simpleFreeAI.chatCompletion(
         messages,
         "general",
-        { temperature: 0.4, maxTokens: Math.min(cardCount * 200, 4000) },
+        {
+          temperature: 0.4,
+          maxTokens: Math.min(cardCount * 200, 4000),
+          action: "flashcards",
+        },
       );
 
       const content = response.choices?.[0]?.message?.content?.trim();
@@ -170,6 +166,7 @@ Rules:
         throw new Error("AI returned invalid cards array");
       }
 
+      */
       const tag = title.toLowerCase().replace(/\s+/g, '-');
 
       const cards: Flashcard[] = aiCards.slice(0, cardCount).map((c: any) => ({
@@ -188,6 +185,10 @@ Rules:
       console.log(`[FlashcardService] AI generated ${cards.length} flashcards`);
       return cards;
     } catch (error) {
+      if (error instanceof Error && /not authenticated|upgrade|limit|subscription|forbidden/i.test(error.message)) {
+        throw error;
+      }
+
       console.error('[FlashcardService] AI generation failed, using rule-based fallback:', error);
       
       // Fallback: simple rule-based generation

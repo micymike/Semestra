@@ -29,7 +29,7 @@ interface PartnerChatProps {
 }
 
 export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPartnerName }: PartnerChatProps) {
-  const { user, subscriptionTier } = useAuth();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const messageListRef = useRef<FlatList<ChatMessage> | null>(null);
   const activePartnerIdRef = useRef<string | null>(null);
@@ -371,7 +371,6 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
     setShowNotePicker(true);
   };
 
-  const isFree = subscriptionTier === 'free';
   const unreadTotal = chats.reduce((s, c) => s + c.unreadCount, 0);
   const latestMine = activeChat?.messages?.filter((m) => m.senderId === user?.id).slice(-1)[0] || null;
   const latestMineStatusEmoji = partnerRead ? '🎉' : partnerOnline ? '🙂' : '🩶';
@@ -612,33 +611,23 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
           <View style={styles.chatMetaRow}>
             <Text style={styles.chatStreak}>🔥 {activeChat?.streak.currentStreak || 0} day streak</Text>
             <Text style={styles.chatMetaDot}>•</Text>
-            <Text style={styles.chatMetaText}>
-              {isFree ? 'Free: chat stays local and private' : subscriptionTier === 'go' ? 'GO: cloud chat and sharing' : 'Premium: advanced study tools enabled'}
-            </Text>
+            <Text style={styles.chatMetaText}>All features unlocked</Text>
           </View>
 
           {/* Virtual Meeting Toolbar */}
           <View style={styles.meetingBar}>
             <TouchableOpacity
-              style={[styles.meetingBtn, subscriptionTier === 'free' && styles.meetingBtnLocked]}
+              style={styles.meetingBtn}
               onPress={() => {
-                if (subscriptionTier === 'free') {
-                  Alert.alert('Upgrade Required', 'Video conference is available for GO+ and Premium users.');
-                  return;
-                }
-                Alert.alert('Video Conference', 'Google Meet integration coming soon.');
+                Alert.alert('Video Conference', 'Coming soon.');
               }}
             >
               <Text style={styles.meetingBtnIcon}>📹</Text>
               <Text style={styles.meetingBtnLabel}>Video</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.meetingBtn, subscriptionTier === 'free' && styles.meetingBtnLocked]}
+              style={styles.meetingBtn}
               onPress={() => {
-                if (subscriptionTier !== 'premium') {
-                  Alert.alert('Upgrade Required', 'AI Blackboard is available for Premium users.');
-                  return;
-                }
                 Alert.alert('AI Blackboard', 'Coming soon.');
               }}
             >
@@ -646,12 +635,8 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
               <Text style={styles.meetingBtnLabel}>Blackboard</Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.meetingBtn, subscriptionTier === 'free' && styles.meetingBtnLocked]}
+              style={styles.meetingBtn}
               onPress={() => {
-                if (subscriptionTier !== 'premium') {
-                  Alert.alert('Upgrade Required', 'AI Transcription is available for Premium users.');
-                  return;
-                }
                 Alert.alert('AI Transcription', 'Coming soon.');
               }}
             >
