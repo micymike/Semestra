@@ -336,7 +336,7 @@ export async function queryVaultAI(
   documentContext: DocumentContext,
   conversationHistory: Array<{ role: string; content: string }> = [],
   fileId?: string,
-  options?: { persona?: string; memory?: string },
+  options?: { persona?: string; memory?: string; action?: string },
 ): Promise<string> {
   try {
     let relevantContent = documentContext.content;
@@ -436,7 +436,11 @@ Note: No specific content available yet. Respond helpfully to general questions 
     const response = await simpleFreeAI.chatCompletion(
       messages,
       "vault_search",
-      { temperature: 0.7, maxTokens: 1200 },
+      {
+        temperature: 0.7,
+        maxTokens: 1200,
+        action: (options?.action as any) || "ai_chat",
+      },
     );
 
     const content = response.choices?.[0]?.message?.content;
@@ -456,6 +460,9 @@ Note: No specific content available yet. Respond helpfully to general questions 
       }
       if (error.message.includes("unavailable")) {
         return "I'm having a moment of difficulty. Please try again shortly.";
+      }
+      if (/not authenticated|upgrade|limit|subscription|forbidden/i.test(error.message)) {
+        return error.message;
       }
     }
 

@@ -184,6 +184,8 @@ interface AuthContextType {
   isEnrolled: boolean;
   refreshSession: () => Promise<boolean>;
   signOut: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  signUp: (email: string, password: string, fullName?: string) => Promise<{ success: boolean; error?: string }>;
   signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
   requestNotificationPermission: () => Promise<boolean>;
   forceNotificationPermissionInline: () => Promise<void>;
@@ -364,10 +366,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 .eq('user_id', sessionUser.id)
             ]);
             
-            // User is enrolled if they created any class OR are in any class
+            // Users can use the app without class linkage; class membership only unlocks class-management features.
             const hasClasses = classCheck.data && classCheck.data.length > 0;
             const hasClassEnrollments = classEnrollmentCheck.data && classEnrollmentCheck.data.length > 0;
-            const isEnrolled = hasClasses || hasClassEnrollments;
+            const isEnrolled = true;
 
             console.log('Background tasks - enrollment result:', { 
               userId: sessionUser.id, 
@@ -704,10 +706,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .eq('created_by', user.id)
         ]);
         
-        // User is enrolled if they have class enrollments OR created classes (for class reps)
+        // Treat authenticated users as active app users even without a class assignment.
         const hasClassEnrollments = classEnrollmentResult.data && classEnrollmentResult.data.length > 0;
         const hasCreatedClasses = classResult.data && classResult.data.length > 0;
-        const isEnrolled = hasClassEnrollments || hasCreatedClasses;
+        const isEnrolled = true;
 
         console.log('refreshUser - enrollment result:', { 
           userId: user.id, 
@@ -729,7 +731,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const setSubscriptionTier = useCallback(async (tier: SubscriptionTier) => {
     await SubscriptionService.setTier(tier);
-    safeSetState(setSubscriptionTierState, tier);
+    const serverTier = await SubscriptionService.getTier();
+    safeSetState(setSubscriptionTierState, serverTier);
   }, [safeSetState]);
 
     // Initialize auth state and listen for auth changes

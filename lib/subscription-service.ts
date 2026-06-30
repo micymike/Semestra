@@ -1,77 +1,175 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from './supabase-client';
 
-export type SubscriptionTier = 'free' | 'go' | 'premium';
+export type SubscriptionTier = 'free' | 'pro' | 'premium';
+export type BillingPeriod = 'monthly' | 'semester';
 
 export type FeatureKey =
-  | 'offline_notes'
-  | 'cloud_notes'
-  | 'flashcards'
-  | 'study_partner'
+  | 'local_notes'
+  | 'browse_public_notes'
   | 'partner_chat'
+  | 'cloud_sync'
   | 'note_sharing'
   | 'quiz_generator'
-  | 'bookmark_tags'
-  | 'assignment_tools'
-  | 'mock_exam_generator'
+  | 'flashcards'
+  | 'ai_transcription'
+  | 'pomodoro'
   | 'card_view'
-  | 'video_conference'
-  | 'transcription'
-  | 'blackboard';
+  | 'bookmark_tags'
+  | 'google_meet_sessions'
+  | 'ai_chat'
+  | 'mock_exam_generator'
+  | 'jkuat_exam_generator'
+  | 'ai_exam_predictor'
+  | 'ai_marks_written_answers'
+  | 'weak_topic_analysis'
+  | 'personalized_revision_plans'
+  | 'blackboard_tools'
+  | 'live_study_support'
+  | 'priority_ai_processing';
 
-const STORAGE_KEY = '@semestra_subscription_tier';
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3001';
 
 const TIER_FEATURES: Record<SubscriptionTier, FeatureKey[]> = {
-  free: ['offline_notes', 'flashcards', 'study_partner', 'partner_chat', 'card_view'],
-  go: [
-    'offline_notes',
-    'cloud_notes',
-    'flashcards',
-    'study_partner',
+  free: ['local_notes', 'browse_public_notes', 'partner_chat', 'quiz_generator', 'flashcards'],
+  pro: [
+    'local_notes',
+    'browse_public_notes',
     'partner_chat',
+    'cloud_sync',
     'note_sharing',
     'quiz_generator',
+    'flashcards',
+    'ai_transcription',
+    'pomodoro',
     'card_view',
+    'bookmark_tags',
+    'google_meet_sessions',
+    'ai_chat',
   ],
   premium: [
-    'offline_notes',
-    'cloud_notes',
-    'flashcards',
-    'study_partner',
+    'local_notes',
+    'browse_public_notes',
     'partner_chat',
+    'cloud_sync',
     'note_sharing',
     'quiz_generator',
-    'bookmark_tags',
-    'assignment_tools',
-    'mock_exam_generator',
+    'flashcards',
+    'ai_transcription',
+    'pomodoro',
     'card_view',
-    'video_conference',
-    'transcription',
-    'blackboard',
+    'bookmark_tags',
+    'google_meet_sessions',
+    'ai_chat',
+    'mock_exam_generator',
+    'jkuat_exam_generator',
+    'ai_exam_predictor',
+    'ai_marks_written_answers',
+    'weak_topic_analysis',
+    'personalized_revision_plans',
+    'blackboard_tools',
+    'live_study_support',
+    'priority_ai_processing',
   ],
 };
+
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return token
+    ? { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+    : { 'Content-Type': 'application/json' };
+}
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${BACKEND_URL}${path}`, {
+    ...init,
+    headers: {
+      ...(await authHeaders()),
+      ...(init?.headers || {}),
+    },
+  });
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(payload?.message || payload?.error || 'Subscription request failed');
+  }
+  return payload as T;
+}
+
+function normalizeTier(planId?: string): SubscriptionTier {
+  if (planId === 'go' || planId === 'pro') return 'pro';
+  if (planId === 'premium') return 'premium';
+  return 'free';
+}
 
 export const SubscriptionService = {
   async getTier(): Promise<SubscriptionTier> {
-    const value = await AsyncStorage.getItem(STORAGE_KEY);
-    if (value === 'go' || value === 'premium' || value === 'free') return value;
-    return 'free';
+    try {
+      const payload = await apiFetch<{ subscription?: { plan_id?: string } }>('/subscriptions/me');
+      return normalizeTier(payload.subscription?.plan_id);
+    } catch (error) {
+      console.warn('[SubscriptionService] Falling back to Free tier:', error);
+      return 'free';
+    }
   },
 
-  async setTier(tier: SubscriptionTier): Promise<void> {
-    await AsyncStorage.setItem(STORAGE_KEY, tier);
+  async getCurrentPlan() {
+    const payload = await apiFetch<{ subscription: any }>('/subscriptions/me');
+    return payload.subscription;
+  },
+
+  async createCheckout(planId: Exclude<SubscriptionTier, 'free'>, billingPeriod: BillingPeriod) {
+    const payload = await apiFetch<{
+      checkout: {
+        transaction_id: string;
+        merchant_reference: string;
+        order_tracking_id: string;
+        redirect_url: string;
+      };
+    }>('/subscriptions/checkout', {
+      method: 'POST',
+      body: JSON.stringify({ plan_id: planId, billing_period: billingPeriod }),
+    });
+    return payload.checkout;
+  },
+
+  async startPremiumTrial(deviceHash?: string) {
+    const payload = await apiFetch<{ trial: any }>('/subscriptions/trial/start', {
+      method: 'POST',
+      body: JSON.stringify({ device_hash: deviceHash }),
+    });
+    return payload.trial;
+  },
+
+  async setTier(_tier: SubscriptionTier): Promise<void> {
+    // Paid access is intentionally not writable from the device anymore.
+    // Use createCheckout(), then wait for Pesapal IPN to activate the plan.
   },
 
   async clearTier(): Promise<void> {
-    await AsyncStorage.removeItem(STORAGE_KEY);
+    // Server-owned subscriptions cannot be cleared locally.
   },
 
   async hasFeature(feature: FeatureKey): Promise<boolean> {
-    const tier = await this.getTier();
-    return TIER_FEATURES[tier].includes(feature);
+    try {
+      const payload = await apiFetch<{ allowed: boolean }>('/subscriptions/feature/check', {
+        method: 'POST',
+        body: JSON.stringify({ feature_key: feature }),
+      });
+      return payload.allowed;
+    } catch {
+      return this.featuresFor('free').includes(feature);
+    }
+  },
+
+  async consumeAiCredit(action: string) {
+    return apiFetch<{ usage: any }>('/subscriptions/usage/consume', {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    });
   },
 
   featuresFor(tier: SubscriptionTier): FeatureKey[] {
-    return TIER_FEATURES[tier];
+    return TIER_FEATURES[tier] || TIER_FEATURES.free;
   },
 };
-

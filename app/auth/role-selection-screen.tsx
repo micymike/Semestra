@@ -199,8 +199,8 @@ export default function RoleSelectionScreen() {
             {/* Header */}
             <View style={styles.header}>
               <Text style={styles.eyebrow}>SEMESTRA</Text>
-              <Text style={styles.title}>Choose your role</Text>
-              <Text style={styles.subtitle}>Select how you want to join the app</Text>
+              <Text style={styles.title}>Class access</Text>
+              <Text style={styles.subtitle}>Use this path only if your account is tied to a class or you manage one</Text>
             </View>
 
             {/* Role Selection */}
@@ -274,7 +274,7 @@ export default function RoleSelectionScreen() {
               />
               <Text style={styles.inputHint}>
                 {isStudent
-                  ? 'Enter a code if your class uses one, or continue to browse'
+                  ? 'Enter a class code if your class uses one.'
                   : 'Contact your administrator only if you need class rep access'}
               </Text>
               {!isStudent && (

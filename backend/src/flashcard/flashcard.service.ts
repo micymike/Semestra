@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import axios from 'axios';
 import { TextExtractionService } from '../file-extraction/text-extraction.service';
+import { SubscriptionManagerService } from '../subscriptions/subscription-manager.service';
 
 @Injectable()
 export class FlashcardService {
@@ -12,6 +13,7 @@ export class FlashcardService {
   constructor(
     private configService: ConfigService,
     private textExtraction: TextExtractionService,
+    private subscriptionManager: SubscriptionManagerService,
   ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
     const supabaseKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY');
@@ -32,6 +34,8 @@ export class FlashcardService {
     numQuestions: number,
     title: string,
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
+    await this.subscriptionManager.consumeAiCredit(userId, 'flashcards');
+
     const prompt = `You are an AI that generates study flashcards from the content below. Base each flashcard strictly on the provided material — ignore filenames, titles, or metadata.
 
 Generate exactly ${numQuestions} high-quality flashcards.
@@ -54,6 +58,8 @@ ${text.substring(0, 8000)}`;
     file: Express.Multer.File,
     numQuestions: number,
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
+    await this.subscriptionManager.consumeAiCredit(userId, 'flashcards');
+
     // Save file temporarily to extract text
     const fs = require('fs');
     const path = require('path');

@@ -1,9 +1,9 @@
-import { SubscriptionService, SubscriptionTier, FeatureKey } from '@/lib/subscription-service';
-import { storage } from '@/lib/storage';
-import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useState } from 'react';
+import { BillingPeriod, SubscriptionService, SubscriptionTier } from '@/lib/subscription-service';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
+  AppState,
+  Linking,
   Modal,
   ScrollView,
   StyleSheet,
@@ -13,70 +13,56 @@ import {
 } from 'react-native';
 
 const PRICING = {
-  go: {
-    monthly: 200,
-    weekly: 60,
-    daily: 10,
-    label: 'GO',
+  pro: {
+    monthly: 250,
+    semester: 800,
+    label: 'Pro',
     color: '#3b82f6',
     features: [
       'Cloud notes sync',
-      'Note sharing with partners',
-      'AI Quiz Generator (20 questions)',
-      'Organize notes on cloud',
-      'Study partner chat + streaks',
+      'Note sharing with study partners',
+      'Unlimited quizzes and flashcards',
+      'AI transcription',
+      'Pomodoro and card notes view',
+      'Bookmark tags',
       'Google Meet study sessions',
+      '100 AI chats per day',
     ],
   },
   premium: {
     monthly: 300,
-    weekly: 90,
-    daily: 15,
+    semester: 950,
     label: 'Premium',
     color: '#8b5cf6',
     features: [
-      'Everything in GO',
-      'Bookmark tags for notes',
-      'Assignment tools',
+      'Everything in Pro',
       'Mock exam generator',
-      'Card/Kanban note view',
-      'Video conference with AI transcribe',
-      'Blackboard / Chalkboard tools',
+      'JKUAT-style exam generator',
+      'AI exam predictor',
+      'AI marking for written answers',
+      'Weak topic analysis',
+      'Personalized revision plans',
+      'Unlimited transcription',
+      'Blackboard tools and live study support',
+      'Priority AI processing',
     ],
   },
 };
 
-const FEATURE_ICONS: Record<string, string> = {
-  offline_notes: '📝',
-  cloud_notes: '☁️',
-  flashcards: '🃏',
-  study_partner: '🤝',
-  partner_chat: '💬',
-  note_sharing: '📤',
-  quiz_generator: '✍️',
-  bookmark_tags: '🏷️',
-  assignment_tools: '📋',
-  mock_exam_generator: '📝',
-  card_view: '📇',
-  video_conference: '📹',
-  transcription: '🎙️',
-  blackboard: '🖊️',
-};
-
-interface PaymentSimProps {
+interface PaymentProps {
   currentTier: SubscriptionTier;
   onUpgrade: (tier: SubscriptionTier) => void;
 }
 
-export function PremiumFeaturesCard({ currentTier, onUpgrade }: PaymentSimProps) {
+export function PremiumFeaturesCard({ currentTier, onUpgrade }: PaymentProps) {
   const [showPlans, setShowPlans] = useState(false);
 
   if (currentTier === 'premium') {
     return (
       <View style={styles.currentTierCard}>
-        <Text style={styles.currentTierIcon}>👑</Text>
+        <Text style={styles.currentTierIcon}>Crown</Text>
         <Text style={styles.currentTierTitle}>Premium Active</Text>
-        <Text style={styles.currentTierSub}>You have full access to all features</Text>
+        <Text style={styles.currentTierSub}>You have full access to Semestra exam and live study tools.</Text>
       </View>
     );
   }
@@ -84,21 +70,26 @@ export function PremiumFeaturesCard({ currentTier, onUpgrade }: PaymentSimProps)
   return (
     <View>
       <TouchableOpacity style={styles.upgradePrompt} onPress={() => setShowPlans(true)}>
-        <Text style={styles.upgradeIcon}>✨</Text>
+        <Text style={styles.upgradeIcon}>Plan</Text>
         <View style={{ flex: 1 }}>
           <Text style={styles.upgradeTitle}>
-            {currentTier === 'free' ? 'Upgrade to GO or Premium' : 'Upgrade to Premium'}
+            {currentTier === 'free' ? 'Upgrade to Pro or Premium' : 'Upgrade to Premium'}
           </Text>
           <Text style={styles.upgradeSub}>
             {currentTier === 'free'
-              ? 'GO: 200 KSH/mo • Premium: 300 KSH/mo'
-              : 'Premium: 300 KSH/mo — unlock everything'}
+              ? 'Pro starts at KSH 250/mo. Premium starts at KSH 300/mo.'
+              : 'Premium unlocks exam AI, blackboard tools, and priority processing.'}
           </Text>
         </View>
-        <Text style={styles.upgradeArrow}>→</Text>
+        <Text style={styles.upgradeArrow}>Open</Text>
       </TouchableOpacity>
 
-      <PricingModal visible={showPlans} currentTier={currentTier} onClose={() => setShowPlans(false)} onUpgrade={onUpgrade} />
+      <PricingModal
+        visible={showPlans}
+        currentTier={currentTier}
+        onClose={() => setShowPlans(false)}
+        onUpgrade={onUpgrade}
+      />
     </View>
   );
 }
@@ -114,22 +105,70 @@ function PricingModal({
   onClose: () => void;
   onUpgrade: (tier: SubscriptionTier) => void;
 }) {
-  const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'weekly' | 'daily'>('monthly');
+  const [selectedPeriod, setSelectedPeriod] = useState<BillingPeriod>('monthly');
+  const [startingCheckout, setStartingCheckout] = useState(false);
 
-  const handleUpgrade = async (tier: 'go' | 'premium') => {
-    await SubscriptionService.setTier(tier as SubscriptionTier);
-    onUpgrade(tier as SubscriptionTier);
-    onClose();
-    Alert.alert(
-      'Upgrade Successful!',
-      `You are now on the ${tier.toUpperCase()} plan (Dev Simulation). Swipe down to refresh.`
-    );
+  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [pollingTier, setPollingTier] = useState<Exclude<SubscriptionTier, 'free'> | null>(null);
+
+  const pollForActivation = useCallback(async (targetTier: Exclude<SubscriptionTier, 'free'>) => {
+    let attempts = 0;
+    const maxAttempts = 20;
+
+    pollingRef.current = setInterval(async () => {
+      attempts++;
+      try {
+        const plan = await SubscriptionService.getCurrentPlan();
+        if (plan?.plan_id === targetTier && plan?.status === 'active') {
+          if (pollingRef.current) clearInterval(pollingRef.current);
+          pollingRef.current = null;
+          setPollingTier(null);
+          Alert.alert('Payment confirmed', `Your ${targetTier === 'pro' ? 'Pro' : 'Premium'} plan is now active!`);
+          return;
+        }
+      } catch {}
+
+      if (attempts >= maxAttempts) {
+        if (pollingRef.current) clearInterval(pollingRef.current);
+        pollingRef.current = null;
+        setPollingTier(null);
+      }
+    }, 3000);
+  }, []);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && pollingTier) {
+        if (pollingRef.current) clearInterval(pollingRef.current);
+        pollForActivation(pollingTier);
+      }
+    });
+    return () => sub.remove();
+  }, [pollingTier, pollForActivation]);
+
+  const handleUpgrade = async (tier: Exclude<SubscriptionTier, 'free'>) => {
+    try {
+      setStartingCheckout(true);
+      const checkout = await SubscriptionService.createCheckout(tier, selectedPeriod);
+      onClose();
+      setPollingTier(tier);
+      await Linking.openURL(checkout.redirect_url);
+      onUpgrade(currentTier);
+      pollForActivation(tier);
+      Alert.alert(
+        'Complete payment',
+        'After paying, you will be redirected back and your plan activates automatically.'
+      );
+    } catch (error: any) {
+      Alert.alert('Checkout unavailable', error?.message || 'Please try again in a moment.');
+    } finally {
+      setStartingCheckout(false);
+    }
   };
 
   const intervals = [
-    { key: 'daily' as const, label: 'Per Day', suffix: '/day' },
-    { key: 'weekly' as const, label: 'Per Week', suffix: '/wk' },
-    { key: 'monthly' as const, label: 'Per Month', suffix: '/mo' },
+    { key: 'monthly' as const, label: 'Monthly', suffix: '/mo' },
+    { key: 'semester' as const, label: 'Semester', suffix: '/sem' },
   ];
 
   return (
@@ -138,91 +177,44 @@ function PricingModal({
         <View style={s.card}>
           <View style={s.handle} />
           <Text style={s.title}>Choose Your Plan</Text>
-          <Text style={s.subtitle}>Dev Simulation — no real payment required</Text>
+          <Text style={s.subtitle}>Secure Pesapal checkout. Prices are verified on the server.</Text>
 
-          {/* Interval Toggle */}
           <View style={s.intervalRow}>
-            {intervals.map((int) => (
+            {intervals.map((interval) => (
               <TouchableOpacity
-                key={int.key}
-                style={[s.intervalBtn, selectedPlan === int.key && s.intervalBtnActive]}
-                onPress={() => setSelectedPlan(int.key)}
+                key={interval.key}
+                style={[s.intervalBtn, selectedPeriod === interval.key && s.intervalBtnActive]}
+                onPress={() => setSelectedPeriod(interval.key)}
               >
-                <Text style={[s.intervalText, selectedPlan === int.key && s.intervalTextActive]}>
-                  {int.label}
+                <Text style={[s.intervalText, selectedPeriod === interval.key && s.intervalTextActive]}>
+                  {interval.label}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
 
-          {/* Plans */}
           <ScrollView style={s.plansList} showsVerticalScrollIndicator={false}>
-            {/* GO Plan */}
-            {currentTier !== 'go' && (
-              <View style={s.planCard}>
-                <View style={s.planHeader}>
-                  <View>
-                    <Text style={s.planLabel}>GO</Text>
-                    <Text style={s.planPrice}>
-                      {PRICING.go[selectedPlan]} KSH
-                      <Text style={s.planSuffix}>{intervals.find((i) => i.key === selectedPlan)?.suffix}</Text>
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    style={s.upgradeBtn}
-                    onPress={() => handleUpgrade('go')}
-                  >
-                    <Text style={s.upgradeBtnText}>Upgrade</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={s.planFeatures}>
-                  {PRICING.go.features.map((f, i) => (
-                    <View key={i} style={s.featureRow}>
-                      <Text style={s.featureCheck}>✓</Text>
-                      <Text style={s.featureText}>{f}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
+            {currentTier !== 'pro' && (
+              <PlanCard
+                plan="pro"
+                selectedPeriod={selectedPeriod}
+                startingCheckout={startingCheckout}
+                onUpgrade={() => handleUpgrade('pro')}
+              />
             )}
 
-            {/* Premium Plan */}
-            <View style={[s.planCard, s.premiumCard]}>
-              {currentTier === 'go' && (
-                <View style={s.bestBadge}>
-                  <Text style={s.bestBadgeText}>BEST VALUE</Text>
-                </View>
-              )}
-              <View style={s.planHeader}>
-                <View>
-                  <Text style={[s.planLabel, s.premiumLabel]}>Premium</Text>
-                  <Text style={[s.planPrice, s.premiumPrice]}>
-                    {PRICING.premium[selectedPlan]} KSH
-                    <Text style={s.planSuffix}>{intervals.find((i) => i.key === selectedPlan)?.suffix}</Text>
-                  </Text>
-                </View>
-                <TouchableOpacity
-                  style={[s.upgradeBtn, s.premiumBtn]}
-                  onPress={() => handleUpgrade('premium')}
-                >
-                  <Text style={s.upgradeBtnText}>Upgrade</Text>
-                </TouchableOpacity>
-              </View>
-              <View style={s.planFeatures}>
-                {PRICING.premium.features.map((f, i) => (
-                  <View key={i} style={s.featureRow}>
-                    <Text style={[s.featureCheck, s.premiumCheck]}>✓</Text>
-                    <Text style={s.featureText}>{f}</Text>
-                  </View>
-                ))}
-              </View>
-            </View>
+            <PlanCard
+              plan="premium"
+              selectedPeriod={selectedPeriod}
+              startingCheckout={startingCheckout}
+              onUpgrade={() => handleUpgrade('premium')}
+              highlighted
+            />
 
-            {/* Current free features reference */}
             <View style={s.freeRef}>
-              <Text style={s.freeRefTitle}>Free plan includes:</Text>
+              <Text style={s.freeRefTitle}>Free plan includes</Text>
               <Text style={s.freeRefText}>
-                Offline notes, flashcards, study partner chat, card view
+                Local notes, public notes, partner chat, 1 quiz/day, and 2 flashcard runs/day.
               </Text>
             </View>
           </ScrollView>
@@ -236,16 +228,63 @@ function PricingModal({
   );
 }
 
+function PlanCard({
+  plan,
+  selectedPeriod,
+  startingCheckout,
+  highlighted,
+  onUpgrade,
+}: {
+  plan: 'pro' | 'premium';
+  selectedPeriod: BillingPeriod;
+  startingCheckout: boolean;
+  highlighted?: boolean;
+  onUpgrade: () => void;
+}) {
+  const info = PRICING[plan];
+  const suffix = selectedPeriod === 'monthly' ? '/mo' : '/sem';
+
+  return (
+    <View style={[s.planCard, highlighted && s.premiumCard]}>
+      <View style={s.planHeader}>
+        <View>
+          <Text style={[s.planLabel, highlighted && s.premiumLabel]}>{info.label}</Text>
+          <Text style={[s.planPrice, highlighted && s.premiumPrice]}>
+            {info[selectedPeriod]} KSH
+            <Text style={s.planSuffix}>{suffix}</Text>
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={[s.upgradeBtn, highlighted && s.premiumBtn]}
+          disabled={startingCheckout}
+          onPress={onUpgrade}
+        >
+          <Text style={s.upgradeBtnText}>{startingCheckout ? 'Opening...' : 'Upgrade'}</Text>
+        </TouchableOpacity>
+      </View>
+
+      <View style={s.planFeatures}>
+        {info.features.map((feature) => (
+          <View key={feature} style={s.featureRow}>
+            <Text style={[s.featureCheck, highlighted && s.premiumCheck]}>+</Text>
+            <Text style={s.featureText}>{feature}</Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   currentTierCard: { backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#161616', padding: 20, alignItems: 'center', gap: 8 },
-  currentTierIcon: { fontSize: 32 },
+  currentTierIcon: { color: '#fbbf24', fontSize: 12, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase' },
   currentTierTitle: { color: '#ffffff', fontSize: 18, fontWeight: '800' },
-  currentTierSub: { color: '#4a4a4a', fontSize: 12, textAlign: 'center' },
+  currentTierSub: { color: '#8a8a8a', fontSize: 12, textAlign: 'center' },
   upgradePrompt: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: 14, borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)', padding: 16 },
-  upgradeIcon: { fontSize: 24 },
+  upgradeIcon: { color: '#10b981', fontSize: 12, fontWeight: '900', letterSpacing: 1, textTransform: 'uppercase' },
   upgradeTitle: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  upgradeSub: { color: '#4a4a4a', fontSize: 11, marginTop: 2 },
-  upgradeArrow: { color: '#10b981', fontSize: 18, fontWeight: '600' },
+  upgradeSub: { color: '#8a8a8a', fontSize: 11, marginTop: 2 },
+  upgradeArrow: { color: '#10b981', fontSize: 12, fontWeight: '800' },
 });
 
 const s = StyleSheet.create({
@@ -253,34 +292,32 @@ const s = StyleSheet.create({
   card: { backgroundColor: '#0a0a0a', borderTopLeftRadius: 24, borderTopRightRadius: 24, borderWidth: 1, borderColor: '#1b1b1b', borderBottomWidth: 0, padding: 24, paddingBottom: 40, maxHeight: '92%' },
   handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
   title: { fontSize: 24, fontWeight: '900', color: '#ffffff', textAlign: 'center', marginBottom: 4 },
-  subtitle: { fontSize: 12, color: '#4a4a4a', textAlign: 'center', marginBottom: 20 },
+  subtitle: { fontSize: 12, color: '#7a7a7a', textAlign: 'center', marginBottom: 20 },
   intervalRow: { flexDirection: 'row', backgroundColor: '#080808', borderRadius: 12, borderWidth: 1, borderColor: '#1a1a1a', padding: 4, marginBottom: 20 },
   intervalBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
   intervalBtnActive: { backgroundColor: 'rgba(16,185,129,0.15)' },
-  intervalText: { color: '#4a4a4a', fontSize: 12, fontWeight: '700' },
+  intervalText: { color: '#6b7280', fontSize: 12, fontWeight: '700' },
   intervalTextActive: { color: '#10b981' },
   plansList: { flex: 1, marginBottom: 16 },
   planCard: { backgroundColor: '#080808', borderRadius: 18, borderWidth: 1, borderColor: '#1a1a1a', padding: 18, marginBottom: 14 },
   premiumCard: { borderColor: 'rgba(139,92,246,0.3)' },
-  bestBadge: { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6, backgroundColor: 'rgba(139,92,246,0.15)', borderWidth: 1, borderColor: 'rgba(139,92,246,0.3)', marginBottom: 12 },
-  bestBadgeText: { color: '#a78bfa', fontSize: 9, fontWeight: '800', letterSpacing: 1 },
   planHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
   planLabel: { color: '#3b82f6', fontSize: 18, fontWeight: '900', letterSpacing: -0.5 },
   premiumLabel: { color: '#8b5cf6' },
   planPrice: { color: '#ffffff', fontSize: 28, fontWeight: '900', marginTop: 4 },
   premiumPrice: { color: '#c4b5fd' },
-  planSuffix: { color: '#4a4a4a', fontSize: 14, fontWeight: '600' },
+  planSuffix: { color: '#6b7280', fontSize: 14, fontWeight: '600' },
   upgradeBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(59,130,246,0.15)', borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)' },
   premiumBtn: { backgroundColor: 'rgba(139,92,246,0.15)', borderColor: 'rgba(139,92,246,0.3)' },
   upgradeBtnText: { color: '#ffffff', fontSize: 13, fontWeight: '800' },
   planFeatures: { gap: 10 },
   featureRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  featureCheck: { color: '#3b82f6', fontSize: 14, fontWeight: '700', width: 20 },
+  featureCheck: { color: '#3b82f6', fontSize: 14, fontWeight: '900', width: 20 },
   premiumCheck: { color: '#8b5cf6' },
   featureText: { color: '#9ca3af', fontSize: 13, flex: 1 },
   freeRef: { backgroundColor: '#060606', borderRadius: 12, padding: 14, marginTop: 4 },
-  freeRefTitle: { color: '#6b7280', fontSize: 11, fontWeight: '700', marginBottom: 4 },
-  freeRefText: { color: '#4a4a4a', fontSize: 11, lineHeight: 16 },
+  freeRefTitle: { color: '#9ca3af', fontSize: 11, fontWeight: '800', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.6 },
+  freeRefText: { color: '#7a7a7a', fontSize: 11, lineHeight: 16 },
   closeBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', alignItems: 'center' },
-  closeBtnText: { color: '#6b7280', fontSize: 14, fontWeight: '700' },
+  closeBtnText: { color: '#9ca3af', fontSize: 14, fontWeight: '700' },
 });

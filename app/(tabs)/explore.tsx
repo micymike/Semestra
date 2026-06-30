@@ -19,7 +19,7 @@ import { ScreenWrapper } from '@/components/ui';
 type TabKey = 'chat' | 'members';
 
 export default function ExploreScreen() {
-  const { subscriptionTier, user } = useAuth();
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState<TabKey>('chat');
   const [exploreData, setExploreData] = useState<ExploreData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,6 +83,12 @@ export default function ExploreScreen() {
       setExploreData(data);
       if (userData?.full_name) setMyName(userData.full_name);
 
+      let discoveryMembers = data?.classMembers || [];
+      if (discoveryMembers.length === 0) {
+        discoveryMembers = await ExploreService.getAllUsers(user.id);
+        setExploreData((prev) => prev ? { ...prev, classMembers: discoveryMembers } : prev);
+      }
+
       const statusMap: Record<string, 'invite' | 'requested' | 'partner'> = {};
       const requestIdMap: Record<string, string> = {};
       const partnerIds = new Set(partnerships.map((p: any) => p.partnerId));
@@ -102,7 +108,7 @@ export default function ExploreScreen() {
       });
       const pendingOutgoingIds = new Set(pendingOutgoing.map((r: any) => r.toUserId));
       
-      data?.classMembers.forEach((m) => {
+      discoveryMembers.forEach((m) => {
         if (m.id === user.id) return;
         if (partnerIds.has(m.id) || acceptedIds.has(m.id)) statusMap[m.id] = 'partner';
         else if (pendingOutgoingIds.has(m.id)) statusMap[m.id] = 'requested';
@@ -184,11 +190,7 @@ export default function ExploreScreen() {
         <View style={styles.heroCard}>
           <Text style={styles.heroTitle}>Study together, grow together</Text>
           <Text style={styles.heroText}>
-            {subscriptionTier === 'free'
-              ? 'Find partners, chat daily to build streaks, and stay motivated together.'
-              : subscriptionTier === 'go'
-                ? 'Chat, share notes, and collaborate with your study partners.'
-                : 'Full collaboration: chat, notes, live study, and AI-powered tools.'}
+            Find partners, chat daily to build streaks, stay motivated, and collaborate with your study partners.
           </Text>
         </View>
 

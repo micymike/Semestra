@@ -11,7 +11,6 @@ import { InviteCodeService } from '@/lib/invite-code-service';
 import { SemesterArchiveService, SemesterStatus } from '@/lib/semester-archive-service';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
-import { PremiumFeaturesCard } from '@/components/ui/premium-features';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -104,7 +103,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { signOut, user, role: userRole, subscriptionTier, setSubscriptionTier } = useAuth();
+  const { signOut, user, role: userRole } = useAuth();
   const router = useRouter();
   const isGuest = !user;
   
@@ -429,14 +428,8 @@ export default function SettingsScreen() {
                 <View style={s.guestCard}>
                   <Text style={s.guestTitle}>Subscription Plan</Text>
                   <Text style={s.guestSub}>
-                    Current: {subscriptionTier.toUpperCase()} — Dev simulation (no real payment)
+                    Free, Pro, and Premium are now controlled securely by Semestra payments.
                   </Text>
-                  <View style={{ marginTop: 8 }}>
-                    <PremiumFeaturesCard
-                      currentTier={subscriptionTier}
-                      onUpgrade={(tier) => setSubscriptionTier(tier)}
-                    />
-                  </View>
                 </View>
               </Card>
             </FadeIn>
