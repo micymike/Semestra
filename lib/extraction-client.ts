@@ -3,6 +3,7 @@
  * Connects React Native app with NestJS text extraction backend
  */
 
+import { BACKEND_URL } from './api-config';
 import { fileExtractionService, FileProcessingRequest, FileProcessingResponse } from './file-extraction-service';
 
 export interface ExtractionRequest {
@@ -43,7 +44,7 @@ export class ExtractionClient {
   private baseUrl: string;
 
   constructor(baseUrl?: string) {
-    this.baseUrl = baseUrl || process.env.EXPO_PUBLIC_BACKEND_URL || 'http://192.168.1.5:3001';
+    this.baseUrl = baseUrl || BACKEND_URL;
   }
 
   /**

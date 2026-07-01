@@ -1,6 +1,7 @@
+import { BACKEND_URL } from '@/lib/api-config';
 import { supabase } from '@/lib/supabase-client';
 
-const API_BASE = process.env.EXPO_PUBLIC_FILE_EXTRACTION_URL || 'http://localhost:3001';
+const API_BASE = BACKEND_URL;
 
 export interface CloudFlashcard {
   id: string;

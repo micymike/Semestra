@@ -1,9 +1,8 @@
 // R2 File Upload Service for Semestra
 // Handles secure file uploads to Cloudflare R2 through backend API
 
+import { BACKEND_URL } from './api-config';
 import { supabase, SupabaseHelper } from './supabase-client';
-
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 // Common category types for both services
 export type FileCategory = 

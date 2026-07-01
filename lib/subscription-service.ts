@@ -1,3 +1,4 @@
+import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
 
 export type SubscriptionTier = 'free' | 'pro' | 'premium';
@@ -27,7 +28,7 @@ export type FeatureKey =
   | 'live_study_support'
   | 'priority_ai_processing';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3001';
+// BACKEND_URL imported from ./api-config
 
 const TIER_FEATURES: Record<SubscriptionTier, FeatureKey[]> = {
   free: ['local_notes', 'browse_public_notes', 'partner_chat', 'quiz_generator', 'flashcards'],

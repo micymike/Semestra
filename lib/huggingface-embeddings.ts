@@ -1,6 +1,7 @@
+import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
 
-const API_BASE = process.env.EXPO_PUBLIC_BACKEND_URL || process.env.EXPO_PUBLIC_FILE_EXTRACTION_URL || 'http://localhost:3001';
+const API_BASE = BACKEND_URL;
 
 async function authHeaders(): Promise<Record<string, string>> {
   const { data } = await supabase.auth.getSession();

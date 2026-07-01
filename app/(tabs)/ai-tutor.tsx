@@ -1,4 +1,5 @@
 
+import { BACKEND_URL } from "@/lib/api-config";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
 import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
@@ -390,7 +391,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
       setExtractionProgress("standby as we process the document...");
 
-      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || "http://localhost:3001";
+      const backendUrl = BACKEND_URL;
       const extractUrl = `${backendUrl}/file-extraction/extract-text`;
 
       const isDocx = file.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
