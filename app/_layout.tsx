@@ -5,6 +5,7 @@ import { useNotificationHandler } from '@/hooks/use-notification-handler';
 import { DarkTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import * as ExpoSplashScreen from 'expo-splash-screen';
+import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
 
@@ -15,9 +16,33 @@ function AppContent() {
   const { loading, user } = useAuth();
   const [appReady, setAppReady] = useState(false);
   const [showCustomSplash, setShowCustomSplash] = useState(true);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(!__DEV__); // Skip check in dev mode
+
   useNotificationHandler(user);
 
-  // Register for push notifications on login
+  // 1. Handle OTA Updates First (Only in Production)
+  useEffect(() => {
+    if (__DEV__) return; // Do not run update logic in expo go / local development
+
+    async function handleUpdates() {
+      try {
+        const update = await Updates.checkForUpdateAsync();
+        if (update.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          await Updates.reloadAsync();
+          return; // Stop execution here, app is restarting
+        }
+      } catch (error) {
+        // Silently ignore network/fetch failures so app still opens offline
+      } finally {
+        setIsCheckingUpdate(false);
+      }
+    }
+
+    handleUpdates();
+  }, []);
+
+  // 2. Register for push notifications on login
   useEffect(() => {
     if (user?.id) {
       import('@/lib/expo-push-service').then(({ registerAndSaveExpoPushToken }) => {
@@ -26,21 +51,24 @@ function AppContent() {
     }
   }, [user?.id]);
 
+  // 3. Coordinate App Readiness
   useEffect(() => {
-    // Mark app as ready when auth is loaded
-    if (!loading) {
-      ExpoSplashScreen.hideAsync();
+    // Only proceed if auth is done loading AND update checking is finished
+    if (!loading && !isCheckingUpdate) {
+      ExpoSplashScreen.hideAsync().catch(() => {});
       setAppReady(true);
+      
       // Show custom splash for 1.5 seconds, then fade out
       const customSplashTimer = setTimeout(() => {
         setShowCustomSplash(false);
       }, 1500);
+      
       return () => clearTimeout(customSplashTimer);
     }
-  }, [loading]);
+  }, [loading, isCheckingUpdate]);
 
-  // Show custom splash screen while app is loading
-  if (!appReady || showCustomSplash) {
+  // Show custom splash screen while app is loading or checking updates
+  if (isCheckingUpdate || !appReady || showCustomSplash) {
     return <SplashScreen />;
   }
 
@@ -49,7 +77,8 @@ function AppContent() {
       <ThemeProvider value={DarkTheme}>
         <Stack>
           <Stack.Screen name="auth" options={{ headerShown: false }} />
-          <Stack.Screen name="class-management" options={{ headerShown: false }} />
+          <Stack.Screen name="class-creation-screen" options={{ headerShown: false }} />
+          <Stack.Screen name="role-selection-screen" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>
