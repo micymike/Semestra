@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient, AuthResponse } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
@@ -80,20 +80,23 @@ export class SupabaseService {
    * Get current user from auth token
    */
   async getCurrentUser(authHeader: string): Promise<any> {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      throw new UnauthorizedException('Missing or invalid authorization header');
+    }
+
     try {
-      // Extract token from Bearer header
       const token = authHeader.replace('Bearer ', '');
-      
       const { data: { user }, error } = await this.supabase.auth.getUser(token);
-      
+
       if (error || !user) {
-        throw new Error('Invalid authentication token');
+        throw new UnauthorizedException('Invalid authentication token');
       }
-      
+
       return user;
     } catch (error) {
+      if (error instanceof UnauthorizedException) throw error;
       this.logger.error('Failed to get current user', error);
-      throw error;
+      throw new UnauthorizedException('Authentication failed');
     }
   }
 

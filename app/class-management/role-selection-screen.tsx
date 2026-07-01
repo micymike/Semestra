@@ -10,6 +10,7 @@ import {
   Dimensions,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -191,10 +192,15 @@ export default function RoleSelectionScreen() {
     <SafeAreaView style={styles.container}>
       <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
           style={styles.keyboardAvoid}
         >
-          <View style={styles.content}>
+          <ScrollView
+            contentContainerStyle={styles.content}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
 
             {/* Header */}
             <View style={styles.header}>
@@ -347,7 +353,7 @@ export default function RoleSelectionScreen() {
               customMessage={`Hi Semestra Admin, I need help with Semestra. I want to join as a ${isStudent ? 'student' : 'class representative'} and I’m not blocked by a class rep. My email is ${user?.email || 'N/A'}. Can you please assist me?`}
             />
 
-          </View>
+          </ScrollView>
         </KeyboardAvoidingView>
       </LinearGradient>
     </SafeAreaView>
@@ -366,10 +372,10 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: 24,
     paddingTop: 48,
-    paddingBottom: 32,
+    paddingBottom: 56,
     gap: 28,
   },
 

@@ -3,6 +3,7 @@ import { QuizGeneratorService, Quiz, QuizQuestion, QuizAttempt } from '@/lib/qui
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import * as DocumentPicker from 'expo-document-picker';
 import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -28,6 +29,115 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
     Animated.timing(opacity, { toValue: 1, duration: 400, delay, useNativeDriver: true }).start();
   }, []);
   return <Animated.View style={{ opacity }}>{children}</Animated.View>;
+}
+
+function isAiAccessError(message: string): boolean {
+  const text = message.trim().toLowerCase();
+  return (
+    text.startsWith('not authenticated') ||
+    text.startsWith('upgrade your semestra plan') ||
+    text.startsWith('upgrade needed') ||
+    text.startsWith('you have reached') ||
+    text.startsWith("you've reached") ||
+    text.startsWith('forbidden') ||
+    text.startsWith('free includes') ||
+    text.includes('daily limit')
+  );
+}
+
+function buildExamReadyQuizPrompt(content: string, mode: 'mcq' | 'written'): string {
+  const isMcq = mode === 'mcq';
+  return `You are a senior university lecturer, examiner, and instructional designer.
+
+Your task is to create high-quality exam revision quiz questions from lecture notes.
+
+Your goal is NOT to summarize the notes.
+
+Your goal is to identify concepts most likely to appear in university CATs and final examinations.
+
+Generate exactly 20 exam-style questions in ${isMcq ? 'MULTIPLE CHOICE' : 'WRITTEN ANSWER'} format.
+
+Question Rules:
+
+1. Extract ONLY important examinable concepts.
+
+2. Prioritize:
+- Frequently tested concepts
+- Definitions
+- Principles
+- Laws
+- Processes
+- Algorithms
+- Formulas
+- Classifications
+- Comparisons
+- Advantages/Disadvantages
+- Causes/Effects
+- Applications
+
+3. Use Bloom's Taxonomy distribution:
+- 20% Remember
+- 30% Understand
+- 30% Apply
+- 20% Analyze
+
+4. Include variety:
+- Define...
+- Explain why...
+- Explain how...
+- What happens if...
+- Compare...
+- Differentiate...
+- Give one application...
+- Why is ... important?
+- Which principle applies...
+- Scenario-based questions
+
+5. At least 40% of questions must require reasoning instead of simple memorization.
+
+6. Avoid duplicate concepts.
+
+7. Avoid asking about trivial facts.
+
+8. Ignore references, table of contents, headers, footers, page numbers, copyright text, lecturer names, university names, and repeated text.
+
+9. Questions must be clear, exam-focused, and written like university CAT/final exam questions.
+
+10. Model answers must be complete enough that a student understands the concept without reading the original notes.
+
+11. If formulas exist, test conceptual understanding and application, not only memorization.
+
+Bad:
+"What is Newton's Second Law?"
+
+Better:
+"Why does doubling force increase acceleration?"
+
+12. If diagrams are described, ask what the diagram demonstrates or how to interpret it.
+
+13. Make every question useful for passing a university examination.
+
+Output format: separate each question with "---".
+
+SECTION: A|B|C
+TYPE: ${isMcq ? 'multiple_choice' : 'short_answer|essay'}
+MARKS: [number]
+Q: [question text]
+Hint: [brief hint to guide the student]${isMcq ? `
+A) [option]
+B) [option]
+C) [option]
+D) [option]` : ''}
+Model: [model answer]
+
+Section guide:
+- Section A: Remember/Understand questions, 2-4 marks each.
+- Section B: Apply questions, 5-8 marks each.
+- Section C: Analyze questions, 10-15 marks each.
+
+Lecture Notes:
+
+${content.substring(0, 12000)}`;
 }
 
 export function QuizStudio({ isGuest, subscriptionTier }: SectionProps) {
@@ -61,6 +171,33 @@ export function QuizStudio({ isGuest, subscriptionTier }: SectionProps) {
     setQuizzes(q);
     const a = await QuizGeneratorService.getAttempts();
     setAttempts(a);
+  };
+
+  const promptGuestSignIn = () => {
+    Alert.alert(
+      'Unlock exam practice',
+      'AI quiz generation starts after login so Semestra can save your quizzes, track attempts, and manage your daily AI credits fairly.',
+      [
+        { text: 'Keep browsing', style: 'cancel' },
+        { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+      ],
+    );
+  };
+
+  const requireAuthForQuiz = () => {
+    if (isGuest) {
+      promptGuestSignIn();
+      return false;
+    }
+    return true;
+  };
+
+  const openCreateModal = () => {
+    if (!requireAuthForQuiz()) return;
+    setCreateModal(true);
+    setSelectedFile(null);
+    setNoteContent('');
+    setQuizMode('mcq');
   };
 
   const handlePickFile = async () => {
@@ -102,6 +239,7 @@ export function QuizStudio({ isGuest, subscriptionTier }: SectionProps) {
   };
 
   const handleGenerate = async () => {
+    if (!requireAuthForQuiz()) return;
     if (!quizTitle.trim()) {
       Alert.alert('Error', 'Please enter a quiz title.');
       return;
@@ -171,10 +309,10 @@ Model: [model answer]
 - Section B: Structured questions (5-8 marks each, medium/hard)
 - Section C: Long essay / problem-solving questions (10-15 marks each, hard)`;
 
-      const response = await queryVaultAI(prompt, ctx, [], 'quiz-gen', {
+      const response = await queryVaultAI(buildExamReadyQuizPrompt(content, quizMode), ctx, [], 'quiz-gen', {
         action: 'quiz_generator',
       });
-      if (/not authenticated|upgrade|limit|subscription|forbidden/i.test(response)) {
+      if (isAiAccessError(response)) {
         throw new Error(response);
       }
       console.log('[QuizStudio] AI raw response:', response.substring(0, 2000));
@@ -225,7 +363,7 @@ Model: [model answer]
       Alert.alert('Quiz Created', `"${quiz.title}" with ${quiz.questions.length} AI-generated questions.`);
     } catch (e) {
       console.error('[QuizStudio] Generate failed:', e);
-      if (e instanceof Error && /upgrade|limit|subscription|forbidden/i.test(e.message)) {
+      if (e instanceof Error && isAiAccessError(e.message)) {
         Alert.alert('Upgrade needed', e.message);
         return;
       }
@@ -426,6 +564,11 @@ Model: [model answer]
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>PRO & PREMIUM FEATURE</Text>
           </View>
+          {isGuest && (
+            <TouchableOpacity style={styles.emptyBtn} onPress={promptGuestSignIn}>
+              <Text style={styles.emptyBtnText}>Sign in to generate quizzes</Text>
+            </TouchableOpacity>
+          )}
         </View>
       )}
 
@@ -435,7 +578,7 @@ Model: [model answer]
             <Text style={styles.headerTitle}>Quiz Generator</Text>
             <Text style={styles.headerSub}>{quizzes.length} quizzes created</Text>
           </View>
-          <TouchableOpacity style={styles.createBtn} onPress={() => { setCreateModal(true); setSelectedFile(null); setNoteContent(''); setQuizMode('mcq'); }}>
+          <TouchableOpacity style={styles.createBtn} onPress={openCreateModal}>
             <Text style={styles.createBtnText}>+ Generate</Text>
           </TouchableOpacity>
         </View>
@@ -452,7 +595,7 @@ Model: [model answer]
                 : 'Upgrade to Pro or Premium to generate AI quizzes'}
             </Text>
             {canGenerate && (
-              <TouchableOpacity style={styles.emptyBtn} onPress={() => setCreateModal(true)}>
+              <TouchableOpacity style={styles.emptyBtn} onPress={openCreateModal}>
                 <Text style={styles.emptyBtnText}>Generate your first quiz</Text>
               </TouchableOpacity>
             )}

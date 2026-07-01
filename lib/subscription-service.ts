@@ -143,7 +143,7 @@ export const SubscriptionService = {
 
   async setTier(_tier: SubscriptionTier): Promise<void> {
     // Paid access is intentionally not writable from the device anymore.
-    // Use createCheckout(), then wait for Pesapal IPN to activate the plan.
+    // Use createCheckout(); the callback + reconciliation activate the plan.
   },
 
   async clearTier(): Promise<void> {

@@ -17,6 +17,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { enhancedAIContext } from "../../lib/enhanced-ai-context.service";
 
 interface AITutorModalProps {
@@ -30,6 +31,28 @@ interface AITutorModalProps {
 }
 
 type Message = { role: "user" | "ai"; content: string; timestamp: Date };
+
+function buildGuestTutorResponse(content: string) {
+  const question = content.toLowerCase();
+
+  if (/\b(price|plan|premium|pro|go|pay|subscription|cost)\b/.test(question)) {
+    return "Semestra has Free, Pro, and Premium plans. Free lets you browse, chat, and use limited study AI. Pro adds cloud sync, sharing, unlimited quizzes/flashcards, transcription, Pomodoro, card view, bookmark tags, and Google Meet sessions. Premium adds mock exams, exam prediction, AI marking, weak-topic analysis, revision plans, blackboard tools, live study support, and priority AI.";
+  }
+
+  if (/\b(class|code|representative|rep|join|create)\b/.test(question)) {
+    return "You do not need a class to use Semestra. After signing in, open Class Management only if you want to join a class with a code or create/manage a class. Study Hub and Social can work without class setup.";
+  }
+
+  if (/\b(note|pdf|docx|upload|organize)\b/.test(question)) {
+    return "In Study Hub, notes are file-first: upload PDFs or DOCX files from your device. Free users can organize locally on the phone. Pro and Premium users can use cloud sync and sharing.";
+  }
+
+  if (/\b(quiz|flashcard|exam|revise|study)\b/.test(question)) {
+    return "For revision, focus on examinable ideas: definitions, formulas, comparisons, applications, and scenario questions. A strong routine is: read one section, create flashcards, attempt exam-style questions, mark weak areas, then revise those weak topics again.";
+  }
+
+  return "I can help you understand how Semestra works and give study guidance in guest mode. For full AI answers using your notes, files, class context, and chat history, sign in and use the AI Tutor inside the app.";
+}
 
 function TypingDots() {
   const dot1 = useRef(new Animated.Value(0.3)).current;
@@ -92,6 +115,7 @@ export function AITutorModal({
   const [quickPrompts, setQuickPrompts] = useState<any[]>([]);
   const scrollRef = useRef<ScrollView>(null);
   const slideAnim = useRef(new Animated.Value(300)).current;
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (isVisible) {
@@ -198,7 +222,13 @@ export function AITutorModal({
       // Use enhanced AI context with semantic search
       let extraContext = {};
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) throw new Error("User not authenticated");
+      if (!user) {
+        setMessages((prev) => [
+          ...prev,
+          { role: "ai", content: buildGuestTutorResponse(content), timestamp: new Date() },
+        ]);
+        return;
+      }
       const tutorContext = await buildAITutorContext(user.id, content, unitId);
 
       // Check for @ mentions and fetch embedded file content
@@ -302,6 +332,7 @@ export function AITutorModal({
       animationType="none"
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
@@ -350,9 +381,9 @@ export function AITutorModal({
             <View style={styles.headerDivider} />
 
             <KeyboardAvoidingView
-              behavior={Platform.OS === "ios" ? "padding" : "height"}
+              behavior="padding"
               style={styles.body}
-              keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
+              keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
             >
               <ScrollView
                 ref={scrollRef}
@@ -462,7 +493,7 @@ export function AITutorModal({
                 </ScrollView>
               )}
 
-              <View style={styles.inputRow}>
+              <View style={[styles.inputRow, { paddingBottom: Math.max(insets.bottom, 12) }]}>
                 <TextInput
                   style={styles.input}
                   placeholder={

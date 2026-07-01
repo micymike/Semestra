@@ -33,9 +33,11 @@ export class PesapalService {
 
   private getBaseUrl(): string {
     const env = (this.config.get<string>('PESAPAL_ENV') || 'sandbox').toLowerCase();
-    return env === 'live' || env === 'production'
+    const url = env === 'live' || env === 'production'
       ? 'https://pay.pesapal.com/v3/api'
       : 'https://cybqa.pesapal.com/pesapalv3/api';
+    this.logger.log(`Pesapal env=${env} baseUrl=${url}`);
+    return url;
   }
 
   private getCurrency(): string {
@@ -55,9 +57,13 @@ export class PesapalService {
 
     const consumer_key = this.requireConfig('PESAPAL_CONSUMER_KEY');
     const consumer_secret = this.requireConfig('PESAPAL_CONSUMER_SECRET');
-    const { data } = await this.client.post('/Auth/RequestToken', { consumer_key, consumer_secret });
+    const res = await this.client.post('/Auth/RequestToken', { consumer_key, consumer_secret });
+    const data = res.data;
 
-    if (!data?.token) throw new InternalServerErrorException('Pesapal did not return an auth token');
+    if (!data?.token) {
+      this.logger.error(`Pesapal token response: status=${res.status} data=${JSON.stringify(data)}`);
+      throw new InternalServerErrorException(`Pesapal did not return an auth token: ${data?.message || data?.error || 'unknown'}`);
+    }
 
     const expiryMinutes = Number(data.expiryDate ? 4 : data.expires_in || 4);
     this.tokenCache = {
@@ -81,7 +87,12 @@ export class PesapalService {
       return configuredIpnId;
     }
 
-    const url = this.requireConfig('PESAPAL_IPN_URL');
+    const url = this.config.get<string>('PESAPAL_IPN_URL') || this.config.get<string>('PESAPAL_CALLBACK_URL');
+    if (!url) {
+      throw new InternalServerErrorException('Either PESAPAL_IPN_URL or PESAPAL_CALLBACK_URL must be configured for IPN registration');
+    }
+    this.logger.log(`Registering IPN at ${url}`);
+
     const { data } = await this.client.post(
       '/URLSetup/RegisterIPN',
       { url, ipn_notification_type: 'POST' },
@@ -106,19 +117,20 @@ export class PesapalService {
     const callbackUrl = this.requireConfig('PESAPAL_CALLBACK_URL');
     const description = `Semestra ${input.planId.toUpperCase()} ${input.billingPeriod} subscription`;
 
-    const payload = {
+    const payload: Record<string, any> = {
       id: input.merchantReference,
       currency: this.getCurrency(),
       amount,
       description,
       callback_url: callbackUrl,
-      notification_id: notificationId,
       billing_address: {
         email_address: input.userEmail || undefined,
         phone_number: input.userPhone || undefined,
         country_code: 'KE',
       },
     };
+
+    if (notificationId) payload.notification_id = notificationId;
 
     const { data } = await this.client.post('/Transactions/SubmitOrderRequest', payload, {
       headers: await this.authedHeaders(),

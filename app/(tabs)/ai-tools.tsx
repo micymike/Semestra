@@ -5,6 +5,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import {
+  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -45,6 +46,21 @@ export default function StudyHubScreen() {
   const isGuest = !user;
   const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
 
+  const requireAuthForStudyTool = (section: SectionKey) => {
+    if (!isGuest || section === 'organizer') {
+      setActiveSection(section);
+      return;
+    }
+    Alert.alert(
+      'Save your study magic',
+      'Quiz and flashcard generation needs an account so Semestra can protect your AI credits, keep your progress, and bring your decks back when you return.',
+      [
+        { text: 'Keep browsing', style: 'cancel' },
+        { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+      ],
+    );
+  };
+
   const renderSection = () => {
     switch (activeSection) {
       case 'organizer':
@@ -81,7 +97,7 @@ export default function StudyHubScreen() {
             <TouchableOpacity
               key={section.key}
               style={[styles.tab, active && styles.tabActive]}
-              onPress={() => setActiveSection(section.key)}
+              onPress={() => requireAuthForStudyTool(section.key)}
               activeOpacity={0.8}
             >
               <Text style={styles.tabIcon}>{section.icon}</Text>

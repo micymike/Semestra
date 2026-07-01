@@ -14,7 +14,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
+import { Alert, AppState, Linking, Platform } from 'react-native';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
 import { SubscriptionService, SubscriptionTier } from '@/lib/subscription-service';
@@ -591,6 +591,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!insertError) {
           insertSuccess = true;
           console.log('[Auth] User created successfully during signup:', data.user.email);
+
+          // Attempt to start premium trial silently (backend handles eligibility)
+          setTimeout(() => {
+            SubscriptionService.startPremiumTrial().catch(() => {});
+          }, 2000);
         } else {
           insertAttempts++;
           console.error(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
@@ -781,6 +786,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(loadingTimeout);
     };
   }, [handleAuthChange, loading]);
+
+  // Refresh subscription tier when app comes to foreground
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        SubscriptionService.getTier().then((tier) => {
+          if (mountedRef.current) safeSetState(setSubscriptionTierState, tier);
+        }).catch(() => {});
+      }
+    });
+    return () => sub.remove();
+  }, [safeSetState]);
 
   // Handle deep links
   useEffect(() => {

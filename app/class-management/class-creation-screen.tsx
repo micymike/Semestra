@@ -2,6 +2,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { AcademicConfigService, Course } from '@/lib/academic-config-service';
 import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 
@@ -49,6 +50,7 @@ export default function ClassCreationScreen() {
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   
   // Class details
+  const [classRepAccessCode, setClassRepAccessCode] = useState('');
   const [intakeYear, setIntakeYear] = useState(new Date().getFullYear().toString());
   const [intakeMonth, setIntakeMonth] = useState('September');
   const [currentYear, setCurrentYear] = useState(1);
@@ -124,6 +126,55 @@ export default function ClassCreationScreen() {
     }
   };
 
+  const validateClassRepAccessCode = async () => {
+    const code = classRepAccessCode.trim().toUpperCase();
+    if (!code) {
+      throw new Error('Please enter the admin class creation code.');
+    }
+
+    const { data: invite, error } = await supabase
+      .from('invite_codes')
+      .select('id, code, is_class_rep, is_active, expires_at, uses_count, max_uses')
+      .eq('code', code)
+      .eq('is_active', true)
+      .maybeSingle();
+
+    if (error || !invite) {
+      throw new Error('Invalid admin code. Please request a class creation code from the administrator.');
+    }
+
+    if (!(invite as any).is_class_rep) {
+      throw new Error('This code is for joining a class, not creating one. Please request a class rep code from the administrator.');
+    }
+
+    const expiresAt = (invite as any).expires_at;
+    if (expiresAt && new Date(expiresAt) < new Date()) {
+      throw new Error('This admin code has expired. Please request a new code from the administrator.');
+    }
+
+    const usesCount = Number((invite as any).uses_count || 0);
+    const maxUses = Number((invite as any).max_uses || 0);
+    if (maxUses > 0 && usesCount >= maxUses) {
+      throw new Error('This admin code has already been used the maximum number of times.');
+    }
+
+    return { id: (invite as any).id, usesCount };
+  };
+
+  const requestClassRepCode = () => {
+    const message = encodeURIComponent(
+      `Hi Semestra Admin, I need a class representative invite code so I can create and manage a class. My email is ${user?.email || 'N/A'}. Can you please provide me with a code?`
+    );
+    const whatsappUrl = `https://wa.me/254703222614?text=${message}`;
+    Linking.openURL(whatsappUrl).catch((error) => {
+      console.error('Failed to open WhatsApp:', error);
+      Alert.alert(
+        'Contact Semestra Admin',
+        'Please message +254703222614 on WhatsApp and request a class representative invite code.'
+      );
+    });
+  };
+
   const handleCreateClass = async () => {
     if (!selectedCourse) {
       Alert.alert('Error', 'Please select a course');
@@ -132,6 +183,8 @@ export default function ClassCreationScreen() {
 
     setSubmitting(true);
     try {
+      const classRepInvite = await validateClassRepAccessCode();
+
       // 0. Update user role in users table to class_rep if not already
       // This is often required for RLS on administrative tables like invite_codes
       await supabase
@@ -421,6 +474,11 @@ export default function ClassCreationScreen() {
         is_archived: false,
       });
 
+      await supabase
+        .from('invite_codes')
+        .update({ uses_count: classRepInvite.usesCount + 1 })
+        .eq('id', classRepInvite.id);
+
       setStep('success');
     } catch (error: any) {
       console.error('Error creating class:', error);
@@ -549,17 +607,45 @@ export default function ClassCreationScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
-        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.keyboardAvoid}>
+        <KeyboardAvoidingView
+          behavior="padding"
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
+          style={styles.keyboardAvoid}
+        >
           
           {step === 'details' && (
-            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              contentContainerStyle={styles.scrollContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
               <View style={styles.header}>
                 <Text style={styles.title}>Create Your Class</Text>
-                <Text style={styles.subtitle}>Set up the academic structure for your cohort</Text>
+                <Text style={styles.subtitle}>Admin approval is required before creating a class</Text>
               </View>
 
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>1. SELECT COURSE</Text>
+                <Text style={styles.sectionTitle}>1. ADMIN CLASS CREATION CODE</Text>
+                <View style={styles.accessCodeCard}>
+                  <Text style={styles.accessCodeText}>
+                    Class creation is protected. Enter the class-rep code issued by the Semestra administrator before setting up a cohort.
+                  </Text>
+                  <TextInput
+                    style={styles.input}
+                    value={classRepAccessCode}
+                    onChangeText={(value) => setClassRepAccessCode(value.toUpperCase())}
+                    autoCapitalize="characters"
+                    placeholder="Enter admin code"
+                    placeholderTextColor="#4a4a4a"
+                  />
+                  <TouchableOpacity style={styles.requestCodeButton} onPress={requestClassRepCode}>
+                    <Text style={styles.requestCodeButtonText}>Request invite code on WhatsApp</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+
+              <View style={styles.section}>
+                <Text style={styles.sectionTitle}>2. SELECT COURSE</Text>
                 <View style={styles.courseGrid}>
                   {courses.map((course) => (
                     <TouchableOpacity
@@ -579,7 +665,7 @@ export default function ClassCreationScreen() {
 
               {selectedCourse && (
                 <View style={styles.section}>
-                  <Text style={styles.sectionTitle}>2. CLASS DETAILS</Text>
+                  <Text style={styles.sectionTitle}>3. CLASS DETAILS</Text>
                   
                   <View style={styles.inputGroup}>
                     <Text style={styles.label}>INTAKE YEAR</Text>
@@ -689,7 +775,11 @@ export default function ClassCreationScreen() {
           )}
 
           {step === 'units' && (
-            <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+            <ScrollView
+              contentContainerStyle={styles.scrollContent}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+            >
               <View style={styles.header}>
                 <Text style={styles.title}>Add Subjects</Text>
                 <Text style={styles.subtitle}>Create units for each subject/topic in this semester</Text>
@@ -781,7 +871,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 24,
     paddingTop: 40,
-    paddingBottom: 40,
+    paddingBottom: 72,
   },
   header: {
     marginBottom: 32,
@@ -808,6 +898,33 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     letterSpacing: 2,
     marginBottom: 16,
+  },
+  accessCodeCard: {
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    borderRadius: 14,
+    padding: 14,
+    gap: 12,
+  },
+  accessCodeText: {
+    color: '#9ca3af',
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  requestCodeButton: {
+    backgroundColor: '#25D366',
+    borderRadius: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#128C7E',
+  },
+  requestCodeButtonText: {
+    color: '#ffffff',
+    fontSize: 13,
+    fontWeight: '800',
   },
   courseGrid: {
     flexDirection: 'row',

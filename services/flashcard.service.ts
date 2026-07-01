@@ -48,7 +48,7 @@ The array must follow this exact schema:
 [{"question":"string","answer":"string"}]
 
 Rules:
-- Generate exactly 10 flashcards.
+
 - Questions must be exam-style and vary in type:
   • Definitions (basic recall)
   • Conceptual understanding (why/how)
