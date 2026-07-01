@@ -276,7 +276,7 @@ export default function LoginScreen() {
           {/* ── Invite Code ── */}
           {mode === 'invite-code' && (
             <div style={styles.form}>
-              <div style={{ ...typography.caption, marginBottom: 8 }}>Enter the invite code from your class representative.</div>
+              <div style={{ ...typography.caption, marginBottom: 8 }}>Enter the invite code from your class representative</div>
               <div style={styles.inputGroup}>
                 <div style={styles.inputLabel}>INVITE CODE</div>
                 <div style={styles.inputWrap}>
