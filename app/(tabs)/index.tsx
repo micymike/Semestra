@@ -25,6 +25,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
+import { PremiumFeaturesCard } from '@/components/ui/premium-features';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { extractDocumentContext, queryVaultAI } from '@/lib/vault-ai-service-streaming';
 
@@ -1710,6 +1711,14 @@ Separate each question with a blank line.`;
               ))}
             </View>
           </FadeInView>
+
+          {!isGuest && subscriptionTier === 'free' && (
+            <FadeInView delay={150}>
+              <PremiumFeaturesCard
+                currentTier={subscriptionTier}
+              />
+            </FadeInView>
+          )}
 
           <FadeInView delay={180}>
             {selectedCourse ? (

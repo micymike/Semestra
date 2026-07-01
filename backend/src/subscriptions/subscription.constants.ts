@@ -54,7 +54,7 @@ export const PLAN_CATALOG: Record<PlanId, PlanDefinition> = {
     id: 'pro',
     label: 'Pro',
     description: 'Cloud study workflow for active learners and study partners.',
-    prices: { monthly: 250, semester: 800 },
+    prices: { monthly: 200, semester: 800 },
     features: [
       'local_notes',
       'browse_public_notes',

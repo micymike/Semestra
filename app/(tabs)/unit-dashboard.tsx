@@ -1,5 +1,6 @@
 import { UnitBulletinTab } from "@/components/tabs/unit-bulletin-tab";
 import { VaultTab } from "@/components/tabs/vault-tab";
+import { AITutorModal } from "@/components/ai/ai-tutor-modal";
 import { useAuth } from "@/contexts/auth-context";
 import { ArchiveMode, ArchiveModeService } from "@/lib/archive-mode-service";
 import { PushNotificationService } from "@/lib/push-notification-service";
@@ -261,7 +262,9 @@ function useUserUnits(viewingPeriodId: string | null = null) {
       if (timeout) clearTimeout(timeout);
       if (infoError) throw infoError;
       if (!info) {
-        setError("No academic info found. Please complete onboarding.");
+        setAcademicInfo(null);
+        setUnits([]);
+        setError(null);
         setLoading(false);
         return;
       }
@@ -459,6 +462,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const router = useRouter();
   const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
+  const [showAITutor, setShowAITutor] = useState(false);
   const [archiveMode, setArchiveMode] = useState<ArchiveMode | null>(null);
   const viewingPeriodId = archiveMode?.periodId || null;
   const { units, academicInfo, loading, error, refresh } = useUserUnits(viewingPeriodId);
@@ -482,30 +486,17 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     refresh();
   };
 
-  useEffect(() => {
-    if (!authLoading && user && !isEnrolled && role !== "admin") {
-      router.replace("/auth");
-    }
-  }, [authLoading, user, isEnrolled, role]);
-
   const { isClassRep } = useIsClassRep(academicInfo?.courseId);
 
-  useEffect(() => {
-    if (!loading && !academicInfo && isClassRep && user) {
-      Alert.alert(
-        "Course Required",
-        "As a Class Representative, you need to create a course first. Please complete the onboarding process.",
-        [
-          {
-            text: "Go to Onboarding",
-            onPress: () => { console.log("Navigate to onboarding"); },
-          },
-        ]
-      );
-    }
-  }, [loading, academicInfo, isClassRep, user]);
-
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [, setShowAddModal] = useState(false);
+  const [, setShowPeriodModal] = useState(false);
+  const [newUnitName, setNewUnitName] = useState("");
+  const [newUnitCode, setNewUnitCode] = useState("");
+  const [, setIsSubmitting] = useState(false);
+  const [intakeYear] = useState(new Date().getFullYear());
+  const [intakeMonth] = useState("September");
+  const [currentYear] = useState(academicInfo?.currentYear ?? 1);
+  const [currentSemester] = useState("First Semester");
 
   // Period label: "SEMESTER 1 · YEAR 2" style
   const periodLabel = academicInfo?.periodName
@@ -900,15 +891,23 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 </Text>
               </View>
 
-              {/* Archive exit badge */}
-              {viewingPeriodId && (
+              <View style={styles.headerActions}>
                 <TouchableOpacity
-                  style={styles.archiveBadge}
-                  onPress={exitArchiveMode}
+                  style={styles.aiTutorHeaderBtn}
+                  onPress={() => setShowAITutor(true)}
+                  activeOpacity={0.8}
                 >
-                  <Text style={styles.archiveBadgeText}>EXIT ARCHIVE X</Text>
+                  <Text style={styles.aiTutorHeaderText}>AI TUTOR</Text>
                 </TouchableOpacity>
-              )}
+                {viewingPeriodId && (
+                  <TouchableOpacity
+                    style={styles.archiveBadge}
+                    onPress={exitArchiveMode}
+                  >
+                    <Text style={styles.archiveBadgeText}>EXIT ARCHIVE X</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
 
             {/* Gradient divider */}
@@ -930,6 +929,39 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             <View style={styles.centered}>
               <ActivityIndicator color="#10b981" />
             </View>
+          ) : !academicInfo ? (
+            <FadeIn delay={100} style={styles.classAccessWrap}>
+              <View style={styles.classAccessCard}>
+                <Text style={styles.classAccessKicker}>OPTIONAL CLASS SETUP</Text>
+                <Text style={styles.classAccessTitle}>Connect your class when you need it</Text>
+                <Text style={styles.classAccessText}>
+                  You can keep using Study Hub, Social, and Account without a class. If your lecturer or class rep gave you a code, connect it here to unlock class units, announcements, and shared materials.
+                </Text>
+                <View style={styles.classAccessActions}>
+                  <TouchableOpacity
+                    style={styles.classAccessPrimary}
+                    onPress={() => router.push("/class-management/role-selection-screen")}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.classAccessPrimaryText}>Join with class code</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.classAccessSecondary}
+                    onPress={() => router.push("/class-management/class-creation-screen")}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.classAccessSecondaryText}>Create a class</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.classAccessSecondary}
+                    onPress={refresh}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.classAccessSecondaryText}>Refresh status</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </FadeIn>
           ) : error ? (
             <View style={styles.centered}>
               <Text style={styles.errorText}>{error}</Text>
@@ -992,22 +1024,6 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             </FadeIn>
           )}
           
-          {/* Retry button - only show when no academic info and no units */}
-          {!academicInfo && units.length === 0 && (
-            <View style={styles.centered}>
-              <Text style={styles.errorText}>No Course Linked</Text>
-              <Text style={styles.errorSubtext}>
-                Please complete your profile setup to access course materials.
-              </Text>
-              <TouchableOpacity style={styles.retryBtn} onPress={() => {
-                console.log('[UnitDashboard] Manual retry triggered');
-                refresh();
-              }}>
-                <Text style={styles.retryText}>RETRY</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
           <View style={{ height: 100 }} />
         </ScrollView>
       </LinearGradient>
@@ -1022,6 +1038,12 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           <Text style={styles.fabIcon}>+</Text>
         </TouchableOpacity>
       )}
+      <AITutorModal
+        isVisible={showAITutor}
+        onClose={() => setShowAITutor(false)}
+        unitName={academicInfo?.courseName || "Class Management"}
+        unitId={selectedUnit || undefined}
+      />
     </SafeAreaView>
   );
 }
@@ -1029,6 +1051,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 // ─── Unit detail screen ────────────────────────────────────────────────────────
 
 function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
+  const [showAITutor, setShowAITutor] = useState(false);
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.grid} pointerEvents="none">
@@ -1052,6 +1076,13 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         </FadeIn>
 
         <Text style={styles.dashUnitName}>{unit.name}</Text>
+        <TouchableOpacity
+          style={[styles.aiTutorHeaderBtn, styles.dashTutorBtn]}
+          onPress={() => setShowAITutor(true)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.aiTutorHeaderText}>AI TUTOR</Text>
+        </TouchableOpacity>
         <View style={styles.dashDivider} />
         <Text style={styles.dashSubLabel}>Unit Channel</Text>
 
@@ -1077,6 +1108,12 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
           <Tab.Screen name="Vault" children={() => <VaultTab unitId={unit.id} readOnly={!!unit.isArchived} />} />
         </Tab.Navigator>
       </LinearGradient>
+      <AITutorModal
+        isVisible={showAITutor}
+        onClose={() => setShowAITutor(false)}
+        unitName={unit.name}
+        unitId={unit.id}
+      />
     </SafeAreaView>
   );
 }
@@ -1108,6 +1145,26 @@ const styles = StyleSheet.create({
   // ── Header
   header: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 4 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  headerActions: { alignItems: "flex-end", gap: 8 },
+  aiTutorHeaderBtn: {
+    borderWidth: 0.5,
+    borderColor: "rgba(16,185,129,0.35)",
+    backgroundColor: "rgba(16,185,129,0.08)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  aiTutorHeaderText: {
+    color: "#10b981",
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+  },
+  dashTutorBtn: {
+    alignSelf: "center",
+    marginTop: 10,
+    marginBottom: 4,
+  },
 
   // Period chip — small bordered pill
   periodChip: {
@@ -1157,6 +1214,59 @@ const styles = StyleSheet.create({
   emptyIcon: { fontSize: 36, color: "#2a2a2a", marginBottom: 14 },
   emptyTitle: { fontSize: 16, fontWeight: "600", color: "#ffffff", marginBottom: 8 },
   emptyText: { color: "#404040", textAlign: "center", fontSize: 13, lineHeight: 20 },
+  classAccessWrap: { paddingHorizontal: 24, paddingTop: 24 },
+  classAccessCard: {
+    borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.24)",
+    backgroundColor: "rgba(16,185,129,0.06)",
+    borderRadius: 18,
+    padding: 20,
+  },
+  classAccessKicker: {
+    color: "#10b981",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+    marginBottom: 10,
+  },
+  classAccessTitle: {
+    color: "#ffffff",
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: -0.6,
+    marginBottom: 10,
+  },
+  classAccessText: {
+    color: "#9ca3af",
+    fontSize: 13,
+    lineHeight: 20,
+    marginBottom: 18,
+  },
+  classAccessActions: { gap: 10 },
+  classAccessPrimary: {
+    backgroundColor: "#10b981",
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  classAccessPrimaryText: {
+    color: "#03140d",
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  classAccessSecondary: {
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.22)",
+  },
+  classAccessSecondaryText: {
+    color: "#d1d5db",
+    fontSize: 12,
+    fontWeight: "800",
+  },
 
   // ── Unit list
   unitList: { paddingHorizontal: 24, paddingTop: 20 },

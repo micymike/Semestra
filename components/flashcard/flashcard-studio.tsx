@@ -1,6 +1,7 @@
 import { FlashcardApi } from '@/api/flashcard-api';
 import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
 import * as DocumentPicker from 'expo-document-picker';
+import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -28,7 +29,14 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
   return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
+const FLASHCARD_COUNT_BY_TIER: Record<string, { max: number; options: number[]; label: string }> = {
+  free: { max: 10, options: [5, 10], label: 'Free max: 10' },
+  pro: { max: 40, options: [10, 20, 30, 40], label: 'Pro max: 40' },
+  premium: { max: 80, options: [10, 20, 40, 60, 80], label: 'Premium max: 80' },
+};
+
 export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
+  const countConfig = FLASHCARD_COUNT_BY_TIER[subscriptionTier] || FLASHCARD_COUNT_BY_TIER.free;
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [selectedDeck, setSelectedDeck] = useState<FlashcardDeck | null>(null);
   const [studyMode, setStudyMode] = useState(false);
@@ -43,6 +51,17 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
   const [cardCount, setCardCount] = useState(10);
   const [selectedFile, setSelectedFile] = useState<{ uri: string; name: string; mimeType: string } | null>(null);
 
+  const promptGuestSignIn = () => {
+    Alert.alert(
+      'Turn notes into memory',
+      'Flashcard generation unlocks after login so Semestra can save your decks, track reviews, and protect your daily AI credits.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+      ],
+    );
+  };
+
   useEffect(() => {
     loadData();
   }, []);
@@ -55,8 +74,12 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
   };
 
   const handleOpenCreateModal = () => {
+    if (isGuest) {
+      promptGuestSignIn();
+      return;
+    }
     setSelectedFile(null);
-    setCardCount(10);
+    setCardCount(Math.min(10, countConfig.max));
     setCreateModal(true);
   };
 
@@ -80,6 +103,10 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
   };
 
   const handleGenerate = async () => {
+    if (isGuest) {
+      promptGuestSignIn();
+      return;
+    }
     if (!selectedFile) {
       Alert.alert('Error', 'Please select a file first.');
       return;
@@ -87,11 +114,12 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
 
     setGenerating(true);
     try {
+      const safeCardCount = Math.min(cardCount, countConfig.max);
       const aiCards = await FlashcardApi.generateFromFile(
         selectedFile.uri,
         selectedFile.name,
         selectedFile.mimeType,
-        cardCount,
+        safeCardCount,
       );
 
       const tag = selectedFile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -323,7 +351,7 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
                 <Text style={styles.cardCountValue}>{cardCount}</Text>
               </View>
               <View style={styles.cardCountRow}>
-                {[5, 10, 15, 20, 30, 40, 50].map((n) => (
+                {countConfig.options.map((n) => (
                   <TouchableOpacity
                     key={n}
                     style={[styles.cardCountBtn, cardCount === n && styles.cardCountBtnActive]}
@@ -339,15 +367,15 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
                   placeholder="Custom"
                   placeholderTextColor="#4a4a4a"
                   keyboardType="number-pad"
-                  value={cardCount > 50 ? String(cardCount) : ''}
+                  value={!countConfig.options.includes(cardCount) ? String(cardCount) : ''}
                   onChangeText={(val) => {
                     const num = parseInt(val, 10);
-                    if (!isNaN(num) && num > 0 && num <= 50) {
+                    if (!isNaN(num) && num > 0 && num <= countConfig.max) {
                       setCardCount(num);
                     }
                   }}
                 />
-                <Text style={styles.cardCountHint}>Max: 50</Text>
+                <Text style={styles.cardCountHint}>{countConfig.label}</Text>
               </View>
             </View>
 
@@ -375,7 +403,7 @@ export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
                   <Text style={styles.generateBtnText}>AI is reading & generating...</Text>
                 </View>
               ) : (
-                <Text style={styles.generateBtnText}>Generate {cardCount} Flashcards</Text>
+                <Text style={styles.generateBtnText}>Generate {Math.min(cardCount, countConfig.max)} Flashcards</Text>
               )}
             </TouchableOpacity>
 

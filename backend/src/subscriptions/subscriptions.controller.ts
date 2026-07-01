@@ -8,7 +8,10 @@ import {
   Logger,
   Post,
   Query,
+  Res,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
+import { Response } from 'express';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { randomUUID } from 'crypto';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -41,6 +44,7 @@ export class SubscriptionsController {
     return { success: true, subscription };
   }
 
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   @Post('trial/start')
   async startTrial(
     @Body() dto: StartTrialDto,
@@ -71,6 +75,7 @@ export class SubscriptionsController {
     return { success: true, usage };
   }
 
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('checkout')
   async createCheckout(@Body() dto: CreateCheckoutDto, @Headers('authorization') auth: string) {
     const user = await this.supabaseService.getCurrentUser(auth);
@@ -131,11 +136,11 @@ export class SubscriptionsController {
   }
 
   @Get('pesapal/callback')
-  async callback(@Query() query: Record<string, string>) {
+  async callback(@Query() query: Record<string, string>, @Res() res: Response) {
     const orderTrackingId = query.OrderTrackingId || query.orderTrackingId;
 
     if (!orderTrackingId) {
-      return { success: false, message: 'Missing order tracking ID' };
+      return res.redirect('semestra://pricing?status=error&reason=missing_id');
     }
 
     const supabase = this.supabaseService.getClient();
@@ -147,17 +152,23 @@ export class SubscriptionsController {
       .maybeSingle();
 
     if (!transaction) {
-      return { success: false, message: 'Transaction not found' };
+      return res.redirect('semestra://pricing?status=error&reason=not_found');
     }
 
     if (transaction.status === 'completed' && transaction.processed_at) {
-      return { success: true, message: 'Already activated', activated: true };
+      return res.redirect('semestra://pricing?status=activated');
     }
 
     const status = await this.pesapal.getTransactionStatus(orderTrackingId);
     const providerStatus = status?.payment_status_description || status?.status || status?.payment_status;
     const providerTransactionId = status?.confirmation_code || status?.payment_account || orderTrackingId;
     const isComplete = this.pesapal.isCompletedStatus(providerStatus);
+
+    // Save the raw Pesapal response for audit trail
+    await supabase
+      .from('payment_transactions')
+      .update({ raw_callback_json: JSON.stringify(status) })
+      .eq('id', transaction.id);
 
     if (isComplete) {
       const { data: updated } = await supabase
@@ -193,11 +204,7 @@ export class SubscriptionsController {
         .eq('id', transaction.id);
     }
 
-    return {
-      success: true,
-      status: providerStatus || 'pending',
-      activated: isComplete,
-      order_tracking_id: orderTrackingId,
-    };
+    const statusParam = isComplete ? 'success' : 'failed';
+    return res.redirect(`semestra://pricing?status=${statusParam}&tracking=${orderTrackingId}`);
   }
 }

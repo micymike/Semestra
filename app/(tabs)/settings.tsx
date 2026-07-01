@@ -11,6 +11,7 @@ import { InviteCodeService } from '@/lib/invite-code-service';
 import { SemesterArchiveService, SemesterStatus } from '@/lib/semester-archive-service';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
+import { PremiumFeaturesCard } from '@/components/ui/premium-features';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -103,7 +104,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { signOut, user, role: userRole } = useAuth();
+  const { signOut, user, role: userRole, subscriptionTier } = useAuth();
   const router = useRouter();
   const isGuest = !user;
   
@@ -424,14 +425,9 @@ export default function SettingsScreen() {
 
           {!isGuest && (
             <FadeIn delay={80}>
-              <Card>
-                <View style={s.guestCard}>
-                  <Text style={s.guestTitle}>Subscription Plan</Text>
-                  <Text style={s.guestSub}>
-                    Free, Pro, and Premium are now controlled securely by Semestra payments.
-                  </Text>
-                </View>
-              </Card>
+              <PremiumFeaturesCard
+                currentTier={subscriptionTier}
+              />
             </FadeIn>
           )}
 
@@ -712,17 +708,19 @@ export default function SettingsScreen() {
             </View>
           </FadeIn>
 
-          <FadeIn delay={380}>
-            <View style={s.section}>
-              <TouchableOpacity style={s.logoutBtn} onPress={handleLogout} activeOpacity={0.7}>
-                <View style={s.logoutGlyph}>
-                  <Text style={s.logoutGlyphText}>◧</Text>
-                </View>
-                <Text style={s.logoutLabel}>LOGOUT</Text>
-                <Text style={s.logoutArrow}>›</Text>
-              </TouchableOpacity>
-            </View>
-          </FadeIn>
+          {!isGuest && (
+            <FadeIn delay={380}>
+              <View style={s.section}>
+                <TouchableOpacity style={s.logoutBtn} onPress={handleLogout} activeOpacity={0.7}>
+                  <View style={s.logoutGlyph}>
+                    <Text style={s.logoutGlyphText}>◧</Text>
+                  </View>
+                  <Text style={s.logoutLabel}>LOGOUT</Text>
+                  <Text style={s.logoutArrow}>›</Text>
+                </TouchableOpacity>
+              </View>
+            </FadeIn>
+          )}
 
           <View style={{ height: 48 }} />
         </ScrollView>

@@ -49,6 +49,7 @@ function AppContent() {
       <ThemeProvider value={DarkTheme}>
         <Stack>
           <Stack.Screen name="auth" options={{ headerShown: false }} />
+          <Stack.Screen name="class-management" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>

@@ -1,7 +1,10 @@
 import { OfflineModal } from '@/components/offline-modal';
+import { AITutorFab } from '@/components/ai/ai-tutor-fab';
+import { AITutorModal } from '@/components/ai/ai-tutor-modal';
+import { WhatsNewTour } from '@/components/ui/whats-new-tour';
 import { useAuth } from '@/contexts/auth-context';
 import { checkConnectivity, useNetwork } from '@/contexts/network-context';
-import { useRouter, Tabs } from 'expo-router';
+import { usePathname, useRouter, Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -219,7 +222,9 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const { isConnected } = useNetwork();
   const router = useRouter();
+  const pathname = usePathname();
   const [showOffline, setShowOffline] = useState(false);
+  const [showAITutor, setShowAITutor] = useState(false);
 
   useEffect(() => {
     if (!loading && !user && !isConnected) {
@@ -290,6 +295,21 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       )}
       {!isConnected && <OfflineBanner />}
       {children}
+      <WhatsNewTour />
+      {!pathname.includes("unit-dashboard") && (
+        <>
+          <AITutorFab
+            isVisible
+            onPress={() => setShowAITutor(true)}
+            bottom={96}
+          />
+          <AITutorModal
+            isVisible={showAITutor}
+            onClose={() => setShowAITutor(false)}
+            unitName={user ? "Semestra" : "Guest Preview"}
+          />
+        </>
+      )}
     </SafeAreaView>
   );
 }
@@ -311,6 +331,7 @@ export default function TabLayout() {
         <Tabs.Screen name="index" />
         <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
         <Tabs.Screen name="ai-tools" />
+        <Tabs.Screen name="ai-tutor" options={{ href: null }} />
         <Tabs.Screen name="explore" options={isGuest ? { href: null } : undefined} />
         <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
       </Tabs>

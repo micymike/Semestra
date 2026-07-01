@@ -30,7 +30,7 @@ values
     'pro',
     'Pro',
     'Cloud study workflow for active learners and study partners.',
-    250,
+    200,
     800,
     '["local_notes","browse_public_notes","partner_chat","cloud_sync","note_sharing","quiz_generator","flashcards","ai_transcription","pomodoro","card_view","bookmark_tags","google_meet_sessions","ai_chat"]'::jsonb,
     '{"quiz_generator":-1,"flashcards":-1,"ai_chat":100,"ai_transcription":20}'::jsonb

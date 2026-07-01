@@ -35,22 +35,11 @@ export class FlashcardService {
     title: string,
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
     await this.subscriptionManager.consumeAiCredit(userId, 'flashcards');
+    const requestedCount = await this.resolveAllowedFlashcardCount(userId, numQuestions);
 
-    const prompt = `You are an AI that generates study flashcards from the content below. Base each flashcard strictly on the provided material — ignore filenames, titles, or metadata.
+    const prompt = this.buildExamReadyFlashcardPrompt(text, requestedCount);
 
-Generate exactly ${numQuestions} high-quality flashcards.
-
-Rules:
-- Generate exactly ${numQuestions} flashcards based on the content only
-- Cover different aspects: definitions, comparisons, key facts
-- Return ONLY a valid JSON array
-- Format: [{"front": "Question?", "back": "Answer.", "difficulty": "easy|medium|hard"}]
-- No preamble, no markdown, no code fences
-
-Content:
-${text.substring(0, 8000)}`;
-
-    return this.callAIAndParse(prompt, numQuestions, 'text generation');
+    return this.callAIAndParse(prompt, requestedCount, 'text generation');
   }
 
   async generateFromFile(
@@ -59,6 +48,7 @@ ${text.substring(0, 8000)}`;
     numQuestions: number,
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
     await this.subscriptionManager.consumeAiCredit(userId, 'flashcards');
+    const requestedCount = await this.resolveAllowedFlashcardCount(userId, numQuestions);
 
     // Save file temporarily to extract text
     const fs = require('fs');
@@ -78,20 +68,9 @@ ${text.substring(0, 8000)}`;
         throw new Error('Could not extract enough text from the file');
       }
 
-      const prompt = `You are an AI that creates study flashcards from educational content. Based on the extracted text below, generate exactly ${numQuestions} high-quality flashcards.
+      const prompt = this.buildExamReadyFlashcardPrompt(extractedText, requestedCount);
 
-Rules:
-- Generate exactly ${numQuestions} flashcards based on the content only
-- Ignore filenames, headers, footers, page numbers — focus on educational material
-- Cover different aspects: definitions, comparisons, key facts
-- Return ONLY a valid JSON array. No preamble, no markdown, no code fences.
-- Format: [{"front": "Question?", "back": "Answer.", "difficulty": "easy|medium|hard"}]
-- Difficulty: "easy" for simple recall, "medium" for comprehension, "hard" for application
-
-Content:
-${extractedText.substring(0, 8000)}`;
-
-      return this.callAIAndParse(prompt, numQuestions, 'file processing');
+      return this.callAIAndParse(prompt, requestedCount, 'file processing');
     } finally {
       // Clean up temp file
       try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
@@ -119,6 +98,168 @@ ${extractedText.substring(0, 8000)}`;
     }
   }
 
+  private async resolveAllowedFlashcardCount(userId: string, requestedCount: number): Promise<number> {
+    const currentPlan = await this.subscriptionManager.getCurrentPlan(userId);
+    const planId = currentPlan.plan_id;
+    const maxByPlan: Record<string, number> = {
+      free: 10,
+      pro: 40,
+      premium: 80,
+    };
+    const max = maxByPlan[planId] || maxByPlan.free;
+    const normalizedRequest = Number.isFinite(Number(requestedCount)) ? Number(requestedCount) : 10;
+    return Math.min(Math.max(Math.floor(normalizedRequest), 5), max);
+  }
+
+  private buildExamReadyFlashcardPrompt(content: string, numQuestions: number): string {
+    const safeText = this.selectStudyDenseContent(content);
+
+    return `You are a senior university lecturer, examiner, and instructional designer.
+
+Your task is to create high-quality exam revision flashcards from lecture notes.
+
+Your goal is NOT to summarize the notes.
+
+Your goal is to identify concepts most likely to appear in university CATs and final examinations.
+
+Generate exactly ${numQuestions} flashcards.
+
+Output ONLY a valid raw JSON array.
+
+Do NOT output markdown.
+Do NOT output code fences.
+Do NOT output explanations.
+
+Schema:
+
+[
+  {
+    "question":"string",
+    "answer":"string"
+  }
+]
+
+Flashcard Rules:
+
+1. Extract ONLY important examinable concepts.
+
+2. Prioritize:
+- Frequently tested concepts
+- Definitions
+- Principles
+- Laws
+- Processes
+- Algorithms
+- Formulas
+- Classifications
+- Comparisons
+- Advantages/Disadvantages
+- Causes/Effects
+- Applications
+
+3. Use Bloom's Taxonomy distribution:
+
+20% Remember
+30% Understand
+30% Apply
+20% Analyze
+
+4. Include a variety of flashcards:
+
+- Definitions
+- Explain why...
+- Explain how...
+- What happens if...
+- Compare...
+- Differentiate...
+- Give one application...
+- Why is ... important?
+- Which principle applies...
+- Scenario-based questions
+
+5. At least 40% of flashcards must require reasoning instead of simple memorization.
+
+6. Avoid duplicate concepts.
+
+7. Avoid asking about trivial facts.
+
+8. Ignore:
+- References
+- Table of contents
+- Headers
+- Footers
+- Page numbers
+- Copyright text
+- Lecturer names
+- University names
+- Repeated text
+
+9. Questions:
+- Maximum 20 words.
+- Clear.
+- Exam-focused.
+
+10. Answers:
+
+Maximum 45 words.
+
+Must be complete enough that a student understands the concept without reading the original notes.
+
+11. If formulas exist:
+
+Include conceptual understanding instead of only memorization.
+
+Example:
+
+Bad:
+"What is Newton's Second Law?"
+
+Better:
+"Why does doubling force increase acceleration?"
+
+12. If diagrams are described:
+
+Generate conceptual flashcards about what the diagram demonstrates.
+
+13. Make every flashcard useful for passing a university examination.
+
+Return ONLY the JSON array.
+
+Lecture Notes:
+
+${safeText}`;
+  }
+
+  private selectStudyDenseContent(content: string): string {
+    const cleaned = content
+      .replace(/\r/g, '\n')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+
+    if (cleaned.length <= 12000) return cleaned;
+
+    const lines = cleaned.split('\n').map((line) => line.trim()).filter(Boolean);
+    const scoredLines = lines
+      .map((line, index) => ({
+        line,
+        index,
+        score:
+          (/[=+\-*/^√∑∫≈≤≥<>]/.test(line) ? 5 : 0) +
+          (/\b(formula|theorem|solve|calculate|derive|proof|example|question|answer|method|steps?|equation|function|matrix|probability|variance|mean|limit|differentiat|integrat)\b/i.test(line) ? 4 : 0) +
+          (/\d/.test(line) ? 2 : 0) +
+          (line.length > 25 && line.length < 220 ? 1 : 0),
+      }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 90)
+      .sort((a, b) => a.index - b.index)
+      .map((item) => item.line)
+      .join('\n');
+
+    const intro = cleaned.substring(0, 2500);
+    return `${intro}\n\n--- HIGH-VALUE EXTRACTS ---\n${scoredLines}`.substring(0, 12000);
+  }
+
   private parseCards(
     aiResponse: string,
     numQuestions: number,
@@ -131,11 +272,28 @@ ${extractedText.substring(0, 8000)}`;
       throw new Error('AI returned invalid cards array');
     }
 
-    return cards.slice(0, numQuestions).map((c: any) => ({
-      front: c.front || c.question || 'Question',
-      back: c.back || c.answer || 'Answer',
-      difficulty: ['easy', 'medium', 'hard'].includes(c.difficulty) ? c.difficulty : 'medium',
-    }));
+    const normalized = cards
+      .slice(0, numQuestions * 2)
+      .map((c: any) => ({
+        front: c.question || c.front || 'Question',
+        back: c.answer || c.back || 'Answer',
+        difficulty: ['easy', 'medium', 'hard'].includes(c.difficulty) ? c.difficulty : 'medium',
+      }))
+      .filter((card) => this.isExamUsefulCard(card.front, card.back));
+
+    if (normalized.length === 0) {
+      throw new Error('AI returned only low-value flashcards');
+    }
+
+    return normalized.slice(0, numQuestions);
+  }
+
+  private isExamUsefulCard(front: string, back: string): boolean {
+    const text = `${front} ${back}`.toLowerCase();
+    const metaPattern = /\b(purpose of|section \d|section [a-z]|\bpage\b|document\b|paragraph\b|heading\b|filename\b|file name\b|what is discussed|main idea of this section|according to the document)\b/;
+    if (metaPattern.test(text)) return false;
+
+    return front.trim().length >= 12 && back.trim().length >= 8;
   }
 
   private async callOpenRouter(prompt: string): Promise<string> {
