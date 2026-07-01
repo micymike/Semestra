@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase-client';
 import { QuizGeneratorService, Quiz, QuizQuestion, QuizAttempt } from '@/lib/quiz-generator-service';
+import { FILE_EXTRACTION_URL } from '@/lib/api-config';
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import * as DocumentPicker from 'expo-document-picker';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -227,7 +228,7 @@ export function QuizStudio({ isGuest, subscriptionTier }: SectionProps) {
     const formData = new FormData();
     formData.append('file', { uri: fileUri, name: fileName, type: mimeType } as any);
 
-    const apiBase = process.env.EXPO_PUBLIC_FILE_EXTRACTION_URL || 'http://localhost:3001';
+    const apiBase = FILE_EXTRACTION_URL;
     const response = await fetch(`${apiBase}/file-extraction/extract-text`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },

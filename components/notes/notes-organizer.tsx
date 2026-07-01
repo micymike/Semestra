@@ -1,3 +1,4 @@
+import { BACKEND_URL } from '@/lib/api-config';
 import { useAuth } from '@/contexts/auth-context';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { storage } from '@/lib/storage';
@@ -135,7 +136,7 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
     try {
       setExtractionProgress('Extracting text from document...');
 
-      const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:3001';
+      const backendUrl = BACKEND_URL;
       const extractUrl = `${backendUrl}/file-extraction/extract-text`;
 
       const formData = new FormData();
