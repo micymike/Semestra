@@ -71,7 +71,9 @@ export default {
       translucent: false
     },
     updates: {
-      url: 'https://u.expo.dev/6bf7392a-75b1-45ea-a5bc-11c11b59038b'
+      url: 'https://u.expo.dev/6bf7392a-75b1-45ea-a5bc-11c11b59038b',
+      checkAutomatically: 'ON_LOAD',
+      fallbackToCacheTimeout: 0,
     },
     runtimeVersion: {
       policy: 'appVersion'
