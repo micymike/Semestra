@@ -33,6 +33,7 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
   const insets = useSafeAreaInsets();
   const messageListRef = useRef<FlatList<ChatMessage> | null>(null);
   const activePartnerIdRef = useRef<string | null>(null);
+  const partnershipIdsRef = useRef<string[]>([]);
   const [chats, setChats] = useState<StudyPartnerChat[]>([]);
   const [activeChat, setActiveChat] = useState<StudyPartnerChat | null>(null);
   const [messageText, setMessageText] = useState('');
@@ -89,7 +90,7 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
     if (!user?.id) { console.log('[PartnerChat] No user id'); return; }
     loadData();
     loadSuggestions();
-    StudyPartnerChatService.startPresenceHeartbeat(user.id);
+    StudyPartnerChatService.startPresenceHeartbeat(user.id, () => partnershipIdsRef.current);
 
     // Poll for partnership/request updates every 10s
     const pollInterval = setInterval(() => loadData(), 10000);
@@ -117,6 +118,7 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
     const msgChannel = StudyPartnerChatService.subscribeToMessages(
       user.id,
       (newMessage) => {
+        const isActiveConversation = activePartnerIdRef.current === newMessage.partnerId;
         // Update the chat list with the new message
         setChats(prev => {
           const updated = [...prev];
@@ -125,8 +127,10 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
             const chat = { ...updated[chatIdx] };
             chat.messages = [...chat.messages, newMessage];
             chat.lastMessage = newMessage;
-            if (!chat.unreadCount) chat.unreadCount = 0;
-            chat.unreadCount += 1;
+            if (!isActiveConversation) {
+              if (!chat.unreadCount) chat.unreadCount = 0;
+              chat.unreadCount += 1;
+            }
             updated[chatIdx] = chat;
           }
           return updated;
@@ -144,6 +148,10 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
           // If viewing different chat, mark unread
           return prev;
         });
+
+        if (isActiveConversation && user?.id) {
+          StudyPartnerChatService.markConversationRead(newMessage.partnerId, user.id);
+        }
       },
     );
 
@@ -201,6 +209,7 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
         StudyPartnerChatService.getPartnerRequests(user.id),
         StudyPartnerChatService.getChats(user.id),
       ]);
+      partnershipIdsRef.current = partnershipsData.map((p: any) => p.partnerId);
       setPartnerships(partnershipsData);
       setIncomingRequests(requestsData.filter((r: any) => r.toUserId === user.id && r.status === 'pending'));
       const chatList = Object.values(chatsData) as StudyPartnerChat[];
@@ -327,25 +336,32 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
 
   const handleSendMessage = async () => {
     if (!messageText.trim() || !activeChat || !user?.id) return;
-    const msg = await StudyPartnerChatService.sendMessage(
-      activeChat.partnerId,
-      messageText.trim(),
-      user.id
-    );
-    setMessageText('');
-    StudyPartnerChatService.setTyping(user.id, false);
-    setActiveChat((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        messages: [...prev.messages, msg],
-        lastMessage: msg,
-      };
-    });
-    await loadData();
-    // Send push notification to the partner
-    const senderName = myName || user.email || 'Your study partner';
-    StudyPartnerChatService.sendMessageNotification(activeChat.partnerId, user.id, senderName, msg.content);
+    const recipientId = activeChat.partnerId;
+    const targetChatId = activeChat.partnerId;
+    try {
+      const msg = await StudyPartnerChatService.sendMessage(
+        recipientId,
+        messageText.trim(),
+        user.id
+      );
+      setMessageText('');
+      StudyPartnerChatService.setTyping(user.id, false, recipientId);
+      setActiveChat((prev) => {
+        if (!prev) return prev;
+        if (prev.partnerId !== targetChatId) return prev;
+        return {
+          ...prev,
+          messages: [...prev.messages, msg],
+          lastMessage: msg,
+        };
+      });
+      await loadData();
+      const senderName = myName || user.email || 'Your study partner';
+      StudyPartnerChatService.sendMessageNotification(recipientId, user.id, senderName, msg.content);
+    } catch (error) {
+      console.error('[PartnerChat] send message failed:', error);
+      Alert.alert('Message not sent', 'Please check your connection and try again.');
+    }
   };
 
   const handleShareNote = async (noteId: string, noteTitle: string) => {
@@ -705,11 +721,11 @@ export function PartnerChat({ onNavigateToMembers, initialPartnerId, initialPart
               onChangeText={(text) => {
                 setMessageText(text);
                 if (user?.id) {
-                  StudyPartnerChatService.setTyping(user.id, text.trim().length > 0);
+                  StudyPartnerChatService.setTyping(user.id, text.trim().length > 0, activeChat?.partnerId);
                 }
               }}
               onBlur={() => {
-                if (user?.id) StudyPartnerChatService.setTyping(user.id, false);
+                if (user?.id) StudyPartnerChatService.setTyping(user.id, false, activeChat?.partnerId);
               }}
               multiline
               maxLength={500}

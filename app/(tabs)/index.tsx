@@ -1440,7 +1440,7 @@ export default function HomeScreen() {
         title: 'Class management',
         desc: 'Announcements, unit work, rep tools, and class coordination.',
         cta: 'Open class tools',
-        onPress: () => router.push('/unit-dashboard'),
+        onPress: () => router.push('/(tabs)/unit-dashboard'),
       },
       {
         key: 'study',
@@ -1449,7 +1449,7 @@ export default function HomeScreen() {
           ? 'Offline notes, flashcards, and local organization.'
           : 'Cloud notes, flashcards, quiz tools, and organized study flows.',
         cta: 'Open study tools',
-        onPress: () => router.push('/ai-tools'),
+        onPress: () => router.push('/(tabs)/ai-tools'),
       },
       {
         key: 'social',
@@ -1458,7 +1458,7 @@ export default function HomeScreen() {
           ? 'Find partners, chat, and build daily streaks.'
           : 'Chat, notes sharing, and stronger collaboration tools.',
         cta: 'Find partners',
-        onPress: () => router.push('/explore'),
+        onPress: () => router.push('/(tabs)/explore'),
       },
       {
         key: 'live',
@@ -1469,7 +1469,7 @@ export default function HomeScreen() {
             ? 'Google Meet study sessions and shared notes.'
             : 'Upgrade to unlock live collaboration.',
         cta: subscriptionTier === 'free' ? 'See plans' : 'Start live study',
-        onPress: () => router.push('/explore'),
+        onPress: () => router.push('/(tabs)/explore'),
       },
     ];
 
