@@ -65,6 +65,7 @@ export interface PartnerRealtimeEvent extends PartnerRealtimeStatus {
 const LOCAL_CHATS_KEY = '@semestra_partner_chats';
 const LOCAL_STREAKS_KEY = '@semestra_study_streaks';
 const ONLINE_TIMEOUT_MS = 30000;
+const EXPO_PUSH_URL = 'https://exp.host/--/api/v2/push/send';
 
 // Module-level array to track realtime channels
 let realtimeChannels: any[] = [];
@@ -74,12 +75,65 @@ let cachedPresence: Record<string, PartnerRealtimeStatus> = {};
 
 const statusChannelName = (userId: string) => `study-partner-status-${userId}`;
 
+async function sendExpoPushToUsers(
+  userIds: string[],
+  title: string,
+  body: string,
+  data: Record<string, any>,
+  categoryId?: string,
+): Promise<void> {
+  const uniqueUserIds = Array.from(new Set(userIds.filter(Boolean)));
+  if (uniqueUserIds.length === 0) return;
+
+  const { data: usersWithTokens, error } = await supabase
+    .from('users')
+    .select('id, fcm_token')
+    .in('id', uniqueUserIds)
+    .not('fcm_token', 'is', null);
+
+  if (error) {
+    console.error('[PartnerChat] Error fetching push tokens:', error);
+    return;
+  }
+
+  const fcmTokens = Array.from(new Set((usersWithTokens || []).map((user: any) => user.fcm_token).filter(Boolean)));
+  if (fcmTokens.length === 0) {
+    console.log('[PartnerChat] No users with FCM tokens for chat push');
+    return;
+  }
+
+  const response = await fetch(EXPO_PUSH_URL, {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/json',
+      'Accept-Encoding': 'gzip, deflate',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      to: fcmTokens,
+      sound: 'default',
+      title,
+      body,
+      categoryId,
+      data,
+      _displayInForeground: true,
+    }),
+  });
+
+  if (!response.ok) {
+    console.error('[PartnerChat] Expo push failed:', response.status);
+    return;
+  }
+
+  console.log('[PartnerChat] Chat notification sent to', fcmTokens.length, 'device(s)');
+}
+
 export const StudyPartnerChatService = {
   getCachedPresence(userId: string): PartnerRealtimeStatus | null {
     return cachedPresence[userId] ?? null;
   },
 
-  async setOnlinePresence(userId: string, isTyping = false): Promise<void> {
+  async setOnlinePresence(userId: string, isTyping = false, recipientIds: string[] = []): Promise<void> {
     const next: PartnerRealtimeStatus = {
       userId,
       isOnline: true,
@@ -88,17 +142,20 @@ export const StudyPartnerChatService = {
     };
     cachedPresence[userId] = next;
     try {
-      await supabase.channel(statusChannelName(userId)).send({
-        type: 'broadcast',
-        event: 'presence',
-        payload: next,
-      });
+      const targetIds = Array.from(new Set([userId, ...recipientIds]));
+      await Promise.all(targetIds.map((targetId) =>
+        supabase.channel(statusChannelName(targetId)).send({
+          type: 'broadcast',
+          event: 'presence',
+          payload: next,
+        })
+      ));
     } catch (error) {
       console.error('[PartnerChat] Failed to broadcast presence:', error);
     }
   },
 
-  async setTyping(userId: string, isTyping: boolean): Promise<void> {
+  async setTyping(userId: string, isTyping: boolean, recipientId?: string): Promise<void> {
     const next: PartnerRealtimeStatus = {
       userId,
       isOnline: true,
@@ -107,7 +164,7 @@ export const StudyPartnerChatService = {
     };
     cachedPresence[userId] = next;
     try {
-      await supabase.channel(statusChannelName(userId)).send({
+      await supabase.channel(statusChannelName(recipientId || userId)).send({
         type: 'broadcast',
         event: 'typing',
         payload: next,
@@ -146,11 +203,11 @@ export const StudyPartnerChatService = {
     }
   },
 
-  startPresenceHeartbeat(userId: string): void {
+  startPresenceHeartbeat(userId: string, getRecipientIds?: () => string[]): void {
     this.stopPresenceHeartbeat();
-    this.setOnlinePresence(userId, false);
+    this.setOnlinePresence(userId, false, getRecipientIds?.() || []);
     presenceHeartbeat = setInterval(() => {
-      this.setOnlinePresence(userId, false);
+      this.setOnlinePresence(userId, false, getRecipientIds?.() || []);
     }, 15000);
   },
 
@@ -197,7 +254,7 @@ export const StudyPartnerChatService = {
       if (error) throw error;
 
       // Send push notification to recipient
-      await this.sendPartnerRequestNotification(toUserId, fromUserName);
+      await this.sendPartnerRequestNotification(toUserId, fromUserId, fromUserName);
 
       return true;
     } catch (error) {
@@ -248,8 +305,21 @@ export const StudyPartnerChatService = {
     }
   },
 
-  async sendPartnerRequestNotification(userId: string, senderName: string): Promise<void> {
+  async sendPartnerRequestNotification(userId: string, senderId: string, senderName: string): Promise<void> {
     try {
+      await sendExpoPushToUsers(
+        [userId],
+        'Study Partner Request',
+        `${senderName} invited you to be study partners. Build streaks, share notes, and keep each other accountable.`,
+        {
+          type: 'partner_request',
+          senderId,
+          senderName,
+        },
+        'partner_request',
+      );
+      return;
+
       const { data: user } = await supabase
         .from('users')
         .select('fcm_token, full_name, email')
@@ -295,8 +365,22 @@ export const StudyPartnerChatService = {
     }
   },
 
-  async sendMessageNotification(recipientId: string, senderUserId: string, senderName: string, messageContent: string): Promise<void> {
+  async sendMessageNotification(recipientId: string, senderId: string, senderName: string, messageContent: string): Promise<void> {
     try {
+      const messagePreview = messageContent.length > 80 ? `${messageContent.slice(0, 80)}...` : messageContent;
+      await sendExpoPushToUsers(
+        [recipientId],
+        senderName,
+        messagePreview,
+        {
+          type: 'chat_message',
+          senderId,
+          senderName,
+        },
+        'chat_message',
+      );
+      return;
+
       const { data: user } = await supabase
         .from('users')
         .select('fcm_token, email')
@@ -327,7 +411,7 @@ export const StudyPartnerChatService = {
           categoryId: 'chat_message',
           data: {
             type: 'chat_message',
-            senderUserId,
+            senderId,
             senderName,
           },
           _displayInForeground: true,
@@ -372,7 +456,7 @@ export const StudyPartnerChatService = {
           categoryId: 'chat_message',
           data: {
             type: 'chat_message',
-            senderUserId: userId,
+            senderId: userId,
             senderName: myName,
           },
           _displayInForeground: true,
@@ -503,7 +587,24 @@ export const StudyPartnerChatService = {
       isRead: false,
     };
 
-    // Save to local storage
+    // Persist first so realtime chat never pretends delivery if the DB write fails.
+    const { error } = await supabase.from('chat_messages').insert({
+      id: message.id,
+      partner_id: partnerId,
+      sender_id: senderId,
+      content,
+      type,
+      metadata: metadata || null,
+      created_at: message.timestamp,
+      is_read: false,
+    });
+
+    if (error) {
+      console.error('Failed to sync message to database:', error);
+      throw error;
+    }
+
+    // Save to local storage after the DB write succeeds for fast local reopen.
     const chats = await this.getChats(senderId);
     if (!chats[partnerId]) {
       chats[partnerId] = {
@@ -522,22 +623,6 @@ export const StudyPartnerChatService = {
 
     // Update streak
     await this.updateStreak(partnerId, senderId);
-
-    // Send to database (in production)
-    try {
-      await supabase.from('chat_messages').insert({
-        id: message.id,
-        partner_id: partnerId,
-        sender_id: senderId,
-        content,
-        type,
-        metadata: metadata || null,
-        created_at: message.timestamp,
-        is_read: false,
-      });
-    } catch (error) {
-      console.error('Failed to sync message to database:', error);
-    }
 
     return message;
   },
@@ -579,7 +664,7 @@ export const StudyPartnerChatService = {
       const { data, error } = await supabase
         .from('chat_messages')
         .select('id, partner_id, sender_id, content, type, metadata, created_at, is_read')
-        .or(`sender_id.eq.${userId},partner_id.in.(${partnerIds.join(',')})`)
+        .or(`sender_id.eq.${userId},partner_id.eq.${userId}`)
         .order('created_at', { ascending: true });
 
       if (error) throw error;
@@ -598,6 +683,7 @@ export const StudyPartnerChatService = {
 
       (data || []).forEach((row: any) => {
         const convPartnerId = row.sender_id === userId ? row.partner_id : row.sender_id;
+        if (!partnerIds.includes(convPartnerId)) return;
         if (!chats[convPartnerId]) {
           chats[convPartnerId] = {
             partnerId: convPartnerId,
@@ -929,6 +1015,7 @@ export const StudyPartnerChatService = {
           event: 'INSERT',
           schema: 'public',
           table: 'chat_messages',
+          filter: `partner_id=eq.${userId}`,
         },
         async (payload) => {
           const msg = payload.new as any;

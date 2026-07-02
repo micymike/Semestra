@@ -2,6 +2,7 @@ import SplashScreen from '@/components/splash-screen';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import { NetworkProvider } from '@/contexts/network-context';
 import { useNotificationHandler } from '@/hooks/use-notification-handler';
+import { registerAndSavePushToken } from '@/lib/notification-service';
 import { DarkTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import * as ExpoSplashScreen from 'expo-splash-screen';
@@ -45,8 +46,8 @@ function AppContent() {
   // 2. Register for push notifications on login
   useEffect(() => {
     if (user?.id) {
-      import('@/lib/expo-push-service').then(({ registerAndSaveExpoPushToken }) => {
-        registerAndSaveExpoPushToken();
+      registerAndSavePushToken().catch((error) => {
+        console.warn('[Notifications] Push token registration skipped:', error);
       });
     }
   }, [user?.id]);

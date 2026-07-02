@@ -16,7 +16,7 @@ export function useNotificationHandler(user?: { id: string; email?: string } | n
         identifier: 'reply',
         buttonTitle: 'Reply',
         options: { opensAppToForeground: false },
-        textInput: { placeholder: 'Reply...' },
+        textInput: { placeholder: 'Reply...', submitButtonTitle: 'Send' },
       },
       {
         identifier: 'mark_read',
@@ -35,12 +35,13 @@ export function useNotificationHandler(user?: { id: string; email?: string } | n
       const data = response.notification.request.content.data;
       const actionId = response.actionIdentifier;
       const userText = 'userText' in response ? (response as any).userText : undefined;
+      const senderId = (data.senderId || data.senderUserId) as string | undefined;
       console.log('👆 Notification tapped:', { actionId, userText, data });
 
       // Handle inline reply from notification — fire-and-forget to dismiss system UI immediately
-      if (actionId === 'reply' && userText && data.senderUserId && user?.id) {
-        StudyPartnerChatService.sendMessage(data.senderUserId, userText, user.id)
-          .then(() => console.log('[Notification] Inline reply sent to', data.senderUserId))
+      if (actionId === 'reply' && userText && senderId && user?.id) {
+        StudyPartnerChatService.sendMessage(senderId, userText, user.id)
+          .then(() => console.log('[Notification] Inline reply sent to', senderId))
           .catch((e) => console.error('[Notification] Failed to send inline reply:', e));
         return;
       }
@@ -73,9 +74,9 @@ export function useNotificationHandler(user?: { id: string; email?: string } | n
             router.push('/(tabs)/explore' as any);
             break;
           case 'chat_message':
-            if (data.senderUserId) {
-              const name = encodeURIComponent(data.senderName || 'Partner');
-              router.push(`/(tabs)/explore?partnerId=${data.senderUserId}&partnerName=${name}` as any);
+            if (senderId) {
+              const name = encodeURIComponent(String(data.senderName || 'Partner'));
+              router.push(`/(tabs)/explore?partnerId=${senderId}&partnerName=${name}` as any);
             } else {
               router.push('/(tabs)/explore' as any);
             }

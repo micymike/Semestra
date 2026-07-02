@@ -142,32 +142,45 @@ function TabBar({ state, navigation }: any) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const isGuest = !user;
+  const activeRouteName = state.routes[state.index]?.name;
   const visibleTabs = isGuest
     ? TABS.filter((tab) => ['index', 'ai-tools', 'settings'].includes(tab.name))
     : TABS;
 
   // Lazy init — respects deep-link cold-start active index
   const anims = useRef(
-    TABS.map((_, i) => new Animated.Value(i === state.index ? 1 : 0))
+    Object.fromEntries(
+      TABS.map((tab) => [tab.name, new Animated.Value(tab.name === activeRouteName ? 1 : 0)])
+    ) as Record<string, Animated.Value>
   );
 
   useEffect(() => {
-    visibleTabs.forEach((_, i) => {
-      Animated.spring(anims.current[i], {
-        toValue: i === state.index ? 1 : 0,
+    visibleTabs.forEach((tab) => {
+      Animated.spring(anims.current[tab.name], {
+        toValue: tab.name === activeRouteName ? 1 : 0,
         tension: 80,
         friction: 12,
         useNativeDriver: false,
       }).start();
     });
-  }, [state.index, isGuest]);
+  }, [activeRouteName, isGuest, visibleTabs]);
 
-  const handlePress = (i: number, name: string) => {
-    if (i === state.index) return;
+  const handlePress = (name: string) => {
+    const route = state.routes.find((item: any) => item.name === name);
+    if (!route || name === activeRouteName) return;
+
+    const event = navigation.emit({
+      type: 'tabPress',
+      target: route.key,
+      canPreventDefault: true,
+    });
+
+    if (event.defaultPrevented) return;
+
     if (Platform.OS !== 'web' && Platform.OS !== 'windows') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
-    navigation.navigate(name);
+    navigation.navigate(route.name);
   };
 
   return (
@@ -182,9 +195,9 @@ function TabBar({ state, navigation }: any) {
           <TabItem
             key={tab.name}
             tab={tab}
-            isActive={i === state.index}
-            anim={anims.current![i]}
-            onPress={() => handlePress(i, tab.name)}
+            isActive={tab.name === activeRouteName}
+            anim={anims.current[tab.name]}
+            onPress={() => handlePress(tab.name)}
           />
         ))}
       </View>
