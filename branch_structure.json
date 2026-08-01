@@ -7,6 +7,8 @@
     "bullmq-implementation",
     "class-count",
     "desktop-version",
+    "feature/azure",
+    "feature/mobile-open-access",
     "fix-document",
     "front-end",
     "kenny/admin-backend",
@@ -15,7 +17,10 @@
     "notification",
     "r2-storage-implementation",
     "student-backend-intergration",
-    "timetable-incomplete"
+    "timetable-incomplete",
+    "version2",
+    "web-fix/tailwind-font-display",
+    "windows"
   ],
   "parent": {
     "admin-frontend": "main",
@@ -24,6 +29,8 @@
     "bullmq-implementation": "main",
     "class-count": "main",
     "desktop-version": "main",
+    "feature/azure": "main",
+    "feature/mobile-open-access": "main",
     "fix-document": "main",
     "front-end": "main",
     "kenny/admin-backend": "main",
@@ -32,7 +39,10 @@
     "notification": "main",
     "r2-storage-implementation": "main",
     "student-backend-intergration": "main",
-    "timetable-incomplete": "main"
+    "timetable-incomplete": "main",
+    "version2": "main",
+    "web-fix/tailwind-font-display": "main",
+    "windows": "main"
   },
   "order": [
     "main",
@@ -42,6 +52,8 @@
     "bullmq-implementation",
     "class-count",
     "desktop-version",
+    "feature/azure",
+    "feature/mobile-open-access",
     "fix-document",
     "front-end",
     "kenny/admin-backend",
@@ -49,6 +61,9 @@
     "notification",
     "r2-storage-implementation",
     "student-backend-intergration",
-    "timetable-incomplete"
+    "timetable-incomplete",
+    "version2",
+    "web-fix/tailwind-font-display",
+    "windows"
   ]
 }
