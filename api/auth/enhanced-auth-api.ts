@@ -111,7 +111,7 @@ async function handleProcessClassRepRequest(req: Request): Promise<Response> {
     const { user, error } = await getAuthenticatedUser(req);
     
     if (error || !user || user.role !== 'admin') {
-      return jsonResponse({ error: 'Unauthorized' }, 401);
+      return jsonResponse({ error: 'A problem has occurred, please try again later' }, 401);
     }
 
     const { requestId, action, reason } = await req.json();
