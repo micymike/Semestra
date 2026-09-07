@@ -96,3 +96,9 @@ test
 __tests__
 *.test.js
 *.spec.js
+
+# Deploy scripts
+deploy
+nginx
+render.yaml
+DEPLOYMENT.md

@@ -1,6 +1,7 @@
 import { useAuth } from '@/contexts/auth-context';
+import { useUserEnrollment } from '@/hooks/use-user-enrollment';
 import HomeDataService from '@/lib/home-data-service';
-import { SupabaseHelper, supabase } from '@/lib/supabase-client';
+import { SupabaseHelper } from '@/lib/supabase-client';
 import { storage } from '@/lib/storage';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -27,7 +28,7 @@ function FadeInView({ delay = 0, children, style }: { delay?: number; children: 
   const translateY = useRef(new Animated.Value(18)).current;
 
   useEffect(() => {
-    Animated.parallel([
+    const animation = Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
         duration: 600,
@@ -40,7 +41,12 @@ function FadeInView({ delay = 0, children, style }: { delay?: number; children: 
         delay,
         useNativeDriver: true,
       }),
-    ]).start();
+    ]);
+    animation.start();
+
+    return () => {
+      animation.stop();
+    };
   }, []);
 
   return (
@@ -55,7 +61,7 @@ function PulsingDot() {
   const opacity = useRef(new Animated.Value(0.4)).current;
 
   useEffect(() => {
-    Animated.loop(
+    const animation = Animated.loop(
       Animated.parallel([
         Animated.sequence([
           Animated.timing(scale, { toValue: 1.6, duration: 900, useNativeDriver: true }),
@@ -66,7 +72,12 @@ function PulsingDot() {
           Animated.timing(opacity, { toValue: 0.4, duration: 900, useNativeDriver: true }),
         ]),
       ])
-    ).start();
+    );
+    animation.start();
+
+    return () => {
+      animation.stop();
+    };
   }, []);
 
   return (
@@ -80,11 +91,16 @@ function PulsingDot() {
 export default function HomeScreen() {
   const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const router = useRouter();
+  const { 
+    courseInfo, 
+    allCourses, 
+    loading: enrollmentLoading,
+    refresh: refreshEnrollment 
+  } = useUserEnrollment(user?.id);
 
-  // Simplified state for invite code flow
-  const [selectedCourse, setSelectedCourse] = useState<any>(null);
-  const [academicInfo, setAcademicInfo] = useState<any>(null);
-  const [availableCourses, setAvailableCourses] = useState<any[]>([]);
+  // Use courseInfo from hook as the selected course
+  const selectedCourse = courseInfo;
+  const availableCourses = allCourses;
   const [refreshing, setRefreshing] = useState(false);
   const [showCourseSwitcher, setShowCourseSwitcher] = useState(false);
   const unsubscribeRef = useRef<(() => void) | null>(null);
@@ -96,106 +112,9 @@ export default function HomeScreen() {
     }
   }, [authLoading, user, isEnrolled, role]);
 
-  // Simplified functions - using same method as settings.tsx
-  const refreshCourse = async () => {
-   // console.log('Course refresh requested');
-    try {
-      if (!user?.id) return;
-
-      // Get user's enrollment/course info using the same reliable method as settings
-      const { data: userData } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .maybeSingle();
-
-      const isClassRep = userData?.role === 'class_rep';
-      
-      let courseInfo = null;
-      
-      if (isClassRep) {
-        // For class reps, get all classes they're enrolled/assigned to through class_enrollments
-        const { data: enrollmentData, error: enrollmentError } = await supabase
-          .from('class_enrollments')
-          .select('class_id')
-          .eq('user_id', user.id)
-          .eq('is_active', true);
-        
-        if (enrollmentError) {
-          console.error('[Index] Class rep enrollment query failed:', enrollmentError);
-        } else if (enrollmentData && enrollmentData.length > 0) {
-          // Get all class details for the enrolled classes
-          const classIds = enrollmentData.map(e => e.class_id);
-          const { data: classesData, error: classesError } = await supabase
-            .from('classes')
-            .select('id, course_name, name, code, faculty')
-            .in('id', classIds);
-          
-          if (classesError) {
-            console.error('[Index] Classes data query failed:', classesError);
-          } else if (classesData && classesData.length > 0) {
-            // Transform class data for course switcher
-            const allCourses = classesData.map(classData => ({
-              id: classData.id,
-              name: classData.course_name,
-              faculty: classData.faculty || classData.course_name || 'General Studies',
-              department: classData.course_name || classData.faculty || 'General Studies',
-              code: classData.code,
-              displayName: classData.name
-            }));
-            
-            // Set available courses for switcher
-            setAvailableCourses(allCourses);
-            
-            // Use first course as default (or maintain previously selected if it exists)
-            const defaultCourse = selectedCourse && allCourses.find(c => c.id === selectedCourse.id) 
-              ? selectedCourse 
-              : allCourses[0];
-            
-            courseInfo = defaultCourse;
-            
-            console.log('[Index] Class rep enrolled in multiple classes:', {
-              totalEnrollments: enrollmentData.length,
-              availableCourses: allCourses.length,
-              selectedCourse: defaultCourse.name
-            });
-          }
-        } else {
-          console.warn('[Index] Class rep not enrolled in any class:', user.id);
-          setAvailableCourses([]);
-        }
-      } else {
-        // For students, use same reliable method as settings.tsx
-        try {
-          const { InviteCodeService } = await import('@/lib/invite-code-service');
-          const enrolledClass = await InviteCodeService.getUserClassEnrollments(user.id);
-          if (enrolledClass) {
-            courseInfo = {
-              id: enrolledClass.id,
-              name: enrolledClass.course_name,
-              faculty: enrolledClass.faculty || enrolledClass.course_name || 'General Studies',
-              department: enrolledClass.course_name || 'General Studies'
-            };
-          }
-        } catch (error) {
-          console.error('[Home] Error loading course enrollment:', error);
-        }
-      }
-
-      if (courseInfo) {
-        setSelectedCourse(courseInfo);
-        console.log('[Home] Course loaded:', courseInfo);
-      } else {
-        console.log('[Home] No course info available');
-      }
-    } catch (error) {
-      console.error('[Home] Error loading course:', error);
-    }
-  };
-
   const switchCourse = (course: any) => {
-    setSelectedCourse(course);
     setShowCourseSwitcher(false);
+    // Course switching handled by the hook's internal state if needed
   };
 
   // Cache-first data loading: shows cached data immediately, syncs fresh data in background
@@ -213,7 +132,7 @@ export default function HomeScreen() {
         return HomeDataService.getHomeData(false);
       }).then(() => {
         setRefreshing(false);
-        refreshCourse();
+        refreshEnrollment();
       }).catch((err) => {
         console.error('[Home] Refresh failed:', err);
         setRefreshing(false);
@@ -224,20 +143,13 @@ export default function HomeScreen() {
         return HomeDataService.getHomeData(false);
       }).then(() => {
         setRefreshing(false);
-        refreshCourse();
+        refreshEnrollment();
       }).catch((err) => {
         console.error('[Home] Refresh failed:', err);
         setRefreshing(false);
       });
     }
-  }, [refreshCourse, user?.id]);
-
-  // Load course on component mount (only if no course already selected)
-  useEffect(() => {
-    if (user && !selectedCourse) {
-      refreshCourse();
-    }
-  }, [user]);
+  }, [refreshEnrollment, user?.id]);
 
   useEffect(() => {
     // Set up real-time subscriptions after initial data loads

@@ -17,7 +17,14 @@ export default function CreateUnitScreen() {
     setIsSubmitting(true);
     
     try {
-        const isAdmin = user.email === 'mosesmichael878@gmail.com' || user.email === 'callhernonne@gmail.com';
+        // Check admin role from database (not hardcoded email)
+        const { data: roleData } = await supabase
+          .from('users')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+        
+        const isAdmin = roleData?.role === 'super_admin' || roleData?.role === 'admin';
         let classId: string | null = null;
 
         if (isAdmin) {

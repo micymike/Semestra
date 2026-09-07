@@ -15,7 +15,7 @@ CREATE TABLE file_embeddings (
   unit_id UUID NOT NULL,
   chunk_text TEXT NOT NULL,
   chunk_index INTEGER NOT NULL,
-  embedding VECTOR(1536), -- OpenAI text-embedding-3-small dimensions
+  embedding VECTOR(384), -- sentence-transformers/all-MiniLM-L6-v2 dimensions
   metadata JSONB DEFAULT '{}',
   created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   
@@ -56,7 +56,7 @@ ON file_embeddings USING hnsw (embedding vector_cosine_ops);
 
 -- Create function for semantic search
 CREATE OR REPLACE FUNCTION search_similar_content(
-  query_embedding VECTOR(1536),
+  query_embedding VECTOR(384),
   unit_id_filter UUID DEFAULT NULL,
   similarity_threshold FLOAT DEFAULT 0.7,
   max_results INTEGER DEFAULT 10

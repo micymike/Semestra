@@ -4,8 +4,7 @@ import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
 import { InviteCodesDisplay } from '@/components/admin/InviteCodesDisplay';
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { useAuth } from '@/contexts/auth-context';
-import { InviteCodeService } from '@/lib/invite-code-service';
-import { supabase } from '@/lib/supabase-client';
+import { useUserEnrollment } from '@/hooks/use-user-enrollment';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
 import {
@@ -82,10 +81,15 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
   const opacity = React.useRef(new Animated.Value(0)).current;
   const ty = React.useRef(new Animated.Value(14)).current;
   React.useEffect(() => {
-    Animated.parallel([
+    const animation = Animated.parallel([
       Animated.timing(opacity, { toValue: 1, duration: 500, delay, useNativeDriver: true }),
       Animated.timing(ty, { toValue: 0, duration: 500, delay, useNativeDriver: true }),
-    ]).start();
+    ]);
+    animation.start();
+
+    return () => {
+      animation.stop();
+    };
   }, []);
   return (
     <Animated.View style={{ opacity, transform: [{ translateY: ty }] }}>
@@ -98,86 +102,25 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 
 export default function SettingsScreen() {
   const { signOut, user, role: userRole } = useAuth();
+  const { courseInfo, allCourses, classId, loading: enrollmentLoading, refresh: refreshEnrollment } = useUserEnrollment(user?.id);
   
-  // Class enrollment state
-  const [enrolledClass, setEnrolledClass] = useState<any>(null);
-  const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
+  // Transform courseInfo to match the old enrolledClass format for backward compatibility
+  const enrolledClass = courseInfo ? {
+    id: classId || courseInfo.id,
+    code: courseInfo.code,
+    name: courseInfo.displayName || courseInfo.name,
+    course_name: courseInfo.name,
+    faculty: courseInfo.faculty,
+    allClasses: allCourses.map(c => ({
+      id: c.id,
+      code: c.code,
+      name: c.displayName || c.name,
+      course_name: c.name,
+    }))
+  } : null;
 
-  // Load class enrollment on mount
-  React.useEffect(() => {
-    if (user?.id) {
-      loadClassEnrollment();
-    }
-  }, [user]);
-
-  const loadClassEnrollment = async () => {
-    try {
-      // Check if user is a class rep first
-      const { data: userData } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .maybeSingle();
-
-      console.log('[Settings] User role:', userData?.role);
-
-      if (userData?.role === 'class_rep') {
-        console.log('[Settings] Fetching class enrollment for class rep...');
-        // For class reps, get classes they're enrolled/assigned to through class_enrollments
-        const { data: enrollmentData, error: enrollmentError } = await supabase
-          .from('class_enrollments')
-          .select('class_id')
-          .eq('user_id', user.id)
-          .eq('is_active', true);
-        
-        console.log('[Settings] Class rep enrollment result:', { enrollmentData, enrollmentError });
-
-        if (enrollmentError) {
-          console.error('[Settings] Class rep enrollment query failed:', enrollmentError);
-          setEnrolledClass(null); // Clear state on enrollment error
-        } else if (enrollmentData && enrollmentData.length > 0) {
-          // Get the first class details (for now, we'll use the first enrollment)
-          const firstClassId = enrollmentData[0].class_id;
-          const { data: classData, error: classError } = await supabase
-            .from('classes')
-            .select('id, course_name, name, code, faculty')
-            .eq('id', firstClassId)
-            .maybeSingle();
-          
-          console.log('[Settings] Class data query result:', { classData, classError });
-          
-          if (classError) {
-            console.error('[Settings] Class data query failed:', classError);
-            setEnrolledClass(null); // Clear state on class data error
-          } else if (classData) {
-            setEnrolledClass({
-              id: classData.id,
-              code: classData.code,
-              name: classData.name,
-              course_name: classData.course_name,
-              faculty: classData.faculty || classData.course_name || 'General Studies',
-              allClasses: [classData] // Store the enrolled class for display
-            });
-          } else {
-            console.warn('[Settings] Class not found for enrollment:', firstClassId);
-            setEnrolledClass(null);
-          }
-        } else {
-          console.warn('[Settings] Class rep not enrolled in any class:', user.id);
-          setEnrolledClass(null);
-        }
-      } else {
-        // For students, use the existing method
-        const classData = await InviteCodeService.getUserClassEnrollments(user.id);
-        setEnrolledClass(classData);
-      }
-    } catch (error) {
-      console.error('Error loading class enrollment:', error);
-    }
-  };
-
-  // Check if user is the super admin (Moses Michael or Nonnie)
-  const isSuperAdmin = user?.email?.toLowerCase() === 'mosesmichael878@gmail.com' || user?.email?.toLowerCase() === 'callhernonnie@gmail.com';
+  // Check if user is super admin via database role (not hardcoded email)
+  const isSuperAdmin = userRole === 'super_admin' || userRole === 'admin';
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [darkMode, setDarkMode] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -537,7 +480,7 @@ export default function SettingsScreen() {
       <StudentJoinModal
         visible={showStudentJoin}
         onClose={() => setShowStudentJoin(false)}
-        onRefresh={loadClassEnrollment}
+        onRefresh={refreshEnrollment}
       />
 
       

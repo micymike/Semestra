@@ -1,45 +1,43 @@
 # Multi-stage build for production optimization
+# Build: docker build -t semestra-backend .
+# Run:   docker run -p 3001:3001 --env-file .env semestra-backend
+
 FROM node:18-alpine AS builder
 
-# Set working directory
 WORKDIR /app
 
-# Copy package files
-COPY package*.json ./
+# Copy package files first for better layer caching
+COPY package*.json pnpm-lock.yaml ./
 
-# Install all dependencies (including dev dependencies for build)
-RUN npm ci && npm cache clean --force
+# Install dependencies
+RUN corepack enable && corepack prepare pnpm@latest --activate && pnpm install --frozen-lockfile
 
 # Copy source code
-COPY . .
+COPY tsconfig.json ./
+COPY src ./src
 
-# Build the application using npx
-RUN npx tsc
+# Build TypeScript
+RUN pnpm exec tsc
 
 # Production stage
 FROM node:18-alpine AS production
 
-# Create non-root user for security
+# Security: non-root user
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nestjs -u 1001
 
-# Set working directory
 WORKDIR /app
 
-# Copy built application and dependencies
+# Copy built output and production deps only
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
 COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
-COPY --from=builder --chown=nestjs:nodejs /app/package*.json ./
+COPY --from=builder --chown=nestjs:nodejs /app/package.json ./
 
-# Switch to non-root user
 USER nestjs
 
-# Expose port
 EXPOSE 3001
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
   CMD node dist/health-check.js || exit 1
 
-# Start the application
 CMD ["node", "dist/main.js"]

@@ -56,8 +56,10 @@ node_modules
 .env
 
 .env.production
-#google-services.json
-#semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
+google-services.json
+semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
+*.keystore
+*.jks
 check-r2-permissions.py
 MAINTENANCE_NOTIFICATION_GUIDE.md
 test-cloudflare-api.py
@@ -79,3 +81,31 @@ windows
 electron-app/out/
 electron-app/release/
 branch_structure.json
+
+# Test and debug files (do not commit)
+test-*.py
+test-*.ts
+test-*.js
+test-*.sql
+test-*.sh
+test-*.bat
+test-*.ps1
+test-*.txt
+debug-*.py
+debug-*.js
+debug-*.ts
+debug-*.tsx
+debug-*.sql
+z.py
+
+# Temp and generated
+db.schema
+backblaze-test-results.json
+courses-with-uuids.json
+course-mapping.json
+*.bak
+backend/temp/
+web/.vite/
+
+# Misc
+WhatsApp*
