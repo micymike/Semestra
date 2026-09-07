@@ -6,8 +6,8 @@ FROM node:18-alpine AS builder
 
 WORKDIR /app
 
-# Install pnpm
-RUN corepack enable && corepack prepare pnpm@latest --activate
+# Install pnpm globally via npm (more reliable than corepack in Docker)
+RUN npm install -g pnpm
 
 # Copy package files first for better layer caching
 COPY package*.json pnpm-lock.yaml ./
@@ -30,9 +30,6 @@ RUN addgroup -g 1001 -S nodejs && \
     adduser -S nestjs -u 1001
 
 WORKDIR /app
-
-# Install pnpm for production deps install
-RUN corepack enable && corepack prepare pnpm@latest --activate
 
 # Copy built output and production deps only
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
