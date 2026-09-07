@@ -1,37 +1,25 @@
 # Multi-stage build for production optimization
-# Build: docker build -t semestra-backend .
-# Run:   docker run -p 3001:3001 --env-file .env semestra-backend
 
 FROM node:18-alpine AS builder
 
 WORKDIR /app
 
-# Install pnpm globally via npm
-RUN npm install -g pnpm
+COPY package*.json ./
 
-# Copy package files first for better layer caching
-COPY package*.json pnpm-lock.yaml ./
+RUN npm ci
 
-# Install dependencies
-RUN pnpm install --frozen-lockfile
-
-# Copy source code
 COPY tsconfig.json ./
 COPY src ./src
 
-# Build TypeScript
-RUN pnpm exec tsc
+RUN npx tsc
 
-# Production stage
 FROM node:18-alpine AS production
 
-# Security: non-root user
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nestjs -u 1001
 
 WORKDIR /app
 
-# Copy built output and production deps only
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
 COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/package.json ./
