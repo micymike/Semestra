@@ -5,7 +5,7 @@ Requires=docker.service
 
 [Service]
 Type=oneshot
-User=ubuntu
+User=root
 ExecStart=/root/Semestra/backend/deploy/deploy-pull.sh
 StandardOutput=journal
 StandardError=journal

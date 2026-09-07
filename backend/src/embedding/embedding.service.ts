@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { RedisService } from '../common/redis/redis.service';
+import * as crypto from 'crypto';
 
 @Injectable()
 export class EmbeddingService {
@@ -9,7 +11,10 @@ export class EmbeddingService {
   private readonly azureApiKey: string;
   private readonly deploymentName: string;
 
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    private redisService: RedisService,
+  ) {
     this.azureEndpoint = this.configService.get<string>('AZURE_EMBEDDING_ENDPOINT');
     this.azureApiKey = this.configService.get<string>('AZURE_EMBEDDING_API_KEY');
     this.deploymentName = this.configService.get<string>('AZURE_EMBEDDING_DEPLOYMENT') || 'text-embedding-3-small';
@@ -19,9 +24,24 @@ export class EmbeddingService {
     }
   }
 
+  private hashText(text: string): string {
+    return crypto.createHash('sha256').update(text.toLowerCase().trim()).digest('hex').substring(0, 32);
+  }
+
   async generateEmbedding(text: string, provider: 'azure' = 'azure'): Promise<number[]> {
+    // Check cache first
+    const textHash = this.hashText(text);
+    const cached = await this.redisService.getEmbedding(textHash);
+    if (cached) {
+      this.logger.debug(`Cache hit for embedding: ${textHash}`);
+      return cached;
+    }
+
     try {
-      return this.generateAzureEmbedding(text);
+      const embedding = await this.generateAzureEmbedding(text);
+      // Cache the result
+      await this.redisService.setEmbedding(textHash, embedding);
+      return embedding;
     } catch (error) {
       this.logger.error('Embedding generation error:', error);
       throw new BadRequestException(`Failed to generate embedding: ${error.message}`);
@@ -87,21 +107,5 @@ export class EmbeddingService {
     }
 
     return dotProduct / (Math.sqrt(norm1) * Math.sqrt(norm2));
-  }
-
-  /* let supabase = supabaseClient(
-    this.configService.get<string>('SUPABASE_URL'),
-  ); */
-
-  async searchSimilarEmbeddings(queryEmbedding: number[], threshold: number = 0.7): Promise<any[]> {
-    // This would typically query your vector database
-   /*    async query_vector_db(embedding: number[], threshold: number): Promise<any[]> {
-        select * from 'embeddings'
-        where cosine_similarity(embedding, query_embedding) > threshold
-        order by cosine_similarity(embedding, query_embedding) desc
-        limit 10;
-      } */
-    // For now, returning empty array as placeholder
-    return [];
   }
 }
