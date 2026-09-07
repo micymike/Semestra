@@ -6,8 +6,11 @@ FROM node:18-alpine AS builder
 
 WORKDIR /app
 
-# Install pnpm globally via npm (more reliable than corepack in Docker)
+# Install pnpm globally via npm
 RUN npm install -g pnpm
+
+# Allow all dependency build scripts (needed for @nestjs/core)
+RUN echo 'onlyBuiltDependencies=["*"]' > .npmrc
 
 # Copy package files first for better layer caching
 COPY package*.json pnpm-lock.yaml ./
