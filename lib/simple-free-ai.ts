@@ -79,14 +79,14 @@ export class SimpleFreeAI {
     return completeViaBackend({ messages, intent: "general", options });
   }
 
-  async callGroq(
+  async callAzure(
     messages: Array<{ role: string; content: any }>,
     options: CompletionOptions = {},
   ) {
     return completeViaBackend({ messages, intent: "general", options });
   }
 
-  async callGroqVision(
+  async callAzureVision(
     userText: string,
     imageBase64: string,
     imageMimeType = "image/jpeg",

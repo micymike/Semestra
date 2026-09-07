@@ -9,10 +9,14 @@ import { createCanvas } from 'canvas';
 
 @Injectable()
 export class TextExtractionService {
-  private groqKey: string;
+  private azureKey: string;
+  private azureEndpoint: string;
+  private azureDeployment: string;
 
   constructor(private configService: ConfigService) {
-    this.groqKey = this.configService.get<string>('GROQ_API_KEY') ?? '';
+    this.azureKey = this.configService.get<string>('AZURE_API_KEY') || this.configService.get<string>('EXPO_PUBLIC_AZURE_API_KEY') || '';
+    this.azureEndpoint = this.configService.get<string>('AZURE_BASE_URL') || this.configService.get<string>('EXPO_PUBLIC_AZURE_BASE_URL') || '';
+    this.azureDeployment = this.configService.get<string>('AZURE_DEPLOYMENT_NAME') || this.configService.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || '';
   }
 
   async extractTextFromFile(filePath: string, mimeType: string): Promise<string> {
@@ -69,18 +73,18 @@ export class TextExtractionService {
       }
       await doc.destroy();
       if (text2.trim().length >= 100) return text2;
-      console.log(`[TextExtraction] pdfjs-dist returned short text (${text2.length} chars), trying Gemini vision...`);
+      console.log(`[TextExtraction] pdfjs-dist returned short text (${text2.length} chars), trying Azure vision...`);
     } catch (err) {
       console.warn(`[TextExtraction] pdfjs-dist failed: ${err.message}`);
     }
 
-    // Tier 3: Groq Vision (handles scanned / image-based PDFs via page rendering)
-    if (this.groqKey) {
+    // Tier 3: Azure Vision (handles scanned / image-based PDFs via page rendering)
+    if (this.azureKey && this.azureEndpoint && this.azureDeployment) {
       try {
         const pdfjsLib = require('pdfjs-dist/legacy/build/pdf');
         const doc = await pdfjsLib.getDocument({ data: new Uint8Array(dataBuffer) }).promise;
         const maxPages = Math.min(doc.numPages, 10);
-        console.log(`[TextExtraction] Rendering ${maxPages}/${doc.numPages} pages for Groq Vision...`);
+        console.log(`[TextExtraction] Rendering ${maxPages}/${doc.numPages} pages for Azure Vision...`);
 
         const pageImages: string[] = [];
         for (let i = 1; i <= maxPages; i++) {
@@ -98,15 +102,15 @@ export class TextExtractionService {
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 120000);
 
-        const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/chat/completions`, {
           signal: controller.signal,
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${this.groqKey}`,
+            'api-key': this.azureKey,
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model: 'llama-3.2-90b-vision-preview',
+            model: this.azureDeployment,
             messages: [{
               role: 'user',
               content: [
@@ -124,18 +128,18 @@ export class TextExtractionService {
 
         if (!response.ok) {
           const body = await response.text();
-          throw new Error(`Groq ${response.status}: ${body}`);
+          throw new Error(`Azure Vision ${response.status}: ${body}`);
         }
 
         const json = await response.json();
-        const groqText = json?.choices?.[0]?.message?.content ?? '';
-        if (groqText.trim().length >= 50) {
-          console.log(`[TextExtraction] Groq Vision extracted ${groqText.length} chars`);
-          return groqText;
+        const azureText = json?.choices?.[0]?.message?.content ?? '';
+        if (azureText.trim().length >= 50) {
+          console.log(`[TextExtraction] Azure Vision extracted ${azureText.length} chars`);
+          return azureText;
         }
-        console.warn(`[TextExtraction] Groq Vision returned too short: ${groqText.length} chars`);
+        console.warn(`[TextExtraction] Azure Vision returned too short: ${azureText.length} chars`);
       } catch (err) {
-        console.warn(`[TextExtraction] Groq Vision failed: ${err.message}`);
+        console.warn(`[TextExtraction] Azure Vision failed: ${err.message}`);
       }
     }
 

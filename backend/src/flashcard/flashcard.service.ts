@@ -82,19 +82,12 @@ export class FlashcardService {
     numQuestions: number,
     context: string,
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
-    // Try OpenRouter free tier first, then fallback to Groq
     try {
-      const response = await this.callOpenRouter(prompt);
+      const response = await this.callAzure(prompt);
       return this.parseCards(response, numQuestions);
-    } catch (openRouterError) {
-      this.logger.warn(`OpenRouter ${context} failed, falling back to Groq:`, openRouterError);
-      try {
-        const response = await this.callGroqAI(prompt);
-        return this.parseCards(response, numQuestions);
-      } catch (groqError) {
-        this.logger.error(`Groq ${context} also failed:`, groqError);
-        throw new Error(`Failed to generate flashcards: AI services unavailable`);
-      }
+    } catch (error) {
+      this.logger.error(`Azure ${context} failed:`, error);
+      throw new Error('Failed to generate flashcards: Azure AI unavailable');
     }
   }
 
@@ -296,15 +289,17 @@ ${safeText}`;
     return front.trim().length >= 12 && back.trim().length >= 8;
   }
 
-  private async callOpenRouter(prompt: string): Promise<string> {
-    const apiKey = this.configService.get<string>('OPENROUTER_API_KEY');
-    if (!apiKey) throw new Error('OPENROUTER_API_KEY not configured');
+  private async callAzure(prompt: string): Promise<string> {
+    const apiKey = this.configService.get<string>('AZURE_API_KEY') || this.configService.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
+    const baseUrl = this.configService.get<string>('AZURE_BASE_URL') || this.configService.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
+    const deployment = this.configService.get<string>('AZURE_DEPLOYMENT_NAME') || this.configService.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME');
+    if (!apiKey || !baseUrl || !deployment) throw new Error('Azure OpenAI configuration is incomplete');
 
     try {
       const response = await axios.post(
-        'https://openrouter.ai/api/v1/chat/completions',
+        `${baseUrl.replace(/\/$/, '')}/chat/completions`,
         {
-          model: 'openrouter/free',
+          model: deployment,
           messages: [
             { role: 'system', content: 'You are a helpful AI assistant that generates study flashcards.' },
             { role: 'user', content: prompt },
@@ -313,50 +308,14 @@ ${safeText}`;
           max_tokens: 4096,
         },
         {
-          headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-            'HTTP-Referer': 'https://semestra.app',
-            'X-Title': 'Semestra',
-          },
+          headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
         },
       );
 
       return response.data.choices[0].message.content.trim();
     } catch (error) {
-      this.logger.error('OpenRouter API call failed', error);
-      throw new Error('OpenRouter AI service unavailable');
-    }
-  }
-
-  private async callGroqAI(prompt: string): Promise<string> {
-    const apiKey = this.configService.get<string>('GROQ_API_KEY');
-    if (!apiKey) throw new Error('GROQ_API_KEY not configured');
-
-    try {
-      const response = await axios.post(
-        'https://api.groq.com/openai/v1/chat/completions',
-        {
-          model: 'llama-3.3-70b-versatile',
-          messages: [
-            { role: 'system', content: 'You are a helpful AI assistant that generates study flashcards.' },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.4,
-          max_tokens: 4096,
-        },
-        {
-          headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json',
-          },
-        },
-      );
-
-      return response.data.choices[0].message.content.trim();
-    } catch (error) {
-      this.logger.error('Groq API call failed', error);
-      throw new Error('Groq AI service unavailable');
+      this.logger.error('Azure API call failed', error);
+      throw new Error('Azure AI service unavailable');
     }
   }
 
