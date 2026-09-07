@@ -4,21 +4,22 @@
 # Domain: api.semestra.co.ke
 set -euo pipefail
 
+REPO_DIR="/root/Semestra"
 APP_DIR="/root/Semestra/backend"
 DOMAIN="api.semestra.co.ke"
 
 echo "=== Semestra Backend VPS Setup ==="
-echo "App dir: $APP_DIR"
+echo "Repo dir: $REPO_DIR"
+echo "App dir:  $APP_DIR"
 echo ""
 
 # --- Step 1: Verify repo exists ---
-if [ ! -d "$APP_DIR/.git" ]; then
-    echo "ERROR: Repository not found at $APP_DIR"
+if [ ! -d "$REPO_DIR/.git" ]; then
+    echo "ERROR: Repository not found at $REPO_DIR"
     echo "Clone it first: git clone https://github.com/micymike/Semestra.git /root/Semestra"
     exit 1
 fi
-echo "[1/6] Repository found at $APP_DIR"
-cd "$APP_DIR"
+echo "[1/6] Repository found at $REPO_DIR"
 
 # --- Step 2: Install Docker (if needed) ---
 if ! command -v docker &> /dev/null; then

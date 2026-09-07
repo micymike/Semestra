@@ -3,9 +3,9 @@
 # Runs on VPS via systemd timer. Pulls latest code, rebuilds containers, restarts services.
 set -euo pipefail
 
+REPO_DIR="/root/Semestra"
 APP_DIR="/root/Semestra/backend"
 BRANCH="main"
-COMPOSE_FILE="docker-compose.yml"
 
 cd "$APP_DIR"
 
