@@ -108,4 +108,10 @@ export class EmbeddingService {
 
     return dotProduct / (Math.sqrt(norm1) * Math.sqrt(norm2));
   }
+
+  async searchSimilarEmbeddings(queryEmbedding: number[], threshold: number = 0.7): Promise<any[]> {
+    // This would typically query your vector database
+    // Placeholder implementation - returns empty array
+    return [];
+  }
 }
