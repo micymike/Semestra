@@ -25,79 +25,33 @@ export class AiGatewayService {
     // Server-side credit consumption keeps clients from bypassing paid AI limits.
     await this.subscriptionManager.consumeAiCredit(input.userId, input.action || 'ai_chat');
 
-    return this.callGroq(input.messages, input.options).catch(async (groqError) => {
-      this.logger.warn(`Groq failed, trying OpenRouter: ${groqError?.message || groqError}`);
-      return this.callOpenRouter(input.messages, input.options);
-    });
+    return this.callAzure(input.messages, input.options);
   }
 
-  private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {
-    const apiKey = this.config.get<string>('GROQ_API_KEY');
-    if (!apiKey) throw new InternalServerErrorException('GROQ_API_KEY is not configured');
-
-    const hasVisionContent = messages.some((message) => Array.isArray(message.content));
-    const model = hasVisionContent
-      ? 'meta-llama/llama-4-scout-17b-16e-instruct'
-      : 'llama-3.3-70b-versatile';
+  private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {
+    const apiKey = this.config.get<string>('AZURE_API_KEY') || this.config.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
+    const baseUrl = this.config.get<string>('AZURE_BASE_URL') || this.config.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
+    const deployment = this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME');
+    if (!apiKey || !baseUrl || !deployment) {
+      throw new InternalServerErrorException('Azure OpenAI configuration is incomplete');
+    }
 
     const { data } = await axios.post(
-      'https://api.groq.com/openai/v1/chat/completions',
+      `${baseUrl.replace(/\/$/, '')}/chat/completions`,
       {
-        model,
+        model: deployment,
         messages,
         temperature: Math.max(0, Math.min(options?.temperature ?? 0.6, 2)),
         max_tokens: Math.min(options?.maxTokens ?? 1000, 4096),
       },
       {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
+        headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
         timeout: 45000,
       },
     );
 
     if (!data?.choices?.[0]?.message?.content) {
-      throw new InternalServerErrorException('Groq returned an empty response');
-    }
-
-    return data;
-  }
-
-  private async callOpenRouter(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {
-    const apiKey = this.config.get<string>('OPENROUTER_API_KEY');
-    if (!apiKey) throw new InternalServerErrorException('OPENROUTER_API_KEY is not configured');
-
-    const textOnlyMessages = messages.map((message) => ({
-      role: message.role,
-      content: Array.isArray(message.content)
-        ? message.content
-            .map((part: any) => part?.text || '[Image omitted: vision fallback unavailable]')
-            .join('\n')
-        : message.content,
-    }));
-
-    const { data } = await axios.post(
-      'https://openrouter.ai/api/v1/chat/completions',
-      {
-        model: 'openrouter/free',
-        messages: textOnlyMessages,
-        temperature: Math.max(0, Math.min(options?.temperature ?? 0.6, 2)),
-        max_tokens: Math.min(options?.maxTokens ?? 1000, 4096),
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-          'HTTP-Referer': 'https://semestra.app',
-          'X-Title': 'Semestra',
-        },
-        timeout: 45000,
-      },
-    );
-
-    if (!data?.choices?.[0]?.message?.content) {
-      throw new InternalServerErrorException('OpenRouter returned an empty response');
+      throw new InternalServerErrorException('Azure OpenAI returned an empty response');
     }
 
     return data;

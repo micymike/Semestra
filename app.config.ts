@@ -1,4 +1,5 @@
 import 'dotenv/config'
+import { existsSync } from 'fs';
 
 declare const process: { env: Record<string, string | undefined> };
 
@@ -27,7 +28,9 @@ export default {
     ],
     android: {
       package: 'com.semestra.app',
-      googleServicesFile: './google-services.json',
+      ...(existsSync('./google-services.json')
+        ? { googleServicesFile: './google-services.json' }
+        : {}),
       permissions: ['INTERNET'],
       blockedPermissions: [
     'android.permission.READ_EXTERNAL_STORAGE',

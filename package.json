@@ -11,7 +11,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "windows": "pnpm exec react-native run-windows",
+    "windows": "npx react-native run-windows",
     "lint": "expo lint",
     "test:windows": "jest --config jest.config.windows.js"
   },
@@ -60,7 +60,6 @@
     "expo-updates": "~29.0.16",
     "expo-web-browser": "~15.0.10",
     "getenv": "^2.0.0",
-    "groq": "^5.17.1",
     "node-appwrite": "^20.3.0",
     "openai": "^6.0.1",
     "react": "19.1.0",

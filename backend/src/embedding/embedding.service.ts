@@ -1,150 +1,50 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-const TARGET_DIMS = 384;
-
 @Injectable()
 export class EmbeddingService {
-  private openRouterKey: string;
-  private voyageKey: string;
-  private geminiKey: string;
-
-  private readonly OPENROUTER_MODEL = 'openai/text-embedding-3-small';
-  private readonly VOYAGE_MODEL = 'voyage-3-lite';
-  private readonly GEMINI_MODEL = 'text-embedding-004';
+  private readonly azureKey: string;
+  private readonly azureEndpoint: string;
+  private readonly azureDeployment: string;
 
   constructor(private configService: ConfigService) {
-    this.openRouterKey = this.configService.get<string>('OPENROUTER_API_KEY') ?? '';
-    this.voyageKey = this.configService.get<string>('VOYAGE_API_KEY') ?? '';
-    this.geminiKey = this.configService.get<string>('GEMINI_API_KEY') ?? '';
-
-    if (!this.openRouterKey) {
-      console.warn('[EmbeddingService] OPENROUTER_API_KEY not set');
-    }
-    if (!this.voyageKey) {
-      console.warn('[EmbeddingService] VOYAGE_API_KEY not set');
-    }
-    if (!this.geminiKey) {
-      console.warn('[EmbeddingService] GEMINI_API_KEY not set');
-    }
+    this.azureKey = this.configService.get<string>('AZURE_EMBEDDING_API_KEY') ?? '';
+    this.azureEndpoint = this.configService.get<string>('AZURE_EMBEDDING_ENDPOINT') ?? '';
+    this.azureDeployment = this.configService.get<string>('AZURE_EMBEDDING_DEPLOYMENT') ?? 'text-embedding-3-small';
   }
 
-  async generateEmbedding(text: string, provider: string = 'openrouter'): Promise<number[]> {
+  async generateEmbedding(text: string, _provider: string = 'azure'): Promise<number[]> {
     try {
-      switch (provider) {
-        case 'openrouter':
-          return this.withFallback(text);
-        case 'voyage':
-          return this.generateVoyageEmbedding(text);
-        case 'gemini':
-          return this.generateGeminiEmbedding(text);
-        default:
-          return this.withFallback(text);
-      }
+      return this.generateAzureEmbedding(text);
     } catch (error) {
-      console.error('[EmbeddingService] All providers exhausted:', error.message);
       throw new BadRequestException(`Failed to generate embedding: ${error.message}`);
     }
   }
 
-  private async withFallback(text: string): Promise<number[]> {
-    const providers = ['openrouter', 'voyage', 'gemini'] as const;
-
-    for (const p of providers) {
-      try {
-        console.log(`[EmbeddingService] Trying provider=${p}`);
-        let embedding: number[];
-        switch (p) {
-          case 'openrouter':
-            embedding = await this.generateOpenRouterEmbedding(text);
-            break;
-          case 'voyage':
-            embedding = await this.generateVoyageEmbedding(text);
-            break;
-          case 'gemini':
-            embedding = await this.generateGeminiEmbedding(text);
-            break;
-        }
-        console.log(`[EmbeddingService] SUCCESS provider=${p} dims=${embedding.length}`);
-        return embedding;
-      } catch (error) {
-        console.warn(`[EmbeddingService] FAILED provider=${p}: ${error.message}. Trying next...`);
-      }
-    }
-
-    throw new Error('All embedding providers failed');
-  }
-
-  private async generateOpenRouterEmbedding(text: string): Promise<number[]> {
-    const response = await fetch('https://openrouter.ai/api/v1/embeddings', {
+  private async generateAzureEmbedding(text: string): Promise<number[]> {
+    if (!this.azureKey || !this.azureEndpoint) throw new Error('Azure embedding configuration is incomplete');
+    const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/embeddings`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${this.openRouterKey}`,
+        'api-key': this.azureKey,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: this.OPENROUTER_MODEL,
+        model: this.azureDeployment,
         input: text,
-        dimensions: TARGET_DIMS,
       }),
     });
 
     if (!response.ok) {
       const body = await response.text();
-      throw new Error(`OpenRouter ${response.status}: ${body}`);
+      throw new Error(`Azure embeddings ${response.status}: ${body}`);
     }
 
     const json = await response.json();
     return json.data[0].embedding as number[];
   }
 
-  private async generateVoyageEmbedding(text: string): Promise<number[]> {
-    const response = await fetch('https://api.voyageai.com/v1/embeddings', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${this.voyageKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: this.VOYAGE_MODEL,
-        input: text,
-        output_dimension: TARGET_DIMS,
-      }),
-    });
-
-    if (!response.ok) {
-      const body = await response.text();
-      throw new Error(`Voyage ${response.status}: ${body}`);
-    }
-
-    const json = await response.json();
-    return json.data[0].embedding as number[];
-  }
-
-  private async generateGeminiEmbedding(text: string): Promise<number[]> {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${this.GEMINI_MODEL}:embedContent?key=${this.geminiKey}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: `models/${this.GEMINI_MODEL}`,
-          content: { parts: [{ text }] },
-          outputDimensionality: TARGET_DIMS,
-        }),
-      },
-    );
-
-    if (!response.ok) {
-      const body = await response.text();
-      throw new Error(`Gemini ${response.status}: ${body}`);
-    }
-
-    const json = await response.json();
-    return json.embedding.values as number[];
-  }
-
-  async generateBatchEmbeddings(texts: string[], provider: string = 'openrouter'): Promise<number[][]> {
+  async generateBatchEmbeddings(texts: string[], provider: string = 'azure'): Promise<number[][]> {
     const embeddings: number[][] = [];
     const batchSize = 10;
 

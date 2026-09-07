@@ -89,5 +89,5 @@ electron-app/
 ```bash
 cd electron-app
 npx tsc --noEmit
-pnpm run dev          # or pnpm run electron
+npm run dev            # or npm run electron
 ```

@@ -17,7 +17,7 @@ export class HuggingFaceEmbeddings {
     const response = await fetch(`${API_BASE}/embeddings/generate`, {
       method: 'POST',
       headers: await authHeaders(),
-      body: JSON.stringify({ text, provider: 'openrouter' }),
+      body: JSON.stringify({ text, provider: 'azure' }),
     });
 
     const result = await response.json().catch(() => ({}));
@@ -32,7 +32,7 @@ export class HuggingFaceEmbeddings {
     const response = await fetch(`${API_BASE}/embeddings/generate-batch`, {
       method: 'POST',
       headers: await authHeaders(),
-      body: JSON.stringify({ texts, provider: 'openrouter' }),
+      body: JSON.stringify({ texts, provider: 'azure' }),
     });
 
     const result = await response.json().catch(() => ({}));

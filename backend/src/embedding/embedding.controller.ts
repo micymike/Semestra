@@ -51,7 +51,7 @@ export class EmbeddingController {
     @Headers('authorization') auth: string,
   ) {
     await this.supabaseService.getCurrentUser(auth);
-    const { text, provider = 'openrouter' } = generateEmbeddingDto;
+    const { text, provider = 'azure' } = generateEmbeddingDto;
     
     const embedding = await this.embeddingService.generateEmbedding(text, provider);
     
@@ -74,7 +74,7 @@ export class EmbeddingController {
     @Headers('authorization') auth: string,
   ) {
     await this.supabaseService.getCurrentUser(auth);
-    const { texts, provider = 'openrouter' } = batchEmbeddingDto;
+    const { texts, provider = 'azure' } = batchEmbeddingDto;
     
     const embeddings = await this.embeddingService.generateBatchEmbeddings(texts, provider);
     
