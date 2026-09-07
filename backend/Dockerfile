@@ -9,9 +9,6 @@ WORKDIR /app
 # Install pnpm globally via npm
 RUN npm install -g pnpm
 
-# Allow all dependency build scripts (needed for @nestjs/core)
-RUN echo 'onlyBuiltDependencies=["*"]' > .npmrc
-
 # Copy package files first for better layer caching
 COPY package*.json pnpm-lock.yaml ./
 
