@@ -4,14 +4,14 @@ FROM node:20-alpine AS builder
 
 WORKDIR /app
 
-COPY package*.json pnpm-lock.yaml ./
+COPY package*.json ./
 
-RUN corepack enable && corepack prepare pnpm@latest --activate && pnpm install --frozen-lockfile
+RUN npm install
 
 COPY tsconfig.json ./
 COPY src ./src
 
-RUN pnpm exec tsc
+RUN npm run build
 
 FROM node:20-alpine AS production
 
@@ -23,7 +23,6 @@ WORKDIR /app
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
 COPY --from=builder --chown=nestjs:nodejs /app/node_modules ./node_modules
 COPY --from=builder --chown=nestjs:nodejs /app/package.json ./
-COPY --from=builder --chown=nestjs:nodejs /app/pnpm-lock.yaml ./
 
 USER nestjs
 
