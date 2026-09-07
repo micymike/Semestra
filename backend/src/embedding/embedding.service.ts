@@ -1,51 +1,60 @@
-import { HfInference } from '@huggingface/inference';
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import axios from 'axios';
 
 @Injectable()
 export class EmbeddingService {
-  private hf: HfInference;
+  private readonly logger = new Logger(EmbeddingService.name);
+  private readonly azureEndpoint: string;
+  private readonly azureApiKey: string;
+  private readonly deploymentName: string;
 
   constructor(private configService: ConfigService) {
-    const hfToken = this.configService.get<string>('HF_TOKEN');
-    if (!hfToken) {
-      throw new Error('HuggingFace token not configured');
+    this.azureEndpoint = this.configService.get<string>('AZURE_EMBEDDING_ENDPOINT');
+    this.azureApiKey = this.configService.get<string>('AZURE_EMBEDDING_API_KEY');
+    this.deploymentName = this.configService.get<string>('AZURE_EMBEDDING_DEPLOYMENT') || 'text-embedding-3-small';
+
+    if (!this.azureEndpoint || !this.azureApiKey) {
+      this.logger.warn('Azure OpenAI embedding credentials not configured');
     }
-    this.hf = new HfInference(hfToken);
   }
 
-  async generateEmbedding(text: string, provider: 'huggingface' = 'huggingface'): Promise<number[]> {
+  async generateEmbedding(text: string, provider: 'azure' = 'azure'): Promise<number[]> {
     try {
-      switch (provider) {
-        case 'huggingface':
-          return this.generateHuggingFaceEmbedding(text);
-        default:
-          return this.generateHuggingFaceEmbedding(text);
-      }
+      return this.generateAzureEmbedding(text);
     } catch (error) {
-      console.error('Embedding generation error:', error);
+      this.logger.error('Embedding generation error:', error);
       throw new BadRequestException(`Failed to generate embedding: ${error.message}`);
     }
   }
 
-  private async generateHuggingFaceEmbedding(text: string): Promise<number[]> {
+  private async generateAzureEmbedding(text: string): Promise<number[]> {
     try {
-      // This automatically uses the correct, up-to-date endpoint
-      const embedding = await this.hf.featureExtraction({
-        model: 'sentence-transformers/all-MiniLM-L6-v2',
-        inputs: text,
-      });
-      return embedding as number[];
+      const response = await axios.post(
+        `${this.azureEndpoint}deployments/${this.deploymentName}/embeddings?api-version=2023-05-15`,
+        {
+          input: text,
+        },
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'api-key': this.azureApiKey,
+          },
+        }
+      );
+
+      const embedding = response.data.data[0].embedding;
+      return embedding;
     } catch (error) {
-      console.error('HuggingFace SDK error:', error);
-      throw new Error(`HuggingFace API error: ${error.message}`);
+      this.logger.error('Azure OpenAI SDK error:', error?.response?.data || error.message);
+      throw new Error(`Azure OpenAI API error: ${error.message}`);
     }
   }
 
-  async generateBatchEmbeddings(texts: string[], provider: 'huggingface' = 'huggingface'): Promise<number[][]> {
+  async generateBatchEmbeddings(texts: string[], provider: 'azure' = 'azure'): Promise<number[][]> {
     const embeddings: number[][] = [];
     
-    // Process in batches to avoid rate limits
+    // Process in batches
     const batchSize = 10;
     for (let i = 0; i < texts.length; i += batchSize) {
       const batch = texts.slice(i, i + batchSize);

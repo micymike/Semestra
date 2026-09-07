@@ -1,6 +1,7 @@
 import { UnitBulletinTab } from "@/components/tabs/unit-bulletin-tab";
 import { VaultTab } from "@/components/tabs/vault-tab";
 import { useAuth } from "@/contexts/auth-context";
+import { useUserEnrollment } from "@/hooks/use-user-enrollment";
 import { PushNotificationService } from "@/lib/push-notification-service";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
@@ -40,62 +41,11 @@ type AcademicInfo = {
   periodName?: string | null;
 };
 
-// ─── Role check hook ──────────────────────────────────────────────────────────
-
-function useIsClassRep(courseId?: string | null) {
-  const { user } = useAuth();
-  const [isClassRep, setIsClassRep] = useState(false);
-
-  useEffect(() => {
-    if (!user?.id) return;
-    let cancelled = false;
-
-    supabase
-      .from("users")
-      .select("role")
-      .eq("id", user.id)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          console.error("[useIsClassRep] users table check failed:", error);
-          return;
-        }
-        if (data?.role === "class_rep") setIsClassRep(true);
-      });
-
-    return () => { cancelled = true; };
-  }, [user?.id]);
-
-  useEffect(() => {
-    if (!user?.id || !courseId) return;
-    let cancelled = false;
-
-    supabase
-      .from("class_enrollments")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("class_id", courseId)
-      .maybeSingle()
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (error) {
-          console.error("[useIsClassRep] enrollments check failed:", error);
-          return;
-        }
-        if (data?.role === "class_rep") setIsClassRep(true);
-      });
-
-    return () => { cancelled = true; };
-  }, [user?.id, isClassRep]);
-
-  return { isClassRep };
-}
-
 // ─── Data hook ────────────────────────────────────────────────────────────────
 
 function useUserUnits() {
   const { user } = useAuth();
+  const { courseInfo, classId, loading: enrollmentLoading, refresh: refreshEnrollment } = useUserEnrollment(user?.id);
   const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
   const [units, setUnits] = useState<Unit[]>([]);
   const [academicInfo, setAcademicInfo] = useState<AcademicInfo | null>(null);
@@ -103,7 +53,7 @@ function useUserUnits() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user) return;
+    if (!user || enrollmentLoading || !classId) return;
 
     const loadFromCache = async () => {
       try {
@@ -120,11 +70,11 @@ function useUserUnits() {
     };
 
     loadFromCache().then(() => {
-      loadData(user.id, viewingPeriodId);
+      loadData(user.id, classId, viewingPeriodId);
     });
-  }, [user, viewingPeriodId]);
+  }, [user, classId, enrollmentLoading, viewingPeriodId]);
 
-  const loadData = async (userId: string, targetPeriodId: string | null) => {
+  const loadData = async (userId: string, courseId: string, targetPeriodId: string | null) => {
     let timeout: ReturnType<typeof setTimeout> | null = null;
 
     try {
@@ -138,164 +88,68 @@ function useUserUnits() {
 
       console.log("[UnitDashboard] Starting data fetch for user:", userId);
 
-      const { data: userData, error: userError } = await supabase
-        .from("users")
-        .select("role")
-        .eq("id", userId)
-        .maybeSingle();
-
-      console.log("[UnitDashboard] User data query result:", { userData, userError });
-
-      if (userError) {
-        console.error("[UnitDashboard] User data query failed:", userError);
-        throw new Error(`Failed to fetch user role: ${userError.message}`);
-      }
-
-      if (!userData) {
-        console.error("[UnitDashboard] No user data found for ID:", userId);
-        throw new Error("User not found in database");
-      }
-
-      const isUserClassRep = userData?.role === "class_rep";
-      console.log("[UnitDashboard] User role determined:", { role: userData?.role, isClassRep: isUserClassRep });
-
-      let info = null;
-      let infoError = null;
-
-      if (isUserClassRep) {
-        console.log("[UnitDashboard] Fetching class enrollment for class rep...");
-        // For class reps, get classes they're enrolled/assigned to through class_enrollments
-        const { data: enrollmentData, error: enrollmentError } = await supabase
-          .from("class_enrollments")
-          .select("class_id")
-          .eq("user_id", userId)
-          .eq("is_active", true);
-        
-        console.log("[UnitDashboard] Class rep enrollment result:", { enrollmentData, enrollmentError });
-
-        if (enrollmentError) {
-          console.error("[UnitDashboard] Class rep enrollment query failed:", enrollmentError);
-          infoError = enrollmentError;
-        } else if (enrollmentData && enrollmentData.length > 0) {
-          // Get the first class details (for now, we'll use the first enrollment)
-          const firstClassId = enrollmentData[0].class_id;
-          const { data: classData, error: classError } = await supabase
-            .from("classes")
-            .select("id, course_name, name, code, faculty")
-            .eq("id", firstClassId)
-            .maybeSingle();
-          
-          console.log("[UnitDashboard] Class data query result:", { classData, classError });
-          console.log("[UnitDashboard] Class rep enrolled in multiple classes, using first one:", {
-            totalEnrollments: enrollmentData.length,
-            selectedClassId: firstClassId,
-            className: classData?.name
-          });
-          
-          info = classData;
-          infoError = classError;
-        } else {
-          console.warn("[UnitDashboard] Class rep not enrolled in any class:", userId);
-          infoError = new Error("Class rep not enrolled in any class");
-        }
-      } else {
-        console.log("[UnitDashboard] Fetching enrollment data for student...");
-        // For students, use the same reliable method as settings page
-        try {
-          console.log("[UnitDashboard] Using InviteCodeService...");
-          const { InviteCodeService } = await import('@/lib/invite-code-service');
-          info = await InviteCodeService.getUserClassEnrollments(userId);
-          
-          console.log("[UnitDashboard] InviteCodeService result:", { info });
-          
-          // Transform the data to match expected format
-          if (info) {
-            console.log("[UnitDashboard] Getting additional academic info for student...");
-            // Get additional academic info for students
-            const { data: academicData, error: academicError } = await supabase
-              .from("student_academic_info")
-              .select("current_year, joining_year, current_period_id")
-              .eq("user_id", userId)
-              .maybeSingle();
-            
-            console.log("[UnitDashboard] Academic data query result:", { academicData, academicError });
-            
-            if (academicError) {
-              console.error("[UnitDashboard] Academic data query failed:", academicError);
-            }
-            
-            info = {
-              course_id: info.id,
-              course_name: info.name,
-              course_code: info.code,
-              ...academicData
-            };
-            
-            console.log("[UnitDashboard] Transformed student info:", info);
-          } else {
-            console.warn("[UnitDashboard] No enrollment data found for student:", userId);
-          }
-        } catch (error) {
-          console.error("[UnitDashboard] Error using InviteCodeService:", error);
-          console.log("[UnitDashboard] Falling back to direct student_academic_info query...");
-          // Fallback to direct query
-          const { data: studentData, error: studentError } = await supabase
-            .from("student_academic_info")
-            .select("course_id, current_year, joining_year, current_period_id, course_name, course_code")
-            .eq("user_id", userId)
-            .order("created_at", { ascending: false })
-            .limit(1);
-          
-          console.log("[UnitDashboard] Direct student data query result:", { studentData, studentError });
-          
-          info = studentData && studentData.length > 0 ? studentData[0] : null;
-          infoError = studentError;
-
-          if (studentError) {
-            console.error("[UnitDashboard] Direct student data query failed:", studentError);
-          } else if (!info) {
-            console.warn("[UnitDashboard] No student academic info found for user:", userId);
-          }
-        }
-      }
-
-      if (timeout) clearTimeout(timeout);
-      if (infoError) throw infoError;
-      if (!info) {
-        setError("No academic info found. Please complete onboarding.");
-        setLoading(false);
-        return;
-      }
-
-      if (!info || typeof info !== "object" || !("course_name" in info)) {
-        throw new Error("Invalid data format returned from query");
-      }
-
-      const validInfo = info as any;
-      const courseName = validInfo.course_name || "My Course";
-      let periodId: string | null = validInfo.current_period_id ?? null;
-      let periodName: string | null = null;
-
+      // Build academic info from enrollment hook data
+      const isClassRep = user?.role === 'class_rep';
+      
       // Parse year level from class name for class reps
       const parseYearLevelFromClassName = (className: string): number | null => {
         const yearMatch = className.match(/(\d+)(?:st|nd|rd|th)\s+Year/i);
         return yearMatch ? parseInt(yearMatch[1]) : null;
       };
 
-      const resolveActivePeriod = async () => {
-        if (isUserClassRep) return null;
+      // Get additional academic info for students
+      let currentYear: number | undefined;
+      let joiningYear: number | undefined;
+      let periodId: string | null = null;
+      let periodName: string | null = null;
 
-        // Only query if we have valid course_id and joining_year
-        if (!validInfo.course_id || !validInfo.joining_year) {
-          console.warn("[UnitDashboard] Missing course_id or joining_year for active period lookup");
+      if (!isClassRep) {
+        const { data: academicData, error: academicError } = await supabase
+          .from("student_academic_info")
+          .select("current_year, joining_year, current_period_id")
+          .eq("user_id", userId)
+          .maybeSingle();
+        
+        if (academicError) {
+          console.error("[UnitDashboard] Academic data query failed:", academicError);
+        }
+        
+        if (academicData) {
+          currentYear = academicData.current_year;
+          joiningYear = academicData.joining_year;
+          periodId = academicData.current_period_id ?? null;
+        }
+      } else {
+        // For class reps, try to get year from class name
+        const { data: classData } = await supabase
+          .from("classes")
+          .select("name")
+          .eq("id", courseId)
+          .maybeSingle();
+        
+        if (classData?.name) {
+          const parsedYear = parseYearLevelFromClassName(classData.name);
+          if (parsedYear) {
+            currentYear = parsedYear;
+            joiningYear = parsedYear;
+          }
+        }
+      }
+
+      // Resolve period name
+      const resolveActivePeriod = async () => {
+        if (isClassRep) return null;
+
+        if (!courseId || !joiningYear) {
+          console.warn("[UnitDashboard] Missing courseId or joiningYear for active period lookup");
           return null;
         }
 
         const { data: activePeriod, error: activePeriodError } = await supabase
           .from("class_periods")
           .select("id, name")
-          .eq("class_id", validInfo.course_id)
-          .eq("year", validInfo.joining_year)
+          .eq("class_id", courseId)
+          .eq("year", joiningYear)
           .eq("is_active", true)
           .limit(1)
           .maybeSingle();
@@ -343,21 +197,10 @@ function useUserUnits() {
         activePeriodName = p?.name || "Archive";
       }
 
-      // Parse year level from class name for class reps
-      const parsedYear = isUserClassRep && validInfo.name ? parseYearLevelFromClassName(validInfo.name) : null;
-      const currentYear = isUserClassRep && parsedYear !== null ? parsedYear : validInfo.current_year;
-      const joiningYear = isUserClassRep && parsedYear !== null ? parsedYear : validInfo.joining_year;
-
-      console.log("[UnitDashboard] Parsed year info:", { 
-        isUserClassRep, 
-        className: validInfo.name, 
-        parsedYear, 
-        currentYear, 
-        joiningYear 
-      });
+      const courseName = courseInfo?.name || courseInfo?.displayName || "My Course";
 
       const newInfo: AcademicInfo = {
-        courseId: isUserClassRep ? validInfo.id : validInfo.course_id,
+        courseId,
         courseName,
         currentYear,
         joiningYear,
@@ -369,7 +212,7 @@ function useUserUnits() {
       const { data: allUnits, error: unitErr } = await supabase
         .from("units")
         .select("id, name, code, class_id, course_id, period_id")
-        .or(`class_id.eq.${newInfo.courseId},course_id.eq.${newInfo.courseId}`)
+        .or(`class_id.eq.${courseId},course_id.eq.${courseId}`)
         .order("code");
 
       if (unitErr) throw unitErr;
@@ -389,7 +232,7 @@ function useUserUnits() {
       await storage.saveData("USER_UNITS", fetchedUnits);
       await storage.saveData("ACADEMIC_INFO", {
         ...newInfo,
-        course: { id: newInfo.courseId, name: courseName, duration: 4 },
+        course: { id: courseId, name: courseName, duration: 4 },
       });
     } catch (err: any) {
       console.error("Error loading unit dashboard:", err);
@@ -406,7 +249,8 @@ function useUserUnits() {
   };
 
   const refresh = () => {
-    if (user) loadData(user.id, viewingPeriodId);
+    if (user && classId) loadData(user.id, classId, viewingPeriodId);
+    refreshEnrollment();
   };
 
   return { units, academicInfo, loading, error, refresh };
@@ -453,7 +297,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     }
   }, [authLoading, user, isEnrolled, role]);
 
-  const { isClassRep } = useIsClassRep(academicInfo?.courseId);
+  const isClassRep = role === "class_rep";
 
   useEffect(() => {
     if (!loading && !academicInfo && isClassRep && user) {

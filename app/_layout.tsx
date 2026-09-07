@@ -1,3 +1,4 @@
+import { ErrorBoundary } from '@/components/ErrorBoundary';
 import SplashScreen from '@/components/splash-screen';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import { useNotificationHandler } from '@/hooks/use-notification-handler';
@@ -50,8 +51,10 @@ function AppContent() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <AppContent />
-    </AuthProvider>
+    <ErrorBoundary>
+      <AuthProvider>
+        <AppContent />
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

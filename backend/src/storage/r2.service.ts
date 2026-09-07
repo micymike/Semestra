@@ -25,26 +25,27 @@ export class R2Service {
   private readonly publicUrl: string;
 
   constructor() {
-    // Backblaze B2 Configuration
-    const keyId = process.env.B2_KEY_ID;
-    const applicationKey = process.env.B2_APPLICATION_KEY;
-    this.bucketName = process.env.B2_BUCKET_NAME || 'semestra';
-    const region = process.env.B2_REGION || 'us-east-005';
-    const endpoint = process.env.B2_ENDPOINT || `https://s3.${region}.backblazeb2.com`;
-    this.publicUrl = process.env.B2_PUBLIC_URL || `https://f005.backblazeb2.com/file`;
+    // Cloudflare R2 Configuration
+    const keyId = process.env.EXPO_PUBLIC_R2_ACCESS_KEY_ID;
+    const applicationKey = process.env.EXPO_PUBLIC_R2_SECRET_ACCESS_KEY;
+    this.bucketName = process.env.EXPO_PUBLIC_R2_BUCKET_NAME || 'learninghub';
+    const accountId = process.env.EXPO_PUBLIC_R2_ACCOUNT_ID;
+    this.publicUrl = process.env.EXPO_PUBLIC_R2_PUBLIC_URL || `https://pub-xxx.r2.dev`;
 
     if (!keyId || !applicationKey) {
-      throw new Error('Backblaze B2 credentials not configured');
+      throw new Error('R2 credentials not configured');
     }
 
+    const endpoint = `https://${accountId}.r2.cloudflarestorage.com`;
+
     this.s3 = new S3Client({
-      region,
+      region: 'auto',
       endpoint,
       credentials: {
         accessKeyId: keyId,
         secretAccessKey: applicationKey,
       },
-      forcePathStyle: false, // B2 uses different path style than R2
+      forcePathStyle: true, // R2 requires this
     });
   }
 

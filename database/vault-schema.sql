@@ -90,10 +90,10 @@ CREATE POLICY "Users can view course embeddings" ON document_embeddings
         )
     );
 
--- Allow anon/authenticated to read embeddings (for AI context)
-CREATE POLICY "Anyone can read document embeddings" ON document_embeddings
+-- Allow authenticated users to read embeddings (for AI context)
+CREATE POLICY "Authenticated users can read document embeddings" ON document_embeddings
     FOR SELECT USING (
-        auth.role() IN ('authenticated', 'anon', 'service_role')
+        auth.role() = 'authenticated'
     );
 
 -- Allow service role to insert embeddings
@@ -103,16 +103,16 @@ CREATE POLICY "Service can insert document embeddings" ON document_embeddings
     );
 
 -- Embedding Jobs RLS
--- Allow all roles to read embedding jobs
-CREATE POLICY "Anyone can read embedding jobs" ON embedding_jobs
+-- Allow authenticated users to read embedding jobs
+CREATE POLICY "Authenticated users can read embedding jobs" ON embedding_jobs
     FOR SELECT USING (
-        auth.role() IN ('authenticated', 'anon', 'service_role')
+        auth.role() = 'authenticated'
     );
 
--- Allow authenticated and service role to insert
-CREATE POLICY "Users can create embedding jobs" ON embedding_jobs
+-- Allow authenticated users to create embedding jobs
+CREATE POLICY "Authenticated users can create embedding jobs" ON embedding_jobs
     FOR INSERT WITH CHECK (
-        auth.role() IN ('authenticated', 'service_role')
+        auth.role() = 'authenticated'
     );
 
 -- Allow service role to update/delete

@@ -1,4 +1,3 @@
-import { createClient } from '@supabase/supabase-js';
 import { sendAnnouncementNotification } from './notification-service';
 import { supabase } from './supabase-client';
 import { getVisibleAnnouncements } from './visibility.utils';
@@ -148,21 +147,13 @@ export class ChannelService {
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) throw new Error('User not authenticated')
 
-            console.log('[ChannelService] Creating announcement with user:', user.id)
-            console.log('[ChannelService] Announcement data:', announcement)
-
-            // Use service role client for admin operations to bypass RLS
-            const serviceRoleClient = createClient(
-                process.env.EXPO_PUBLIC_SUPABASE_URL!,
-                process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!
-            )
-
-            const { data, error } = await serviceRoleClient
+            // Use authenticated user's session (RLS will enforce permissions)
+            const { data, error } = await supabase
                 .from('announcements')
                 .insert({
                     title: announcement.title,
                     content: announcement.content,
-                    course_id: null, // Set to null like vault tab to avoid foreign key constraint
+                    course_id: null,
                     unit_id: announcement.unitId,
                     period_id: announcement.periodId,
                     channel_id: announcement.channelId,
@@ -175,11 +166,8 @@ export class ChannelService {
                 .single()
 
             if (error) {
-                console.error('[ChannelService] Error creating announcement:', error)
                 throw error
             }
-
-            console.log('[ChannelService] Successfully created announcement:', data.id)
 
             // Send notification to relevant users
             if (announcement.unitId) {
@@ -225,13 +213,8 @@ export class ChannelService {
      */
     static async updateAnnouncement(id: string, updates: Partial<CreateAnnouncementDTO>): Promise<boolean> {
         try {
-            // Use service role client for admin operations
-            const serviceRoleClient = createClient(
-                process.env.EXPO_PUBLIC_SUPABASE_URL!,
-                process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!
-            )
-
-            const { error } = await serviceRoleClient
+            // Use authenticated user's session (RLS will enforce permissions)
+            const { error } = await supabase
                 .from('announcements')
                 .update({
                     title: updates.title,
@@ -246,7 +229,6 @@ export class ChannelService {
             if (error) throw error
             return true
         } catch (error) {
-            console.error('Error updating announcement:', error)
             return false
         }
     }
@@ -256,13 +238,8 @@ export class ChannelService {
      */
     static async deleteAnnouncement(id: string): Promise<boolean> {
         try {
-            // Use service role client for admin operations
-            const serviceRoleClient = createClient(
-                process.env.EXPO_PUBLIC_SUPABASE_URL!,
-                process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!
-            )
-
-            const { error } = await serviceRoleClient
+            // Use authenticated user's session (RLS will enforce permissions)
+            const { error } = await supabase
                 .from('announcements')
                 .delete()
                 .eq('id', id)
@@ -270,7 +247,7 @@ export class ChannelService {
             if (error) throw error
             return true
         } catch (error) {
-            console.error('Error deleting announcement:', error)
+            return false
             return false
         }
     }

@@ -1,151 +1,165 @@
-# Production Deployment Guide
+# Semestra Backend - Deployment Guide
 
-## Docker Deployment
+## VPS Deployment (Recommended)
 
-### Local Development with Docker
+Domain: `api.semestra.co.ke`
+
+### Quick Start (One-time setup)
+
 ```bash
-# Build and run with Docker
-npm run docker:build
-npm run docker:run
-
-# Or use Docker Compose
-npm run docker:compose
+# On the VPS as ubuntu user
+git clone https://github.com/your-org/semestra.git /home/ubuntu/semestra-backend
+cd /home/ubuntu/semestra-backend/backend
+chmod +x deploy/*.sh
+./deploy/setup-vps.sh
 ```
 
-### Production Deployment on Render
+The script will:
+1. Clone the repo (if needed)
+2. Install Docker + Docker Compose
+3. Install nginx + certbot
+4. Configure nginx for `api.semestra.co.ke`
+5. Prompt you to edit `.env` with production values
+6. Build and start the backend containers
+7. Request a TLS certificate via Let's Encrypt
+8. Install the auto-deploy systemd timer
 
-1. **Create Render Account**
-   - Sign up at [render.com](https://render.com)
-   - Connect your GitHub repository
+### Auto-Deploy
 
-2. **Configure Environment Variables**
-   - Go to your service settings on Render
-   - Add these environment variables:
-     ```
-     NODE_ENV=production
-     PORT=3001
-     HF_TOKEN=your_huggingface_token
-     SUPABASE_URL=your_supabase_url
-     SUPABASE_SERVICE_ROLE_KEY=your_supabase_service_key
-     DATABASE_URL=your_database_url
-     ```
+A systemd timer polls `git pull` every 3 minutes and rebuilds containers automatically.
 
-3. **Deploy**
-   ```bash
-   # Push to GitHub (auto-deploy)
-   git push origin main
-   
-   # Or use Render CLI
-   npm run deploy:render
-   ```
-
-4. **Update Mobile App**
-   Update your frontend `.env.production`:
-   ```
-   EXPO_PUBLIC_BACKEND_URL=https://your-app-name.onrender.com
-   EXPO_PUBLIC_FILE_EXTRACTION_URL=https://your-app-name.onrender.com
-   ```
-
-## Mobile App Configuration
-
-### React Native (Expo)
-```typescript
-// lib/embedding-client.ts
-const BASE_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://your-app-name.onrender.com';
-```
-
-### Build Commands
 ```bash
-# Production build
-expo build:android --release-channel production
-expo build:ios --release-channel production
+# Check timer status
+systemctl status deploy-pull.timer
+
+# Check last deploy log
+journalctl -u deploy-pull.service -n 50
+
+# Trigger manual deploy
+sudo systemctl start deploy-pull.service
 ```
 
-## Scaling Considerations
+### Manual Deployment
 
-### 1. Horizontal Scaling
-- Use Render's "Starter" to "Standard" tier upgrade
-- Add multiple instances behind a load balancer
+```bash
+cd /home/ubuntu/semestra-backend/backend
 
-### 2. Caching
-- Redis is included in docker-compose.yml
-- Configure Redis in your application for:
-  - Embedding cache
-  - Session storage
-  - Rate limiting
+# Pull latest code
+git pull origin main
 
-### 3. File Storage
-- Use Supabase storage for documents
-- Consider CDN for static assets
+# Rebuild and restart
+docker compose build --no-cache
+docker compose up -d
 
-### 4. Monitoring
-- Render provides basic monitoring
-- Add health checks: `/file-extraction/health`
-- Monitor HuggingFace API usage
+# Check logs
+docker compose logs -f
+```
 
-## Security
+### Service Management
 
-### 1. API Keys
-- Store all API keys in Render environment variables
-- Never commit secrets to Git
+```bash
+# Start services
+docker compose up -d
 
-### 2. Rate Limiting
-- Nginx configuration includes rate limiting
-- Monitor API usage
+# Stop services
+docker compose down
 
-### 3. HTTPS
-- Render provides automatic SSL
-- Mobile apps should use HTTPS endpoints
+# Restart backend only
+docker compose restart app
+
+# View logs
+docker compose logs -f app
+
+# Health check
+curl http://127.0.0.1:3001/file-extraction/health
+```
+
+### Architecture
+
+| Service | Port | Description |
+|---------|------|-------------|
+| `app` | 3001 (host network) | NestJS backend |
+| `redis` | 127.0.0.1:6379 | Cache layer |
+| `nginx` | 80, 443 | Reverse proxy + TLS |
+
+- `app` uses `network_mode: host` to access Redis on localhost
+- Redis is bound to `127.0.0.1:6379` (not exposed externally)
+- Nginx terminates TLS and proxies to `127.0.0.1:3001`
+
+### Nginx Configuration
+
+The nginx config is at `nginx/api.semestra.co.ke.conf`. After initial setup:
+
+```bash
+# Enable HTTPS (after certbot)
+sudo certbot --nginx -d api.semestra.co.ke
+```
+
+### Environment Variables
+
+Copy `deploy/.env.example` to `.env` and fill in:
+
+```bash
+cp deploy/.env.example .env
+nano .env  # Edit with production values
+```
+
+Key variables:
+- `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` - Database access
+- `REDIS_HOST=127.0.0.1` / `REDIS_PORT=6379` - Cache
+- `AZURE_OPENAI_*` / `AZURE_EMBEDDING_*` - AI services
+- `EXPO_PUBLIC_R2_*` - File storage
+- `EXPO_PUBLIC_BACKEND_URL=https://api.semestra.co.ke` - Public URL
+
+---
+
+## Docker Deployment (Local)
+
+```bash
+# Build and run
+docker compose build
+docker compose up -d
+
+# Or with custom .env
+docker compose --env-file .env.production up -d
+```
+
+## Render Deployment (Legacy)
+
+See `render.yaml` for Render.com configuration.
+
+---
 
 ## Troubleshooting
 
-### Common Issues
-1. **CORS Issues**: Removed for mobile apps
-2. **Timeout**: Increase `REQUEST_TIMEOUT_MS` for large files
-3. **Memory**: Consider upgrading Render plan for large file processing
-4. **HuggingFace Limits**: Monitor API usage and upgrade if needed
-
-### Health Check
+### Backend won't start
 ```bash
-curl https://your-app-name.onrender.com/file-extraction/health
+docker compose logs app
+# Check for missing env vars or build errors
 ```
 
-### Logs
+### Health check fails
 ```bash
-# Docker logs
-npm run docker:logs
-
-# Render logs: Check Render dashboard
+curl -v http://127.0.0.1:3001/file-extraction/health
+docker compose exec app node dist/health-check.js
 ```
 
-## Performance Optimization
+### Redis connection refused
+```bash
+docker compose ps redis
+docker compose logs redis
+# Redis should be on 127.0.0.1:6379
+```
 
-### 1. Embeddings
-- Batch processing (10 embeddings per request)
-- Cache frequently used embeddings
+### Nginx 502 Bad Gateway
+```bash
+sudo nginx -t
+sudo systemctl status nginx
+# Backend must be listening on 127.0.0.1:3001
+```
 
-### 2. File Processing
-- Stream large files
-- Use background workers for heavy processing
-
-### 3. Database
-- Use connection pooling
-- Optimize Supabase queries
-
-## Environment Variables
-
-| Variable | Required | Description |
-|----------|----------|-------------|
-| `NODE_ENV` | Yes | Set to `production` |
-| `PORT` | Yes | Usually `3001` |
-| `HF_TOKEN` | Yes | HuggingFace API token |
-| `SUPABASE_URL` | Yes | Supabase project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Yes | Supabase service key |
-| `DATABASE_URL` | Optional | Database connection |
-| `REDIS_URL` | Optional | Redis connection |
-
-## Support
-
-- Render documentation: [docs.render.com](https://docs.render.com)
-- HuggingFace API: [huggingface.co/docs/api-inference](https://huggingface.co/docs/api-inference)
-- Supabase: [supabase.com/docs](https://supabase.com/docs)
+### Certificate issues
+```bash
+sudo certbot renew --dry-run
+sudo systemctl reload nginx
+```

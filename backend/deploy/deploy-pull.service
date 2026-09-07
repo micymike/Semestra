@@ -1,0 +1,16 @@
+[Unit]
+Description=Semestra Backend Auto-Deploy (git pull + rebuild)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+ExecStart=/home/ubuntu/semestra-backend/deploy/deploy-pull.sh
+StandardOutput=journal
+StandardError=journal
+WorkingDirectory=/home/ubuntu/semestra-backend
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+[Install]
+WantedBy=multi-user.target
