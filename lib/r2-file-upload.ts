@@ -1,9 +1,8 @@
 // R2 File Upload Service for Semestra
 // Handles secure file uploads to Cloudflare R2 through backend API
 
+import { BACKEND_URL } from './api-config';
 import { supabase, SupabaseHelper } from './supabase-client';
-
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 // Common category types for both services
 export type FileCategory = 
@@ -17,7 +16,7 @@ export type FileCategory =
   | 'ASSIGNMENT' 
   | 'SLIDES';
 
-interface R2UploadOptions {
+export interface R2UploadOptions {
   unitId: string;
   fileName: string;
   contentType: string;
@@ -26,7 +25,7 @@ interface R2UploadOptions {
   tags?: string[];
 }
 
-interface R2UploadResult {
+export interface R2UploadResult {
   fileId: string;
   fileUrl: string;
   publicUrl: string;
@@ -34,7 +33,7 @@ interface R2UploadResult {
   etag?: string;
 }
 
-interface R2FileInfo {
+export interface R2FileInfo {
   id: string;
   unit_id: string;
   uploader_id: string;
@@ -74,7 +73,6 @@ class R2FileUploadService {
       headers['Content-Type'] = contentType;
     }
     
-    console.log('[R2FileUpload] Headers:', headers);
     return headers;
   }
 
@@ -97,7 +95,7 @@ class R2FileUploadService {
     key: string;
   }> {
     try {
-      const headers = await this.getAuthHeaders();
+      const headers = await this.getAuthHeaders('application/json');
       const response = await fetch(`${BACKEND_URL}/storage/generate-upload-url`, {
         method: 'POST',
         headers,
@@ -253,7 +251,7 @@ class R2FileUploadService {
     }
   ): Promise<void> {
     try {
-      const headers = await this.getAuthHeaders();
+      const headers = await this.getAuthHeaders('application/json');
       const response = await fetch(`${BACKEND_URL}/storage/file/${fileId}/update`, {
         method: 'POST',
         headers,

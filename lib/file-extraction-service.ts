@@ -3,7 +3,8 @@
  * Connects the React Native app with the NestJS file extraction backend
  */
 
-const FILE_EXTRACTION_SERVICE_URL = process.env.EXPO_PUBLIC_FILE_EXTRACTION_URL || 'http://localhost:3001';
+import { FILE_EXTRACTION_URL } from './api-config';
+const FILE_EXTRACTION_SERVICE_URL = FILE_EXTRACTION_URL;
 
 export interface FileProcessingRequest {
   fileId: string;

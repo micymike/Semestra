@@ -4,8 +4,14 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { supabase } from './supabase-client';
 
+function canUsePushNotifications(): boolean {
+  if (Device.isDevice) return true;
+  if (Platform.OS === 'windows') return true;
+  return false;
+}
+
 export async function registerForPushNotificationsAsync(): Promise<string | null> {
-  if (!Device.isDevice) {
+  if (!canUsePushNotifications()) {
     console.log('[Semestra-Push] 📱 Push notifications require a physical device.');
     return null;
   }
@@ -33,7 +39,6 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
       });
     }
 
-    // Get the EAS Project ID from app.config.ts
     const projectId = Constants?.expoConfig?.extra?.eas?.projectId ?? 
                       Constants?.easConfig?.projectId;
 
@@ -44,7 +49,6 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
 
     console.log('[Semestra-Push] 🎯 Using EAS Project ID:', projectId);
 
-    // Get the Expo Push Token using the EAS Project ID
     const tokenResponse = await Notifications.getExpoPushTokenAsync({
       projectId: projectId,
     });

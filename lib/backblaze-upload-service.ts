@@ -3,9 +3,8 @@
  * Integrates with the existing NestJS backend for secure file uploads
  */
 
+import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
-
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 export type FileCategory = 
   | 'NOTES' 

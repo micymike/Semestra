@@ -28,7 +28,8 @@ yarn-debug.*
 yarn-error.*
 pnpm-debug.*
 
-# pnpm debug logs
+# pnpm
+pnpm-lock.yaml
 
 # macOS
 .DS_Store
@@ -45,6 +46,7 @@ app-example
 # generated native folders
 /ios
 /android
+pnpm-lock.yaml
 .env
 scripts/check-tables.js
 scripts/create-courses-table.js
@@ -54,10 +56,8 @@ node_modules
 .env
 
 .env.production
-google-services.json
-semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
-*.keystore
-*.jks
+#google-services.json
+#semestra-6457c-firebase-adminsdk-fbsvc-c2d9f0d86c.json
 check-r2-permissions.py
 MAINTENANCE_NOTIFICATION_GUIDE.md
 test-cloudflare-api.py
@@ -73,37 +73,5 @@ components/exam-prep/PracticeSession.tsx
 database/migrations/add_exam_prep_tables.sql
 database/migrations/fix-exams-rls-policy.sql
 lib/exam-prep-service.ts
-temp_auto_push.bat
-temp_interactive_push.bat
 windows
-electron-app/out/
-electron-app/release/
-branch_structure.json
-
-# Test and debug files (do not commit)
-test-*.py
-test-*.ts
-test-*.js
-test-*.sql
-test-*.sh
-test-*.bat
-test-*.ps1
-test-*.txt
-debug-*.py
-debug-*.js
-debug-*.ts
-debug-*.tsx
-debug-*.sql
-z.py
-
-# Temp and generated
-db.schema
-backblaze-test-results.json
-courses-with-uuids.json
-course-mapping.json
-*.bak
-backend/temp/
-web/.vite/
-
-# Misc
-WhatsApp*
+backfill_partnerships.cjs

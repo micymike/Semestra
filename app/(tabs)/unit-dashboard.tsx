@@ -1,15 +1,17 @@
 import { UnitBulletinTab } from "@/components/tabs/unit-bulletin-tab";
 import { VaultTab } from "@/components/tabs/vault-tab";
+import { AITutorModal } from "@/components/ai/ai-tutor-modal";
 import { useAuth } from "@/contexts/auth-context";
-import { useUserEnrollment } from "@/hooks/use-user-enrollment";
+import { ArchiveMode, ArchiveModeService } from "@/lib/archive-mode-service";
 import { PushNotificationService } from "@/lib/push-notification-service";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
 import { createMaterialTopTabNavigator } from "@react-navigation/material-top-tabs";
+import { useFocusEffect } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -30,6 +32,7 @@ type Unit = {
   id: string;
   name: string;
   code: string;
+  isArchived?: boolean;
 };
 
 type AcademicInfo = {
@@ -41,40 +44,87 @@ type AcademicInfo = {
   periodName?: string | null;
 };
 
+// ─── Role check hook ──────────────────────────────────────────────────────────
+
+function useIsClassRep(courseId?: string | null) {
+  const { user } = useAuth();
+  const [isClassRep, setIsClassRep] = useState(false);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    let cancelled = false;
+
+    supabase
+      .from("users")
+      .select("role")
+      .eq("id", user.id)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.error("[useIsClassRep] users table check failed:", error);
+          return;
+        }
+        if (data?.role === "class_rep") setIsClassRep(true);
+      });
+
+    return () => { cancelled = true; };
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!user?.id || !courseId) return;
+    let cancelled = false;
+
+    supabase
+      .from("class_enrollments")
+      .select("role")
+      .eq("user_id", user.id)
+      .eq("class_id", courseId)
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          console.error("[useIsClassRep] enrollments check failed:", error);
+          return;
+        }
+        if (data?.role === "class_rep") setIsClassRep(true);
+      });
+
+    return () => { cancelled = true; };
+  }, [user?.id, isClassRep]);
+
+  return { isClassRep };
+}
+
 // ─── Data hook ────────────────────────────────────────────────────────────────
 
-function useUserUnits() {
+function useUserUnits(viewingPeriodId: string | null = null) {
   const { user } = useAuth();
-  const { courseInfo, classId, loading: enrollmentLoading, refresh: refreshEnrollment } = useUserEnrollment(user?.id);
-  const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
   const [units, setUnits] = useState<Unit[]>([]);
   const [academicInfo, setAcademicInfo] = useState<AcademicInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!user || enrollmentLoading || !classId) return;
+    if (!user) return;
 
     const loadFromCache = async () => {
       try {
-        const [cachedUnits, cachedInfo] = await Promise.all([
-          storage.getData<Unit[]>("USER_UNITS"),
-          storage.getData<AcademicInfo>("ACADEMIC_INFO"),
-        ]);
-        if (cachedUnits) setUnits(cachedUnits);
+        setUnits([]);
+        setLoading(true);
+        const cachedInfo = await storage.getData<AcademicInfo>("ACADEMIC_INFO");
         if (cachedInfo) setAcademicInfo(cachedInfo);
-        if (cachedUnits && cachedUnits.length > 0) setLoading(false);
       } catch (e) {
         console.warn("Error loading from cache:", e);
       }
     };
 
     loadFromCache().then(() => {
-      loadData(user.id, classId, viewingPeriodId);
+      loadData(user.id, viewingPeriodId);
     });
-  }, [user, classId, enrollmentLoading, viewingPeriodId]);
+  }, [user, viewingPeriodId]);
 
-  const loadData = async (userId: string, courseId: string, targetPeriodId: string | null) => {
+  const loadData = async (userId: string, targetPeriodId: string | null) => {
     let timeout: ReturnType<typeof setTimeout> | null = null;
 
     try {
@@ -88,68 +138,180 @@ function useUserUnits() {
 
       console.log("[UnitDashboard] Starting data fetch for user:", userId);
 
-      // Build academic info from enrollment hook data
-      const isClassRep = user?.role === 'class_rep';
-      
-      // Parse year level from class name for class reps
-      const parseYearLevelFromClassName = (className: string): number | null => {
-        const yearMatch = className.match(/(\d+)(?:st|nd|rd|th)\s+Year/i);
-        return yearMatch ? parseInt(yearMatch[1]) : null;
-      };
+      const { data: userData, error: userError } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
 
-      // Get additional academic info for students
-      let currentYear: number | undefined;
-      let joiningYear: number | undefined;
-      let periodId: string | null = null;
-      let periodName: string | null = null;
+      console.log("[UnitDashboard] User data query result:", { userData, userError });
 
-      if (!isClassRep) {
-        const { data: academicData, error: academicError } = await supabase
-          .from("student_academic_info")
-          .select("current_year, joining_year, current_period_id")
+      if (userError) {
+        console.error("[UnitDashboard] User data query failed:", userError);
+        throw new Error(`Failed to fetch user role: ${userError.message}`);
+      }
+
+      if (!userData) {
+        console.error("[UnitDashboard] No user data found for ID:", userId);
+        throw new Error("User not found in database");
+      }
+
+      const isUserClassRep = userData?.role === "class_rep";
+      console.log("[UnitDashboard] User role determined:", { role: userData?.role, isClassRep: isUserClassRep });
+
+      let info = null;
+      let infoError = null;
+
+      if (isUserClassRep) {
+        console.log("[UnitDashboard] Fetching class enrollment for class rep...");
+        // For class reps, get classes they're enrolled/assigned to through class_enrollments
+        const { data: enrollmentData, error: enrollmentError } = await supabase
+          .from("class_enrollments")
+          .select("class_id")
           .eq("user_id", userId)
-          .maybeSingle();
+          .eq("is_active", true);
         
-        if (academicError) {
-          console.error("[UnitDashboard] Academic data query failed:", academicError);
-        }
-        
-        if (academicData) {
-          currentYear = academicData.current_year;
-          joiningYear = academicData.joining_year;
-          periodId = academicData.current_period_id ?? null;
+        console.log("[UnitDashboard] Class rep enrollment result:", { enrollmentData, enrollmentError });
+
+        if (enrollmentError) {
+          console.error("[UnitDashboard] Class rep enrollment query failed:", enrollmentError);
+          infoError = enrollmentError;
+        } else if (enrollmentData && enrollmentData.length > 0) {
+          // Get the first class details (for now, we'll use the first enrollment)
+          const firstClassId = enrollmentData[0].class_id;
+          const { data: classData, error: classError } = await supabase
+            .from("classes")
+            .select("id, course_name, name, code, faculty")
+            .eq("id", firstClassId)
+            .maybeSingle();
+          
+          console.log("[UnitDashboard] Class data query result:", { classData, classError });
+          console.log("[UnitDashboard] Class rep enrolled in multiple classes, using first one:", {
+            totalEnrollments: enrollmentData.length,
+            selectedClassId: firstClassId,
+            className: classData?.name
+          });
+          
+          info = classData;
+          infoError = classError;
+        } else {
+          console.warn("[UnitDashboard] Class rep not enrolled in any class:", userId);
+          infoError = new Error("Class rep not enrolled in any class");
         }
       } else {
-        // For class reps, try to get year from class name
-        const { data: classData } = await supabase
-          .from("classes")
-          .select("name")
-          .eq("id", courseId)
-          .maybeSingle();
-        
-        if (classData?.name) {
-          const parsedYear = parseYearLevelFromClassName(classData.name);
-          if (parsedYear) {
-            currentYear = parsedYear;
-            joiningYear = parsedYear;
+        console.log("[UnitDashboard] Fetching enrollment data for student...");
+        // For students, use the same reliable method as settings page
+        try {
+          console.log("[UnitDashboard] Using InviteCodeService...");
+          const { InviteCodeService } = await import('@/lib/invite-code-service');
+          info = await InviteCodeService.getUserClassEnrollments(userId);
+          
+          console.log("[UnitDashboard] InviteCodeService result:", { info });
+          
+          // Transform the data to match expected format
+          if (info) {
+            console.log("[UnitDashboard] Getting additional academic info for student...");
+            // Get additional academic info for students
+            const { data: academicData, error: academicError } = await supabase
+              .from("student_academic_info")
+              .select("current_year, joining_year, current_period_id")
+              .eq("user_id", userId)
+              .maybeSingle();
+            
+            console.log("[UnitDashboard] Academic data query result:", { academicData, academicError });
+            
+            if (academicError) {
+              console.error("[UnitDashboard] Academic data query failed:", academicError);
+            }
+            
+            info = {
+              course_id: info.id,
+              course_name: info.name,
+              course_code: info.code,
+              ...academicData
+            };
+            
+            console.log("[UnitDashboard] Transformed student info:", info);
+          } else {
+            console.warn("[UnitDashboard] No enrollment data found for student:", userId);
+          }
+        } catch (error) {
+          console.error("[UnitDashboard] Error using InviteCodeService:", error);
+          console.log("[UnitDashboard] Falling back to direct student_academic_info query...");
+          // Fallback to direct query
+          const { data: studentData, error: studentError } = await supabase
+            .from("student_academic_info")
+            .select("course_id, current_year, joining_year, current_period_id, course_name, course_code")
+            .eq("user_id", userId)
+            .order("created_at", { ascending: false })
+            .limit(1);
+          
+          console.log("[UnitDashboard] Direct student data query result:", { studentData, studentError });
+          
+          info = studentData && studentData.length > 0 ? studentData[0] : null;
+          infoError = studentError;
+
+          if (studentError) {
+            console.error("[UnitDashboard] Direct student data query failed:", studentError);
+          } else if (!info) {
+            console.warn("[UnitDashboard] No student academic info found for user:", userId);
           }
         }
       }
 
-      // Resolve period name
-      const resolveActivePeriod = async () => {
-        if (isClassRep) return null;
+      if (timeout) clearTimeout(timeout);
+      if (infoError) throw infoError;
+      if (!info) {
+        setAcademicInfo(null);
+        setUnits([]);
+        setError(null);
+        setLoading(false);
+        return;
+      }
 
-        if (!courseId || !joiningYear) {
-          console.warn("[UnitDashboard] Missing courseId or joiningYear for active period lookup");
+      if (!info || typeof info !== "object" || !("course_name" in info)) {
+        throw new Error("Invalid data format returned from query");
+      }
+
+      const validInfo = info as any;
+      const courseName = validInfo.course_name || "My Course";
+      let periodId: string | null = validInfo.current_period_id ?? null;
+      let periodName: string | null = null;
+
+      // Parse year info from class name when academic info is missing
+      const parseYearLevelFromClassName = (className: string): number | null => {
+        const yearMatch = className.match(/(\d+)(?:st|nd|rd|th)\s+Year/i);
+        return yearMatch ? parseInt(yearMatch[1]) : null;
+      };
+      const parseIntakeYearFromClassName = (className: string): number | null => {
+        const intakeMatch = className.match(/^(\d{4})\s/);
+        return intakeMatch ? parseInt(intakeMatch[1]) : null;
+      };
+
+      const className = validInfo.name || validInfo.course_name;
+      const parsedYearLevel = className ? parseYearLevelFromClassName(className) : null;
+      const parsedIntakeYear = className ? parseIntakeYearFromClassName(className) : null;
+
+      if (!validInfo.current_year && parsedYearLevel !== null) {
+        validInfo.current_year = parsedYearLevel;
+      }
+      if (!validInfo.joining_year && (parsedIntakeYear ?? parsedYearLevel) !== null) {
+        validInfo.joining_year = parsedIntakeYear ?? parsedYearLevel;
+      }
+
+      const resolveActivePeriod = async () => {
+        if (isUserClassRep) return null;
+
+        if (!validInfo.course_id || !validInfo.joining_year) {
+          console.warn("[UnitDashboard] Missing course_id or joining_year for active period lookup");
           return null;
         }
 
         const { data: activePeriod, error: activePeriodError } = await supabase
           .from("class_periods")
           .select("id, name")
-          .eq("class_id", courseId)
-          .eq("year", joiningYear)
+          .eq("class_id", validInfo.course_id)
+          .eq("year", validInfo.joining_year)
           .eq("is_active", true)
           .limit(1)
           .maybeSingle();
@@ -197,10 +359,20 @@ function useUserUnits() {
         activePeriodName = p?.name || "Archive";
       }
 
-      const courseName = courseInfo?.name || courseInfo?.displayName || "My Course";
+      const currentYear = parsedYearLevel ?? validInfo.current_year;
+      const joiningYear = parsedIntakeYear ?? parsedYearLevel ?? validInfo.joining_year;
+
+      console.log("[UnitDashboard] Parsed year info:", { 
+        isUserClassRep, 
+        className, 
+        parsedYearLevel, 
+        parsedIntakeYear, 
+        currentYear, 
+        joiningYear 
+      });
 
       const newInfo: AcademicInfo = {
-        courseId,
+        courseId: isUserClassRep ? validInfo.id : validInfo.course_id,
         courseName,
         currentYear,
         joiningYear,
@@ -211,37 +383,37 @@ function useUserUnits() {
 
       const { data: allUnits, error: unitErr } = await supabase
         .from("units")
-        .select("id, name, code, class_id, course_id, period_id")
-        .or(`class_id.eq.${courseId},course_id.eq.${courseId}`)
+        .select("id, name, code, class_id, course_id, period_id, is_active")
+        .or(`class_id.eq.${newInfo.courseId},course_id.eq.${newInfo.courseId}`)
         .order("code");
 
       if (unitErr) throw unitErr;
 
       let fetchedUnits: Unit[] = [];
       if (allUnits) {
+        const displayUnits = targetPeriodId ? allUnits : allUnits.filter((u) => u.is_active);
         if (activePeriodId) {
-          const periodUnits = allUnits.filter((u) => u.period_id === activePeriodId);
-          const otherUnits = allUnits.filter((u) => u.period_id !== activePeriodId);
-          fetchedUnits = [...periodUnits, ...otherUnits];
+          const periodUnits = displayUnits.filter((u) => u.period_id === activePeriodId);
+          fetchedUnits = targetPeriodId ? periodUnits : [...periodUnits, ...displayUnits.filter((u) => u.period_id !== activePeriodId)];
         } else {
-          fetchedUnits = allUnits;
+          fetchedUnits = displayUnits;
         }
       }
 
       setUnits(fetchedUnits);
-      await storage.saveData("USER_UNITS", fetchedUnits);
+      if (!targetPeriodId) {
+        await storage.saveData("USER_UNITS", fetchedUnits);
+      }
       await storage.saveData("ACADEMIC_INFO", {
         ...newInfo,
-        course: { id: courseId, name: courseName, duration: 4 },
+        course: { id: newInfo.courseId, name: courseName, duration: 4 },
       });
     } catch (err: any) {
       console.error("Error loading unit dashboard:", err);
       setError("Failed to load units. Please try again.");
-      const cachedUnits = await storage.getData<Unit[]>("USER_UNITS");
-      if (cachedUnits) {
-        setUnits(cachedUnits);
-        setError(null);
-      }
+      const cachedInfo = await storage.getData<AcademicInfo>("ACADEMIC_INFO");
+      if (cachedInfo) setAcademicInfo(cachedInfo);
+      if (cachedInfo) setError(null);
     } finally {
       if (timeout) clearTimeout(timeout);
       setLoading(false);
@@ -249,8 +421,10 @@ function useUserUnits() {
   };
 
   const refresh = () => {
-    if (user && classId) loadData(user.id, classId, viewingPeriodId);
-    refreshEnrollment();
+    if (user) {
+      setUnits([]);
+      loadData(user.id, viewingPeriodId);
+    }
   };
 
   return { units, academicInfo, loading, error, refresh };
@@ -288,39 +462,47 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const router = useRouter();
   const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
-  const [viewingPeriodId, setViewingPeriodId] = useState<string | null>(null);
-  const { units, academicInfo, loading, error, refresh } = useUserUnits();
+  const [showAITutor, setShowAITutor] = useState(false);
+  const [archiveMode, setArchiveMode] = useState<ArchiveMode | null>(null);
+  const viewingPeriodId = archiveMode?.periodId || null;
+  const { units, academicInfo, loading, error, refresh } = useUserUnits(viewingPeriodId);
 
-  useEffect(() => {
-    if (!authLoading && user && !isEnrolled && role !== "admin") {
-      router.replace("/auth");
-    }
-  }, [authLoading, user, isEnrolled, role]);
+  useFocusEffect(
+    useCallback(() => {
+      let mounted = true;
+      ArchiveModeService.get().then((mode) => {
+        if (mounted) setArchiveMode(mode);
+      });
+      return () => {
+        mounted = false;
+      };
+    }, []),
+  );
 
-  const isClassRep = role === "class_rep";
+  const exitArchiveMode = async () => {
+    await ArchiveModeService.exit();
+    setArchiveMode(null);
+    setSelectedUnit(null);
+    refresh();
+  };
 
-  useEffect(() => {
-    if (!loading && !academicInfo && isClassRep && user) {
-      Alert.alert(
-        "Course Required",
-        "As a Class Representative, you need to create a course first. Please complete the onboarding process.",
-        [
-          {
-            text: "Go to Onboarding",
-            onPress: () => { console.log("Navigate to onboarding"); },
-          },
-        ]
-      );
-    }
-  }, [loading, academicInfo, isClassRep, user]);
+  const { isClassRep } = useIsClassRep(academicInfo?.courseId);
 
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [, setShowAddModal] = useState(false);
+  const [, setShowPeriodModal] = useState(false);
+  const [newUnitName, setNewUnitName] = useState("");
+  const [newUnitCode, setNewUnitCode] = useState("");
+  const [, setIsSubmitting] = useState(false);
+  const [intakeYear] = useState(new Date().getFullYear());
+  const [intakeMonth] = useState("September");
+  const [currentYear] = useState(academicInfo?.currentYear ?? 1);
+  const [currentSemester] = useState("First Semester");
 
   // Period label: "SEMESTER 1 · YEAR 2" style
   const periodLabel = academicInfo?.periodName
-    ? `${academicInfo.periodName.toUpperCase()} · YEAR ${academicInfo.currentYear}`
+    ? `${(archiveMode?.periodName || academicInfo.periodName).toUpperCase()} · YEAR ${academicInfo.currentYear}`
     : academicInfo
-    ? `YEAR ${academicInfo.currentYear}`
+    ? archiveMode?.periodName || `YEAR ${academicInfo.currentYear}`
     : "";
 
   const sendUnitCreationNotification = async (
@@ -709,15 +891,23 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 </Text>
               </View>
 
-              {/* Archive exit badge */}
-              {viewingPeriodId && (
+              <View style={styles.headerActions}>
                 <TouchableOpacity
-                  style={styles.archiveBadge}
-                  onPress={() => setViewingPeriodId(null)}
+                  style={styles.aiTutorHeaderBtn}
+                  onPress={() => setShowAITutor(true)}
+                  activeOpacity={0.8}
                 >
-                  <Text style={styles.archiveBadgeText}>EXIT ARCHIVE ✕</Text>
+                  <Text style={styles.aiTutorHeaderText}>AI TUTOR</Text>
                 </TouchableOpacity>
-              )}
+                {viewingPeriodId && (
+                  <TouchableOpacity
+                    style={styles.archiveBadge}
+                    onPress={exitArchiveMode}
+                  >
+                    <Text style={styles.archiveBadgeText}>EXIT ARCHIVE X</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </View>
 
             {/* Gradient divider */}
@@ -728,6 +918,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 ? "Loading units..."
                 : error
                 ? error
+                : viewingPeriodId
+                ? `${units.length} ARCHIVED UNIT${units.length !== 1 ? "S" : ""}`
                 : `${units.length} UNIT${units.length !== 1 ? "S" : ""} THIS PERIOD`}
             </Text>
           </FadeIn>
@@ -737,6 +929,39 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             <View style={styles.centered}>
               <ActivityIndicator color="#10b981" />
             </View>
+          ) : !academicInfo ? (
+            <FadeIn delay={100} style={styles.classAccessWrap}>
+              <View style={styles.classAccessCard}>
+                <Text style={styles.classAccessKicker}>OPTIONAL CLASS SETUP</Text>
+                <Text style={styles.classAccessTitle}>Connect your class when you need it</Text>
+                <Text style={styles.classAccessText}>
+                  You can keep using Study Hub, Social, and Account without a class. If your lecturer or class rep gave you a code, connect it here to unlock class units, announcements, and shared materials.
+                </Text>
+                <View style={styles.classAccessActions}>
+                  <TouchableOpacity
+                    style={styles.classAccessPrimary}
+                    onPress={() => router.push("/class-management/role-selection-screen")}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.classAccessPrimaryText}>Join with class code</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.classAccessSecondary}
+                    onPress={() => router.push("/class-management/class-creation-screen")}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.classAccessSecondaryText}>Create a class</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.classAccessSecondary}
+                    onPress={refresh}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.classAccessSecondaryText}>Refresh status</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </FadeIn>
           ) : error ? (
             <View style={styles.centered}>
               <Text style={styles.errorText}>{error}</Text>
@@ -747,9 +972,13 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           ) : units.length === 0 ? (
             <View style={styles.centered}>
               <Text style={styles.emptyIcon}>◫</Text>
-              <Text style={styles.emptyTitle}>No Units Yet</Text>
+              <Text style={styles.emptyTitle}>{viewingPeriodId ? "Archive Empty" : academicInfo ? "Semester Ended" : "No Units Yet"}</Text>
               <Text style={styles.emptyText}>
-                Units will appear here once your Class Representative sets them up for this semester.
+                {viewingPeriodId
+                  ? "No units were found for this archived semester."
+                  : academicInfo
+                  ? "Your class is on long holiday. Units will appear here when the next semester is opened."
+                  : "Units will appear here once your Class Representative sets them up for this semester."}
               </Text>
             </View>
           ) : (
@@ -764,7 +993,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                     style={[styles.unitCard, isSelected && styles.unitCardSelected]}
                     onPress={() => {
                       setSelectedUnit(unit.id);
-                      onSelectUnit(unit);
+                      onSelectUnit({ ...unit, isArchived: !!viewingPeriodId });
                     }}
                     activeOpacity={0.7}
                   >
@@ -782,7 +1011,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                       <Text style={styles.unitName} numberOfLines={1}>
                         {unit.name}
                       </Text>
-                      <Text style={styles.unitMeta}>Core · Current Period</Text>
+                      <Text style={styles.unitMeta}>{viewingPeriodId ? "Read-only archive" : "Core · Current Period"}</Text>
                     </View>
 
                     {/* Select status */}
@@ -795,28 +1024,12 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             </FadeIn>
           )}
           
-          {/* Retry button - only show when no academic info */}
-          {!academicInfo && (
-            <View style={styles.centered}>
-              <Text style={styles.errorText}>No Course Linked</Text>
-              <Text style={styles.errorSubtext}>
-                Please complete your profile setup to access course materials.
-              </Text>
-              <TouchableOpacity style={styles.retryBtn} onPress={() => {
-                console.log('[UnitDashboard] Manual retry triggered');
-                refresh();
-              }}>
-                <Text style={styles.retryText}>RETRY</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-
           <View style={{ height: 100 }} />
         </ScrollView>
       </LinearGradient>
 
       {/* FAB — only shown after role confirmed from DB */}
-      {isClassRep && (
+      {isClassRep && !viewingPeriodId && (
         <TouchableOpacity
           style={styles.fab}
           onPress={() => router.push("/unit/create-unit")}
@@ -825,6 +1038,12 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           <Text style={styles.fabIcon}>+</Text>
         </TouchableOpacity>
       )}
+      <AITutorModal
+        isVisible={showAITutor}
+        onClose={() => setShowAITutor(false)}
+        unitName={academicInfo?.courseName || "Class Management"}
+        unitId={selectedUnit || undefined}
+      />
     </SafeAreaView>
   );
 }
@@ -832,6 +1051,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 // ─── Unit detail screen ────────────────────────────────────────────────────────
 
 function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
+  const [showAITutor, setShowAITutor] = useState(false);
+
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.grid} pointerEvents="none">
@@ -855,6 +1076,13 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         </FadeIn>
 
         <Text style={styles.dashUnitName}>{unit.name}</Text>
+        <TouchableOpacity
+          style={[styles.aiTutorHeaderBtn, styles.dashTutorBtn]}
+          onPress={() => setShowAITutor(true)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.aiTutorHeaderText}>AI TUTOR</Text>
+        </TouchableOpacity>
         <View style={styles.dashDivider} />
         <Text style={styles.dashSubLabel}>Unit Channel</Text>
 
@@ -876,10 +1104,16 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
             },
           }}
         >
-          <Tab.Screen name="Bulletin" children={() => <UnitBulletinTab unitId={unit.id} />} />
-          <Tab.Screen name="Vault" children={() => <VaultTab unitId={unit.id} />} />
+          <Tab.Screen name="Bulletin" children={() => <UnitBulletinTab unitId={unit.id} readOnly={!!unit.isArchived} />} />
+          <Tab.Screen name="Vault" children={() => <VaultTab unitId={unit.id} readOnly={!!unit.isArchived} />} />
         </Tab.Navigator>
       </LinearGradient>
+      <AITutorModal
+        isVisible={showAITutor}
+        onClose={() => setShowAITutor(false)}
+        unitName={unit.name}
+        unitId={unit.id}
+      />
     </SafeAreaView>
   );
 }
@@ -911,6 +1145,26 @@ const styles = StyleSheet.create({
   // ── Header
   header: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 4 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  headerActions: { alignItems: "flex-end", gap: 8 },
+  aiTutorHeaderBtn: {
+    borderWidth: 0.5,
+    borderColor: "rgba(16,185,129,0.35)",
+    backgroundColor: "rgba(16,185,129,0.08)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
+  aiTutorHeaderText: {
+    color: "#10b981",
+    fontSize: 9,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+  },
+  dashTutorBtn: {
+    alignSelf: "center",
+    marginTop: 10,
+    marginBottom: 4,
+  },
 
   // Period chip — small bordered pill
   periodChip: {
@@ -960,6 +1214,59 @@ const styles = StyleSheet.create({
   emptyIcon: { fontSize: 36, color: "#2a2a2a", marginBottom: 14 },
   emptyTitle: { fontSize: 16, fontWeight: "600", color: "#ffffff", marginBottom: 8 },
   emptyText: { color: "#404040", textAlign: "center", fontSize: 13, lineHeight: 20 },
+  classAccessWrap: { paddingHorizontal: 24, paddingTop: 24 },
+  classAccessCard: {
+    borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.24)",
+    backgroundColor: "rgba(16,185,129,0.06)",
+    borderRadius: 18,
+    padding: 20,
+  },
+  classAccessKicker: {
+    color: "#10b981",
+    fontSize: 10,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+    marginBottom: 10,
+  },
+  classAccessTitle: {
+    color: "#ffffff",
+    fontSize: 22,
+    fontWeight: "900",
+    letterSpacing: -0.6,
+    marginBottom: 10,
+  },
+  classAccessText: {
+    color: "#9ca3af",
+    fontSize: 13,
+    lineHeight: 20,
+    marginBottom: 18,
+  },
+  classAccessActions: { gap: 10 },
+  classAccessPrimary: {
+    backgroundColor: "#10b981",
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: "center",
+  },
+  classAccessPrimaryText: {
+    color: "#03140d",
+    fontSize: 13,
+    fontWeight: "900",
+  },
+  classAccessSecondary: {
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.12)",
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.22)",
+  },
+  classAccessSecondaryText: {
+    color: "#d1d5db",
+    fontSize: 12,
+    fontWeight: "800",
+  },
 
   // ── Unit list
   unitList: { paddingHorizontal: 24, paddingTop: 20 },
