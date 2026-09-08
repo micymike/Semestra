@@ -42,7 +42,12 @@ export async function extractUnitsFromTimetable(
   imageMimeType: string = "image/jpeg"
 ): Promise<TimetableExtractionResult> {
   try {
-    console.log("[TimetableAI] Sending image for extraction...");
+    const sizeKb = (imageBase64.length / 1024).toFixed(0);
+    console.log(
+      `[TimetableAI] Sending image for extraction... mime=${imageMimeType} base64=${sizeKb}KB startsWithDataUrl=${imageBase64.startsWith(
+        "data:"
+      )}`
+    );
 
     const response = await simpleFreeAI.visionCompletion(
       EXTRACTION_PROMPT,
@@ -77,10 +82,15 @@ export async function extractUnitsFromTimetable(
     };
   } catch (error: any) {
     console.error("[TimetableAI] Extraction error:", error);
+    const raw: string = error?.rawBody || "";
+    const message = error?.message || "Failed to analyze timetable image.";
+    // Attach the raw backend body so the screen can show exactly what came back
+    const err: any = new Error(raw ? `${message} — ${raw.slice(0, 600)}` : message);
+    err.rawBody = raw;
     return {
       units: [],
       rawResponse: "",
-      error: error.message || "Failed to analyze timetable image.",
+      error: err.message,
     };
   }
 }

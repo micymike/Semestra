@@ -79,7 +79,12 @@ export class AiGatewayService {
     );
 
     if (!data?.choices?.[0]?.message?.content) {
-      throw new InternalServerErrorException('Azure OpenAI returned an empty response');
+      const choice = data?.choices?.[0];
+      throw new InternalServerErrorException(
+        `Azure OpenAI returned an empty response (model=${model}, finish_reason=${
+          choice?.finish_reason ?? 'n/a'
+        }, refusal=${choice?.message?.refusal ?? 'none'}).`,
+      );
     }
 
     return data;
