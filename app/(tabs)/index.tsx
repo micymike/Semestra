@@ -1448,20 +1448,6 @@ export default function HomeScreen() {
         cta: 'Open study tools',
         onPress: () => router.push('/(tabs)/ai-tools'),
       },
-      {
-        key: 'social',
-        title: 'Study partners',
-        desc: 'Find partners, chat, and build daily streaks.',
-        cta: 'Find partners',
-        onPress: () => router.push('/(tabs)/explore'),
-      },
-      {
-        key: 'live',
-        title: 'Live study',
-        desc: 'Upgrade to unlock live collaboration.',
-        cta: 'See plans',
-        onPress: () => router.push('/(tabs)/explore'),
-      },
     ];
 
     return base;

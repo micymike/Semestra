@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { selectStudyDenseContent } from '../common/study-content';
 
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: unknown };
 
@@ -29,7 +30,21 @@ export class AiGatewayService {
     options?: { temperature?: number; maxTokens?: number };
   }) {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
-    return this.callAzure(input.messages, input.options);
+
+    // Quiz generation sends entire lecture documents. Trim oversized user text
+    // to study-dense content (same approach as flashcards) so requests stay far
+    // under Azure's TPM limit instead of 429-ing on every attempt.
+    let messages = input.messages;
+    if (input.action === 'quiz_generator') {
+      messages = input.messages.map((m) => {
+        if (m.role === 'user' && typeof m.content === 'string' && m.content.length > 20000) {
+          return { ...m, content: selectStudyDenseContent(m.content) };
+        }
+        return m;
+      });
+    }
+
+    return this.callAzure(messages, input.options);
   }
 
   private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {
@@ -69,14 +84,42 @@ export class AiGatewayService {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
     }
 
-    const { data } = await axios.post(
-      `${baseUrl.replace(/\/$/, '')}/chat/completions`,
-      body,
-      {
-        headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
-        timeout: 45000,
-      },
-    );
+    const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
+
+    // Azure throttles (429) and hiccups (5xx/network) — retry with backoff so
+    // a single rate-limit blip doesn't kill quiz/flashcard/chat generation.
+    const MAX_ATTEMPTS = 4;
+    let data: any;
+    let lastError: any;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      try {
+        const res = await axios.post(url, body, {
+          headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
+          timeout: 90000,
+        });
+        data = res.data;
+        break;
+      } catch (err: any) {
+        lastError = err;
+        const status = err?.response?.status;
+        const retryable = status === 429 || (status >= 500 && status < 600) || !err?.response;
+        if (!retryable || attempt === MAX_ATTEMPTS) throw err;
+
+        const retryAfterSec = Number(err?.response?.headers?.['retry-after']);
+        const delayMs = Math.min(
+          (Number.isFinite(retryAfterSec) ? retryAfterSec * 1000 : 0) || attempt * attempt * 1500,
+          15000,
+        );
+        this.logger.warn(
+          `Azure call (${model}) attempt ${attempt}/${MAX_ATTEMPTS} failed with ${
+            status ?? 'network error'
+          }; retrying in ${Math.round(delayMs / 1000)}s`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+
+    if (!data) throw lastError ?? new Error('Azure call failed');
 
     if (!data?.choices?.[0]?.message?.content) {
       const choice = data?.choices?.[0];

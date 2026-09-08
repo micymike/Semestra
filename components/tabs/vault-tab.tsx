@@ -1,6 +1,7 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
 import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
+import { ensureDocumentsEmbedded } from "@/lib/document-embedding";
 import BaasService from "@/lib/baas-service";
 import { GUEST_LEARNING_FEATURES } from "@/lib/guest-learning-features";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
@@ -1044,6 +1045,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         }));
         setResources(mapped);
         await storage.saveData(`VAULT_${unitId}`, mapped);
+        // Self-heal: embed each listed document once per session if it never got embedded.
+        ensureDocumentsEmbedded(mapped);
       } catch (error) {
         console.error('[VaultTab] Error fetching resources:', error);
       } finally {
@@ -1204,7 +1207,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         {
           fileId: uploadResult.fileId,
           fileName: options.fileName,
-          fileUrl: uploadResult.publicUrl || uploadResult.fileUrl,
+          fileUrl: downloadUrl, // Use fresh presigned URL for backend to download
           unitId: options.unitId,
           mimeType: options.fileType || 'application/pdf',
         },
@@ -1234,7 +1237,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           body: JSON.stringify({
             fileId: uploadResult.fileId,
             fileName: options.fileName,
-            fileUrl: uploadResult.publicUrl || uploadResult.fileUrl,
+            fileUrl: downloadUrl, // Use fresh presigned URL
             unitId: options.unitId,
             text: newDescription || "",
           }),
@@ -1420,13 +1423,9 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         const fileAsset = selectedFile.assets[0];
         
         // Fallback through the backend storage API.
-        const response = await fetch(fileAsset.uri);
-        const blob = await response.blob();
-        const file = new File([blob], newTitle.trim() || fileAsset.name, {
-          type: fileAsset.mimeType || "application/pdf",
-        });
-
-        await r2FileUploadService.uploadFile(file, {
+        // Pass the asset URI directly — Expo's FormData on native can't append a
+        // web File object (getter-only `name`), but handles { uri, name, type } fine.
+        await r2FileUploadService.uploadFile(fileAsset.uri, {
           unitId,
           fileName: newTitle.trim() || fileAsset.name,
           contentType: fileAsset.mimeType || "application/pdf",

@@ -1,5 +1,6 @@
 import { BACKEND_URL } from '@/lib/api-config';
 import { useAuth } from '@/contexts/auth-context';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
@@ -243,7 +244,11 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
         </View>
         <View style={styles.headerActions}>
           <TouchableOpacity style={styles.uploadBtn} onPress={handleUploadFile} disabled={uploading}>
-            <Text style={styles.uploadBtnText}>{uploading ? (extractionProgress ? '📄' : '...') : '📁'}</Text>
+            {uploading ? (
+              <ActivityIndicator size="small" color="#10b981" />
+            ) : (
+              <IconSymbol name="folder" size={18} color="#9ca3af" />
+            )}
           </TouchableOpacity>
           <TouchableOpacity style={styles.addBtn} onPress={handleUploadFile} disabled={uploading}>
             <Text style={styles.addBtnText}>⇪</Text>
@@ -261,7 +266,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
 
       {/* Search */}
       <View style={styles.searchRow}>
-        <Text style={{ color: '#4a4a4a', fontSize: 14 }}>🔍</Text>
+        <IconSymbol name="magnifyingglass" size={16} color="#4a4a4a" />
         <TextInput
           style={styles.searchInput}
           placeholder="Search notes..."
@@ -300,7 +305,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       <ScrollView style={styles.notesList} showsVerticalScrollIndicator={false}>
         {filteredNotes.length === 0 ? (
             <View style={styles.emptyState}>
-              <Text style={styles.emptyIcon}>📝</Text>
+              <IconSymbol name="doc.text" size={36} color="#262626" />
               <Text style={styles.emptyTitle}>No files imported yet</Text>
               <Text style={styles.emptySub}>Import a PDF or DOCX from your device to start organizing study material</Text>
               <TouchableOpacity style={styles.emptyBtn} onPress={handleUploadFile}>

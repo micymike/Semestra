@@ -148,17 +148,43 @@ export class TextExtractionService {
     const dataBuffer = fs.readFileSync(filePath);
 
     // Tier 1: pdf-parse (fastest)
-    const parser = (pdfParse as any).default ?? pdfParse;
-    const parsed = await parser(dataBuffer);
-    const text1 = parsed?.text ?? '';
-    if (text1.trim().length >= 100) return text1;
-    this.logger.log(`pdf-parse returned short text (${text1.length} chars), trying pdfjs-dist...`);
+    let text1 = '';
+    try {
+      const parser = (pdfParse as any).default ?? pdfParse;
+      const parsed = await parser(dataBuffer);
+      text1 = parsed?.text ?? '';
+      if (text1.trim().length >= 100) return text1;
+    } catch (err) {
+      // Corrupt/edge-case PDFs make pdf-parse throw (e.g. bad XRef). Don't 500 —
+      // fall through to pdfjs-dist, which may still salvage the file.
+      this.logger.warn(`pdf-parse failed (${err instanceof Error ? err.message : String(err)}), trying pdfjs-dist...`);
+    }
+    this.logger.log(`pdf-parse produced ${text1.length} chars, trying pdfjs-dist...`);
 
     // Tier 2: pdfjs-dist (more thorough text-layer extraction)
+    let loadingTask: any = null;
     let pdfjsDoc: any = null;
+    const safeDestroy = async () => {
+      try {
+        if (loadingTask?.destroy) await loadingTask.destroy();
+        else if (pdfjsDoc?.destroy) await pdfjsDoc.destroy();
+      } catch (err) {
+        this.logger.warn(`pdfjs destroy failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    };
     try {
-      const pdfjsLib = require('pdfjs-dist/legacy/build/pdf');
-      pdfjsDoc = await pdfjsLib.getDocument({ data: new Uint8Array(dataBuffer) }).promise;
+      const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      const opts: any = { data: new Uint8Array(dataBuffer) };
+      // pdfjs-dist v6 needs the bundled standard fonts for reliable glyph
+      // mapping in non-embedded-font PDFs.
+      try {
+        const distDir = path.dirname(require.resolve('pdfjs-dist/package.json'));
+        opts.standardFontDataUrl = `${distDir}/standard_fonts/`;
+      } catch {
+        /* fonts dir unavailable — pdfjs warns but still attempts extraction */
+      }
+      loadingTask = pdfjsLib.getDocument(opts);
+      pdfjsDoc = await loadingTask.promise;
       let text2 = '';
       for (let i = 1; i <= pdfjsDoc.numPages; i++) {
         const page = await pdfjsDoc.getPage(i);
@@ -166,7 +192,7 @@ export class TextExtractionService {
         text2 += content.items.map((item: any) => item.str).join(' ') + '\n';
       }
       if (text2.trim().length >= 100) {
-        await pdfjsDoc.destroy();
+        await safeDestroy();
         return text2;
       }
       this.logger.log(`pdfjs-dist returned short text (${text2.length} chars) — likely a scanned PDF, trying vision OCR...`);
@@ -181,13 +207,15 @@ export class TextExtractionService {
     if (this.isVisionConfigured() && pdfjsDoc) {
       try {
         const ocrText = await this.ocrPdfPagesWithVision(pdfjsDoc);
-        await pdfjsDoc.destroy();
-        if (ocrText.trim().length > 0) return ocrText;
+        if (ocrText.trim().length > 0) {
+          await safeDestroy();
+          return ocrText;
+        }
       } catch (err) {
         this.logger.warn(`Vision OCR fallback failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    if (pdfjsDoc) await pdfjsDoc.destroy();
+    await safeDestroy();
 
     return text1;
   }
@@ -410,6 +438,7 @@ export class TextExtractionService {
   cleanText(text: string): string {
     if (!text) return '';
     return text
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '') // strip control chars incl NUL
       .replace(/\s+/g, ' ')
       .replace(/\n+/g, '\n')
       .trim();

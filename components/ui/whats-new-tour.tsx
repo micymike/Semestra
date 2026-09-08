@@ -15,8 +15,7 @@ const TOUR_STORAGE_KEY = '@semestra_whats_new_mobile_redesign_v1';
 const changes = [
   'Home is now the launch pad for the whole app, not just class work.',
   'Class Management is optional and lives in its own tab.',
-  'Study Hub now handles device note uploads, flashcards, and quiz generation.',
-  'Social now focuses on study partners, requests, chat, and streaks.',
+  'Study Hub now handles device note uploads and flashcards.',
   'Account now shows plan status, subscriptions, and class/account tools.',
   'Guests can browse before signing in.',
   'Free, Pro, and Premium plans now control cloud sync and AI tools.',
@@ -36,17 +35,12 @@ const tourCards = [
   {
     kicker: 'Step 3',
     title: 'Turn notes into practice',
-    body: 'Generate flashcards or exam-style quizzes after signing in. Semestra tracks usage fairly and saves your study progress.',
+    body: 'Generate flashcards after signing in. Semestra tracks usage fairly and saves your study progress.',
   },
   {
     kicker: 'Step 4',
     title: 'Use class tools only when needed',
     body: 'Open Class Management to join with a class code, create a class with an admin-issued code, view units, and manage class materials.',
-  },
-  {
-    kicker: 'Step 5',
-    title: 'Study with people',
-    body: 'Use Social to find study partners, send requests, chat, share notes where allowed, and build daily study streaks.',
   },
 ];
 

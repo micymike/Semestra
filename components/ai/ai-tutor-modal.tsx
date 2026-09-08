@@ -40,7 +40,7 @@ function buildGuestTutorResponse(content: string) {
   }
 
   if (/\b(class|code|representative|rep|join|create)\b/.test(question)) {
-    return "You do not need a class to use Semestra. After signing in, open Class Management only if you want to join a class with a code or create/manage a class. Study Hub and Social can work without class setup.";
+    return "You do not need a class to use Semestra. After signing in, open Class Management only if you want to join a class with a code or create/manage a class. Study Hub can work without class setup.";
   }
 
   if (/\b(note|pdf|docx|upload|organize)\b/.test(question)) {

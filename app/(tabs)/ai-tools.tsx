@@ -1,6 +1,6 @@
 import { FlashcardStudio } from '@/components/flashcard/flashcard-studio';
 import { NotesOrganizer } from '@/components/notes/notes-organizer';
-import { QuizStudio } from '@/components/quiz/quiz-studio';
+import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -21,12 +21,11 @@ const ChevronLeft = ({ size = 16, color = '#10b981' }) => (
   </Svg>
 );
 
-type SectionKey = 'organizer' | 'flashcards' | 'quiz';
+type SectionKey = 'organizer' | 'flashcards';
 
-const SECTIONS: { key: SectionKey; label: string; icon: string }[] = [
-  { key: 'organizer', label: 'Notes', icon: '📝' },
-  { key: 'flashcards', label: 'Flashcards', icon: '🏏' },
-  { key: 'quiz', label: 'Quiz Gen', icon: '✍️' },
+const SECTIONS: { key: SectionKey; label: string; icon: IconSymbolName }[] = [
+  { key: 'organizer', label: 'Notes', icon: 'doc.text.fill' },
+  { key: 'flashcards', label: 'Flashcards', icon: 'rectangle.stack.fill' },
 ];
 
 export default function StudyHubScreen() {
@@ -42,7 +41,7 @@ export default function StudyHubScreen() {
     }
     Alert.alert(
       'Save your study magic',
-      'Quiz and flashcard generation needs an account so Semestra can protect your AI credits, keep your progress, and bring your decks back when you return.',
+      'Flashcard generation needs an account so Semestra can protect your AI credits, keep your progress, and bring your decks back when you return.',
       [
         { text: 'Keep browsing', style: 'cancel' },
         { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
@@ -56,8 +55,6 @@ export default function StudyHubScreen() {
         return <NotesOrganizer isGuest={isGuest} />;
       case 'flashcards':
         return <FlashcardStudio isGuest={isGuest} />;
-      case 'quiz':
-        return <QuizStudio isGuest={isGuest} />;
       default:
         return null;
     }
@@ -71,7 +68,7 @@ export default function StudyHubScreen() {
         </TouchableOpacity>
         <View style={styles.headerText}>
           <Text style={styles.eyebrow}>STUDY HUB</Text>
-          <Text style={styles.headerTitle}>{activeSection === 'organizer' ? 'Notes' : activeSection === 'flashcards' ? 'Flashcards' : 'Quiz Generator'}</Text>
+          <Text style={styles.headerTitle}>{activeSection === 'organizer' ? 'Notes' : 'Flashcards'}</Text>
         </View>
       </View>
 
@@ -85,7 +82,7 @@ export default function StudyHubScreen() {
               onPress={() => requireAuthForStudyTool(section.key)}
               activeOpacity={0.8}
             >
-              <Text style={styles.tabIcon}>{section.icon}</Text>
+              <IconSymbol name={section.icon} size={16} color={active ? '#10b981' : '#7a7a7a'} />
               <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{section.label}</Text>
             </TouchableOpacity>
           );
@@ -153,7 +150,6 @@ const styles = StyleSheet.create({
     marginRight: 4,
   },
   tabActive: { backgroundColor: 'rgba(16,185,129,0.1)', borderColor: 'rgba(16,185,129,0.3)' },
-  tabIcon: { fontSize: 12 },
   tabLabel: { color: '#6b7280', fontSize: 10, fontWeight: '700' },
   tabLabelActive: { color: '#10b981' },
   contentArea: { paddingHorizontal: 16, paddingTop: 8 },
