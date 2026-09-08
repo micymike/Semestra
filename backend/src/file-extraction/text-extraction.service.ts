@@ -320,6 +320,11 @@ export class TextExtractionService {
         });
       }
 
+      // GPT-5 / o-series reject `max_tokens`; older multimodal models reject `max_completion_tokens`.
+      const tokenLimitParam = /^gpt-5|^o[1-4]/i.test(this.azureVisionDeployment)
+        ? 'max_completion_tokens'
+        : 'max_tokens';
+
       const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/chat/completions`, {
         signal: controller.signal,
         method: 'POST',
@@ -330,7 +335,7 @@ export class TextExtractionService {
         body: JSON.stringify({
           model: this.azureVisionDeployment,
           messages: [{ role: 'user', content }],
-          max_tokens: 4096,
+          [tokenLimitParam]: 4096,
         }),
       });
 

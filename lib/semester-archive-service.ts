@@ -101,7 +101,7 @@ export class SemesterArchiveService {
     }
   }
 
-  static async archiveCurrentSemester(classId: string, userId: string): Promise<{
+  static async archiveCurrentSemester(classId: string, userId: string, silent: boolean = false): Promise<{
     success: boolean;
     archivedPeriodName?: string;
     error?: string;
@@ -173,16 +173,19 @@ export class SemesterArchiveService {
 
       if (academicInfoError) throw academicInfoError;
 
-      await this.notifyClassMembers(
-        classId,
-        "Semester Ended",
-        `${activePeriod.name} has ended. You can still access it from archived semesters in Config.`,
-        {
-          type: "semester_archived",
-          periodId: activePeriod.id,
-          periodName: activePeriod.name,
-        },
-      );
+      // Only notify students if this is a manual "End Semester" action (not a transition)
+      if (!silent) {
+        await this.notifyClassMembers(
+          classId,
+          "Semester Ended",
+          `${activePeriod.name} has ended. You can still access it from archived semesters in Config.`,
+          {
+            type: "semester_archived",
+            periodId: activePeriod.id,
+            periodName: activePeriod.name,
+          },
+        );
+      }
 
       return {
         success: true,
@@ -232,7 +235,43 @@ export class SemesterArchiveService {
 
       const { activePeriod } = await this.getSemesterStatus(classId);
       if (activePeriod) {
-        return { success: false, error: "Archive the current semester before creating a new one." };
+        // Silent=true: don't notify students about the old semester ending during a transition
+        const archiveResult = await this.archiveCurrentSemester(classId, userId, true);
+        if (!archiveResult.success) {
+          return { success: false, error: archiveResult.error || "Failed to archive the current semester." };
+        }
+      }
+
+      // SAFEGUARD: Force-archive any remaining active periods for this class
+      // This prevents duplicate active periods which cause units to go to the wrong semester
+      const forceArchiveNow = new Date().toISOString();
+      const forceArchiveClient = this.getAdminClient();
+      
+      const { error: forceArchiveError } = await forceArchiveClient
+        .from("academic_periods")
+        .update({
+          is_active: false,
+          is_archived: true,
+          end_date: forceArchiveNow.slice(0, 10),
+          updated_at: forceArchiveNow,
+        })
+        .eq("class_id", classId)
+        .eq("is_active", true);
+
+      if (forceArchiveError) {
+        console.warn("[createNextSemester] Force-archive warning:", forceArchiveError.message);
+        // Don't throw — continue with creation
+      }
+
+      // Also force-deactivate any units linked to stale active periods
+      const { error: forceUnitDeactivate } = await forceArchiveClient
+        .from("units")
+        .update({ is_active: false, updated_at: forceArchiveNow })
+        .eq("class_id", classId)
+        .eq("is_active", true);
+
+      if (forceUnitDeactivate) {
+        console.warn("[createNextSemester] Force-deactivate units warning:", forceUnitDeactivate.message);
       }
 
       const { data: classData, error: classError } = await supabase
@@ -242,25 +281,76 @@ export class SemesterArchiveService {
         .maybeSingle();
 
       if (classError) throw classError;
+      if (!classData) {
+        return { success: false, error: "Class not found." };
+      }
 
-      const { data: previousPeriods, error: previousError } = await supabase
+      const { data: courseData, error: courseError } = await supabase
+        .from("courses")
+        .select("id")
+        .eq("name", classData.course_name)
+        .maybeSingle();
+
+      if (courseError) throw courseError;
+      if (!courseData) {
+        return {
+          success: false,
+          error: "This class is not linked to a course yet. Ask an administrator to link it before creating a semester.",
+        };
+      }
+
+      const courseId = courseData.id;
+
+      // Fetch ALL periods for this class/course to determine the semester system
+      const { data: allPeriods, error: previousError } = await supabase
         .from("academic_periods")
-        .select("id, sequence, joining_year, current_year, semester, intake_month")
-        .or(`class_id.eq.${classId},course_id.eq.${classId}`)
-        .order("sequence", { ascending: false })
-        .limit(1);
+        .select("id, sequence, joining_year, current_year, semester, intake_month, name")
+        .or(`class_id.eq.${classId},course_id.eq.${courseId}`)
+        .order("sequence", { ascending: false });
 
       if (previousError) throw previousError;
 
-      const previous = previousPeriods?.[0];
-      const previousSemester = previous?.semester || (previous?.sequence && previous.sequence % 2 === 0 ? "Second Semester" : "First Semester");
-      const nextSemester = previousSemester === "First Semester" ? "Second Semester" : "First Semester";
-      const nextYear = previousSemester === "Second Semester" ? (previous?.current_year || 1) + 1 : (previous?.current_year || 1);
-      const nextSequence = (previous?.sequence || 0) + 1;
-      const joiningYear = previous?.joining_year || new Date().getFullYear();
-      const intakeMonth = previous?.intake_month || null;
-      const name = `${classData?.name || classData?.course_name || "Class"} - Year ${nextYear} - ${nextSemester}`;
-      const slug = `${joiningYear}-year-${nextYear}-${nextSemester.toLowerCase().replace(/\s+/g, "-")}`;
+      const latest = allPeriods?.[0];
+      
+      // Parse the latest semester number from the name (e.g., "Year 2 Semester 2" -> 2)
+      const parseSemesterNum = (name: string | null): number => {
+        if (!name) return 1;
+        const match = name.match(/Semester\s+(\d+)/i);
+        return match ? parseInt(match[1]) : 1;
+      };
+      
+      const parseYearNum = (name: string | null): number => {
+        if (!name) return 1;
+        const match = name.match(/Year\s+(\d+)/i);
+        return match ? parseInt(match[1]) : 1;
+      };
+
+      const latestSemesterNum = parseSemesterNum(latest?.name || null);
+      const latestYear = latest?.current_year || parseYearNum(latest?.name || null) || 1;
+
+      // Determine max semesters used in this course by checking all existing periods
+      const allSemesterNums = (allPeriods || []).map(p => parseSemesterNum(p.name)).filter(n => n > 0);
+      const maxSemester = allSemesterNums.length > 0 ? Math.max(...allSemesterNums) : 2;
+
+      // Calculate next semester: increment, or roll over to next year
+      let nextSemesterNum: number;
+      let nextYear: number;
+      
+      if (latestSemesterNum >= maxSemester) {
+        // Roll over to next year, semester 1
+        nextSemesterNum = 1;
+        nextYear = latestYear + 1;
+      } else {
+        // Same year, next semester
+        nextSemesterNum = latestSemesterNum + 1;
+        nextYear = latestYear;
+      }
+
+      const nextSequence = (latest?.sequence || 0) + 1;
+      const joiningYear = latest?.joining_year || new Date().getFullYear();
+      const intakeMonth = latest?.intake_month || null;
+      const name = `Year ${nextYear} Semester ${nextSemesterNum}`;
+      const slug = `year-${nextYear}-semester-${nextSemesterNum}`;
       const now = new Date().toISOString();
       const adminClient = this.getAdminClient();
 
@@ -268,10 +358,10 @@ export class SemesterArchiveService {
         .from("academic_periods")
         .insert({
           class_id: classId,
-          course_id: classId,
+          course_id: courseId,
           joining_year: joiningYear,
           current_year: nextYear,
-          semester: nextSemester,
+          semester: name, // Store full name
           intake_month: intakeMonth,
           name,
           slug,
@@ -298,16 +388,10 @@ export class SemesterArchiveService {
 
       if (academicInfoError) throw academicInfoError;
 
-      await this.notifyClassMembers(
-        classId,
-        "New Semester Opened",
-        `${period.name} is now open. Units and materials will appear as your class representative adds them.`,
-        {
-          type: "semester_created",
-          periodId: period.id,
-          periodName: period.name,
-        },
-      );
+      // NOTE: Notification is intentionally NOT sent here.
+      // The class rep needs time to add units before students see the new semester.
+      // Notification will be sent when the first unit is added, or the class rep
+      // can manually notify via a "Publish Semester" action.
 
       return {
         success: true,

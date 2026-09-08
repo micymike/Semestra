@@ -80,6 +80,8 @@ function AppContent() {
           <Stack.Screen name="auth" options={{ headerShown: false }} />
           <Stack.Screen name="class-creation-screen" options={{ headerShown: false }} />
           <Stack.Screen name="role-selection-screen" options={{ headerShown: false }} />
+          <Stack.Screen name="unit/create-unit" options={{ headerShown: false }} />
+          <Stack.Screen name="unit/import-units" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>

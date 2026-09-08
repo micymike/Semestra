@@ -1,6 +1,7 @@
 import { useAuth } from '@/contexts/auth-context';
 import { AcademicConfigService, Course } from '@/lib/academic-config-service';
 import { supabase } from '@/lib/supabase-client';
+import { storage } from '@/lib/storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
@@ -54,7 +55,7 @@ export default function ClassCreationScreen() {
   const [intakeYear, setIntakeYear] = useState(new Date().getFullYear().toString());
   const [intakeMonth, setIntakeMonth] = useState('September');
   const [currentYear, setCurrentYear] = useState(1);
-  const [semester, setSemester] = useState('First Semester');
+  const [semester, setSemester] = useState('1');
   
   // Generated Class Info
   const [classCode, setClassCode] = useState('');
@@ -82,7 +83,7 @@ export default function ClassCreationScreen() {
       const [classCheck, classEnrollmentCheck] = await Promise.all([
         supabase
           .from('classes')
-          .select('id')
+          .select('id, name, course_name, code')
           .eq('created_by', user.id),
         supabase
           .from('class_enrollments')
@@ -103,9 +104,84 @@ export default function ClassCreationScreen() {
         classEnrollmentsCount: classEnrollmentCheck.data?.length || 0
       });
 
-      // If user is already enrolled, redirect to main app
       if (isEnrolled) {
-        console.log('User already enrolled, redirecting to main app');
+        // Check if this is a class rep with an active period but potentially unfinished unit setup
+        if (hasClasses && classCheck.data && classCheck.data.length > 0) {
+          const existingClass = classCheck.data[0];
+          
+          // Check for active period on this class
+          const { data: activePeriod } = await supabase
+            .from('academic_periods')
+            .select('id, name')
+            .eq('class_id', existingClass.id)
+            .eq('is_active', true)
+            .eq('is_archived', false)
+            .maybeSingle();
+
+          if (activePeriod) {
+            // Check how many units exist for this period
+            const { data: existingUnits } = await supabase
+              .from('units')
+              .select('id, code, name')
+              .eq('class_id', existingClass.id)
+              .eq('period_id', activePeriod.id);
+
+            const unitCount = existingUnits?.length || 0;
+            console.log('ClassCreationScreen - class rep has active period:', {
+              classId: existingClass.id,
+              periodId: activePeriod.id,
+              periodName: activePeriod.name,
+              unitCount
+            });
+
+            // If there's only the default "General Group" unit (or none), resume unit creation
+            if (unitCount <= 1) {
+              console.log('Class rep has active period with few units, resuming unit creation');
+              
+              // Find the course
+              const { data: courseData } = await supabase
+                .from('courses')
+                .select('id, name, code')
+                .eq('name', existingClass.course_name)
+                .maybeSingle();
+
+              // Set up state for resuming
+              setSelectedCourse(courseData || { id: existingClass.id, name: existingClass.course_name, code: '' } as any);
+              setCreatedClassId(existingClass.id);
+              setCreatedPeriodId(activePeriod.id);
+              setClassCode(existingClass.code || '');
+              
+              // Load existing units from DB (skip the default General Group)
+              // Also check cache for any units added before a crash
+              const cachedUnits = await storage.getData<{code: string, name: string}[]>('CREATION_UNITS');
+              let userUnits: {code: string, name: string}[] = [];
+              
+              if (existingUnits && existingUnits.length > 0) {
+                userUnits = existingUnits
+                  .filter(u => u.name !== 'General Group')
+                  .map(u => ({ code: u.code, name: u.name }));
+              }
+              
+              // Merge cached units that aren't already in DB
+              if (cachedUnits && cachedUnits.length > 0) {
+                for (const cached of cachedUnits) {
+                  if (!userUnits.some(u => u.code === cached.code)) {
+                    userUnits.push(cached);
+                  }
+                }
+              }
+              
+              setUnits(userUnits);
+              
+              setStep('units');
+              setLoading(false);
+              return;
+            }
+          }
+        }
+
+        // Otherwise, redirect to main app (fully set up)
+        console.log('User fully enrolled and set up, redirecting to main app');
         router.replace('/(tabs)');
         return;
       }
@@ -312,8 +388,9 @@ export default function ClassCreationScreen() {
       setCreatedClassId(newClass.id);
       
       // 2. Create Academic Period referencing the new class
-      const periodName = `${intakeYear} ${intakeMonth} Intake - ${currentYear}${currentYear === 1 ? 'st' : currentYear === 2 ? 'nd' : currentYear === 3 ? 'rd' : 'th'} Year - ${semester}`;
-      const periodSlug = `${intakeYear}-${intakeMonth.toLowerCase()}-intake-${currentYear}-year-${semester.toLowerCase().replace(/\s+/g, '-')}`;
+      const semesterNum = parseInt(semester) || 1;
+      const periodName = `Year ${currentYear} Semester ${semesterNum}`;
+      const periodSlug = `year-${currentYear}-semester-${semesterNum}`;
       
       const { data: period, error: periodError } = await supabase
         .from('academic_periods')
@@ -323,10 +400,10 @@ export default function ClassCreationScreen() {
           joining_year: parseInt(intakeYear),
           intake_month: intakeMonth,
           current_year: currentYear,
-          semester: semester,
+          semester: periodName, // Store full name for backwards compat
           name: periodName,
           slug: periodSlug,
-          sequence: semester === 'Second Semester' ? 2 : 1,
+          sequence: semesterNum,
           is_active: true,
           created_by: user?.id,
         })
@@ -528,12 +605,28 @@ export default function ClassCreationScreen() {
         throw new Error('Failed to validate unit code');
       }
       
+      // SAFEGUARD: Always look up the fresh active period before inserting
+      // This prevents attaching units to a stale/archived period
+      const { data: freshPeriod, error: freshPeriodError } = await supabase
+        .from('academic_periods')
+        .select('id')
+        .eq('class_id', createdClassId)
+        .eq('is_active', true)
+        .eq('is_archived', false)
+        .order('sequence', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (freshPeriodError || !freshPeriod?.id) {
+        throw new Error('No active semester found. Please create a new semester in Config first.');
+      }
+
       const { data: unit, error: unitError } = await supabase
         .from('units')
         .insert({
           course_id: selectedCourse?.id,
-          class_id: createdClassId, // Use the actual created class ID
-          period_id: createdPeriodId,
+          class_id: createdClassId,
+          period_id: freshPeriod.id,
           code: unitCode,
           name: newUnitName.trim(),
           created_by: user?.id,
@@ -564,7 +657,10 @@ export default function ClassCreationScreen() {
         }, { onConflict: 'user_id,class_id' })
       ]);
 
-      setUnits([...units, { code: unit.code, name: unit.name }]);
+      const updatedUnits = [...units, { code: unit.code, name: unit.name }];
+      setUnits(updatedUnits);
+      // Persist to cache so units survive app reload
+      await storage.saveData('CREATION_UNITS', updatedUnits);
       setNewUnitCode('');
       setNewUnitName('');
     } catch (error: any) {
@@ -580,6 +676,8 @@ export default function ClassCreationScreen() {
     console.log('handleFinish called - completing setup');
     setLoading(true);
     try {
+      // Clean up creation cache
+      await storage.saveData('CREATION_UNITS', null);
       await refreshUser();
       console.log('refreshUser completed, navigating to main app');
       router.replace('/(tabs)/unit-dashboard');
@@ -699,14 +797,14 @@ export default function ClassCreationScreen() {
                   <View style={styles.inputGroup}>
                     <Text style={styles.label}>CURRENT YEAR</Text>
                     <View style={styles.pickerRow}>
-                      {[1, 2, 3, 4].map((year) => (
+                      {[1, 2, 3, 4, 5, 6].map((year) => (
                         <TouchableOpacity
                           key={year}
                           style={[styles.pickerItem, currentYear === year && styles.pickerItemSelected]}
                           onPress={() => setCurrentYear(year)}
                         >
                           <Text style={[styles.pickerText, currentYear === year && styles.pickerTextSelected]}>
-                            Year {year}
+                            Yr {year}
                           </Text>
                         </TouchableOpacity>
                       ))}
@@ -716,14 +814,14 @@ export default function ClassCreationScreen() {
                   <View style={styles.inputGroup}>
                     <Text style={styles.label}>SEMESTER</Text>
                     <View style={styles.pickerRow}>
-                      {['First Semester', 'Second Semester'].map((sem) => (
+                      {[1, 2, 3].map((sem) => (
                         <TouchableOpacity
                           key={sem}
-                          style={[styles.pickerItem, semester === sem && styles.pickerItemSelected]}
-                          onPress={() => setSemester(sem)}
+                          style={[styles.pickerItem, semester === `${sem}` && styles.pickerItemSelected]}
+                          onPress={() => setSemester(`${sem}`)}
                         >
-                          <Text style={[styles.pickerText, semester === sem && styles.pickerTextSelected]}>
-                            {sem.split(' ')[0]}
+                          <Text style={[styles.pickerText, semester === `${sem}` && styles.pickerTextSelected]}>
+                            Sem {sem}
                           </Text>
                         </TouchableOpacity>
                       ))}
@@ -789,6 +887,24 @@ export default function ClassCreationScreen() {
                 <Text style={styles.infoText}>
                   <Text style={styles.boldText}>Units are your subjects.</Text> For example: "Abstract Algebra", "Linear Algebra", "OS 2", etc. Each unit acts as a dedicated channel for that subject.
                 </Text>
+              </View>
+
+              <TouchableOpacity
+                style={styles.importButton}
+                onPress={() => router.push('/unit/import-units')}
+              >
+                <Text style={styles.importButtonIcon}>📸</Text>
+                <View style={styles.importButtonContent}>
+                  <Text style={styles.importButtonText}>Import from Timetable</Text>
+                  <Text style={styles.importButtonSubtext}>Snap a photo — AI extracts all units automatically</Text>
+                </View>
+                <Text style={styles.importButtonArrow}>›</Text>
+              </TouchableOpacity>
+
+              <View style={styles.dividerRow}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.dividerText}>or add manually</Text>
+                <View style={styles.dividerLine} />
               </View>
 
               <View style={styles.section}>
@@ -1199,5 +1315,53 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#000',
     textTransform: 'uppercase',
+  },
+  importButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+  },
+  importButtonIcon: {
+    fontSize: 28,
+    marginRight: 12,
+  },
+  importButtonContent: {
+    flex: 1,
+  },
+  importButtonText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#10b981',
+    marginBottom: 2,
+  },
+  importButtonSubtext: {
+    fontSize: 12,
+    color: '#888',
+  },
+  importButtonArrow: {
+    fontSize: 24,
+    color: '#10b981',
+    fontWeight: '700',
+  },
+  dividerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 20,
+  },
+  dividerLine: {
+    flex: 1,
+    height: 1,
+    backgroundColor: '#222',
+  },
+  dividerText: {
+    color: '#555',
+    fontSize: 11,
+    fontWeight: '600',
+    marginHorizontal: 12,
   },
 });
