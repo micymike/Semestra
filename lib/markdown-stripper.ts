@@ -22,9 +22,6 @@ export function stripMarkdown(text: string): string {
   // Remove links [text](url)
   text = text.replace(/\[(.+?)\]\(.+?\)/g, '$1');
 
-  // Remove horizontal rules (---, ***, ___)
-  text = text.replace(/^(\-{3,}|\*{3,}|_{3,})$/gm, '');
-
   // Remove blockquotes (> text)
   text = text.replace(/^>\s+/gm, '');
 

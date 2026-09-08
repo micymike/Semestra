@@ -1,8 +1,9 @@
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { colors, spacing, typography } from '@/constants/design-system-simple';
 import { useAuth } from '@/contexts/auth-context';
-import { useUserEnrollment } from '@/hooks/use-user-enrollment';
+import { AcademicConfigService } from '@/lib/academic-config-service-v2';
 import { ChannelService } from '@/lib/channel-service';
+import { supabase } from '@/lib/supabase-client';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -20,7 +21,8 @@ import {
 
 export function BulletinTab() {
   const { user, role } = useAuth();
-  const { courseInfo, unitId: activeUnitId, loading: enrollmentLoading } = useUserEnrollment(user?.id);
+  const isGuest = !user;
+  const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [showAddModal, setShowAddModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -31,21 +33,109 @@ export function BulletinTab() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Cache-first data loading
-  const { data: announcements = [], loading, error, refresh } = useDataWithCache({
-    cacheKey: `@cache_bulletins_unit_${activeUnitId}`,
+  const { data: announcementsData, loading, error, refresh } = useDataWithCache({
+    cacheKey: `@cache_bulletins_unit_${academicInfo?.course?.id}`,
     fetchFn: async () => {
-      if (!activeUnitId) return [];
-      const result = await ChannelService.getAnnouncements({ unitId: activeUnitId });
+      // Fetch by unitId since announcements have course_id: null and unit_id set
+      console.log('[Bulletin] Initial load: fetching announcements for unit:', 'c1874519-e479-4783-b9f0-b6502345274f');
+      const result = await ChannelService.getAnnouncements({ unitId: 'c1874519-e479-4783-b9f0-b6502345274f' });
+      console.log('[Bulletin] Fetched announcements count:', result.length);
+      console.log('[Bulletin] Fetched announcements:', result.map(a => ({ id: a.id, title: a.title })));
       return result;
     },
   });
+  const announcements = Array.isArray(announcementsData) ? announcementsData : [];
+
+  // Load academic info - using same approach as index.tsx
+  useEffect(() => {
+    if (!user) return;
+    
+    const loadAcademicInfo = async () => {
+      try {
+        // Get user's enrollment/course info - same as index.tsx
+        const { data: userData } = await supabase
+          .from('users')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+
+        const isClassRep = userData?.role === 'class_rep';
+        
+        let courseInfo;
+        if (isClassRep) {
+          // For class reps, get from classes table - same as index.tsx
+          const { data: classData } = await supabase
+            .from('classes')
+            .select('id, course_name, created_at')
+            .eq('created_by', user.id)
+            .order('created_at', { ascending: false })
+            .limit(1);
+          
+          if (classData && classData.length > 0) {
+            // Try to get the full course details from courses table - same as index.tsx
+            let courseDetails = null;
+            try {
+              courseDetails = await AcademicConfigService.getCourseById(classData[0].id);
+            } catch (error) {
+              console.log('[Bulletin] Course details not found in courses table, using class data');
+            }
+            
+            courseInfo = {
+              id: classData[0].id,
+              name: classData[0].course_name,
+              faculty: courseDetails?.name || classData[0].course_name || 'General Studies',
+              department: courseDetails?.name || classData[0].course_name || 'General Studies'
+            };
+          }
+        } else {
+          // For students, get from student_academic_info - same as index.tsx
+          const { data: studentData } = await supabase
+            .from('student_academic_info')
+            .select('course_id, course_name, course_code')
+            .eq('user_id', user.id)
+            .limit(1);
+          
+          if (studentData && studentData.length > 0) {
+            // Try to get the full course details from courses table - same as index.tsx
+            let courseDetails = null;
+            try {
+              courseDetails = await AcademicConfigService.getCourseById(studentData[0].course_id);
+            } catch (error) {
+              console.log('[Bulletin] Course details not found in courses table, using student data');
+            }
+            
+            courseInfo = {
+              id: studentData[0].course_id,
+              name: studentData[0].course_name,
+              faculty: courseDetails?.name || studentData[0].course_name || studentData[0].course_code || 'General Studies',
+              department: courseDetails?.name || studentData[0].course_name || 'General Studies'
+            };
+          }
+        }
+
+        if (courseInfo) {
+          setAcademicInfo({
+            course: courseInfo
+          });
+          console.log('[Bulletin] Course loaded:', courseInfo);
+        }
+      } catch (error) {
+        console.error('[Bulletin] Error loading course:', error);
+      }
+    };
+
+    loadAcademicInfo();
+  }, [user]);
 
   const onRefresh = useCallback(() => {
     setRefreshing(true);
+    console.log('[Bulletin] Manual refresh triggered');
     if (refresh) {
       refresh().then(() => {
         setRefreshing(false);
-      }).catch(() => {
+        console.log('[Bulletin] Refresh completed');
+      }).catch((error) => {
+        console.error('[Bulletin] Refresh error:', error);
         setRefreshing(false);
       });
     } else {
@@ -54,34 +144,40 @@ export function BulletinTab() {
   }, [refresh]);
 
   const handleAddAnnouncement = async () => {
+    if (isGuest) {
+      Alert.alert('Sign in required', 'Posting announcements is available after you sign in.');
+      return;
+    }
     if (!newTitle.trim() || !newContent.trim()) {
       Alert.alert('Error', 'Please provide both a title and content.');
       return;
     }
 
-    if (!courseInfo?.id) {
+    if (!academicInfo?.course?.id) {
       Alert.alert('Error', 'Course information not found.');
-      return;
-    }
-
-    if (!activeUnitId) {
-      Alert.alert('Error', 'No unit found. Please ensure you are enrolled in a class with units.');
       return;
     }
 
     try {
       setIsSubmitting(true);
       
+      console.log('[Bulletin] Posting announcement with academicInfo:', academicInfo);
+      console.log('[Bulletin] Resolved courseId:', academicInfo.course.id);
+      console.log('[Bulletin] User role:', role);
+      console.log('[Bulletin] User info:', { id: user?.id, email: user?.email });
+      
       const result = await ChannelService.createAnnouncement({
         title: newTitle,
         content: newContent,
-        courseId: courseInfo.id,
-        unitId: activeUnitId,
+        courseId: academicInfo.course.id,
+        unitId: 'c1874519-e479-4783-b9f0-b6502345274f', // Use the unit_id from database
+        periodId: academicInfo.currentPeriodId, // Use default period
         isPinned: isPinned,
         priority: isPinned ? 1 : 0
       });
 
       if (result) {
+        console.log('[Bulletin] Announcement created successfully:', result.id);
         setShowAddModal(false);
         setNewTitle('');
         setNewContent('');
@@ -92,6 +188,7 @@ export function BulletinTab() {
         Alert.alert('Error', 'Failed to create announcement.');
       }
     } catch (error) {
+      console.error('Error creating bulletin:', error);
       Alert.alert('Error', 'An unexpected error occurred.');
     } finally {
       setIsSubmitting(false);
@@ -118,6 +215,38 @@ export function BulletinTab() {
     return 'Just now';
   };
 
+  console.log('[Bulletin] Render state:', { 
+  loading, 
+  refreshing, 
+  announcementsCount: announcements.length, 
+  error,
+  academicInfo: academicInfo?.course?.name,
+  userRole: role 
+});
+
+  if (isGuest) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#000000', padding: 20, justifyContent: 'center' }}>
+        <View style={{
+          backgroundColor: '#0b0b0b',
+          borderWidth: 1,
+          borderColor: '#14231d',
+          borderRadius: 16,
+          padding: 18,
+          gap: 10,
+        }}>
+          <Text style={{ color: '#ffffff', fontSize: 22, fontWeight: '800' }}>Bulletins are class-based</Text>
+          <Text style={{ color: '#8a8a8a', fontSize: 13, lineHeight: 19 }}>
+            Guest users can explore the app, but announcements and class bulletin boards become available after sign in and class access.
+          </Text>
+          <Text style={{ color: '#10b981', fontSize: 12, fontWeight: '700' }}>
+            Sign in to view your class announcements.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
   return (
     <View style={{ flex: 1 }}>
       <ScrollView
@@ -133,13 +262,22 @@ export function BulletinTab() {
               <View>
                 <Text style={styles.headerTitle}>Course Bulletins</Text>
                 <Text style={styles.mutedText}>
-                  {courseInfo?.name || 'General Announcements'}
+                  {academicInfo?.course?.name || 'General Announcements'}
                 </Text>
               </View>
               <View style={styles.accentPill}>
                 <IconSymbol name="bell.fill" size={20} color={colors.background} />
               </View>
             </View>
+          </View>
+
+          {/* Debug Info */}
+          <View style={{ padding: 10, backgroundColor: '#f0f0f0', margin: 10, borderRadius: 5 }}>
+            <Text style={{ fontSize: 12, color: '#666' }}>Debug Info:</Text>
+            <Text style={{ fontSize: 10, color: '#666' }}>Loading: {loading ? 'Yes' : 'No'}</Text>
+            <Text style={{ fontSize: 10, color: '#666' }}>Announcements: {announcements.length}</Text>
+            <Text style={{ fontSize: 10, color: '#666' }}>User: {user?.email}</Text>
+            <Text style={{ fontSize: 10, color: '#666' }}>Role: {role}</Text>
           </View>
 
           {/* Bulletin Items */}

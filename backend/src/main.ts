@@ -24,6 +24,7 @@ async function bootstrap() {
     .setVersion('1.0')
     .addTag('file-extraction')
     .addTag('embeddings')
+    .addTag('flashcards')
     .build();
   
   const document = SwaggerModule.createDocument(app, config);

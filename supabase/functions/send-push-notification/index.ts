@@ -16,7 +16,7 @@ serve(async (req: Request): Promise<Response> => {
     const supabaseClient: SupabaseClient = createClient(supabaseUrl, supabaseServiceKey);
     
     const payload: NotificationPayload = await req.json();
-    const { userIds, courseId, periodId, groupId, title, body, data } = payload;
+    const { userIds, courseId, periodId, groupId, title, body, data, categoryId } = payload;
     
     console.log('Received payload:', { userIds, courseId, periodId, groupId, title, body });
 
@@ -110,6 +110,7 @@ serve(async (req: Request): Promise<Response> => {
       body,
       data: data || {},
       sound: 'default',
+      ...(categoryId ? { categoryId } : {}),
     }));
 
     const chunks: ExpoPushMessage[][] = [];
@@ -147,6 +148,7 @@ interface NotificationPayload {
   title: string;
   body: string;
   data?: Record<string, any>;
+  categoryId?: string;
 }
 
 interface ExpoPushMessage {
@@ -155,6 +157,7 @@ interface ExpoPushMessage {
   body: string;
   data: Record<string, any>;
   sound: 'default';
+  categoryId?: string;
 }
 
 const EXPO_PUSH_API = 'https://exp.host/--/api/v2/push/send';

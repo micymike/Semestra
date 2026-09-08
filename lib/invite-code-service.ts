@@ -190,33 +190,44 @@ export class InviteCodeService {
     code: string;
     name: string;
     course_name: string;
-    faculty?: string;
-    class_id: string;
   } | null> {
     try {
-      const { data, error } = await supabase
+      const { data: enrollment, error: enrollmentError } = await supabase
         .from('class_enrollments')
-        .select(`
-          classes (
-            id,
-            code,
-            name,
-            course_name,
-            faculty,
-            class_id
-          )
-        `)
+        .select('class_id')
         .eq('user_id', userId)
         .eq('is_active', true)
         .maybeSingle();
 
-      if (error || !data || !data.classes) {
+      if (enrollmentError) {
+        console.error('[InviteCodeService] Error fetching enrollment:', enrollmentError);
         return null;
       }
 
-      return data.classes;
+      if (!enrollment) {
+        console.warn('[InviteCodeService] No active enrollment found for user:', userId);
+        return null;
+      }
+
+      const { data: classData, error: classError } = await supabase
+        .from('classes')
+        .select('id, code, name, course_name')
+        .eq('id', enrollment.class_id)
+        .maybeSingle();
+
+      if (classError) {
+        console.error('[InviteCodeService] Error fetching class:', classError);
+        return null;
+      }
+
+      if (!classData) {
+        console.warn('[InviteCodeService] Class not found for enrollment:', enrollment.class_id);
+        return null;
+      }
+
+      return classData;
     } catch (error) {
-      console.error('Error getting user class enrollment:', error);
+      console.error('[InviteCodeService] Error in getUserClassEnrollments:', error);
       return null;
     }
   }

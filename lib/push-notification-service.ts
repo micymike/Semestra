@@ -8,6 +8,7 @@ interface SendNotificationParams {
   title: string;
   body: string;
   data?: any;
+  categoryId?: string;
 }
 
 export class PushNotificationService {
@@ -16,8 +17,9 @@ export class PushNotificationService {
     title: string,
     body: string,
     data?: any,
+    categoryId?: string,
   ) {
-    return this.send({ userIds, title, body, data });
+    return this.send({ userIds, title, body, data, categoryId });
   }
 
   static async sendToCourse(

@@ -5,6 +5,9 @@ import { Animated, StyleSheet, TouchableOpacity, View } from 'react-native';
 interface AITutorFabProps {
   onPress: () => void;
   isVisible: boolean;
+  bottom?: number;
+  left?: number;
+  right?: number;
 }
 
 const styles = StyleSheet.create({
@@ -42,7 +45,7 @@ const styles = StyleSheet.create({
   },
 });
 
-export function AITutorFab({ onPress, isVisible }: AITutorFabProps) {
+export function AITutorFab({ onPress, isVisible, bottom = 96, left, right = 24 }: AITutorFabProps) {
   const [scaleAnim] = useState(new Animated.Value(1));
 
   const handlePress = () => {
@@ -74,7 +77,7 @@ export function AITutorFab({ onPress, isVisible }: AITutorFabProps) {
   if (!isVisible) return null;
 
   return (
-    <View style={styles.fabContainer}>
+    <View style={[styles.fabContainer, { bottom, left, right: left === undefined ? right : undefined }]}>
       {/* Pulse effect */}
       <Animated.View 
         style={[
@@ -91,7 +94,7 @@ export function AITutorFab({ onPress, isVisible }: AITutorFabProps) {
         onPress={handlePress}
         activeOpacity={0.8}
       >
-        <IconSymbol name="plus" size={24} color="#ffffff" />
+        <IconSymbol name="sparkles" size={24} color="#ffffff" />
       </TouchableOpacity>
     </View>
   );

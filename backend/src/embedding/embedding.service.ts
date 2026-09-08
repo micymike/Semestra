@@ -1,93 +1,64 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import axios from 'axios';
-import { RedisService } from '../common/redis/redis.service';
-import * as crypto from 'crypto';
 
 @Injectable()
 export class EmbeddingService {
-  private readonly logger = new Logger(EmbeddingService.name);
+  private readonly azureKey: string;
   private readonly azureEndpoint: string;
-  private readonly azureApiKey: string;
-  private readonly deploymentName: string;
+  private readonly azureDeployment: string;
 
-  constructor(
-    private configService: ConfigService,
-    private redisService: RedisService,
-  ) {
-    this.azureEndpoint = this.configService.get<string>('AZURE_EMBEDDING_ENDPOINT');
-    this.azureApiKey = this.configService.get<string>('AZURE_EMBEDDING_API_KEY');
-    this.deploymentName = this.configService.get<string>('AZURE_EMBEDDING_DEPLOYMENT') || 'text-embedding-3-small';
-
-    if (!this.azureEndpoint || !this.azureApiKey) {
-      this.logger.warn('Azure OpenAI embedding credentials not configured');
-    }
+  constructor(private configService: ConfigService) {
+    this.azureKey = this.configService.get<string>('AZURE_EMBEDDING_API_KEY') ?? '';
+    this.azureEndpoint = this.configService.get<string>('AZURE_EMBEDDING_ENDPOINT') ?? '';
+    this.azureDeployment = this.configService.get<string>('AZURE_EMBEDDING_DEPLOYMENT') ?? 'text-embedding-3-small';
   }
 
-  private hashText(text: string): string {
-    return crypto.createHash('sha256').update(text.toLowerCase().trim()).digest('hex').substring(0, 32);
-  }
-
-  async generateEmbedding(text: string, provider: 'azure' = 'azure'): Promise<number[]> {
-    // Check cache first
-    const textHash = this.hashText(text);
-    const cached = await this.redisService.getEmbedding(textHash);
-    if (cached) {
-      this.logger.debug(`Cache hit for embedding: ${textHash}`);
-      return cached;
-    }
-
+  async generateEmbedding(text: string, _provider: string = 'azure'): Promise<number[]> {
     try {
-      const embedding = await this.generateAzureEmbedding(text);
-      // Cache the result
-      await this.redisService.setEmbedding(textHash, embedding);
-      return embedding;
+      return this.generateAzureEmbedding(text);
     } catch (error) {
-      this.logger.error('Embedding generation error:', error);
       throw new BadRequestException(`Failed to generate embedding: ${error.message}`);
     }
   }
 
   private async generateAzureEmbedding(text: string): Promise<number[]> {
-    try {
-      const response = await axios.post(
-        `${this.azureEndpoint}deployments/${this.deploymentName}/embeddings?api-version=2023-05-15`,
-        {
-          input: text,
-        },
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            'api-key': this.azureApiKey,
-          },
-        }
-      );
+    if (!this.azureKey || !this.azureEndpoint) throw new Error('Azure embedding configuration is incomplete');
+    const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/embeddings`, {
+      method: 'POST',
+      headers: {
+        'api-key': this.azureKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: this.azureDeployment,
+        input: text,
+      }),
+    });
 
-      const embedding = response.data.data[0].embedding;
-      return embedding;
-    } catch (error) {
-      this.logger.error('Azure OpenAI SDK error:', error?.response?.data || error.message);
-      throw new Error(`Azure OpenAI API error: ${error.message}`);
+    if (!response.ok) {
+      const body = await response.text();
+      throw new Error(`Azure embeddings ${response.status}: ${body}`);
     }
+
+    const json = await response.json();
+    return json.data[0].embedding as number[];
   }
 
-  async generateBatchEmbeddings(texts: string[], provider: 'azure' = 'azure'): Promise<number[][]> {
+  async generateBatchEmbeddings(texts: string[], provider: string = 'azure'): Promise<number[][]> {
     const embeddings: number[][] = [];
-    
-    // Process in batches
     const batchSize = 10;
+
     for (let i = 0; i < texts.length; i += batchSize) {
       const batch = texts.slice(i, i + batchSize);
       const batchPromises = batch.map(text => this.generateEmbedding(text, provider));
       const batchEmbeddings = await Promise.all(batchPromises);
       embeddings.push(...batchEmbeddings);
-      
-      // Add delay between batches to respect rate limits
+
       if (i + batchSize < texts.length) {
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
     }
-    
+
     return embeddings;
   }
 
@@ -110,8 +81,6 @@ export class EmbeddingService {
   }
 
   async searchSimilarEmbeddings(queryEmbedding: number[], threshold: number = 0.7): Promise<any[]> {
-    // This would typically query your vector database
-    // Placeholder implementation - returns empty array
     return [];
   }
 }

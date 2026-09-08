@@ -99,5 +99,36 @@ export function useDataWithCache({
     };
   }, [cacheKey, memoizedFetchFn, onSuccess, onError]);
 
-  return { data, loading, error };
+  const refresh = useCallback(async () => {
+    if (syncInProgressRef.current) return null;
+
+    syncInProgressRef.current = true;
+    setLoading(true);
+
+    try {
+      const freshData = await memoizedFetchFn();
+      await DataCache.setCachedData(cacheKey, freshData);
+
+      if (isMountedRef.current) {
+        setData(freshData);
+        setError(null);
+        onSuccess?.(freshData);
+      }
+
+      lastFetchTimeRef.current = Date.now();
+      console.log(`[Cache] Forced refresh: ${cacheKey}`);
+      return freshData;
+    } catch (err) {
+      if (isMountedRef.current) {
+        setError(err);
+        onError?.(err);
+      }
+      throw err;
+    } finally {
+      syncInProgressRef.current = false;
+      if (isMountedRef.current) setLoading(false);
+    }
+  }, [cacheKey, memoizedFetchFn, onSuccess, onError]);
+
+  return { data, loading, error, refresh };
 }
