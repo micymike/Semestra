@@ -338,9 +338,12 @@ export default function SettingsScreen() {
   const handleCreateNewSemester = () => {
     if (!user?.id || !enrolledClass?.id) return;
 
+    const hasActive = !!semesterStatus?.activePeriod;
     Alert.alert(
       'Create New Semester?',
-      'This opens the next semester for the same class. Students stay enrolled, and you can start adding the new semester units.',
+      hasActive
+        ? `The current semester "${semesterStatus?.activePeriod?.name}" will be archived automatically, then the next semester will open. Students will NOT be notified during this transition — you can add units first and notify them later.`
+        : 'The next semester will be created for this class. You can then add units before students see it.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -361,10 +364,10 @@ export default function SettingsScreen() {
             await loadClassEnrollment();
             Alert.alert(
               'New Semester Created',
-              `${result.period?.name || 'The new semester'} is open. You can now create units for it.`,
+              `${result.period?.name || 'The new semester'} is open. You can now add units for it.`,
               [
                 {
-                  text: 'Create Units',
+                  text: 'Add Units',
                   onPress: () => router.push('/unit/create-unit'),
                 },
                 { text: 'Later', style: 'cancel' },
@@ -534,7 +537,7 @@ export default function SettingsScreen() {
                       <SettingRow
                         glyph="▣"
                         label="End Current Semester"
-                        sub={semesterStatus?.activePeriod ? 'Archive this semester and notify the class' : 'No active semester to archive'}
+                        sub={semesterStatus?.activePeriod ? 'Archive this semester without creating a new one' : 'No active semester to archive'}
                         onPress={semesterStatus?.activePeriod && !isArchivingSemester ? handleArchiveSemester : undefined}
                         right={<Text style={s.arrow}>{isArchivingSemester ? '...' : '›'}</Text>}
                         danger={!!semesterStatus?.activePeriod}
@@ -542,8 +545,8 @@ export default function SettingsScreen() {
                       <SettingRow
                         glyph="＋"
                         label="Create New Semester"
-                        sub={!semesterStatus?.activePeriod ? 'Open the next semester for this existing class' : 'Archive the active semester first'}
-                        onPress={!semesterStatus?.activePeriod && !isCreatingSemester ? handleCreateNewSemester : undefined}
+                        sub={semesterStatus?.activePeriod ? 'Archive current semester and open the next one' : 'Open the next semester for this existing class'}
+                        onPress={!isCreatingSemester ? handleCreateNewSemester : undefined}
                         right={<Text style={s.arrow}>{isCreatingSemester ? '...' : '›'}</Text>}
                         last
                       />

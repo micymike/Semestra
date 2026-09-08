@@ -300,8 +300,36 @@ function useUserUnits(viewingPeriodId: string | null = null) {
       }
 
       const resolveActivePeriod = async () => {
-        if (isUserClassRep) return null;
+        // For class reps: resolve active period from academic_periods using class_id
+        if (isUserClassRep) {
+          const classIdForLookup = validInfo.id;
+          if (!classIdForLookup) return null;
 
+          const { data: activePeriod, error: activePeriodError } = await supabase
+            .from("academic_periods")
+            .select("id, name")
+            .eq("class_id", classIdForLookup)
+            .eq("is_active", true)
+            .eq("is_archived", false)
+            .order("sequence", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (activePeriodError) {
+            console.error("[UnitDashboard] Error resolving class rep active period:", activePeriodError);
+            return null;
+          }
+
+          if (activePeriod) {
+            periodId = activePeriod.id;
+            periodName = activePeriod.name;
+            return activePeriod;
+          }
+
+          return null;
+        }
+
+        // For students: resolve from class_periods
         if (!validInfo.course_id || !validInfo.joining_year) {
           console.warn("[UnitDashboard] Missing course_id or joining_year for active period lookup");
           return null;
@@ -393,8 +421,9 @@ function useUserUnits(viewingPeriodId: string | null = null) {
       if (allUnits) {
         const displayUnits = targetPeriodId ? allUnits : allUnits.filter((u) => u.is_active);
         if (activePeriodId) {
-          const periodUnits = displayUnits.filter((u) => u.period_id === activePeriodId);
-          fetchedUnits = targetPeriodId ? periodUnits : [...periodUnits, ...displayUnits.filter((u) => u.period_id !== activePeriodId)];
+          // In normal mode: show ONLY units from the active period
+          // In archive mode: show only units from the target archived period
+          fetchedUnits = displayUnits.filter((u) => u.period_id === activePeriodId);
         } else {
           fetchedUnits = displayUnits;
         }
@@ -496,7 +525,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const [intakeYear] = useState(new Date().getFullYear());
   const [intakeMonth] = useState("September");
   const [currentYear] = useState(academicInfo?.currentYear ?? 1);
-  const [currentSemester] = useState("First Semester");
+  const [currentSemester] = useState("1"); // Default to semester 1
 
   // Period label: "SEMESTER 1 · YEAR 2" style
   const periodLabel = academicInfo?.periodName
@@ -584,6 +613,32 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     }
   };
 
+  const resolveUnitContext = async (): Promise<{ classId: string; courseId: string }> => {
+    if (!academicInfo?.courseId) throw new Error("Missing academic context (course).");
+
+    if (!isClassRep) {
+      return { classId: academicInfo.courseId, courseId: academicInfo.courseId };
+    }
+
+    const { data: classData, error: classError } = await supabase
+      .from("classes")
+      .select("id, course_name")
+      .eq("id", academicInfo.courseId)
+      .maybeSingle();
+    if (classError) throw classError;
+    if (!classData?.course_name) throw new Error("This class is not linked to a course.");
+
+    const { data: courseData, error: courseError } = await supabase
+      .from("courses")
+      .select("id")
+      .eq("name", classData.course_name)
+      .maybeSingle();
+    if (courseError) throw courseError;
+    if (!courseData?.id) throw new Error("This class is not linked to a course.");
+
+    return { classId: classData.id, courseId: courseData.id };
+  };
+
   const handleCreatePeriodAndUnit = async () => {
     if (!academicInfo?.courseId) {
       Alert.alert("Error", "Missing academic context (course).");
@@ -593,21 +648,17 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     try {
       setIsSubmitting(true);
 
-      const periodName = `${intakeYear} ${intakeMonth} Intake - ${currentYear}${currentYear === 1 ? "st" : currentYear === 2 ? "nd" : currentYear === 3 ? "rd" : "th"} Year - ${currentSemester}`;
-      const periodSlug = `${intakeYear}-${intakeMonth.toLowerCase()}-intake-${currentYear}-year-${currentSemester.toLowerCase().replace(/\s+/g, "-")}`;
+      const { classId, courseId } = await resolveUnitContext();
+
+      const semesterNum = parseInt(currentSemester) || 1;
+      const periodName = `Year ${currentYear} Semester ${semesterNum}`;
+      const periodSlug = `year-${currentYear}-semester-${semesterNum}`;
 
       const periodQuery = supabase
         .from("academic_periods")
         .select("id, name")
-        .or(`class_id.eq.${academicInfo.courseId},course_id.eq.${academicInfo.courseId}`)
-        .eq("joining_year", intakeYear);
-
-      if (intakeMonth && currentYear && currentSemester) {
-        periodQuery
-          .eq("intake_month", intakeMonth)
-          .eq("current_year", currentYear)
-          .eq("semester", currentSemester);
-      }
+        .or(`class_id.eq.${classId},course_id.eq.${courseId}`)
+        .eq("name", periodName);
 
       const { data: existingPeriod, error: findError } = await periodQuery.maybeSingle();
 
@@ -626,14 +677,14 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           .insert({
             name: periodName,
             slug: periodSlug,
-            class_id: academicInfo.courseId,
-            course_id: academicInfo.courseId,
+            class_id: classId,
+            course_id: courseId,
             joining_year: intakeYear,
             intake_month: intakeMonth,
             current_year: currentYear,
-            semester: currentSemester,
+            semester: periodName, // Store full name
             is_active: true,
-            sequence: currentSemester === "Second Semester" ? 2 : 1,
+            sequence: semesterNum,
             created_by: user?.id,
           })
           .select()
@@ -664,8 +715,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         .insert({
           name: newUnitName,
           code: newUnitCode.toUpperCase(),
-          class_id: academicInfo.courseId,
-          course_id: academicInfo.courseId,
+          class_id: classId,
+          course_id: courseId,
           period_id: periodIdToUse,
         })
         .select()
@@ -715,6 +766,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       return;
     }
 
+    const { classId, courseId } = await resolveUnitContext();
     let periodIdToUse = academicInfo?.periodId;
     let periodNameToUse = academicInfo?.periodName ?? null;
 
@@ -722,7 +774,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       const periodQuery = supabase
         .from("academic_periods")
         .select("id, name")
-        .or(`class_id.eq.${academicInfo.courseId},course_id.eq.${academicInfo.courseId}`)
+        .or(`class_id.eq.${classId},course_id.eq.${courseId}`)
         .eq("is_active", true)
         .order("sequence", { ascending: false });
 
@@ -739,7 +791,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         const fallback = await supabase
           .from("academic_periods")
           .select("id, name")
-          .or(`class_id.eq.${academicInfo.courseId},course_id.eq.${academicInfo.courseId}`)
+          .or(`class_id.eq.${classId},course_id.eq.${courseId}`)
           .eq("is_active", true)
           .order("sequence", { ascending: false })
           .limit(1)
@@ -756,7 +808,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         const anyPeriod = await supabase
           .from("academic_periods")
           .select("id, name")
-          .or(`class_id.eq.${academicInfo.courseId},course_id.eq.${academicInfo.courseId}`)
+          .or(`class_id.eq.${classId},course_id.eq.${courseId}`)
           .order("sequence", { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -822,8 +874,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         .insert({
           name: newUnitName,
           code: newUnitCode.toUpperCase(),
-          class_id: academicInfo.courseId,
-          course_id: academicInfo.courseId,
+          class_id: classId,
+          course_id: courseId,
           period_id: periodIdToUse,
         })
         .select()
@@ -1032,7 +1084,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       {isClassRep && !viewingPeriodId && (
         <TouchableOpacity
           style={styles.fab}
-          onPress={() => router.push("/unit/create-unit")}
+          onPress={() => router.push("/unit/import-units")}
           activeOpacity={0.8}
         >
           <Text style={styles.fabIcon}>+</Text>
