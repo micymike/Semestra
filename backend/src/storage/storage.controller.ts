@@ -530,15 +530,9 @@ export class StorageController {
   }
 
   private extractAuthHeader(@Req() request: Request): string {
-    // Extract Bearer token from Authorization header
-    const authHeader = request.headers.authorization;
-    
-    if (!authHeader) {
-      return '';
-    }
-    
-    // Remove 'Bearer ' prefix if present
-    return authHeader.replace('Bearer ', '');
+    // Return the full Authorization header (e.g. "Bearer eyJ...")
+    // getCurrentUser() in SupabaseService handles prefix stripping
+    return (request.headers.authorization as string) || '';
   }
 
   private getFileTypeFromContentType(contentType: string): string {

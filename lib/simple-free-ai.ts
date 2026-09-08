@@ -46,25 +46,46 @@ async function completeViaBackend(payload: {
 }) {
   const endpoint = payload.options?.action === "quiz_generator" ? "/ai/quiz-complete" : "/ai/complete";
 
+  const body = JSON.stringify({
+    messages: payload.messages,
+    intent: payload.intent || "general",
+    options: {
+      temperature: payload.options?.temperature,
+      maxTokens: payload.options?.maxTokens,
+    },
+  });
+
+  console.log(
+    `[DEBUG ai] → POST ${API_BASE}${endpoint} | payload ${(body.length / 1024).toFixed(1)}KB`
+  );
+
   const response = await fetch(`${API_BASE}${endpoint}`, {
     method: "POST",
     headers: {
       Authorization: await getAuthHeader(),
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      messages: payload.messages,
-      intent: payload.intent || "general",
-      options: {
-        temperature: payload.options?.temperature,
-        maxTokens: payload.options?.maxTokens,
-      },
-    }),
+    body,
   });
 
-  const result = await response.json().catch(() => ({}));
+  const rawText = await response.text();
+  console.log(`[DEBUG ai] ← HTTP ${response.status} | body ${(rawText.length / 1024).toFixed(1)}KB`);
+  console.log(
+    rawText.length > 3000
+      ? `[DEBUG ai] raw body (first 3000 chars): ${rawText.slice(0, 3000)}`
+      : `[DEBUG ai] raw body: ${rawText}`
+  );
+
+  let result: any = {};
+  try {
+    result = JSON.parse(rawText);
+  } catch {
+    result = {};
+  }
   if (!response.ok || !result.success) {
-    throw new Error(result.message || result.error || "AI request failed");
+    const err: any = new Error(result.message || result.error || "AI request failed");
+    err.rawBody = rawText; // keep the full backend body for on-screen debugging
+    throw err;
   }
 
   return result.response;

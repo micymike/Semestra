@@ -979,29 +979,64 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     async (isSilent = false) => {
       if (!isSilent) setLoading(true);
       try {
-        const result = await r2FileUploadService.getUnitFiles(unitId, {
-          page: 1,
-          limit: 100,
-          sortBy: 'created_at',
-          sortOrder: 'desc',
-        });
-        if (!result.files || result.files.length === 0) {
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const hasSession = !!session?.access_token;
+
+        // The R2 backend path requires a real Supabase session. Guests (open
+        // access) have no token, so skip it — the Baas read path below already
+        // covers them, and calling the backend without a token only 401s.
+        let r2Files: Awaited<
+          ReturnType<typeof r2FileUploadService.getUnitFiles>
+        > | null = null;
+        if (hasSession) {
+          try {
+            r2Files = await r2FileUploadService.getUnitFiles(unitId, {
+              page: 1,
+              limit: 100,
+              sortBy: 'created_at',
+              sortOrder: 'desc',
+            });
+          } catch (r2Error) {
+            console.warn(
+              '[VaultTab] R2 fetch failed, falling back to BaasService:',
+              r2Error,
+            );
+          }
+        }
+
+        let files: any[] | null = null;
+        let uploaderName = (f: any) => f?.users?.full_name;
+        if (r2Files && r2Files.files.length > 0) {
+          files = r2Files.files;
+        }
+
+        if (files === null) {
+          // Guest / fallback read path (BaasService reads via its own client)
+          const fallbackResult = await BaasService.getUnitFiles(unitId);
+          files = fallbackResult.files || [];
+          uploaderName = (f: any) => f?.uploader?.full_name;
+        }
+
+        if (!files || files.length === 0) {
           setResources([]);
           return;
         }
-        const mapped: ResourceItem[] = result.files.map((f: any) => ({
+
+        const mapped: ResourceItem[] = files.map((f: any) => ({
           id: f.id,
           title: f.title,
-          description: f.description || "",
-          category: f.category as ResourceItem["category"],
+          description: f.description || '',
+          category: f.category as ResourceItem['category'],
           size: f.file_size
             ? `${(f.file_size / (1024 * 1024)).toFixed(1)} MB`
-            : "0 KB",
+            : '0 KB',
           uploadDate: formatDate(f.created_at),
           starred: f.is_starred || false,
           cached: false,
           downloadUrl: f.file_url,
-          uploaderName: f.users?.full_name || "Class Rep",
+          uploaderName: uploaderName(f) || 'Class Rep',
           processingStatus: f.processing_status,
           public_id: f.public_id,
           pinned: f.is_pinned || false,
@@ -1010,37 +1045,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         setResources(mapped);
         await storage.saveData(`VAULT_${unitId}`, mapped);
       } catch (error) {
-        console.error("[VaultTab] Error fetching resources:", error);
-        // Fallback to BaasService if unified service fails
-        try {
-          const fallbackResult = await BaasService.getUnitFiles(unitId);
-          if (!fallbackResult.files || fallbackResult.files.length === 0) {
-            setResources([]);
-            return;
-          }
-          const mapped: ResourceItem[] = fallbackResult.files.map((f: any) => ({
-            id: f.id,
-            title: f.title,
-            description: f.description || "",
-            category: f.category as ResourceItem["category"],
-            size: f.file_size
-              ? `${(f.file_size / (1024 * 1024)).toFixed(1)} MB`
-              : "0 KB",
-            uploadDate: formatDate(f.created_at),
-            starred: f.is_starred || false,
-            cached: false,
-            downloadUrl: f.file_url,
-            uploaderName: f.uploader?.full_name || "Class Rep",
-            processingStatus: f.processing_status,
-            public_id: f.public_id,
-            fileType: f.file_type,
-            pinned: f.is_pinned || false,
-          }));
-          setResources(mapped);
-          await storage.saveData(`VAULT_${unitId}`, mapped);
-        } catch (fallbackError) {
-          console.error("[VaultTab] Fallback fetch also failed:", fallbackError);
-        }
+        console.error('[VaultTab] Error fetching resources:', error);
       } finally {
         setLoading(false);
         setRefreshing(false);
