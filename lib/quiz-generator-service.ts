@@ -1,5 +1,3 @@
-import { SubscriptionService } from './subscription-service';
-
 export interface QuizQuestion {
   id: string;
   question: string;
@@ -44,7 +42,7 @@ const LOCAL_ATTEMPTS_KEY = '@semestra_quiz_attempts';
 
 export const QuizGeneratorService = {
   async canGenerateQuiz(): Promise<boolean> {
-    return SubscriptionService.hasFeature('quiz_generator');
+    return true;
   },
 
   async generateFromText(
@@ -54,12 +52,6 @@ export const QuizGeneratorService = {
     questionCount: number = 20,
     consumeCredit: boolean = true
   ): Promise<QuizQuestion[]> {
-    if (!await this.canGenerateQuiz()) {
-      throw new Error('Quiz generation requires Pro or Premium subscription');
-    }
-    if (consumeCredit) {
-      await SubscriptionService.consumeAiCredit('quiz_generator');
-    }
 
     // This is a simplified version - in production, use AI
     const questions: QuizQuestion[] = [];

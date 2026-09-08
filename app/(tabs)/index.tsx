@@ -25,7 +25,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
-import { PremiumFeaturesCard } from '@/components/ui/premium-features';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { extractDocumentContext, queryVaultAI } from '@/lib/vault-ai-service-streaming';
 
@@ -1107,7 +1106,7 @@ function PulsingDot() {
 }
 
 export default function HomeScreen() {
-  const { user, role, isEnrolled, loading: authLoading, subscriptionTier } = useAuth();
+  const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const router = useRouter();
   const isGuest = !user;
 
@@ -1445,36 +1444,28 @@ export default function HomeScreen() {
       {
         key: 'study',
         title: 'Study hub',
-        desc: subscriptionTier === 'free'
-          ? 'Offline notes, flashcards, and local organization.'
-          : 'Cloud notes, flashcards, quiz tools, and organized study flows.',
+        desc: 'Offline notes, flashcards, and local organization.',
         cta: 'Open study tools',
         onPress: () => router.push('/(tabs)/ai-tools'),
       },
       {
         key: 'social',
         title: 'Study partners',
-        desc: subscriptionTier === 'free'
-          ? 'Find partners, chat, and build daily streaks.'
-          : 'Chat, notes sharing, and stronger collaboration tools.',
+        desc: 'Find partners, chat, and build daily streaks.',
         cta: 'Find partners',
         onPress: () => router.push('/(tabs)/explore'),
       },
       {
         key: 'live',
         title: 'Live study',
-        desc: subscriptionTier === 'premium'
-          ? 'Video sessions, transcription, and blackboard support.'
-          : subscriptionTier === 'pro'
-            ? 'Google Meet study sessions and shared notes.'
-            : 'Upgrade to unlock live collaboration.',
-        cta: subscriptionTier === 'free' ? 'See plans' : 'Start live study',
+        desc: 'Upgrade to unlock live collaboration.',
+        cta: 'See plans',
         onPress: () => router.push('/(tabs)/explore'),
       },
     ];
 
     return base;
-  }, [router, subscriptionTier]);
+  }, [router]);
 // add a functionility of indicating when there is no internet instead of routing to the login screen
   // Cache-first data loading: shows cached data immediately, syncs fresh data in background
   const { data: homeData, loading, refresh: refreshHomeData } = useDataWithCache({
@@ -1711,14 +1702,6 @@ Separate each question with a blank line.`;
               ))}
             </View>
           </FadeInView>
-
-          {!isGuest && subscriptionTier === 'free' && (
-            <FadeInView delay={150}>
-              <PremiumFeaturesCard
-                currentTier={subscriptionTier}
-              />
-            </FadeInView>
-          )}
 
           <FadeInView delay={180}>
             {selectedCourse ? (
@@ -2257,7 +2240,7 @@ Separate each question with a blank line.`;
                               folder: 'General',
                               label: 'Study',
                               tags: [selectedGuestNote.category || 'NOTES', ...(selectedGuestNote.tags || [])],
-                              source: subscriptionTier === 'free' ? 'device' : 'cloud',
+                              source: 'device',
                               uploadType: 'text',
                             });
                             await NoteOrganizerService.saveLocalNote(note);

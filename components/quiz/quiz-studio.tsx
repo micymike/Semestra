@@ -21,7 +21,6 @@ import {
 
 interface SectionProps {
   isGuest: boolean;
-  subscriptionTier: string;
 }
 
 function FadeIn({ delay = 0, children }: { delay?: number; children: React.ReactNode }) {
@@ -141,7 +140,7 @@ Lecture Notes:
 ${content.substring(0, 12000)}`;
 }
 
-export function QuizStudio({ isGuest, subscriptionTier }: SectionProps) {
+export function QuizStudio({ isGuest }: SectionProps) {
   const canGenerate = !isGuest;
 
   const [quizzes, setQuizzes] = useState<Quiz[]>([]);
@@ -550,20 +549,15 @@ Model: [model answer]
   return (
     <View style={styles.container}>
       {/* Hero section for users without paid quiz generation */}
-      {(!canGenerate || subscriptionTier === 'free') && (
+      {(!canGenerate) && (
         <View style={styles.heroCard}>
           <Text style={styles.heroIcon}>✍️</Text>
           <Text style={styles.heroTitle}>AI Quiz Generator</Text>
           <Text style={styles.heroText}>
-            Generate 20 exam-quality questions from your notes with AI. Available for Pro and Premium users.
+            Generate 20 exam-quality questions from your notes with AI.
           </Text>
-          {subscriptionTier === 'free' && !isGuest && (
-            <Text style={styles.heroText}>
-              Free includes 1 quiz per day. Upgrade for unlimited quiz generation.
-            </Text>
-          )}
           <View style={styles.heroBadge}>
-            <Text style={styles.heroBadgeText}>PRO & PREMIUM FEATURE</Text>
+            <Text style={styles.heroBadgeText}>AI FEATURE</Text>
           </View>
           {isGuest && (
             <TouchableOpacity style={styles.emptyBtn} onPress={promptGuestSignIn}>
@@ -593,7 +587,7 @@ Model: [model answer]
             <Text style={styles.emptySub}>
               {canGenerate
                 ? 'Generate a quiz from your notes to test your knowledge'
-                : 'Upgrade to Pro or Premium to generate AI quizzes'}
+                : 'Sign in to generate quizzes'}
             </Text>
             {canGenerate && (
               <TouchableOpacity style={styles.emptyBtn} onPress={openCreateModal}>

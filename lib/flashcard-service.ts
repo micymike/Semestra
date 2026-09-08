@@ -40,15 +40,6 @@ const LOCAL_DECKS_KEY = '@semestra_flashcard_decks';
 const LOCAL_SESSIONS_KEY = '@semestra_study_sessions';
 const LOCAL_DAILY_TRACKING_KEY = '@semestra_flashcard_daily';
 
-export interface TierLimits {
-  maxDecksPerDay: number;
-  maxCardsPerDeck: number;
-}
-
-export function getTierLimits(_tier: string): TierLimits {
-  return { maxDecksPerDay: 100, maxCardsPerDeck: 50 };
-}
-
 export const FlashcardService = {
   // Spaced repetition intervals (in days)
   getNextReviewInterval(reviewCount: number, wasCorrect: boolean): number {
@@ -101,15 +92,15 @@ export const FlashcardService = {
    * Check if the user can create a deck today based on their tier
    * Returns { allowed, remaining, message }
    */
-  async checkDailyDeckLimit(tier: string): Promise<{ allowed: boolean; remaining: number; message?: string }> {
-    const limits = getTierLimits(tier);
+  async checkDailyDeckLimit(_tier: string): Promise<{ allowed: boolean; remaining: number; message?: string }> {
+    const limits = { maxDecksPerDay: 100, maxCardsPerDeck: 50 };
     const todayCount = await this.getTodayDeckCount();
     const remaining = Math.max(0, limits.maxDecksPerDay - todayCount);
     if (todayCount >= limits.maxDecksPerDay) {
       return {
         allowed: false,
         remaining: 0,
-        message: `You've reached your daily limit of ${limits.maxDecksPerDay} decks. Upgrade to Pro for more daily study runs or Premium for unlimited.`
+        message: `You've reached your daily limit of ${limits.maxDecksPerDay} decks.`
       };
     }
     return { allowed: true, remaining };

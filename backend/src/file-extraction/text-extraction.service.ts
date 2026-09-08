@@ -5,7 +5,7 @@ import * as mammoth from 'mammoth';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as JSZip from 'jszip';
-import { createCanvas } from 'canvas';
+import { createCanvas } from '@napi-rs/canvas';
 
 @Injectable()
 export class TextExtractionService {
