@@ -35,6 +35,13 @@ const MAPPING = {
   'archivebox': 'archive',
   'star': 'star',
   'magnifyingglass': 'search',
+  'doc.text': 'description',
+  'doc.text.fill': 'description',
+  'rectangle.stack.fill': 'layers',
+  'pencil': 'edit',
+  'folder': 'folder',
+  'questionmark.circle': 'help-outline',
+  'checkmark.circle.fill': 'check-circle',
 } as IconMapping;
 
 /**

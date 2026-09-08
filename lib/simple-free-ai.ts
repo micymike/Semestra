@@ -17,7 +17,7 @@ type IntentType =
 type CompletionOptions = {
   temperature?: number;
   maxTokens?: number;
-  action?: "quiz_generator" | "flashcards" | "ai_chat" | "ai_transcription";
+  action?: "ai_chat" | "ai_transcription";
 };
 
 const API_BASE = BACKEND_URL;
@@ -44,7 +44,7 @@ async function completeViaBackend(payload: {
   intent?: IntentType;
   options?: CompletionOptions;
 }) {
-  const endpoint = payload.options?.action === "quiz_generator" ? "/ai/quiz-complete" : "/ai/complete";
+  const endpoint = "/ai/complete";
 
   const body = JSON.stringify({
     messages: payload.messages,

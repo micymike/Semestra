@@ -89,8 +89,8 @@ export class R2Service {
 
       return {
         fileId: this.generateFileId(options.unitId, options.fileName),
-        fileUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
-        publicUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
+        fileUrl: `${this.publicUrl}/${key}`,
+        publicUrl: `${this.publicUrl}/${key}`,
         key: key,
         etag: result.ETag,
       };
@@ -137,7 +137,7 @@ export class R2Service {
 
       return {
         uploadUrl,
-        publicUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
+        publicUrl: `${this.publicUrl}/${key}`,
         fileId: this.generateFileId(options.unitId, options.fileName),
         key,
       };

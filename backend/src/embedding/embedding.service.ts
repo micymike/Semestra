@@ -32,6 +32,9 @@ export class EmbeddingService {
       body: JSON.stringify({
         model: this.azureDeployment,
         input: text,
+        // Schema + search RPCs are built around vector(384). text-embedding-3
+        // defaults to 1536 unless dimensions is requested.
+        dimensions: 384,
       }),
     });
 

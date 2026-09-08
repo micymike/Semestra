@@ -1,5 +1,6 @@
 import { FlashcardApi } from '@/api/flashcard-api';
 import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -244,7 +245,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       <ScrollView style={styles.deckList} showsVerticalScrollIndicator={false}>
         {decks.length === 0 ? (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyIcon}>🃏</Text>
+            <IconSymbol name="rectangle.stack.fill" size={36} color="#262626" />
             <Text style={styles.emptyTitle}>No flashcard decks</Text>
             <Text style={styles.emptySub}>Upload a PDF or DOCX to generate flashcards</Text>
             <TouchableOpacity style={styles.emptyBtn} onPress={handleOpenCreateModal}>
@@ -320,7 +321,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
               </>
             ) : (
               <View style={styles.emptyStudy}>
-                <Text style={styles.emptyIcon}>🎉</Text>
+                <IconSymbol name="checkmark.circle.fill" size={36} color="#10b981" />
                 <Text style={styles.emptyTitle}>All caught up!</Text>
                 <Text style={styles.emptySub}>No cards due for review. Come back later.</Text>
                 <TouchableOpacity style={styles.quitBtn} onPress={() => setStudyMode(false)}>
@@ -377,7 +378,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
 
             {/* File Picker */}
             <TouchableOpacity style={styles.filePickerBtn} onPress={handlePickFile}>
-              <Text style={styles.filePickerIcon}>📄</Text>
+              <IconSymbol name="doc.text" size={20} color="#6b7280" />
               <View style={{ flex: 1 }}>
                 <Text style={styles.filePickerText}>
                   {selectedFile ? selectedFile.name : 'Tap to select PDF or DOCX'}

@@ -3,8 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { SupabaseService } from '../supabase/supabase.service';
 import { TextExtractionService } from './text-extraction.service';
 import { EmbeddingService } from '../embedding/embedding.service';
+import { R2Service } from '../storage/r2.service';
 import * as fs from 'fs';
 import * as path from 'path';
+
+// TextExtractionService only accepts files under this root — keep temp writes
+// inside it so downloads + multipart extractions pass the path guard.
+const TEMP_UPLOAD_ROOT = path.resolve(process.env.UPLOAD_ROOT || '/tmp/uploads');
 
 @Injectable()
 export class FileExtractionService {
@@ -15,6 +20,7 @@ export class FileExtractionService {
     private supabaseService: SupabaseService,
     private textExtractionService: TextExtractionService,
     private embeddingService: EmbeddingService,
+    private r2Service: R2Service,
   ) {}
 
   async processFile(fileData: {
@@ -56,13 +62,24 @@ export class FileExtractionService {
       // Update status to processing
       await this.supabaseService.updateFileProcessingStatus(fileId, 'processing');
 
-      // Download file
-      const filePath = await this.downloadFile(fileUrl, fileName);
+      // Download file — falls back to the R2 object key (public_id) when the
+      // stored public URL is stale/malformed so legacy records still process.
+      const filePath = await this.downloadFile(
+        fileUrl,
+        fileName,
+        existingFile?.public_id ?? null,
+      );
       
       // Extract text
       const extractedText = await this.textExtractionService.extractTextFromFile(filePath, mimeType);
       const cleanedText = this.textExtractionService.cleanText(extractedText);
-      
+
+      if (!cleanedText.trim()) {
+        throw new BadRequestException(
+          'No readable text could be extracted from this file. It may be corrupted or contain only images.',
+        );
+      }
+
       // Update file with extracted text
       await this.supabaseService.updateFileProcessingStatus(fileId, 'processing', cleanedText);
       
@@ -103,22 +120,43 @@ export class FileExtractionService {
     }
   }
 
-  private async downloadFile(fileUrl: string, fileName: string): Promise<string> {
-    const response = await fetch(fileUrl);
-    if (!response.ok) {
+  private async downloadFile(fileUrl: string, fileName: string, fallbackKey?: string | null): Promise<string> {
+    const download = async (url: string) => {
+      const response = await fetch(url);
+      if (!response.ok) return null;
+      const buffer = Buffer.from(await response.arrayBuffer());
+      if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+        this.logger.warn(
+          `Downloaded content for ${fileName} is not a PDF (content-type=${response.headers.get('content-type') || 'unknown'}, first-bytes=${buffer.subarray(0, 32).toString('utf8').replace(/\s+/g, ' ')})`,
+        );
+        return null;
+      }
+      return buffer;
+    };
+
+    let buffer = await download(fileUrl);
+    if (!buffer && fallbackKey) {
+      this.logger.warn(`Public download failed for ${fileName}; trying presigned R2 key ${fallbackKey}`);
+      try {
+        const presigned = await this.r2Service.generatePresignedDownloadUrl(fallbackKey);
+        buffer = await download(presigned);
+      } catch (err) {
+        this.logger.warn(`Presigned download also failed: ${err.message}`);
+      }
+    }
+
+    if (!buffer) {
       throw new BadRequestException('Failed to download file');
     }
-    
-    const buffer = await response.arrayBuffer();
-    const tempDir = process.env.RENDER ? '/tmp' : path.join(process.cwd(), 'temp');
-    
+
+    const tempDir = TEMP_UPLOAD_ROOT;
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });
     }
-    
+
     const filePath = path.join(tempDir, `${Date.now()}_${fileName}`);
-    fs.writeFileSync(filePath, Buffer.from(buffer));
-    
+    fs.writeFileSync(filePath, buffer);
+
     return filePath;
   }
 
@@ -287,7 +325,7 @@ export class FileExtractionService {
   }
 
   async extractTextOnly(fileBuffer: Buffer, fileName: string, mimeType: string): Promise<string> {
-    const tempDir = process.env.RENDER ? '/tmp' : path.join(process.cwd(), 'temp');
+    const tempDir = TEMP_UPLOAD_ROOT;
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });
     }

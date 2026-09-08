@@ -37,7 +37,6 @@ const TABS: TabCfg[] = [
   { name: 'index',            label: 'Home',      icon: 'home',             flex: 1.15 },
   { name: 'unit-dashboard',   label: 'Class Mgmt',icon: 'layers',           flex: 1    },
   { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles',         flex: 1.15 },
-  { name: 'explore',          label: 'Social',     icon: 'people',           flex: 1    },
   { name: 'settings',         label: 'Account',    icon: 'settings-sharp',   flex: 1    },
 ];
 
@@ -345,7 +344,6 @@ export default function TabLayout() {
         <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
         <Tabs.Screen name="ai-tools" />
         <Tabs.Screen name="ai-tutor" options={{ href: null }} />
-        <Tabs.Screen name="explore" options={isGuest ? { href: null } : undefined} />
         <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
       </Tabs>
     </AuthGuard>

@@ -987,7 +987,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 <Text style={styles.classAccessKicker}>OPTIONAL CLASS SETUP</Text>
                 <Text style={styles.classAccessTitle}>Connect your class when you need it</Text>
                 <Text style={styles.classAccessText}>
-                  You can keep using Study Hub, Social, and Account without a class. If your lecturer or class rep gave you a code, connect it here to unlock class units, announcements, and shared materials.
+                  You can keep using Study Hub and Account without a class. If your lecturer or class rep gave you a code, connect it here to unlock class units, announcements, and shared materials.
                 </Text>
                 <View style={styles.classAccessActions}>
                   <TouchableOpacity

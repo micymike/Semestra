@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import axios from 'axios';
 import { TextExtractionService } from '../file-extraction/text-extraction.service';
+import { selectStudyDenseContent } from '../common/study-content';
 
 @Injectable()
 export class FlashcardService {
@@ -46,14 +47,15 @@ export class FlashcardService {
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
     const requestedCount = Math.min(Math.max(Math.floor(numQuestions || 10), 5), 80);
 
-    // Save file temporarily to extract text
+    // Save file temporarily to extract text. Must live inside the extraction
+    // service's allowed root (UPLOAD_ROOT) or its path guard rejects it.
     const fs = require('fs');
     const path = require('path');
-    const os = require('os');
 
-    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'flashcard-'));
+    const tempDir = path.resolve(process.env.UPLOAD_ROOT || '/tmp/uploads');
+    if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
     const ext = file.originalname?.endsWith('.docx') ? '.docx' : '.pdf';
-    const filePath = path.join(tempDir, `upload${ext}`);
+    const filePath = path.join(tempDir, `flashcard_${Date.now()}_${userId.slice(0, 8)}${ext}`);
     fs.writeFileSync(filePath, file.buffer);
 
     try {
@@ -69,7 +71,7 @@ export class FlashcardService {
       return this.callAIAndParse(prompt, requestedCount, 'file processing');
     } finally {
       // Clean up temp file
-      try { fs.rmSync(tempDir, { recursive: true, force: true }); } catch {}
+      try { fs.rmSync(filePath, { force: true }); } catch {}
     }
   }
 
@@ -88,7 +90,7 @@ export class FlashcardService {
   }
 
   private buildExamReadyFlashcardPrompt(content: string, numQuestions: number): string {
-    const safeText = this.selectStudyDenseContent(content);
+    const safeText = selectStudyDenseContent(content);
 
     return `You are a senior university lecturer, examiner, and instructional designer.
 
@@ -204,36 +206,6 @@ Return ONLY the JSON array.
 Lecture Notes:
 
 ${safeText}`;
-  }
-
-  private selectStudyDenseContent(content: string): string {
-    const cleaned = content
-      .replace(/\r/g, '\n')
-      .replace(/[ \t]+/g, ' ')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-
-    if (cleaned.length <= 12000) return cleaned;
-
-    const lines = cleaned.split('\n').map((line) => line.trim()).filter(Boolean);
-    const scoredLines = lines
-      .map((line, index) => ({
-        line,
-        index,
-        score:
-          (/[=+\-*/^√∑∫≈≤≥<>]/.test(line) ? 5 : 0) +
-          (/\b(formula|theorem|solve|calculate|derive|proof|example|question|answer|method|steps?|equation|function|matrix|probability|variance|mean|limit|differentiat|integrat)\b/i.test(line) ? 4 : 0) +
-          (/\d/.test(line) ? 2 : 0) +
-          (line.length > 25 && line.length < 220 ? 1 : 0),
-      }))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 90)
-      .sort((a, b) => a.index - b.index)
-      .map((item) => item.line)
-      .join('\n');
-
-    const intro = cleaned.substring(0, 2500);
-    return `${intro}\n\n--- HIGH-VALUE EXTRACTS ---\n${scoredLines}`.substring(0, 12000);
   }
 
   private parseCards(

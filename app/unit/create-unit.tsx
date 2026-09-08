@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import {
   StyleSheet,
   View,
@@ -282,7 +283,7 @@ export default function CreateUnitScreen() {
 
             {units.length === 0 ? (
               <View style={styles.emptyState}>
-                <Text style={styles.emptyIcon}>📚</Text>
+                <IconSymbol name="doc.text" size={30} color="#262626" />
                 <Text style={styles.emptyTitle}>No units added yet</Text>
                 <Text style={styles.emptyHint}>
                   Type a unit code and name above, tap Add unit, then repeat for every subject.
