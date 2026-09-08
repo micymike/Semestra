@@ -1448,6 +1448,13 @@ export default function HomeScreen() {
         cta: 'Open study tools',
         onPress: () => router.push('/(tabs)/ai-tools'),
       },
+      {
+        key: 'explore',
+        title: 'Explore courses',
+        desc: 'Discover open courses from MIT, Coursera, edX and more.',
+        cta: 'Browse courses',
+        onPress: () => router.push('/explore-courses' as any),
+      },
     ];
 
     return base;
