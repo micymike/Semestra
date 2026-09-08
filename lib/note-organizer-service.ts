@@ -1,5 +1,4 @@
 import { storage } from './storage';
-import { SubscriptionTier } from './subscription-service';
 
 export type NoteStorageMode = 'local' | 'cloud';
 
@@ -19,11 +18,9 @@ export interface OrganizedNote {
 
 const LOCAL_NOTES_KEY = '@semestra_local_notes';
 
-const canUseCloud = (tier: SubscriptionTier) => tier === 'pro' || tier === 'premium';
-
 export const NoteOrganizerService = {
-  getMode(tier: SubscriptionTier): NoteStorageMode {
-    return canUseCloud(tier) ? 'cloud' : 'local';
+  getMode(): NoteStorageMode {
+    return 'local';
   },
 
   async getLocalNotes(): Promise<OrganizedNote[]> {

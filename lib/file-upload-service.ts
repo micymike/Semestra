@@ -1,6 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import { SubscriptionTier } from './subscription-service';
 
 export interface FileUploadResult {
   success: boolean;
@@ -226,15 +225,11 @@ The OCR service would return structured text that can be organized into notes wi
     }
   },
 
-  async uploadToCloud(fileUri: string, tier: SubscriptionTier): Promise<{
+  async uploadToCloud(fileUri: string): Promise<{
     success: boolean;
     cloudUrl?: string;
     error?: string;
   }> {
-    if (tier === 'free') {
-      return { success: false, error: 'Cloud upload requires Pro or Premium subscription' };
-    }
-
     try {
       // In production, this would upload to your cloud storage
       // For now, simulate a successful upload
@@ -249,7 +244,6 @@ The OCR service would return structured text that can be organized into notes wi
 
   async processFileForNotes(
     fileResult: FileUploadResult,
-    tier: SubscriptionTier
   ): Promise<{
     title: string;
     content: string;

@@ -13,7 +13,7 @@ export class AiController {
   ) {}
 
   @Post('complete')
-  @ApiOperation({ summary: 'Authenticated, subscription-gated AI completion gateway' })
+  @ApiOperation({ summary: 'Authenticated Azure AI completion gateway' })
   async complete(@Body() dto: AiCompleteDto, @Headers('authorization') auth: string) {
     const user = await this.supabaseService.getCurrentUser(auth);
     const response = await this.aiGateway.complete({
@@ -27,7 +27,7 @@ export class AiController {
   }
 
   @Post('quiz-complete')
-  @ApiOperation({ summary: 'Authenticated, subscription-gated quiz generation AI gateway' })
+  @ApiOperation({ summary: 'Authenticated Azure quiz generation gateway' })
   async quizComplete(@Body() dto: AiCompleteDto, @Headers('authorization') auth: string) {
     const user = await this.supabaseService.getCurrentUser(auth);
     const response = await this.aiGateway.complete({

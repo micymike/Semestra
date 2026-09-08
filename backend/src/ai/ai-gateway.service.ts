@@ -1,7 +1,6 @@
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
-import { SubscriptionManagerService } from '../subscriptions/subscription-manager.service';
 
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: unknown };
 
@@ -11,7 +10,6 @@ export class AiGatewayService {
 
   constructor(
     private readonly config: ConfigService,
-    private readonly subscriptionManager: SubscriptionManagerService,
   ) {}
 
   async complete(input: {
@@ -21,10 +19,6 @@ export class AiGatewayService {
     options?: { temperature?: number; maxTokens?: number };
   }) {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
-
-    // Server-side credit consumption keeps clients from bypassing paid AI limits.
-    await this.subscriptionManager.consumeAiCredit(input.userId, input.action || 'ai_chat');
-
     return this.callAzure(input.messages, input.options);
   }
 
