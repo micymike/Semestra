@@ -84,6 +84,15 @@ cd "$APP_DIR"
 docker compose build --no-cache
 docker compose up -d
 
+# Publish the web site now (non-fatal) so semestra.co.ke is never left as a
+# "Site not published yet." placeholder.
+echo ""
+echo "=== Publishing web site ==="
+(bash "$APP_DIR/deploy/publish-web.sh") || {
+    echo "Web publish failed. Retry later with:"
+    echo "  bash $APP_DIR/deploy/publish-web.sh"
+}
+
 # --- Step 7: TLS certificates ---
 echo ""
 echo "=== Requesting TLS certificate for $DOMAIN ==="
