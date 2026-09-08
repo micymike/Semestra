@@ -1,55 +1,148 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as pdfParse from 'pdf-parse';
 import * as mammoth from 'mammoth';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as JSZip from 'jszip';
-import { createCanvas } from 'canvas';
+import { createCanvas } from '@napi-rs/canvas'; // npm install canvas (needs native build deps, see notes)
+
+const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50MB — tune to your real ceiling
+const MAX_OCR_FALLBACK_PAGES = 10; // cap how many PDF pages get rasterized + sent to vision
+const ALLOWED_UPLOAD_ROOT = path.resolve(process.env.UPLOAD_ROOT || '/tmp/uploads');
+
+const SUPPORTED_IMAGE_EXTENSIONS = new Set(['.jpg', '.jpeg', '.png', '.webp', '.gif']);
+
+interface VisionImagePayload {
+  base64: string;
+  mimeType: string; // e.g. 'image/png'
+}
 
 @Injectable()
 export class TextExtractionService {
+  private readonly logger = new Logger(TextExtractionService.name);
+
   private azureKey: string;
   private azureEndpoint: string;
   private azureDeployment: string;
+  private azureVisionDeployment: string;
 
   constructor(private configService: ConfigService) {
-    this.azureKey = this.configService.get<string>('AZURE_API_KEY') || this.configService.get<string>('EXPO_PUBLIC_AZURE_API_KEY') || '';
-    this.azureEndpoint = this.configService.get<string>('AZURE_BASE_URL') || this.configService.get<string>('EXPO_PUBLIC_AZURE_BASE_URL') || '';
-    this.azureDeployment = this.configService.get<string>('AZURE_DEPLOYMENT_NAME') || this.configService.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || '';
+    this.azureKey = this.configService.get<string>('AZURE_API_KEY') || '';
+    this.azureEndpoint = this.configService.get<string>('AZURE_BASE_URL') || '';
+    this.azureDeployment = this.configService.get<string>('AZURE_DEPLOYMENT_NAME') || '';
+    // Falls back to the main deployment if you haven't set up a separate vision
+    // deployment — but confirm whatever AZURE_DEPLOYMENT_NAME points at actually
+    // supports image input (e.g. gpt-4o, gpt-4o-mini), or vision calls will 400.
+    this.azureVisionDeployment = this.configService.get<string>('AZURE_VISION_DEPLOYMENT_NAME') || this.azureDeployment;
+
+    if (!this.azureKey || !this.azureEndpoint || !this.azureVisionDeployment) {
+      this.logger.warn('Azure vision fallback is not fully configured; image/OCR features will be unavailable.');
+    }
   }
 
-  async extractTextFromFile(filePath: string, mimeType: string): Promise<string> {
-    try {
-      const normalizedMime = mimeType.toLowerCase();
+  // ---------------------------------------------------------------------
+  // Public entry points
+  // ---------------------------------------------------------------------
 
-      if (normalizedMime.includes('pdf')) {
+  async extractTextFromFile(filePath: string, mimeType: string): Promise<string> {
+    this.assertSafePath(filePath);
+    this.assertFileSizeWithinLimit(filePath);
+
+    try {
+      const normalizedMime = (mimeType || '').toLowerCase();
+      const ext = path.extname(filePath).toLowerCase();
+
+      if (normalizedMime.includes('pdf') || ext === '.pdf') {
         return await this.extractFromPDF(filePath);
       }
-      if (normalizedMime.includes('presentation') || normalizedMime.includes('pptx') || normalizedMime.includes('ppt')) {
+      if (normalizedMime.includes('presentation') || normalizedMime.includes('pptx') || ext === '.pptx') {
         return await this.extractFromPptx(filePath);
       }
-      if (normalizedMime.includes('wordprocessingml') || normalizedMime.includes('docx') || normalizedMime.includes('doc')) {
+      if (normalizedMime.includes('wordprocessingml') || normalizedMime.includes('docx') || ext === '.docx') {
         return await this.extractFromDocx(filePath);
       }
-      if (normalizedMime.includes('text') || normalizedMime.includes('txt')) {
+      if (normalizedMime.includes('msword') || ext === '.doc') {
+        throw new BadRequestException('Legacy .doc files are not supported. Please convert to .docx.');
+      }
+      if (normalizedMime.startsWith('image/') || SUPPORTED_IMAGE_EXTENSIONS.has(ext)) {
+        return await this.extractTextFromImage(filePath);
+      }
+      if (normalizedMime.includes('text') || ext === '.txt') {
         return await this.extractFromTxt(filePath);
       }
 
-      // Unknown type — try by extension
-      const ext = path.extname(filePath).toLowerCase();
-      switch (ext) {
-        case '.pdf': return await this.extractFromPDF(filePath);
-        case '.pptx': case '.ppt': return await this.extractFromPptx(filePath);
-        case '.docx': case '.doc': return await this.extractFromDocx(filePath);
-        case '.txt': return await this.extractFromTxt(filePath);
-        default: throw new BadRequestException(`Unsupported file type: ${mimeType}`);
-      }
+      throw new BadRequestException(`Unsupported file type: ${mimeType || ext}`);
     } catch (error) {
-      console.error('Text extraction error:', error);
-      throw new BadRequestException(`Failed to extract text: ${error.message}`);
+      if (error instanceof BadRequestException) throw error;
+      const err = error instanceof Error ? error : new Error(String(error));
+      this.logger.error(`Text extraction failed for ${filePath}: ${err.message}`, err.stack);
+      throw new InternalServerErrorException('Failed to extract text from file');
     }
   }
+
+  /**
+   * OCR-style extraction: returns the text found in the image, nothing else.
+   * Use for receipts, scanned documents, screenshots of text, IDs, etc.
+   */
+  async extractTextFromImage(filePath: string): Promise<string> {
+    this.assertSafePath(filePath);
+    this.assertFileSizeWithinLimit(filePath);
+    this.assertVisionConfigured();
+
+    const image = await this.loadImageForVision(filePath);
+    const prompt =
+      'Extract ALL text visible in this image, exactly as written, preserving line breaks and structure. ' +
+      'If there is no readable text, respond with exactly: NO_TEXT_FOUND.';
+
+    const result = await this.callAzureVision([image], prompt);
+    if (result.trim() === 'NO_TEXT_FOUND') {
+      throw new BadRequestException('No readable text found in image');
+    }
+    return result;
+  }
+
+  /**
+   * General-purpose image analysis: "what's in this picture", "what's wrong with
+   * this diagram", "describe this screenshot", etc. Caller supplies the question.
+   */
+  async analyzeImage(filePath: string, question: string): Promise<string> {
+    this.assertSafePath(filePath);
+    this.assertFileSizeWithinLimit(filePath);
+    this.assertVisionConfigured();
+
+    if (!question || !question.trim()) {
+      throw new BadRequestException('A question/prompt is required to analyze an image');
+    }
+
+    const image = await this.loadImageForVision(filePath);
+    return await this.callAzureVision([image], question);
+  }
+
+  /**
+   * Same as analyzeImage, but for images that arrive as raw bytes (e.g. pasted
+   * directly into a chat input rather than uploaded as a file). Skips the
+   * filesystem/path checks entirely since there's no file on disk.
+   */
+  async analyzePastedImage(buffer: Buffer, mimeType: string, question: string): Promise<string> {
+    this.assertVisionConfigured();
+    if (!mimeType.startsWith('image/')) {
+      throw new BadRequestException(`Expected an image MIME type, got: ${mimeType}`);
+    }
+    if (buffer.length > MAX_FILE_SIZE_BYTES) {
+      throw new BadRequestException('Pasted image is too large');
+    }
+    if (!question || !question.trim()) {
+      throw new BadRequestException('A question/prompt is required to analyze an image');
+    }
+
+    const image: VisionImagePayload = { base64: buffer.toString('base64'), mimeType };
+    return await this.callAzureVision([image], question);
+  }
+
+  // ---------------------------------------------------------------------
+  // PDF extraction (tiered: pdf-parse -> pdfjs -> vision OCR on rasterized pages)
+  // ---------------------------------------------------------------------
 
   private async extractFromPDF(filePath: string): Promise<string> {
     const dataBuffer = fs.readFileSync(filePath);
@@ -59,98 +152,91 @@ export class TextExtractionService {
     const parsed = await parser(dataBuffer);
     const text1 = parsed?.text ?? '';
     if (text1.trim().length >= 100) return text1;
-    console.log(`[TextExtraction] pdf-parse returned short text (${text1.length} chars), trying pdfjs-dist...`);
+    this.logger.log(`pdf-parse returned short text (${text1.length} chars), trying pdfjs-dist...`);
 
-    // Tier 2: pdfjs-dist (more thorough text extraction)
+    // Tier 2: pdfjs-dist (more thorough text-layer extraction)
+    let pdfjsDoc: any = null;
     try {
       const pdfjsLib = require('pdfjs-dist/legacy/build/pdf');
-      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(dataBuffer) }).promise;
+      pdfjsDoc = await pdfjsLib.getDocument({ data: new Uint8Array(dataBuffer) }).promise;
       let text2 = '';
-      for (let i = 1; i <= doc.numPages; i++) {
-        const page = await doc.getPage(i);
+      for (let i = 1; i <= pdfjsDoc.numPages; i++) {
+        const page = await pdfjsDoc.getPage(i);
         const content = await page.getTextContent();
         text2 += content.items.map((item: any) => item.str).join(' ') + '\n';
       }
-      await doc.destroy();
-      if (text2.trim().length >= 100) return text2;
-      console.log(`[TextExtraction] pdfjs-dist returned short text (${text2.length} chars), trying Azure vision...`);
+      if (text2.trim().length >= 100) {
+        await pdfjsDoc.destroy();
+        return text2;
+      }
+      this.logger.log(`pdfjs-dist returned short text (${text2.length} chars) — likely a scanned PDF, trying vision OCR...`);
     } catch (err) {
-      console.warn(`[TextExtraction] pdfjs-dist failed: ${err.message}`);
+      this.logger.warn(`pdfjs-dist failed: ${err instanceof Error ? err.message : String(err)}`);
     }
 
-    // Tier 3: Azure Vision (handles scanned / image-based PDFs via page rendering)
-    if (this.azureKey && this.azureEndpoint && this.azureDeployment) {
+    // Tier 3: real OCR via vision model on rasterized pages.
+    // This replaces the old placeholder that re-fed short text back into a text
+    // model (which risked fabricating content for scanned PDFs). This tier only
+    // runs when there is genuinely little/no text layer, i.e. likely a scan.
+    if (this.isVisionConfigured() && pdfjsDoc) {
       try {
-        const pdfjsLib = require('pdfjs-dist/legacy/build/pdf');
-        const doc = await pdfjsLib.getDocument({ data: new Uint8Array(dataBuffer) }).promise;
-        const maxPages = Math.min(doc.numPages, 10);
-        console.log(`[TextExtraction] Rendering ${maxPages}/${doc.numPages} pages for Azure Vision...`);
-
-        const pageImages: string[] = [];
-        for (let i = 1; i <= maxPages; i++) {
-          const page = await doc.getPage(i);
-          const viewport = page.getViewport({ scale: 1.5 });
-          const canvas = createCanvas(viewport.width, viewport.height);
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = 'white';
-          ctx.fillRect(0, 0, viewport.width, viewport.height);
-          await page.render({ canvasContext: ctx, viewport }).promise;
-          pageImages.push(canvas.toBuffer('image/png').toString('base64'));
-        }
-        await doc.destroy();
-
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 120000);
-
-        const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/chat/completions`, {
-          signal: controller.signal,
-          method: 'POST',
-          headers: {
-            'api-key': this.azureKey,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            model: this.azureDeployment,
-            messages: [{
-              role: 'user',
-              content: [
-                { type: 'text', text: 'Extract ALL text content from these PDF page images. Return every word you can see, preserving the document structure. If there are images with text, describe what they say.' },
-                ...pageImages.map(b64 => ({
-                  type: 'image_url' as const,
-                  image_url: { url: `data:image/png;base64,${b64}` },
-                })),
-              ],
-            }],
-            max_tokens: 4096,
-          }),
-        });
-        clearTimeout(timeout);
-
-        if (!response.ok) {
-          const body = await response.text();
-          throw new Error(`Azure Vision ${response.status}: ${body}`);
-        }
-
-        const json = await response.json();
-        const azureText = json?.choices?.[0]?.message?.content ?? '';
-        if (azureText.trim().length >= 50) {
-          console.log(`[TextExtraction] Azure Vision extracted ${azureText.length} chars`);
-          return azureText;
-        }
-        console.warn(`[TextExtraction] Azure Vision returned too short: ${azureText.length} chars`);
+        const ocrText = await this.ocrPdfPagesWithVision(pdfjsDoc);
+        await pdfjsDoc.destroy();
+        if (ocrText.trim().length > 0) return ocrText;
       } catch (err) {
-        console.warn(`[TextExtraction] Azure Vision failed: ${err.message}`);
+        this.logger.warn(`Vision OCR fallback failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
+    if (pdfjsDoc) await pdfjsDoc.destroy();
 
     return text1;
   }
 
+  private async ocrPdfPagesWithVision(pdfjsDoc: any): Promise<string> {
+    const pageCount = Math.min(pdfjsDoc.numPages, MAX_OCR_FALLBACK_PAGES);
+    if (pdfjsDoc.numPages > MAX_OCR_FALLBACK_PAGES) {
+      this.logger.warn(
+        `PDF has ${pdfjsDoc.numPages} pages; only OCR-ing the first ${MAX_OCR_FALLBACK_PAGES} to bound cost/latency.`,
+      );
+    }
+
+    let combined = '';
+    for (let i = 1; i <= pageCount; i++) {
+      const page = await pdfjsDoc.getPage(i);
+      const viewport = page.getViewport({ scale: 2.0 }); // higher scale = sharper OCR input
+      const canvas = createCanvas(viewport.width, viewport.height);
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx as any, viewport }).promise;
+
+      const base64 = canvas.toBuffer('image/png').toString('base64');
+      const prompt =
+        'Extract ALL text visible in this document page, exactly as written, preserving line breaks and ' +
+        'reading order. If there is no readable text, respond with exactly: NO_TEXT_FOUND.';
+
+      try {
+        const pageText = await this.callAzureVision([{ base64, mimeType: 'image/png' }], prompt);
+        if (pageText.trim() !== 'NO_TEXT_FOUND') {
+          combined += pageText + '\n\n';
+        }
+      } catch (err) {
+        this.logger.warn(`Vision OCR failed on page ${i}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+
+    return combined.trim();
+  }
+
+  // ---------------------------------------------------------------------
+  // Other formats
+  // ---------------------------------------------------------------------
+
   private async extractFromPptx(filePath: string): Promise<string> {
     const data = fs.readFileSync(filePath);
     const zip = await JSZip.loadAsync(data);
-    const slideFiles = Object.keys(zip.files).filter(name => name.match(/ppt\/slides\/slide\d+\.xml/)).sort();
-    
+    const slideFiles = Object.keys(zip.files)
+      .filter((name) => name.match(/ppt\/slides\/slide\d+\.xml/))
+      .sort((a, b) => this.extractSlideNumber(a) - this.extractSlideNumber(b));
+
     if (slideFiles.length === 0) {
       throw new BadRequestException('No slides found in PPTX');
     }
@@ -158,8 +244,7 @@ export class TextExtractionService {
     let text = '';
     for (const slideFile of slideFiles) {
       const content = await zip.files[slideFile].async('text');
-      // Extract text from XML: content between <a:t>...</a:t> tags
-      const matches = content.match(/<a:t[^>]*>([^<]+)<\/a:t>/g) ?? [];
+      const matches = content.match(/<a:t[^>]*>([^<]*)<\/a:t>/g) ?? [];
       for (const match of matches) {
         const inner = match.replace(/<\/?a:t[^>]*>/g, '');
         text += inner + ' ';
@@ -175,6 +260,11 @@ export class TextExtractionService {
     return cleaned;
   }
 
+  private extractSlideNumber(slidePath: string): number {
+    const match = slidePath.match(/slide(\d+)\.xml/);
+    return match ? parseInt(match[1], 10) : 0;
+  }
+
   private async extractFromDocx(filePath: string): Promise<string> {
     const result = await mammoth.extractRawText({ path: filePath });
     return result.value;
@@ -184,33 +274,132 @@ export class TextExtractionService {
     return fs.readFileSync(filePath, 'utf8');
   }
 
+  // ---------------------------------------------------------------------
+  // Vision plumbing
+  // ---------------------------------------------------------------------
+
+  private assertVisionConfigured(): void {
+    if (!this.isVisionConfigured()) {
+      throw new InternalServerErrorException('Image analysis is not configured on this server');
+    }
+  }
+
+  private isVisionConfigured(): boolean {
+    return !!(this.azureKey && this.azureEndpoint && this.azureVisionDeployment);
+  }
+
+  private async loadImageForVision(filePath: string): Promise<VisionImagePayload> {
+    const ext = path.extname(filePath).toLowerCase();
+    if (!SUPPORTED_IMAGE_EXTENSIONS.has(ext)) {
+      throw new BadRequestException(`Unsupported image type: ${ext}`);
+    }
+    const buffer = fs.readFileSync(filePath);
+    const mimeType = ext === '.jpg' ? 'image/jpeg' : `image/${ext.slice(1)}`;
+    return { base64: buffer.toString('base64'), mimeType };
+  }
+
+  /**
+   * Sends one or more images plus a text prompt to the Azure OpenAI multimodal
+   * chat-completions endpoint and returns the model's text response.
+   *
+   * NOTE: does not resize/downscale images before sending — very large source
+   * images (e.g. 6000px camera photos) will cost more tokens and add latency.
+   * If that becomes an issue, add a resize step (e.g. via `sharp`) capping the
+   * longer edge before base64-encoding.
+   */
+  private async callAzureVision(images: VisionImagePayload[], promptText: string): Promise<string> {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 60000);
+
+    try {
+      const content: any[] = [{ type: 'text', text: promptText }];
+      for (const img of images) {
+        content.push({
+          type: 'image_url',
+          image_url: { url: `data:${img.mimeType};base64,${img.base64}` },
+        });
+      }
+
+      const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/chat/completions`, {
+        signal: controller.signal,
+        method: 'POST',
+        headers: {
+          'api-key': this.azureKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: this.azureVisionDeployment,
+          messages: [{ role: 'user', content }],
+          max_tokens: 4096,
+        }),
+      });
+
+      if (!response.ok) {
+        const body = await response.text();
+        throw new Error(`Azure vision call failed (${response.status}): ${body}`);
+      }
+
+      const json = await response.json();
+      const text = json?.choices?.[0]?.message?.content ?? '';
+      if (!text.trim()) {
+        throw new Error('Azure vision call returned empty content');
+      }
+      return text;
+    } finally {
+      clearTimeout(timeout);
+    }
+  }
+
+  // ---------------------------------------------------------------------
+  // Shared helpers
+  // ---------------------------------------------------------------------
+
+  private assertSafePath(filePath: string): void {
+    const resolved = path.resolve(filePath);
+    if (!resolved.startsWith(ALLOWED_UPLOAD_ROOT + path.sep) && resolved !== ALLOWED_UPLOAD_ROOT) {
+      throw new BadRequestException('Invalid file path');
+    }
+    if (!fs.existsSync(resolved)) {
+      throw new BadRequestException('File not found');
+    }
+  }
+
+  private assertFileSizeWithinLimit(filePath: string): void {
+    const { size } = fs.statSync(filePath);
+    if (size > MAX_FILE_SIZE_BYTES) {
+      throw new BadRequestException(
+        `File too large (${(size / (1024 * 1024)).toFixed(1)}MB). Max is ${MAX_FILE_SIZE_BYTES / (1024 * 1024)}MB.`,
+      );
+    }
+  }
+
   chunkText(text: string, chunkSize: number = 1000, overlap: number = 200): string[] {
     if (!text || text.length === 0) return [];
-    
+
     const chunks: string[] = [];
     let start = 0;
-    
+
     while (start < text.length) {
       let end = start + chunkSize;
-      
+
       if (end < text.length) {
         const sentenceEnd = text.lastIndexOf('.', end);
         const wordEnd = text.lastIndexOf(' ', end);
-        
+
         if (sentenceEnd > start + chunkSize * 0.5) {
           end = sentenceEnd + 1;
         } else if (wordEnd > start + chunkSize * 0.5) {
           end = wordEnd;
         }
       }
-      
+
       chunks.push(text.slice(start, end).trim());
       start = end - overlap;
-      
+
       if (start >= text.length) break;
     }
-    
-    return chunks.filter(chunk => chunk.length > 0);
+
+    return chunks.filter((chunk) => chunk.length > 0);
   }
 
   cleanText(text: string): string {
