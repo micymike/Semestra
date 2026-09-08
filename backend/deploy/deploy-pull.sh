@@ -34,32 +34,9 @@ docker compose up -d --force-recreate app
 
 # Build and publish the static web app (terms/privacy/marketing) to nginx.
 # Runs in a subshell and must never fail the backend deploy — web issues are
-# reported as warnings only.
+# reported as warnings only. Shared logic lives in publish-web.sh.
 publish_web() {
-    if [ ! -d "$REPO_DIR/web" ]; then
-        echo "[$(date -Is)] Web: no web/ directory found, skipping web deploy."
-        return 0
-    fi
-
-    echo "[$(date -Is)] Web: building static site (node container)..."
-    docker run --rm \
-        -v "$REPO_DIR/web:/app" \
-        -w /app \
-        node:20-alpine \
-        sh -c "npm ci --no-audit --no-fund && npm run build"
-
-    echo "[$(date -Is)] Web: publishing to /var/www/semestra..."
-    mkdir -p /var/www/semestra
-    cp -r "$REPO_DIR/web/dist/." /var/www/semestra/
-
-    # Install + enable the vhost once (idempotent)
-    if [ ! -f /etc/nginx/sites-available/semestra-web ]; then
-        cp "$REPO_DIR/backend/nginx/semestra.co.ke.conf" /etc/nginx/sites-available/semestra-web
-    fi
-    ln -sf /etc/nginx/sites-available/semestra-web /etc/nginx/sites-enabled/semestra-web
-
-    nginx -t && systemctl reload nginx
-    echo "[$(date -Is)] Web: published and nginx reloaded."
+    bash "$APP_DIR/deploy/publish-web.sh"
 }
 
 # Wait for health check
