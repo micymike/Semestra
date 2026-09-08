@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import axios from 'axios';
 import { TextExtractionService } from '../file-extraction/text-extraction.service';
-import { SubscriptionManagerService } from '../subscriptions/subscription-manager.service';
 
 @Injectable()
 export class FlashcardService {
@@ -13,7 +12,6 @@ export class FlashcardService {
   constructor(
     private configService: ConfigService,
     private textExtraction: TextExtractionService,
-    private subscriptionManager: SubscriptionManagerService,
   ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
     const supabaseKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY');
@@ -34,8 +32,7 @@ export class FlashcardService {
     numQuestions: number,
     title: string,
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
-    await this.subscriptionManager.consumeAiCredit(userId, 'flashcards');
-    const requestedCount = await this.resolveAllowedFlashcardCount(userId, numQuestions);
+    const requestedCount = Math.min(Math.max(Math.floor(numQuestions || 10), 5), 80);
 
     const prompt = this.buildExamReadyFlashcardPrompt(text, requestedCount);
 
@@ -47,8 +44,7 @@ export class FlashcardService {
     file: Express.Multer.File,
     numQuestions: number,
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
-    await this.subscriptionManager.consumeAiCredit(userId, 'flashcards');
-    const requestedCount = await this.resolveAllowedFlashcardCount(userId, numQuestions);
+    const requestedCount = Math.min(Math.max(Math.floor(numQuestions || 10), 5), 80);
 
     // Save file temporarily to extract text
     const fs = require('fs');
@@ -89,19 +85,6 @@ export class FlashcardService {
       this.logger.error(`Azure ${context} failed:`, error);
       throw new Error('Failed to generate flashcards: Azure AI unavailable');
     }
-  }
-
-  private async resolveAllowedFlashcardCount(userId: string, requestedCount: number): Promise<number> {
-    const currentPlan = await this.subscriptionManager.getCurrentPlan(userId);
-    const planId = currentPlan.plan_id;
-    const maxByPlan: Record<string, number> = {
-      free: 10,
-      pro: 40,
-      premium: 80,
-    };
-    const max = maxByPlan[planId] || maxByPlan.free;
-    const normalizedRequest = Number.isFinite(Number(requestedCount)) ? Number(requestedCount) : 10;
-    return Math.min(Math.max(Math.floor(normalizedRequest), 5), max);
   }
 
   private buildExamReadyFlashcardPrompt(content: string, numQuestions: number): string {

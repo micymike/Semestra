@@ -17,10 +17,9 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { BookmarkTagManager, CardView, MockExamGenerator } from './premium-notes-features';
-
 interface SectionProps {
   isGuest: boolean;
+  showPremiumFeatures?: boolean;
 }
 
 const FOLDERS = ['General', 'Lecture Notes', 'Revision', 'Assignments', 'Past Papers', 'Reference'];
@@ -35,7 +34,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
   return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
-export function NotesOrganizer({ isGuest }: SectionProps) {
+export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const { user } = useAuth();
   const [notes, setNotes] = useState<OrganizedNote[]>([]);
   const [filteredNotes, setFilteredNotes] = useState<OrganizedNote[]>([]);
@@ -52,12 +51,6 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
   const [extractionProgress, setExtractionProgress] = useState('');
 
   const isCloud = true;
-  const isPremium = true;
-  const [showCardView, setShowCardView] = useState(false);
-  const [selectedNotes, setSelectedNotes] = useState<string[]>([]);
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [showBookmarkTagManager, setShowBookmarkTagManager] = useState(false);
-  const [showMockExam, setShowMockExam] = useState(false);
 
   useEffect(() => {
     loadNotes();
@@ -303,50 +296,9 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
         </View>
       </ScrollView>
 
-      {/* Premium toolbar */}
-      {isPremium && (
-        <View style={styles.premiumToolbar}>
-          <TouchableOpacity
-            style={[styles.premiumToolBtn, selectionMode && styles.premiumToolBtnActive]}
-            onPress={() => setSelectionMode(!selectionMode)}
-          >
-            <Text style={styles.premiumToolIcon}>📌</Text>
-            <Text style={styles.premiumToolText}>{selectionMode ? 'Done' : 'Select'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.premiumToolBtn}
-            onPress={() => setShowCardView(!showCardView)}
-          >
-            <Text style={styles.premiumToolIcon}>{showCardView ? '📋' : '📇'}</Text>
-            <Text style={styles.premiumToolText}>{showCardView ? 'List' : 'Cards'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.premiumToolBtn, (!selectionMode || selectedNotes.length === 0) && { opacity: 0.4 }]}
-            disabled={!selectionMode || selectedNotes.length === 0}
-            onPress={() => setShowBookmarkTagManager(true)}
-          >
-            <Text style={styles.premiumToolIcon}>🏷️</Text>
-            <Text style={styles.premiumToolText}>Tag</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.premiumToolBtn, (!selectionMode || selectedNotes.length === 0) && { opacity: 0.4 }]}
-            disabled={!selectionMode || selectedNotes.length === 0}
-            onPress={() => setShowMockExam(true)}
-          >
-            <Text style={styles.premiumToolIcon}>📝</Text>
-            <Text style={styles.premiumToolText}>Exam</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {/* Card View vs List View */}
-      {showCardView && isPremium ? (
-        <ScrollView style={styles.notesList} showsVerticalScrollIndicator={false}>
-          <CardView notes={filteredNotes} onNotePress={(note) => {}} />
-        </ScrollView>
-      ) : (
-        <ScrollView style={styles.notesList} showsVerticalScrollIndicator={false}>
-          {filteredNotes.length === 0 ? (
+      {/* Notes List */}
+      <ScrollView style={styles.notesList} showsVerticalScrollIndicator={false}>
+        {filteredNotes.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyIcon}>📝</Text>
               <Text style={styles.emptyTitle}>No files imported yet</Text>
@@ -359,20 +311,6 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
             filteredNotes.map((note) => (
               <FadeIn key={note.id}>
                 <View style={styles.noteCard}>
-                {selectionMode && (
-                  <TouchableOpacity
-                    style={styles.selectionCheck}
-                    onPress={() => {
-                      setSelectedNotes((prev) =>
-                        prev.includes(note.id) ? prev.filter((id) => id !== note.id) : [...prev, note.id]
-                      );
-                    }}
-                  >
-                    <View style={[styles.checkCircle, selectedNotes.includes(note.id) && styles.checkCircleActive]}>
-                      {selectedNotes.includes(note.id) && <Text style={{ color: '#000', fontSize: 10, fontWeight: '800' }}>✓</Text>}
-                    </View>
-                  </TouchableOpacity>
-                )}
                 <View style={styles.noteTop}>
                   <View style={styles.noteFolder}>
                     <Text style={styles.noteFolderText}>{note.folder}</Text>
@@ -403,25 +341,8 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
           ))
         )}
       </ScrollView>
-      )}
 
       {/* Import Files Modal */}
-      {/* Premium Modals */}
-      {showBookmarkTagManager && (
-        <BookmarkTagManager
-          visible={showBookmarkTagManager}
-          onClose={() => { setShowBookmarkTagManager(false); setSelectionMode(false); setSelectedNotes([]); }}
-          selectedNoteIds={selectedNotes}
-          onTagApplied={() => { loadNotes(); }}
-        />
-      )}
-      {showMockExam && (
-        <MockExamGenerator
-          visible={showMockExam}
-          onClose={() => { setShowMockExam(false); setSelectionMode(false); setSelectedNotes([]); }}
-          notes={filteredNotes.filter((n) => selectedNotes.includes(n.id))}
-        />
-      )}
 
       <Modal transparent visible={showCreateModal} animationType="slide" onRequestClose={() => setShowCreateModal(false)}>
         <View style={styles.modalOverlay}>
@@ -524,15 +445,4 @@ const styles = StyleSheet.create({
   cancelBtnText: { color: '#7a7a7a', fontSize: 13, fontWeight: '700' },
   saveBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
   saveBtnText: { color: '#04130d', fontSize: 13, fontWeight: '900' },
-  premiumToolbar: { flexDirection: 'row', gap: 6, marginBottom: 12 },
-  premiumToolBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: '#0a0a0a', borderWidth: 1, borderColor: '#1a1a1a' },
-  premiumToolBtnActive: { borderColor: 'rgba(16,185,129,0.3)', backgroundColor: 'rgba(16,185,129,0.06)' },
-  premiumToolIcon: { fontSize: 12 },
-  premiumToolText: { color: '#6b7280', fontSize: 10, fontWeight: '700' },
-  upgradeBanner: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.04)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.12)', marginBottom: 12 },
-  upgradeBannerIcon: { fontSize: 12 },
-  upgradeBannerText: { color: '#6b7280', fontSize: 11, fontWeight: '500', flex: 1 },
-  selectionCheck: { marginBottom: 8 },
-  checkCircle: { width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: '#3a3a3a', alignItems: 'center', justifyContent: 'center' },
-  checkCircleActive: { borderColor: '#10b981', backgroundColor: '#10b981' },
 });

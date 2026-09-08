@@ -21,17 +21,6 @@ const ChevronLeft = ({ size = 16, color = '#10b981' }) => (
   </Svg>
 );
 
-const SparkIcon = ({ size = 14, color = '#10b981' }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path
-      d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 17l-6.2 4.3 2.4-7.4L2 9.4h7.6z"
-      stroke={color}
-      strokeWidth={1.5}
-      strokeLinejoin="round"
-    />
-  </Svg>
-);
-
 type SectionKey = 'organizer' | 'flashcards' | 'quiz';
 
 const SECTIONS: { key: SectionKey; label: string; icon: string }[] = [
@@ -41,7 +30,7 @@ const SECTIONS: { key: SectionKey; label: string; icon: string }[] = [
 ];
 
 export default function StudyHubScreen() {
-  const { user, subscriptionTier } = useAuth();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
   const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
@@ -66,9 +55,9 @@ export default function StudyHubScreen() {
       case 'organizer':
         return <NotesOrganizer isGuest={isGuest} />;
       case 'flashcards':
-        return <FlashcardStudio isGuest={isGuest} subscriptionTier={subscriptionTier} />;
+        return <FlashcardStudio isGuest={isGuest} />;
       case 'quiz':
-        return <QuizStudio isGuest={isGuest} subscriptionTier={subscriptionTier} />;
+        return <QuizStudio isGuest={isGuest} />;
       default:
         return null;
     }
@@ -83,10 +72,6 @@ export default function StudyHubScreen() {
         <View style={styles.headerText}>
           <Text style={styles.eyebrow}>STUDY HUB</Text>
           <Text style={styles.headerTitle}>{activeSection === 'organizer' ? 'Notes' : activeSection === 'flashcards' ? 'Flashcards' : 'Quiz Generator'}</Text>
-        </View>
-        <View style={styles.tierBadge}>
-          <SparkIcon size={10} color="#10b981" />
-          <Text style={styles.tierText}>{subscriptionTier.toUpperCase()}</Text>
         </View>
       </View>
 
