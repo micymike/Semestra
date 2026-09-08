@@ -7,10 +7,14 @@ set -euo pipefail
 REPO_DIR="/root/Semestra"
 APP_DIR="/root/Semestra/backend"
 DOMAIN="api.semestra.co.ke"
+WEB_DOMAIN="semestra.co.ke"
+WEB_ROOT="/var/www/semestra"
 
-echo "=== Semestra Backend VPS Setup ==="
+echo "=== Semestra VPS Setup ==="
 echo "Repo dir: $REPO_DIR"
 echo "App dir:  $APP_DIR"
+echo "API:      $DOMAIN"
+echo "Web:      $WEB_DOMAIN"
 echo ""
 
 # --- Step 1: Verify repo exists ---
@@ -49,6 +53,16 @@ echo "[4/6] Configuring nginx for $DOMAIN..."
 cp "$APP_DIR/nginx/$DOMAIN.conf" "/etc/nginx/sites-available/$DOMAIN"
 ln -sf "/etc/nginx/sites-available/$DOMAIN" "/etc/nginx/sites-enabled/$DOMAIN"
 rm -f /etc/nginx/sites-enabled/default
+
+# Web site vhost (semestra.co.ke) — served from /var/www/semestra, populated by deploy-pull.sh
+echo "[4/6] Configuring nginx for $WEB_DOMAIN (static web)..."
+cp "$APP_DIR/nginx/$WEB_DOMAIN.conf" "/etc/nginx/sites-available/$WEB_DOMAIN"
+ln -sf "/etc/nginx/sites-available/$WEB_DOMAIN" "/etc/nginx/sites-enabled/$WEB_DOMAIN"
+mkdir -p "$WEB_ROOT"
+if [ ! -f "$WEB_ROOT/index.html" ]; then
+    echo "Site not published yet." > "$WEB_ROOT/index.html"
+fi
+
 nginx -t && systemctl reload nginx
 
 # --- Step 5: Set up .env ---
@@ -70,12 +84,20 @@ cd "$APP_DIR"
 docker compose build --no-cache
 docker compose up -d
 
-# --- Step 7: TLS certificate ---
+# --- Step 7: TLS certificates ---
 echo ""
 echo "=== Requesting TLS certificate for $DOMAIN ==="
 certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos --email "admin@semestra.co.ke" || {
-    echo "Certbot failed. You can retry later with:"
+    echo "Certbot failed for $DOMAIN. You can retry later with:"
     echo "  certbot --nginx -d $DOMAIN"
+}
+
+echo ""
+echo "=== Requesting TLS certificate for $WEB_DOMAIN ==="
+echo "(Only succeeds once DNS for $WEB_DOMAIN points at this server.)"
+certbot --nginx -d "$WEB_DOMAIN" -d "www.$WEB_DOMAIN" --non-interactive --agree-tos --email "admin@semestra.co.ke" || {
+    echo "Certbot failed for $WEB_DOMAIN (DNS may not point here yet). Retry later with:"
+    echo "  certbot --nginx -d $WEB_DOMAIN -d www.$WEB_DOMAIN"
 }
 
 # --- Step 8: Install systemd auto-deploy timer ---
@@ -92,6 +114,7 @@ echo "=== Setup complete! ==="
 echo "Backend:  https://$DOMAIN"
 echo "Health:   https://$DOMAIN/file-extraction/health"
 echo "Swagger:  https://$DOMAIN/api"
+echo "Web:      https://$WEB_DOMAIN  (first publish happens on the next auto-deploy)"
 echo ""
 echo "Timer status: systemctl status deploy-pull.timer"
 echo "Logs:         docker compose logs -f"
