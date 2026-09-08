@@ -17,7 +17,6 @@ import {
 } from 'react-native';
 
 interface SectionProps {
-  subscriptionTier: string;
   isGuest: boolean;
 }
 
@@ -29,14 +28,11 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
   return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
-const FLASHCARD_COUNT_BY_TIER: Record<string, { max: number; options: number[]; label: string }> = {
-  free: { max: 10, options: [5, 10], label: 'Free max: 10' },
-  pro: { max: 40, options: [10, 20, 30, 40], label: 'Pro max: 40' },
-  premium: { max: 80, options: [10, 20, 40, 60, 80], label: 'Premium max: 80' },
-};
+const DEFAULT_COUNT_OPTIONS = [5, 10, 20, 40];
+const DEFAULT_MAX = 40;
 
-export function FlashcardStudio({ subscriptionTier, isGuest }: SectionProps) {
-  const countConfig = FLASHCARD_COUNT_BY_TIER[subscriptionTier] || FLASHCARD_COUNT_BY_TIER.free;
+export function FlashcardStudio({ isGuest }: SectionProps) {
+  const countConfig = { max: DEFAULT_MAX, options: DEFAULT_COUNT_OPTIONS, label: 'Max: 40' };
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [selectedDeck, setSelectedDeck] = useState<FlashcardDeck | null>(null);
   const [studyMode, setStudyMode] = useState(false);

@@ -14,10 +14,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Alert, AppState, Linking, Platform } from 'react-native';
+import { Alert, Linking, Platform } from 'react-native';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
-import { SubscriptionService, SubscriptionTier } from '@/lib/subscription-service';
+
 
 // Manual token generation function
 async function generateTokenManually(): Promise<void> {
@@ -196,8 +196,7 @@ interface AuthContextType {
   viewingPeriodId: string | null;
   setViewingPeriodId: (id: string | null) => void;
   needsAcademicSetup: boolean;
-  subscriptionTier: SubscriptionTier;
-  setSubscriptionTier: (tier: SubscriptionTier) => Promise<void>;
+
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -207,7 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [isEnrolled, setIsEnrolled] = useState(false);
-  const [subscriptionTier, setSubscriptionTierState] = useState<SubscriptionTier>('free');
+
 
   const mountedRef = useRef(true);
   const processingOAuthRef = useRef(false);
@@ -592,10 +591,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           insertSuccess = true;
           console.log('[Auth] User created successfully during signup:', data.user.email);
 
-          // Attempt to start premium trial silently (backend handles eligibility)
-          setTimeout(() => {
-            SubscriptionService.startPremiumTrial().catch(() => {});
-          }, 2000);
+
         } else {
           insertAttempts++;
           console.error(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
@@ -734,19 +730,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const setSubscriptionTier = useCallback(async (tier: SubscriptionTier) => {
-    await SubscriptionService.setTier(tier);
-    const serverTier = await SubscriptionService.getTier();
-    safeSetState(setSubscriptionTierState, serverTier);
-  }, [safeSetState]);
+
 
     // Initialize auth state and listen for auth changes
   useEffect(() => {
     mountedRef.current = true;
-    SubscriptionService.getTier().then((tier) => {
-      if (mountedRef.current) safeSetState(setSubscriptionTierState, tier);
-    }).catch(() => {});
-
     // Subscribe to auth state changes - this handles ALL auth state including initialization
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
@@ -787,17 +775,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [handleAuthChange, loading]);
 
-  // Refresh subscription tier when app comes to foreground
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        SubscriptionService.getTier().then((tier) => {
-          if (mountedRef.current) safeSetState(setSubscriptionTierState, tier);
-        }).catch(() => {});
-      }
-    });
-    return () => sub.remove();
-  }, [safeSetState]);
+
 
   // Handle deep links
   useEffect(() => {
@@ -826,10 +804,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       viewingPeriodId: null,
       setViewingPeriodId: () => {},
       needsAcademicSetup: false,
-      subscriptionTier,
-      setSubscriptionTier,
     }),
-    [user, loading, role, signIn, signUp, signInWithGoogle, isEnrolled, subscriptionTier, setSubscriptionTier]
+    [user, loading, role, signIn, signUp, signInWithGoogle, isEnrolled]
   );
 
   // Show loader while initializing

@@ -11,7 +11,6 @@ import { InviteCodeService } from '@/lib/invite-code-service';
 import { SemesterArchiveService, SemesterStatus } from '@/lib/semester-archive-service';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
-import { PremiumFeaturesCard } from '@/components/ui/premium-features';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
@@ -104,7 +103,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { signOut, user, role: userRole, subscriptionTier } = useAuth();
+  const { signOut, user, role: userRole } = useAuth();
   const router = useRouter();
   const isGuest = !user;
   
@@ -420,14 +419,6 @@ export default function SettingsScreen() {
                   </TouchableOpacity>
                 </View>
               </Card>
-            </FadeIn>
-          )}
-
-          {!isGuest && (
-            <FadeIn delay={80}>
-              <PremiumFeaturesCard
-                currentTier={subscriptionTier}
-              />
             </FadeIn>
           )}
 
