@@ -10,37 +10,37 @@ import {
   View,
 } from 'react-native';
 
-const TOUR_STORAGE_KEY = '@semestra_whats_new_mobile_redesign_v1';
+const TOUR_STORAGE_KEY = '@semestra_whats_new_v2';
 
 const changes = [
-  'Home is now the launch pad for the whole app, not just class work.',
-  'Class Management is optional and lives in its own tab.',
-  'Study Hub now handles device note uploads and flashcards.',
-  'Account now shows plan status, subscriptions, and class/account tools.',
-  'Guests can browse before signing in.',
-  'Free, Pro, and Premium plans now control cloud sync and AI tools.',
+  'Import units from a timetable photo — AI reads the codes and names.',
+  'Add many units at once and confirm them together before creating.',
+  'Explore courses: search any subject and open real MIT, Coursera, edX and Khan courses inside Semestra.',
+  'Vault documents are now readable: ask questions and get answers from the actual file content.',
+  'Uploads self-heal — missed AI processing retries automatically when you open a document.',
+  'A cleaner Study Hub focused on notes and flashcards.',
 ];
 
 const tourCards = [
   {
     kicker: 'Step 1',
     title: 'Start anywhere',
-    body: 'You can browse as a guest, create a normal account, or connect a class later. A class is no longer required to use Semestra.',
+    body: 'Browse as a guest, create an account, or connect a class with a code. A class is never required to use Semestra.',
   },
   {
     kicker: 'Step 2',
-    title: 'Upload study files',
-    body: 'In Study Hub, add PDFs or DOCX files from your phone. Free users keep notes local; Pro and Premium can use cloud sync and sharing.',
+    title: 'Snap your timetable',
+    body: 'Adding a new semester is fast: upload a timetable photo, check the extracted units, then create them all in one tap.',
   },
   {
     kicker: 'Step 3',
-    title: 'Turn notes into practice',
-    body: 'Generate flashcards after signing in. Semestra tracks usage fairly and saves your study progress.',
+    title: 'Explore beyond the catalog',
+    body: 'Looking for a course Semestra does not have yet? Search any subject and open real open courses from MIT, Coursera, edX and Khan Academy right in the app.',
   },
   {
     kicker: 'Step 4',
-    title: 'Use class tools only when needed',
-    body: 'Open Class Management to join with a class code, create a class with an admin-issued code, view units, and manage class materials.',
+    title: 'Ask your documents',
+    body: 'PDFs and DOCX files in your vault are read and indexed automatically. Ask questions about them and get answers grounded in the actual content.',
   },
 ];
 
