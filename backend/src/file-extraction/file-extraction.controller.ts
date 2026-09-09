@@ -1,6 +1,7 @@
 import { Controller, Post, Body, Get, Param, Query, HttpException, HttpStatus, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { FileExtractionService } from './file-extraction.service';
+import { EmbeddingCronService } from './embedding-cron.service';
 import { IsString, IsNotEmpty, IsUrl, IsOptional } from 'class-validator';
 import { FileInterceptor } from '@nestjs/platform-express';
 
@@ -43,7 +44,10 @@ class ExtractTextDto {
 @ApiTags('file-extraction')
 @Controller('file-extraction')
 export class FileExtractionController {
-  constructor(private readonly fileExtractionService: FileExtractionService) {}
+  constructor(
+    private readonly fileExtractionService: FileExtractionService,
+    private readonly embeddingCronService: EmbeddingCronService,
+  ) {}
 
   @Post('process')
   @ApiOperation({ summary: 'Process a file for text extraction and embedding' })
@@ -142,6 +146,18 @@ export class FileExtractionController {
       success: true,
       message: 'File extraction service is running',
       timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Post('backfill')
+  @ApiOperation({ summary: 'Manually trigger embedding backfill for failed/unprocessed files' })
+  @ApiResponse({ status: 200, description: 'Backfill triggered' })
+  async triggerBackfill() {
+    // Fire and forget — don't await, let it run in background
+    this.embeddingCronService.triggerNow();
+    return {
+      success: true,
+      message: 'Embedding backfill triggered — check logs for progress',
     };
   }
 
