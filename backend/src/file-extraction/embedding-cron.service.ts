@@ -1,0 +1,135 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { FileExtractionService } from './file-extraction.service';
+import { SupabaseService } from '../supabase/supabase.service';
+
+@Injectable()
+export class EmbeddingCronService {
+  private readonly logger = new Logger(EmbeddingCronService.name);
+  private isRunning = false;
+
+  constructor(
+    private readonly fileExtractionService: FileExtractionService,
+    private readonly supabaseService: SupabaseService,
+  ) {}
+
+  /**
+   * Every 30 minutes, find and process:
+   * 1. Files with extracted text but no embeddings (reindex)
+   * 2. Files stuck in 'processing' or 'failed' status (re-extract + embed)
+   */
+  @Cron(CronExpression.EVERY_30_MINUTES)
+  async handleEmbeddingBackfill() {
+    if (this.isRunning) {
+      this.logger.warn('[EmbeddingCron] Already running, skipping this cycle');
+      return;
+    }
+
+    this.isRunning = true;
+    const startTime = Date.now();
+
+    try {
+      // Task 1: Reindex files that have text but no embeddings
+      this.logger.log('[EmbeddingCron] === Starting embedding backfill ===');
+      const reindexResult = await this.fileExtractionService.reindexAllEmbeddings();
+      this.logger.log(
+        `[EmbeddingCron] Reindex: ${reindexResult.succeeded}/${reindexResult.total} succeeded, ${reindexResult.failed} failed`,
+      );
+
+      // Task 2: Re-process files stuck in 'failed' or null status (full extraction pipeline)
+      const retried = await this.retryFailedFiles();
+      this.logger.log(
+        `[EmbeddingCron] Retry: ${retried.processed} files re-processed, ${retried.skipped} skipped`,
+      );
+
+      const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+      this.logger.log(`[EmbeddingCron] === Cycle complete in ${elapsed}s ===`);
+    } catch (error) {
+      this.logger.error('[EmbeddingCron] Cycle failed:', error);
+    } finally {
+      this.isRunning = false;
+    }
+  }
+
+  /**
+   * Find files that failed extraction or never completed,
+   * then re-run the full processFile pipeline.
+   */
+  private async retryFailedFiles(): Promise<{ processed: number; skipped: number }> {
+    let processed = 0;
+    let skipped = 0;
+
+    try {
+      // Find files with status 'failed' or NULL (never processed)
+      const { data: failedFiles, error } = await this.supabaseService.getClient()
+        .from('files')
+        .select('id, title, file_url, unit_id, file_type, processing_status')
+        .or('processing_status.is.null,processing_status.eq.failed')
+        .not('file_url', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(20); // Max 20 per cycle to avoid overload
+
+      if (error) {
+        this.logger.error('[EmbeddingCron] Failed to query files:', error.message);
+        return { processed: 0, skipped: 0 };
+      }
+
+      if (!failedFiles || failedFiles.length === 0) {
+        this.logger.log('[EmbeddingCron] No failed/unprocessed files found');
+        return { processed: 0, skipped: 0 };
+      }
+
+      this.logger.log(`[EmbeddingCron] Found ${failedFiles.length} failed/unprocessed files`);
+
+      for (const file of failedFiles) {
+        try {
+          // Skip files without a URL
+          if (!file.file_url) {
+            skipped++;
+            continue;
+          }
+
+          // Skip non-extractable types (images, etc.)
+          const mimeType = file.file_type?.toLowerCase() || '';
+          if (mimeType.startsWith('image/') || mimeType.startsWith('video/') || mimeType.startsWith('audio/')) {
+            skipped++;
+            continue;
+          }
+
+          this.logger.log(`[EmbeddingCron] Re-processing: ${file.title} (${file.id})`);
+
+          await this.fileExtractionService.processFile({
+            fileId: file.id,
+            fileName: file.title,
+            fileUrl: file.file_url,
+            unitId: file.unit_id,
+            mimeType: file.file_type || 'application/pdf',
+          });
+
+          processed++;
+          this.logger.log(`[EmbeddingCron] ✅ Re-processed: ${file.title}`);
+
+          // Small delay between files to avoid rate limits
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        } catch (error) {
+          this.logger.warn(
+            `[EmbeddingCron] ⚠️ Failed to re-process ${file.title}: ${error.message}`,
+          );
+          skipped++;
+        }
+      }
+    } catch (error) {
+      this.logger.error('[EmbeddingCron] retryFailedFiles error:', error);
+    }
+
+    return { processed, skipped };
+  }
+
+  /**
+   * Manual trigger for immediate backfill
+   */
+  async triggerNow() {
+    this.logger.log('[EmbeddingCron] Manual trigger');
+    await this.handleEmbeddingBackfill();
+  }
+}
