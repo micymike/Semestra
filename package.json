@@ -85,10 +85,14 @@
     "@rnx-kit/jest-preset": "^0.1.17",
     "@types/node": "^25.3.0",
     "@types/react": "~19.1.10",
+    "babel-plugin-transform-remove-console": "^6.9.4",
     "babel-preset-expo": "~54.0.10",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
     "typescript": "~5.9.2"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   },
   "private": true,
   "react-native-windows": {
