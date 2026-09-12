@@ -47,6 +47,8 @@ export default function ClassCreationScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [customCourseName, setCustomCourseName] = useState('');
+  const [showCustomInput, setShowCustomInput] = useState(false);
   
   // Class details
   const [intakeYear, setIntakeYear] = useState(new Date().getFullYear().toString());
@@ -568,13 +570,46 @@ export default function ClassCreationScreen() {
                         styles.courseCard,
                         selectedCourse?.id === course.id && styles.courseCardSelected,
                       ]}
-                      onPress={() => setSelectedCourse(course)}
+                      onPress={() => { setSelectedCourse(course); setShowCustomInput(false); setCustomCourseName(''); }}
                     >
                       <Text style={styles.courseCode}>{course.code}</Text>
                       <Text style={styles.courseName} numberOfLines={2}>{course.name}</Text>
                     </TouchableOpacity>
                   ))}
+
+                  {/* Other / custom course option */}
+                  <TouchableOpacity
+                    style={[
+                      styles.courseCard,
+                      showCustomInput && styles.courseCardSelected,
+                    ]}
+                    onPress={() => { setShowCustomInput(true); setSelectedCourse(null); }}
+                  >
+                    <Text style={styles.courseCode}>OTHER</Text>
+                    <Text style={styles.courseName}>My course isn't listed</Text>
+                  </TouchableOpacity>
                 </View>
+
+                {showCustomInput && (
+                  <View style={{ marginTop: 14 }}>
+                    <Text style={styles.label}>TYPE YOUR COURSE NAME</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={customCourseName}
+                      onChangeText={(text) => {
+                        setCustomCourseName(text);
+                        if (text.trim()) {
+                          setSelectedCourse({ id: 'custom', code: 'CUSTOM', name: text.trim() } as Course);
+                        } else {
+                          setSelectedCourse(null);
+                        }
+                      }}
+                      placeholder="e.g., Bachelor of Commerce"
+                      placeholderTextColor="#4a4a4a"
+                      autoFocus
+                    />
+                  </View>
+                )}
               </View>
 
               {selectedCourse && (
