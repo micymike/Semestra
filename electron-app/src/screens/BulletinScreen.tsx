@@ -16,7 +16,7 @@ interface Announcement {
   author?: { full_name: string }
 }
 
-interface Props { unitId?: string }
+interface Props { unitId?: string; readOnly?: boolean }
 
 interface SelectedCourse {
   id: string
@@ -27,7 +27,7 @@ interface SelectedCourse {
 
 const PRIORITY_COLORS: Record<string, string> = { 2: '#ef4444', 1: '#f59e0b', 0: colors.textDisabled, high: '#ef4444', medium: '#f59e0b', low: colors.textDisabled }
 
-export default function BulletinScreen({ unitId }: Props) {
+export default function BulletinScreen({ unitId, readOnly = false }: Props) {
   const { user, isClassRep } = useWindowsAuth()
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
   const [loading, setLoading] = useState(true)
@@ -121,7 +121,7 @@ export default function BulletinScreen({ unitId }: Props) {
             {currentCourseName ? `${currentCourseName.toUpperCase()} · ` : ''}{announcements.length} ANNOUNCEMENTS
           </div>
         </div>
-        {isClassRep && (
+              {isClassRep && !readOnly && (
           <button onClick={() => setShowCreate(true)}
             style={{ background: colors.primary, border: 'none', borderRadius: 2, padding: '8px 16px', cursor: 'pointer', color: '#000', fontSize: 11, fontWeight: 800, letterSpacing: 1 }}>
             + NEW
@@ -142,7 +142,7 @@ export default function BulletinScreen({ unitId }: Props) {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
               {a.pinned && <span style={{ fontSize: 9, color: colors.primary, fontWeight: 700, letterSpacing: 2 }}>📌 PINNED</span>}
               <span style={{ width: 8, height: 8, borderRadius: 4, background: PRIORITY_COLORS[a.priority] || colors.textDisabled }} />
-              {isClassRep && (
+        {isClassRep && !readOnly && (
                 <button onClick={() => handleDelete(a.id)} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: colors.error, cursor: 'pointer', fontSize: 11 }}>
                   DELETE
                 </button>

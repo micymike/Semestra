@@ -1,1 +1,0 @@
-"use strict";const e=require("electron");e.contextBridge.exposeInMainWorld("electronAPI",{openFileDialog:()=>e.ipcRenderer.invoke("dialog:openFile"),showNotification:(o,i)=>e.ipcRenderer.invoke("notification:show",{title:o,body:i}),onOAuthUrl:o=>{e.ipcRenderer.on("oauth-url",(i,n)=>o(n))},platform:process.platform,isElectron:!0});

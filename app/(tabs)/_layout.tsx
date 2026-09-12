@@ -1,4 +1,5 @@
 import { OfflineModal } from '@/components/offline-modal';
+import { AdBanner } from '@/components/ads/ad-banner';
 import { AITutorFab } from '@/components/ai/ai-tutor-fab';
 import { AITutorModal } from '@/components/ai/ai-tutor-modal';
 import { WhatsNewTour } from '@/components/ui/whats-new-tour';
@@ -306,6 +307,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
         </View>
       )}
       {!isConnected && <OfflineBanner />}
+      <AdBanner />
       {children}
       <WhatsNewTour />
       {!pathname.includes("unit-dashboard") && (

@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase-client'
 import { InviteCodeService } from '@/lib/invite-code-service'
 import { useWindowsAuth } from '../contexts/AuthContext'
 import { windowsStorage } from '../services/electron-storage'
+import { ArchiveModeService, ArchiveMode } from '../services/archive-mode-service'
 
 interface Unit {
   id: string
@@ -29,7 +30,7 @@ interface SelectedCourse {
   course_name?: string
 }
 
-interface Props { onUnitPress: (id: string) => void }
+interface Props { onUnitPress: (id: string) => void; onNavigate?: (view: string) => void }
 
 const panelCard: React.CSSProperties = {
   border: `1px solid ${colors.borderSecondary}`,
@@ -54,7 +55,7 @@ const panelValue: React.CSSProperties = {
   lineHeight: 1.35,
 }
 
-export default function UnitsScreen({ onUnitPress }: Props) {
+export default function UnitsScreen({ onUnitPress, onNavigate }: Props) {
   const { user, isClassRep } = useWindowsAuth()
   const [units, setUnits] = useState<Unit[]>([])
   const [courses, setCourses] = useState<CourseOption[]>([])
@@ -67,6 +68,14 @@ export default function UnitsScreen({ onUnitPress }: Props) {
   const [currentClassId, setCurrentClassId] = useState<string | null>(null)
   const [currentClassName, setCurrentClassName] = useState<string>('')
   const [selectedCourseId, setSelectedCourseId] = useState<string>('all')
+  const [archiveMode, setArchiveMode] = useState<ArchiveMode | null>(null)
+
+  const loadArchiveMode = useCallback(async () => {
+    const mode = await ArchiveModeService.get()
+    setArchiveMode(mode)
+  }, [])
+
+  useEffect(() => { loadArchiveMode() }, [loadArchiveMode])
 
   const loadUnits = useCallback(async () => {
     try {
@@ -99,11 +108,20 @@ export default function UnitsScreen({ onUnitPress }: Props) {
         return
       }
 
-      const { data } = await supabase
-        .from('units')
-        .select('*')
-        .or(`class_id.eq.${courseId},course_id.eq.${courseId}`)
-        .order('created_at', { ascending: false })
+      // Check archive mode
+      const mode = await ArchiveModeService.get()
+
+      let query = supabase.from('units').select('*')
+
+      if (mode) {
+        // In archive mode: show units from the archived period
+        query = query.eq('period_id', mode.periodId)
+      } else {
+        // Normal mode: show units for this class
+        query = query.or(`class_id.eq.${courseId},course_id.eq.${courseId}`)
+      }
+
+      const { data } = await query.order('created_at', { ascending: false })
 
       if (data) setUnits(data as Unit[])
     } catch (err) {
@@ -112,6 +130,13 @@ export default function UnitsScreen({ onUnitPress }: Props) {
       setLoading(false)
     }
   }, [user?.id])
+
+  const exitArchiveMode = useCallback(async () => {
+    await ArchiveModeService.exit()
+    setArchiveMode(null)
+    windowsStorage.clearCache().catch(() => {})
+    loadUnits()
+  }, [loadUnits])
 
   const loadCourses = useCallback(async () => {
     try {
@@ -225,13 +250,32 @@ export default function UnitsScreen({ onUnitPress }: Props) {
               Units
             </div>
             <div style={{ fontSize: 12, color: colors.textDisabled, marginTop: 8, lineHeight: 1.55, maxWidth: 560 }}>
-              {currentClassName
-                ? `${currentClassName} is loaded. Open a unit to view content, announcements, and study material.`
-                : 'Select a class to view its units.'}
+              {archiveMode
+                ? `${archiveMode.periodName} — Read-only archive`
+                : currentClassName
+                  ? `${currentClassName} is loaded. Open a unit to view content, announcements, and study material.`
+                  : 'Select a class to view its units.'}
             </div>
           </div>
 
-          {isClassRep && (
+          {archiveMode ? (
+            <button
+              onClick={exitArchiveMode}
+              style={{
+                padding: '8px 16px',
+                background: colors.warning,
+                border: 'none',
+                borderRadius: 2,
+                cursor: 'pointer',
+                fontSize: 10,
+                fontWeight: 800,
+                color: '#000',
+                letterSpacing: 1.5,
+              }}
+            >
+              EXIT ARCHIVE
+            </button>
+          ) : isClassRep ? (
             <button
               onClick={() => setShowCreate(true)}
               style={{
@@ -252,7 +296,7 @@ export default function UnitsScreen({ onUnitPress }: Props) {
             >
               +
             </button>
-          )}
+          ) : null}
         </div>
 
         <div style={{

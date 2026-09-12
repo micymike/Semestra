@@ -7,7 +7,7 @@ export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.2',
+    version: '1.0.3',
     scheme: 'semestra',
     icon: './assets/images/new_icon.png',
     splash: {
@@ -66,7 +66,7 @@ export default {
     },
     ios: {
       bundleIdentifier: 'com.micymike.semestra',
-      buildNumber: '1.0.0'
+      buildNumber: '1.0.3'
     },
     androidStatusBar: {
       backgroundColor: '#000000',

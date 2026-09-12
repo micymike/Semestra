@@ -6,8 +6,8 @@ export const Platform = {
 
 export const Linking = {
   addEventListener: (event: string, handler: (event: { url: string }) => void) => {
-    if (typeof window !== 'undefined' && window.electronAPI?.onOAuthUrl) {
-      window.electronAPI.onOAuthUrl((url: string) => handler({ url }))
+    if (typeof window !== 'undefined' && window.semastra?.onDeepLink) {
+      window.semastra.onDeepLink((url: string) => handler({ url }))
     }
     return { remove: () => {} }
   },
