@@ -3,11 +3,30 @@ import { existsSync } from 'fs';
 
 declare const process: { env: Record<string, string | undefined> };
 
+// Fail fast if a production build is about to bake a LAN/loopback backend URL
+// (e.g. http://192.168.1.5:3001 from a local .env override) into the app bundle.
+const privateHostPattern = /^(localhost$|127\.|0\.0\.0\.0$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+if (process.env.EAS_BUILD_PROFILE === 'production' && process.env.EXPO_PUBLIC_BACKEND_URL) {
+  let host = '';
+  try {
+    host = new URL(process.env.EXPO_PUBLIC_BACKEND_URL).hostname;
+  } catch {
+    throw new Error(
+      `Invalid EXPO_PUBLIC_BACKEND_URL for production: ${process.env.EXPO_PUBLIC_BACKEND_URL}`,
+    );
+  }
+  if (privateHostPattern.test(host)) {
+    throw new Error(
+      `Refusing to build production: EXPO_PUBLIC_BACKEND_URL is a private address (${process.env.EXPO_PUBLIC_BACKEND_URL}). Set it to https://api.semestra.co.ke.`,
+    );
+  }
+}
+
 export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.3',
+    version: '1.0.4',
     scheme: 'semestra',
     icon: './assets/images/new_icon.png',
     splash: {
@@ -66,7 +85,7 @@ export default {
     },
     ios: {
       bundleIdentifier: 'com.micymike.semestra',
-      buildNumber: '1.0.3'
+      buildNumber: '1.0.4'
     },
     androidStatusBar: {
       backgroundColor: '#000000',
