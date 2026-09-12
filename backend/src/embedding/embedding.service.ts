@@ -1,64 +1,67 @@
-import { HfInference } from '@huggingface/inference';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class EmbeddingService {
-  private hf: HfInference;
+  private readonly azureKey: string;
+  private readonly azureEndpoint: string;
+  private readonly azureDeployment: string;
 
   constructor(private configService: ConfigService) {
-    const hfToken = this.configService.get<string>('HF_TOKEN');
-    if (!hfToken) {
-      throw new Error('HuggingFace token not configured');
-    }
-    this.hf = new HfInference(hfToken);
+    this.azureKey = this.configService.get<string>('AZURE_EMBEDDING_API_KEY') ?? '';
+    this.azureEndpoint = this.configService.get<string>('AZURE_EMBEDDING_ENDPOINT') ?? '';
+    this.azureDeployment = this.configService.get<string>('AZURE_EMBEDDING_DEPLOYMENT') ?? 'text-embedding-3-small';
   }
 
-  async generateEmbedding(text: string, provider: 'huggingface' = 'huggingface'): Promise<number[]> {
+  async generateEmbedding(text: string, _provider: string = 'azure'): Promise<number[]> {
     try {
-      switch (provider) {
-        case 'huggingface':
-          return this.generateHuggingFaceEmbedding(text);
-        default:
-          return this.generateHuggingFaceEmbedding(text);
-      }
+      return this.generateAzureEmbedding(text);
     } catch (error) {
-      console.error('Embedding generation error:', error);
       throw new BadRequestException(`Failed to generate embedding: ${error.message}`);
     }
   }
 
-  private async generateHuggingFaceEmbedding(text: string): Promise<number[]> {
-    try {
-      // This automatically uses the correct, up-to-date endpoint
-      const embedding = await this.hf.featureExtraction({
-        model: 'sentence-transformers/all-MiniLM-L6-v2',
-        inputs: text,
-      });
-      return embedding as number[];
-    } catch (error) {
-      console.error('HuggingFace SDK error:', error);
-      throw new Error(`HuggingFace API error: ${error.message}`);
+  private async generateAzureEmbedding(text: string): Promise<number[]> {
+    if (!this.azureKey || !this.azureEndpoint) throw new Error('Azure embedding configuration is incomplete');
+    const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/embeddings`, {
+      method: 'POST',
+      headers: {
+        'api-key': this.azureKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: this.azureDeployment,
+        input: text,
+        // Schema + search RPCs are built around vector(384). text-embedding-3
+        // defaults to 1536 unless dimensions is requested.
+        dimensions: 384,
+      }),
+    });
+
+    if (!response.ok) {
+      const body = await response.text();
+      throw new Error(`Azure embeddings ${response.status}: ${body}`);
     }
+
+    const json = await response.json();
+    return json.data[0].embedding as number[];
   }
 
-  async generateBatchEmbeddings(texts: string[], provider: 'huggingface' = 'huggingface'): Promise<number[][]> {
+  async generateBatchEmbeddings(texts: string[], provider: string = 'azure'): Promise<number[][]> {
     const embeddings: number[][] = [];
-    
-    // Process in batches to avoid rate limits
     const batchSize = 10;
+
     for (let i = 0; i < texts.length; i += batchSize) {
       const batch = texts.slice(i, i + batchSize);
       const batchPromises = batch.map(text => this.generateEmbedding(text, provider));
       const batchEmbeddings = await Promise.all(batchPromises);
       embeddings.push(...batchEmbeddings);
-      
-      // Add delay between batches to respect rate limits
+
       if (i + batchSize < texts.length) {
         await new Promise(resolve => setTimeout(resolve, 1000));
       }
     }
-    
+
     return embeddings;
   }
 
@@ -80,19 +83,7 @@ export class EmbeddingService {
     return dotProduct / (Math.sqrt(norm1) * Math.sqrt(norm2));
   }
 
-  /* let supabase = supabaseClient(
-    this.configService.get<string>('SUPABASE_URL'),
-  ); */
-
   async searchSimilarEmbeddings(queryEmbedding: number[], threshold: number = 0.7): Promise<any[]> {
-    // This would typically query your vector database
-   /*    async query_vector_db(embedding: number[], threshold: number): Promise<any[]> {
-        select * from 'embeddings'
-        where cosine_similarity(embedding, query_embedding) > threshold
-        order by cosine_similarity(embedding, query_embedding) desc
-        limit 10;
-      } */
-    // For now, returning empty array as placeholder
     return [];
   }
 }

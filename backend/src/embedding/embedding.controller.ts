@@ -1,7 +1,8 @@
-import { Controller, Post, Body, Get, Query } from '@nestjs/common';
+import { Controller, Post, Body, Get, Query, Headers } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiQuery } from '@nestjs/swagger';
 import { EmbeddingService } from './embedding.service';
 import { IsString, IsNotEmpty, IsArray, IsOptional, IsNumber } from 'class-validator';
+import { SupabaseService } from '../supabase/supabase.service';
 
 class GenerateEmbeddingDto {
   @IsString()
@@ -10,7 +11,7 @@ class GenerateEmbeddingDto {
 
   @IsOptional()
   @IsString()
-  provider?: 'huggingface';
+  provider?: string;
 }
 
 class BatchEmbeddingDto {
@@ -20,7 +21,7 @@ class BatchEmbeddingDto {
 
   @IsOptional()
   @IsString()
-  provider?: 'huggingface';
+  provider?: string;
 }
 
 class SearchEmbeddingDto {
@@ -36,14 +37,21 @@ class SearchEmbeddingDto {
 @Controller('embeddings')
 @ApiTags('embeddings')
 export class EmbeddingController {
-  constructor(private readonly embeddingService: EmbeddingService) {}
+  constructor(
+    private readonly embeddingService: EmbeddingService,
+    private readonly supabaseService: SupabaseService,
+  ) {}
 
   @Post('generate')
   @ApiOperation({ summary: 'Generate embedding for single text' })
   @ApiBody({ type: GenerateEmbeddingDto })
   @ApiResponse({ status: 200, description: 'Embedding generated successfully' })
-  async generateEmbedding(@Body() generateEmbeddingDto: GenerateEmbeddingDto) {
-    const { text, provider = 'huggingface' } = generateEmbeddingDto;
+  async generateEmbedding(
+    @Body() generateEmbeddingDto: GenerateEmbeddingDto,
+    @Headers('authorization') auth: string,
+  ) {
+    await this.supabaseService.getCurrentUser(auth);
+    const { text, provider = 'azure' } = generateEmbeddingDto;
     
     const embedding = await this.embeddingService.generateEmbedding(text, provider);
     
@@ -61,8 +69,12 @@ export class EmbeddingController {
   @ApiOperation({ summary: 'Generate embeddings for multiple texts' })
   @ApiBody({ type: BatchEmbeddingDto })
   @ApiResponse({ status: 200, description: 'Batch embeddings generated successfully' })
-  async generateBatchEmbeddings(@Body() batchEmbeddingDto: BatchEmbeddingDto) {
-    const { texts, provider = 'huggingface' } = batchEmbeddingDto;
+  async generateBatchEmbeddings(
+    @Body() batchEmbeddingDto: BatchEmbeddingDto,
+    @Headers('authorization') auth: string,
+  ) {
+    await this.supabaseService.getCurrentUser(auth);
+    const { texts, provider = 'azure' } = batchEmbeddingDto;
     
     const embeddings = await this.embeddingService.generateBatchEmbeddings(texts, provider);
     

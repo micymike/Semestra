@@ -25,26 +25,27 @@ export class R2Service {
   private readonly publicUrl: string;
 
   constructor() {
-    // Backblaze B2 Configuration
-    const keyId = process.env.B2_KEY_ID;
-    const applicationKey = process.env.B2_APPLICATION_KEY;
-    this.bucketName = process.env.B2_BUCKET_NAME || 'semestra';
-    const region = process.env.B2_REGION || 'us-east-005';
-    const endpoint = process.env.B2_ENDPOINT || `https://s3.${region}.backblazeb2.com`;
-    this.publicUrl = process.env.B2_PUBLIC_URL || `https://f005.backblazeb2.com/file`;
+    // Cloudflare R2 Configuration
+    const keyId = process.env.EXPO_PUBLIC_R2_ACCESS_KEY_ID;
+    const applicationKey = process.env.EXPO_PUBLIC_R2_SECRET_ACCESS_KEY;
+    this.bucketName = process.env.EXPO_PUBLIC_R2_BUCKET_NAME || 'learninghub';
+    const accountId = process.env.EXPO_PUBLIC_R2_ACCOUNT_ID;
+    this.publicUrl = process.env.EXPO_PUBLIC_R2_PUBLIC_URL || `https://pub-xxx.r2.dev`;
 
     if (!keyId || !applicationKey) {
-      throw new Error('Backblaze B2 credentials not configured');
+      throw new Error('R2 credentials not configured');
     }
 
+    const endpoint = `https://${accountId}.r2.cloudflarestorage.com`;
+
     this.s3 = new S3Client({
-      region,
+      region: 'auto',
       endpoint,
       credentials: {
         accessKeyId: keyId,
         secretAccessKey: applicationKey,
       },
-      forcePathStyle: false, // B2 uses different path style than R2
+      forcePathStyle: true, // R2 requires this
     });
   }
 
@@ -88,8 +89,8 @@ export class R2Service {
 
       return {
         fileId: this.generateFileId(options.unitId, options.fileName),
-        fileUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
-        publicUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
+        fileUrl: `${this.publicUrl}/${key}`,
+        publicUrl: `${this.publicUrl}/${key}`,
         key: key,
         etag: result.ETag,
       };
@@ -136,7 +137,7 @@ export class R2Service {
 
       return {
         uploadUrl,
-        publicUrl: `${this.publicUrl}/${this.bucketName}/${key}`,
+        publicUrl: `${this.publicUrl}/${key}`,
         fileId: this.generateFileId(options.unitId, options.fileName),
         key,
       };
@@ -263,17 +264,14 @@ export class R2Service {
    * Extract key from public URL
    */
   extractKeyFromUrl(publicUrl: string): string {
-    // Extract key from B2 public URL format: https://f005.backblazeb2.com/file/bucket/key
-    const urlParts = publicUrl.split('/');
-    const domainIndex = urlParts.findIndex(part => part.includes('backblazeb2.com'));
-    
-    if (domainIndex !== -1 && urlParts.length > domainIndex + 2) {
-      // Skip 'file' and bucket name, return the key
-      return urlParts.slice(domainIndex + 3).join('/');
+    try {
+      const url = new URL(publicUrl);
+      const key = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+      const bucketPrefix = `${this.bucketName}/`;
+      return key.startsWith(bucketPrefix) ? key.slice(bucketPrefix.length) : key;
+    } catch {
+      throw new Error(`Invalid Cloudflare R2 URL: ${publicUrl}`);
     }
-    
-    // Invalid URL format - throw error instead of returning malformed key
-    throw new Error(`Invalid Backblaze B2 URL: ${publicUrl}`);
   }
 
   /**
@@ -283,7 +281,8 @@ export class R2Service {
     return {
       name: this.bucketName,
       publicUrl: this.publicUrl,
-      endpoint: process.env.B2_ENDPOINT || 'https://s3.us-east-005.backblazeb2.com',
+      endpoint: process.env.EXPO_PUBLIC_R2_ENDPOINT ||
+        `https://${process.env.EXPO_PUBLIC_R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
     };
   }
 }

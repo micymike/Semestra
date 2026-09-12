@@ -1,5 +1,6 @@
 import { queryAI } from "@/lib/services/ai-service";
 import { supabase } from "@/lib/supabase-client";
+import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { vaultAIContext } from "@/lib/vault-ai-context.service";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
@@ -16,6 +17,7 @@ import {
     TouchableOpacity,
     View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { enhancedAIContext } from "../../lib/enhanced-ai-context.service";
 
 interface AITutorModalProps {
@@ -29,6 +31,28 @@ interface AITutorModalProps {
 }
 
 type Message = { role: "user" | "ai"; content: string; timestamp: Date };
+
+function buildGuestTutorResponse(content: string) {
+  const question = content.toLowerCase();
+
+  if (/\b(price|plan|premium|pro|go|pay|subscription|cost)\b/.test(question)) {
+    return "Semestra has Free, Pro, and Premium plans. Free lets you browse, chat, and use limited study AI. Pro adds cloud sync, sharing, unlimited quizzes/flashcards, transcription, Pomodoro, card view, bookmark tags, and Google Meet sessions. Premium adds mock exams, exam prediction, AI marking, weak-topic analysis, revision plans, blackboard tools, live study support, and priority AI.";
+  }
+
+  if (/\b(class|code|representative|rep|join|create)\b/.test(question)) {
+    return "You do not need a class to use Semestra. After signing in, open Class Management only if you want to join a class with a code or create/manage a class. Study Hub can work without class setup.";
+  }
+
+  if (/\b(note|pdf|docx|upload|organize)\b/.test(question)) {
+    return "In Study Hub, notes are file-first: upload PDFs or DOCX files from your device. Free users can organize locally on the phone. Pro and Premium users can use cloud sync and sharing.";
+  }
+
+  if (/\b(quiz|flashcard|exam|revise|study)\b/.test(question)) {
+    return "For revision, focus on examinable ideas: definitions, formulas, comparisons, applications, and scenario questions. A strong routine is: read one section, create flashcards, attempt exam-style questions, mark weak areas, then revise those weak topics again.";
+  }
+
+  return "I can help you understand how Semestra works and give study guidance in guest mode. For full AI answers using your notes, files, class context, and chat history, sign in and use the AI Tutor inside the app.";
+}
 
 function TypingDots() {
   const dot1 = useRef(new Animated.Value(0.3)).current;
@@ -91,6 +115,7 @@ export function AITutorModal({
   const [quickPrompts, setQuickPrompts] = useState<any[]>([]);
   const scrollRef = useRef<ScrollView>(null);
   const slideAnim = useRef(new Animated.Value(300)).current;
+  const insets = useSafeAreaInsets();
 
   useEffect(() => {
     if (isVisible) {
@@ -109,9 +134,16 @@ export function AITutorModal({
 
   const fetchFiles = async () => {
     try {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) return;
+
+      await vaultAIContext.initialize(user.id);
+      await enhancedAIContext.initialize(user.id);
+
       const { data: files } = await supabase
         .from("files")
         .select("id, title")
+        .eq("uploader_id", user.id)
         .limit(50);
       
       if (files) {
@@ -188,18 +220,16 @@ export function AITutorModal({
 
     try {
       // Use enhanced AI context with semantic search
-      let enhancedContext = "";
       let extraContext = {};
-
-      try {
-        enhancedContext = await enhancedAIContext.getContextForAI(content, unitId, {
-          useSemanticSearch: true,
-          maxResults: 3,
-        });
-        console.log("[AI Modal] Using enhanced semantic context");
-      } catch (error) {
-        console.error("[AI Modal] Enhanced context failed, using fallback:", error);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (!user) {
+        setMessages((prev) => [
+          ...prev,
+          { role: "ai", content: buildGuestTutorResponse(content), timestamp: new Date() },
+        ]);
+        return;
       }
+      const tutorContext = await buildAITutorContext(user.id, content, unitId);
 
       // Check for @ mentions and fetch embedded file content
       const mentionedFiles = userFiles.filter((f) => content.includes(f.label));
@@ -260,36 +290,16 @@ export function AITutorModal({
         }
       }
 
-      if (
-        content.toLowerCase().includes("deadline") ||
-        content.toLowerCase().includes("when is")
-      ) {
-        const { data: announcements } = await supabase
-          .from("announcements")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(10);
-        extraContext = { ...extraContext, announcements };
-      }
-
-      if (
-        content.toLowerCase().includes("missed") ||
-        content.toLowerCase().includes("notification") ||
-        content.toLowerCase().includes("announcement")
-      ) {
-        const { data: notifications } = await supabase
-          .from("announcements")
-          .select("*")
-          .order("created_at", { ascending: false })
-          .limit(15);
-        extraContext = { ...extraContext, notifications };
-      }
-
       const response = await queryAI(content, {
         currentUnit: unitId || unitName,
         unitName: unitName,
+        courseName: tutorContext.academicContext?.courseName,
         searchScope: ["notifications", "notes", "pdfs", "assignments"],
-        vaultContext: enhancedContext || extraContext,
+        vaultContext: tutorContext.vaultContext,
+        academicContext: tutorContext.academicContext,
+        units: tutorContext.units,
+        announcements: tutorContext.announcements,
+        notifications: tutorContext.notifications,
         ...extraContext,
       });
       
@@ -322,6 +332,7 @@ export function AITutorModal({
       animationType="none"
       transparent
       statusBarTranslucent
+      navigationBarTranslucent
       onRequestClose={onClose}
     >
       <View style={styles.overlay}>
@@ -370,9 +381,9 @@ export function AITutorModal({
             <View style={styles.headerDivider} />
 
             <KeyboardAvoidingView
-              behavior={Platform.OS === "ios" ? "padding" : "height"}
+              behavior="padding"
               style={styles.body}
-              keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 20}
+              keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
             >
               <ScrollView
                 ref={scrollRef}
@@ -482,7 +493,7 @@ export function AITutorModal({
                 </ScrollView>
               )}
 
-              <View style={styles.inputRow}>
+              <View style={[styles.inputRow, { paddingBottom: Math.max(insets.bottom, 12) }]}>
                 <TextInput
                   style={styles.input}
                   placeholder={

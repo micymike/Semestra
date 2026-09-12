@@ -1,0 +1,135 @@
+import { BACKEND_URL } from '@/lib/api-config';
+import { supabase } from '@/lib/supabase-client';
+
+const API_BASE = BACKEND_URL;
+
+export interface CloudFlashcard {
+  id: string;
+  user_id: string;
+  front: string;
+  back: string;
+  difficulty: string;
+  tags: string[];
+  deck_id?: string;
+  source_note_id?: string;
+  created_at: string;
+}
+
+export interface CloudScore {
+  id: string;
+  user_id: string;
+  score: number;
+  bonus: number;
+  num_questions: number;
+  correct_count: number;
+  deck_id?: string;
+  timestamp: string;
+}
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const { data: { session } } = await supabase.auth.getSession();
+  const token = session?.access_token;
+  if (!token) throw new Error('Not authenticated');
+  return {
+    'Content-Type': 'application/json',
+    'Authorization': `Bearer ${token}`,
+  };
+}
+
+export const FlashcardApi = {
+  async generateFromFile(fileUri: string, fileName: string, mimeType: string, numQuestions: number = 10) {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) throw new Error('Not authenticated');
+
+    const formData = new FormData();
+    formData.append('file', { uri: fileUri, name: fileName, type: mimeType } as any);
+    formData.append('numQuestions', String(numQuestions));
+
+    const response = await fetch(`${API_BASE}/flashcards/generate-from-file`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'File generation failed');
+    return result.flashcards as { front: string; back: string; difficulty: string }[];
+  },
+
+  async generateFromCloud(text: string, numQuestions: number = 10, title?: string) {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${API_BASE}/flashcards/generate`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text, numQuestions, title }),
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Generation failed');
+    return result.flashcards as { front: string; back: string; difficulty: string }[];
+  },
+
+  async save(front: string, back: string, options?: {
+    difficulty?: string;
+    tags?: string[];
+    deckId?: string;
+    sourceNoteId?: string;
+  }): Promise<CloudFlashcard> {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${API_BASE}/flashcards/save`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ front, back, ...options }),
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Save failed');
+    return result.data;
+  },
+
+  async list(): Promise<CloudFlashcard[]> {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${API_BASE}/flashcards`, {
+      method: 'GET',
+      headers,
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'List failed');
+    return result.data;
+  },
+
+  async delete(id: string): Promise<void> {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${API_BASE}/flashcards/${id}`, {
+      method: 'DELETE',
+      headers,
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Delete failed');
+  },
+
+  async saveScore(score: number, numQuestions: number, options?: {
+    bonus?: number;
+    correctCount?: number;
+    deckId?: string;
+  }): Promise<CloudScore> {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${API_BASE}/flashcards/score`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ score, numQuestions, ...options }),
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Score save failed');
+    return result.data;
+  },
+
+  async getScores(): Promise<CloudScore[]> {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${API_BASE}/flashcards/scores`, {
+      method: 'GET',
+      headers,
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Scores fetch failed');
+    return result.data;
+  },
+};

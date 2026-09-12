@@ -1,12 +1,9 @@
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'expo-router';
+import { supabase } from '@/lib/supabase-client';
 
-/**
- * Hook to handle push notifications in the app
- * Add this to your root layout or main app component
- */
-export function useNotificationHandler() {
+export function useNotificationHandler(user?: { id: string; email?: string } | null) {
   const router = useRouter();
   const notificationListener = useRef<Notifications.Subscription | undefined>(undefined);
   const responseListener = useRef<Notifications.Subscription | undefined>(undefined);
@@ -15,41 +12,40 @@ export function useNotificationHandler() {
     // Handle notification received while app is in foreground
     notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
       console.log('📬 Notification received:', notification);
-      // You can show a custom in-app notification here
     });
 
     // Handle user tapping on notification
-    responseListener.current = Notifications.addNotificationResponseReceivedListener(response => {
+    responseListener.current = Notifications.addNotificationResponseReceivedListener(async response => {
       const data = response.notification.request.content.data;
-      console.log('👆 Notification tapped:', data);
+      const actionId = response.actionIdentifier;
+      console.log('👆 Notification tapped:', { actionId, data });
 
-      // Navigate based on notification type
-      switch (data.type) {
-        case 'announcement':
-          if (data.unitId) {
-            router.push(`/(tabs)/unit-dashboard?unitId=${data.unitId}&tab=bulletin` as any);
-          } else {
+      // Navigate based on notification type (only on tap / default action)
+      if (actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+        switch (data.type) {
+          case 'announcement':
+            if (data.unitId) {
+              router.push(`/(tabs)/unit-dashboard?unitId=${data.unitId}&tab=bulletin` as any);
+            } else {
+              router.push('/(tabs)/unit-dashboard' as any);
+            }
+            break;
+          case 'document_upload':
+            if (data.unitId) {
+              router.push(`/(tabs)/unit-dashboard?unitId=${data.unitId}&tab=vault` as any);
+            } else {
+              router.push('/(tabs)/unit-dashboard' as any);
+            }
+            break;
+          case 'deadline':
             router.push('/(tabs)/unit-dashboard' as any);
-          }
-          break;
-        case 'document_upload':
-          if (data.unitId) {
-            router.push(`/(tabs)/unit-dashboard?unitId=${data.unitId}&tab=vault` as any);
-          } else {
-            router.push('/(tabs)/unit-dashboard' as any);
-          }
-          break;
-        case 'file':
-          router.push('/(tabs)/explore' as any);
-          break;
-        case 'deadline':
-          router.push('/(tabs)/unit-dashboard' as any);
-          break;
-        case 'member_joined':
-          router.push('/(tabs)/settings' as any);
-          break;
-        default:
-          router.push('/(tabs)' as any);
+            break;
+          case 'member_joined':
+            router.push('/(tabs)/settings' as any);
+            break;
+          default:
+            router.push('/(tabs)' as any);
+        }
       }
     });
 
@@ -57,5 +53,5 @@ export function useNotificationHandler() {
       notificationListener.current?.remove();
       responseListener.current?.remove();
     };
-  }, [router]);
+  }, [router, user?.id]);
 }

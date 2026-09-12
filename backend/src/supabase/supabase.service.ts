@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient, AuthResponse } from '@supabase/supabase-js';
 import { randomUUID } from 'crypto';
@@ -17,6 +17,7 @@ export interface FileRecord {
   tags?: string[];
   public_id?: string;
   processing_status?: string;
+  extracted_text?: string;
   is_starred?: boolean;
   created_at: string;
   updated_at: string;
@@ -79,20 +80,23 @@ export class SupabaseService {
    * Get current user from auth token
    */
   async getCurrentUser(authHeader: string): Promise<any> {
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      throw new UnauthorizedException('Missing or invalid authorization header');
+    }
+
     try {
-      // Extract token from Bearer header
       const token = authHeader.replace('Bearer ', '');
-      
       const { data: { user }, error } = await this.supabase.auth.getUser(token);
-      
+
       if (error || !user) {
-        throw new Error('Invalid authentication token');
+        throw new UnauthorizedException('Invalid authentication token');
       }
-      
+
       return user;
     } catch (error) {
+      if (error instanceof UnauthorizedException) throw error;
       this.logger.error('Failed to get current user', error);
-      throw error;
+      throw new UnauthorizedException('Authentication failed');
     }
   }
 
@@ -482,5 +486,54 @@ export class SupabaseService {
     
     if (error) throw error;
     return data;
+  }
+
+  async getFilesWithExtractedText(unitId?: string): Promise<FileRecord[]> {
+    let query = this.supabase
+      .from('files')
+      .select('*')
+      .not('extracted_text', 'is', null)
+      .neq('extracted_text', '')
+      .order('created_at', { ascending: true });
+
+    if (unitId) {
+      query = query.eq('unit_id', unitId);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+    return data || [];
+  }
+
+  async getFilesNeedingEmbedding(unitId?: string): Promise<FileRecord[]> {
+    const allFiles = await this.getFilesWithExtractedText(unitId);
+    if (allFiles.length === 0) return [];
+
+    const fileIds = allFiles.map(f => f.id);
+
+    // Get file_ids that already have embeddings in document_embeddings
+    const { data: existing } = await this.supabase
+      .from('document_embeddings')
+      .select('file_id')
+      .in('file_id', fileIds);
+
+    const skipIds = new Set(existing?.map(e => e.file_id) ?? []);
+    const needing = allFiles.filter(f => !skipIds.has(f.id));
+
+    console.log(
+      `[SupabaseService] getFilesNeedingEmbedding total_with_text=${allFiles.length} already_embedded=${skipIds.size} needing=${needing.length}`,
+    );
+
+    return needing;
+  }
+
+  async deleteEmbeddingsForFile(fileId: string): Promise<void> {
+    const { data, error } = await this.supabase
+      .from('document_embeddings')
+      .delete()
+      .eq('file_id', fileId)
+      .select('id');
+    console.log(`[ReindexEmbeddings] deleteEmbeddingsForFile file=${fileId} deleted=${data?.length ?? 0}`);
+    if (error) throw error;
   }
 }

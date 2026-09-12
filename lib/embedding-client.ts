@@ -3,6 +3,7 @@
  * Connects React Native app with NestJS embedding backend
  */
 
+import { BACKEND_URL } from './api-config';
 import { fileExtractionService } from './file-extraction-service';
 
 export interface EmbeddingRequest {
@@ -75,7 +76,7 @@ export class EmbeddingClient {
   private baseUrl: string;
 
   constructor(baseUrl?: string) {
-    this.baseUrl = baseUrl || process.env.EXPO_PUBLIC_BACKEND_URL || '';
+    this.baseUrl = baseUrl || BACKEND_URL || '';
   }
 
   /**
@@ -83,7 +84,7 @@ export class EmbeddingClient {
    */
   async generateEmbedding(request: EmbeddingRequest): Promise<EmbeddingResponse> {
     try {
-      const response = await fetch(`${process.env.EXPO_PUBLIC_BACKEND_URL}/embeddings/generate`, {
+      const response = await fetch(`${BACKEND_URL}/embeddings/generate`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -121,7 +122,7 @@ export class EmbeddingClient {
    */
   async generateBatchEmbeddings(request: BatchEmbeddingRequest): Promise<BatchEmbeddingResponse> {
     try {
-      const response = await fetch(`${process.env.EXPO_PUBLIC_BACKEND_URL}/embeddings/generate-batch`, {
+      const response = await fetch(`${BACKEND_URL}/embeddings/generate-batch`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

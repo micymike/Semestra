@@ -193,8 +193,8 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
           console.log('[LoginScreen] Signup successful, showing confirmation message');
           Alert.alert(
             'Check Your Email', 
-            'Account created! Please check your email to confirm your account before signing in.',
-            [{ text: 'OK', onPress: onSignUpSuccess }]
+            'Account created. If email confirmation is enabled, confirm your email before signing in.',
+            [{ text: 'OK', onPress: onSignUpSuccess || (() => setIsSignUp(false)) }]
           );
         } else {
           console.log('[LoginScreen] Signin successful, showing welcome message');

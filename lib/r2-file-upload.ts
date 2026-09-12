@@ -1,9 +1,8 @@
 // R2 File Upload Service for Semestra
 // Handles secure file uploads to Cloudflare R2 through backend API
 
+import { BACKEND_URL } from './api-config';
 import { supabase, SupabaseHelper } from './supabase-client';
-
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL;
 
 // Common category types for both services
 export type FileCategory = 
@@ -17,7 +16,7 @@ export type FileCategory =
   | 'ASSIGNMENT' 
   | 'SLIDES';
 
-interface R2UploadOptions {
+export interface R2UploadOptions {
   unitId: string;
   fileName: string;
   contentType: string;
@@ -26,7 +25,7 @@ interface R2UploadOptions {
   tags?: string[];
 }
 
-interface R2UploadResult {
+export interface R2UploadResult {
   fileId: string;
   fileUrl: string;
   publicUrl: string;
@@ -34,7 +33,7 @@ interface R2UploadResult {
   etag?: string;
 }
 
-interface R2FileInfo {
+export interface R2FileInfo {
   id: string;
   unit_id: string;
   uploader_id: string;
@@ -74,7 +73,6 @@ class R2FileUploadService {
       headers['Content-Type'] = contentType;
     }
     
-    console.log('[R2FileUpload] Headers:', headers);
     return headers;
   }
 
@@ -89,6 +87,47 @@ class R2FileUploadService {
     }
   }
 
+  // Force refresh the Supabase session (called on 401)
+  private async refreshSession(): Promise<string | null> {
+    try {
+      const { data: { session }, error } = await supabase.auth.refreshSession();
+      if (error) {
+        console.warn('[R2FileUpload] Session refresh failed:', error.message);
+        return null;
+      }
+      return session?.access_token || null;
+    } catch (error) {
+      console.error('[R2FileUpload] Error refreshing session:', error);
+      return null;
+    }
+  }
+
+  // Internal fetch with auto-retry on 401
+  private async fetchWithAuth(
+    url: string,
+    options: RequestInit = {}
+  ): Promise<Response> {
+    const headers = await this.getAuthHeaders(options.headers?.['Content-Type'] as string | undefined);
+    const mergedHeaders = { ...headers, ...options.headers };
+
+    let response = await fetch(url, { ...options, headers: mergedHeaders });
+
+    // If 401, try refreshing session and retry once
+    if (response.status === 401) {
+      console.warn('[R2FileUpload] Got 401, attempting session refresh...');
+      const newToken = await this.refreshSession();
+      if (newToken) {
+        const retryHeaders: Record<string, string> = {
+          ...(mergedHeaders as Record<string, string>),
+          'Authorization': `Bearer ${newToken}`,
+        };
+        response = await fetch(url, { ...options, headers: retryHeaders });
+      }
+    }
+
+    return response;
+  }
+
   // Generate presigned upload URL for client-side uploads
   async generateUploadUrl(options: R2UploadOptions): Promise<{
     uploadUrl: string;
@@ -97,10 +136,9 @@ class R2FileUploadService {
     key: string;
   }> {
     try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${BACKEND_URL}/storage/generate-upload-url`, {
+      const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/generate-upload-url`, {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(options),
       });
 
@@ -170,11 +208,8 @@ class R2FileUploadService {
         formData.append('tags', options.tags.join(','));
       }
 
-      const headers = await this.getAuthHeaders('');
-
-      const response = await fetch(`${BACKEND_URL}/storage/upload`, {
+      const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/upload`, {
         method: 'POST',
-        headers,
         body: formData,
       });
 
@@ -198,10 +233,8 @@ class R2FileUploadService {
     downloadUrl?: string;
   }> {
     try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${BACKEND_URL}/storage/file/${fileId}`, {
+      const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/file/${fileId}`, {
         method: 'GET',
-        headers,
       });
 
       if (!response.ok) {
@@ -224,10 +257,8 @@ class R2FileUploadService {
     fileSize?: number;
   }> {
     try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${BACKEND_URL}/storage/download-url/${fileId}`, {
+      const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/download-url/${fileId}`, {
         method: 'GET',
-        headers,
       });
 
       if (!response.ok) {
@@ -253,10 +284,9 @@ class R2FileUploadService {
     }
   ): Promise<void> {
     try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${BACKEND_URL}/storage/file/${fileId}/update`, {
+      const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/file/${fileId}/update`, {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(updates),
       });
 
@@ -273,10 +303,8 @@ class R2FileUploadService {
   // Delete file
   async deleteFile(fileId: string): Promise<void> {
     try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${BACKEND_URL}/storage/file/${fileId}`, {
+      const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/file/${fileId}`, {
         method: 'DELETE',
-        headers,
       });
 
       if (!response.ok) {
@@ -328,10 +356,8 @@ class R2FileUploadService {
         params.append('sortOrder', options.sortOrder);
       }
 
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${BACKEND_URL}/storage/unit/${unitId}/files?${params}`, {
+      const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/unit/${unitId}/files?${params}`, {
         method: 'GET',
-        headers,
       });
 
       if (!response.ok) {
@@ -356,10 +382,8 @@ class R2FileUploadService {
     };
   }> {
     try {
-      const headers = await this.getAuthHeaders();
-      const response = await fetch(`${BACKEND_URL}/storage/health`, {
+      const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/health`, {
         method: 'GET',
-        headers,
       });
 
       if (!response.ok) {

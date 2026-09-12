@@ -1,6 +1,7 @@
-import { Controller, Post, Body, Get, Param, HttpException, HttpStatus, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiConsumes } from '@nestjs/swagger';
+import { Controller, Post, Body, Get, Param, Query, HttpException, HttpStatus, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { FileExtractionService } from './file-extraction.service';
+import { EmbeddingCronService } from './embedding-cron.service';
 import { IsString, IsNotEmpty, IsUrl, IsOptional } from 'class-validator';
 import { FileInterceptor } from '@nestjs/platform-express';
 
@@ -43,7 +44,10 @@ class ExtractTextDto {
 @ApiTags('file-extraction')
 @Controller('file-extraction')
 export class FileExtractionController {
-  constructor(private readonly fileExtractionService: FileExtractionService) {}
+  constructor(
+    private readonly fileExtractionService: FileExtractionService,
+    private readonly embeddingCronService: EmbeddingCronService,
+  ) {}
 
   @Post('process')
   @ApiOperation({ summary: 'Process a file for text extraction and embedding' })
@@ -94,6 +98,46 @@ export class FileExtractionController {
     }
   }
 
+  @Post('reindex-embeddings')
+  @ApiOperation({ summary: 'Re-embed all files that have extracted text (batch backfill)' })
+  @ApiQuery({ name: 'unitId', required: false, description: 'Optional: restrict to a specific unit' })
+  @ApiResponse({ status: 200, description: 'Batch reindex completed' })
+  async reindexAllEmbeddings(@Query('unitId') unitId?: string) {
+    try {
+      const result = await this.fileExtractionService.reindexAllEmbeddings(unitId);
+      return {
+        success: true,
+        message: `Reindexed ${result.succeeded} files${result.failed > 0 ? `, ${result.failed} failed` : ''}`,
+        data: result,
+      };
+    } catch (error) {
+      throw new HttpException(
+        { success: false, message: 'Failed to reindex embeddings', error: error.message },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  @Post('reindex-embeddings/:fileId')
+  @ApiOperation({ summary: 'Re-embed a single file using its stored extracted text' })
+  @ApiResponse({ status: 200, description: 'File reindexed successfully' })
+  @ApiResponse({ status: 404, description: 'File not found' })
+  async reindexFileEmbeddings(@Param('fileId') fileId: string) {
+    try {
+      const result = await this.fileExtractionService.reindexFileEmbeddings(fileId);
+      return {
+        success: true,
+        message: 'File reindexed successfully',
+        data: result,
+      };
+    } catch (error) {
+      throw new HttpException(
+        { success: false, message: 'Failed to reindex file', error: error.message },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
   @Get('health')
   @ApiOperation({ summary: 'Health check endpoint' })
   @ApiResponse({ status: 200, description: 'Service is healthy' })
@@ -102,6 +146,18 @@ export class FileExtractionController {
       success: true,
       message: 'File extraction service is running',
       timestamp: new Date().toISOString(),
+    };
+  }
+
+  @Post('backfill')
+  @ApiOperation({ summary: 'Manually trigger embedding backfill for failed/unprocessed files' })
+  @ApiResponse({ status: 200, description: 'Backfill triggered' })
+  async triggerBackfill() {
+    // Fire and forget — don't await, let it run in background
+    this.embeddingCronService.triggerNow();
+    return {
+      success: true,
+      message: 'Embedding backfill triggered — check logs for progress',
     };
   }
 

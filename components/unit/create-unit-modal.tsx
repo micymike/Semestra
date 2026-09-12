@@ -46,7 +46,7 @@ export function CreateUnitModal({
   const [intakeYear, setIntakeYear] = useState(new Date().getFullYear());
   const [intakeMonth, setIntakeMonth] = useState("September");
   const [currentYear, setCurrentYear] = useState(1);
-  const [currentSemester, setCurrentSemester] = useState("First Semester");
+  const [currentSemester, setCurrentSemester] = useState("1");
 
   const handleCreateUnit = async () => {
     if (!newUnitName.trim() || !newUnitCode.trim()) {
@@ -66,6 +66,9 @@ export function CreateUnitModal({
         .select("id, name")
         .eq("course_id", academicInfo.courseId)
         .eq("is_active", true)
+        .eq("is_archived", false)
+        .order("sequence", { ascending: false })
+        .limit(1)
         .maybeSingle();
 
       if (activePeriodError) {
@@ -86,6 +89,8 @@ export function CreateUnitModal({
         .from("academic_periods")
         .select("id, name")
         .eq("id", periodIdToUse)
+        .eq("is_active", true)
+        .eq("is_archived", false)
         .maybeSingle();
 
       if (periodCheckError) {
@@ -183,9 +188,8 @@ export function CreateUnitModal({
     try {
       setIsSubmitting(true);
 
-      const periodName = `${intakeYear} ${intakeMonth} Intake - ${currentYear}${
-        currentYear === 1 ? "st" : currentYear === 2 ? "nd" : currentYear === 3 ? "rd" : "th"
-      } Year - ${currentSemester}`;
+      const semesterNum = parseInt(currentSemester) || 1;
+      const periodName = `Year ${currentYear} Semester ${semesterNum}`;
 
       console.log("[CreateUnit] Creating period:", periodName);
 
@@ -197,7 +201,7 @@ export function CreateUnitModal({
           intake_year: intakeYear,
           intake_month: intakeMonth,
           current_year: currentYear,
-          semester: currentSemester,
+          semester: periodName, // Store full name
           is_active: true,
         })
         .select()
@@ -381,7 +385,7 @@ export function CreateUnitModal({
 
               <Text style={styles.label}>CURRENT YEAR</Text>
               <View style={styles.pickerContainer}>
-                {[1, 2, 3, 4].map((year) => (
+                {[1, 2, 3, 4, 5, 6].map((year) => (
                   <TouchableOpacity
                     key={year}
                     style={[
@@ -396,15 +400,7 @@ export function CreateUnitModal({
                         currentYear === year && styles.pickerOptionTextSelected,
                       ]}
                     >
-                      {year}
-                      {year === 1
-                        ? "st"
-                        : year === 2
-                          ? "nd"
-                          : year === 3
-                            ? "rd"
-                            : "th"}{" "}
-                      Year
+                      Year {year}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -412,24 +408,24 @@ export function CreateUnitModal({
 
               <Text style={styles.label}>SEMESTER</Text>
               <View style={styles.pickerContainer}>
-                {["First Semester", "Second Semester"].map((semester) => (
+                {[1, 2, 3].map((sem) => (
                   <TouchableOpacity
-                    key={semester}
+                    key={sem}
                     style={[
                       styles.pickerOption,
-                      currentSemester === semester &&
+                      currentSemester === `${sem}` &&
                         styles.pickerOptionSelected,
                     ]}
-                    onPress={() => setCurrentSemester(semester)}
+                    onPress={() => setCurrentSemester(`${sem}`)}
                   >
                     <Text
                       style={[
                         styles.pickerOptionText,
-                        currentSemester === semester &&
+                        currentSemester === `${sem}` &&
                           styles.pickerOptionTextSelected,
                       ]}
                     >
-                      {semester}
+                      Semester {sem}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -440,15 +436,7 @@ export function CreateUnitModal({
                   Period will be created as:
                 </Text>
                 <Text style={styles.periodPreviewName}>
-                  {intakeYear} {intakeMonth} Intake - {currentYear}
-                  {currentYear === 1
-                    ? "st"
-                    : currentYear === 2
-                      ? "nd"
-                      : currentYear === 3
-                        ? "rd"
-                        : "th"}{" "}
-                  Year - {currentSemester}
+                  Year {currentYear} Semester {parseInt(currentSemester) || 1}
                 </Text>
               </View>
 

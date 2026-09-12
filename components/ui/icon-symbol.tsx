@@ -27,6 +27,21 @@ const MAPPING = {
   'clock.arrow.circlepath': 'update',
   'calendar.badge.exclamationmark': 'event-available',
   'doc.text.magnifyingglass': 'search',
+  'photo': 'image',
+  'doc': 'description',
+  'arrow.up': 'arrow-upward',
+  'clock': 'access-time',
+  'lightbulb': 'lightbulb',
+  'archivebox': 'archive',
+  'star': 'star',
+  'magnifyingglass': 'search',
+  'doc.text': 'description',
+  'doc.text.fill': 'description',
+  'rectangle.stack.fill': 'layers',
+  'pencil': 'edit',
+  'folder': 'folder',
+  'questionmark.circle': 'help-outline',
+  'checkmark.circle.fill': 'check-circle',
 } as IconMapping;
 
 /**

@@ -13,6 +13,10 @@ import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 ///do not use this file its corrupted very corrupted 
 const Tab = createMaterialTopTabNavigator();
 
+function VaultScreen() {
+  return <VaultTab unitId="default" />;
+}
+
 // Get current active units
 const getCurrentUnits = () => {
   return UNITS.filter(unit => unit.isActive);
@@ -128,7 +132,7 @@ export default function UnitDashboard() {
         />
         <Tab.Screen
           name="Vault"
-          component={() => <VaultTab unitId="default" />}
+          component={VaultScreen}
           options={{
             tabBarLabel: 'Vault',
           }}

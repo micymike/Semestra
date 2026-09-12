@@ -73,9 +73,11 @@ components/exam-prep/PracticeSession.tsx
 database/migrations/add_exam_prep_tables.sql
 database/migrations/fix-exams-rls-policy.sql
 lib/exam-prep-service.ts
+windows
+backfill_partnerships.cjs
+google-services.json
+branch_structure.json
 temp_auto_push.bat
 temp_interactive_push.bat
-windows
 electron-app/out/
 electron-app/release/
-branch_structure.json

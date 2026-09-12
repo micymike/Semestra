@@ -238,7 +238,11 @@ Focus on making the explanation practical and relatable for someone learning thi
     const pct = Math.round((correctCount / sessionCards.length) * 100);
     const isGreat = pct >= 80;
     const isGood = pct >= 50;
-    const emoji = isGreat ? "🔥" : isGood ? "💪" : "📚";
+    const resultIcon = isGreat
+      ? { name: "star" as const, color: "#fbbf24" }
+      : isGood
+      ? { name: "arrow.up" as const, color: "#10b981" }
+      : { name: "clock" as const, color: "#6b7280" };
     const headline = isGreat
       ? "You absolutely crushed it!"
       : isGood
@@ -262,9 +266,9 @@ Focus on making the explanation practical and relatable for someone learning thi
         >
           <View style={fcStyles.handle} />
           <View style={fcStyles.completeContent}>
-            {/* Big emoji */}
+            {/* Result icon */}
             <View style={fcStyles.completeEmojiWrap}>
-              <Text style={fcStyles.completeEmoji}>{emoji}</Text>
+              <IconSymbol name={resultIcon.name} size={44} color={resultIcon.color} />
             </View>
 
             <Text style={fcStyles.completeHeadline}>{headline}</Text>

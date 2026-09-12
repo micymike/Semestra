@@ -18,6 +18,7 @@ import { Alert, Linking, Platform } from 'react-native';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
 
+
 // Manual token generation function
 async function generateTokenManually(): Promise<void> {
   console.log('Manually generating push token...');
@@ -52,7 +53,7 @@ async function generateTokenManually(): Promise<void> {
 async function forceNotificationPermissionInline(): Promise<void> {
   console.log('Forcing notification permission check...');
   
-  if (!Device.isDevice) {
+  if (!Device.isDevice && Platform.OS !== 'windows') {
     Alert.alert('Device Check', 'Push notifications only work on physical devices, not simulators.');
     return;
   }
@@ -183,6 +184,8 @@ interface AuthContextType {
   isEnrolled: boolean;
   refreshSession: () => Promise<boolean>;
   signOut: () => Promise<void>;
+  signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  signUp: (email: string, password: string, fullName?: string) => Promise<{ success: boolean; error?: string }>;
   signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
   requestNotificationPermission: () => Promise<boolean>;
   forceNotificationPermissionInline: () => Promise<void>;
@@ -193,6 +196,7 @@ interface AuthContextType {
   viewingPeriodId: string | null;
   setViewingPeriodId: (id: string | null) => void;
   needsAcademicSetup: boolean;
+
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -202,6 +206,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [isEnrolled, setIsEnrolled] = useState(false);
+
 
   const mountedRef = useRef(true);
   const processingOAuthRef = useRef(false);
@@ -360,10 +365,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 .eq('user_id', sessionUser.id)
             ]);
             
-            // User is enrolled if they created any class OR are in any class
+            // Users can use the app without class linkage; class membership only unlocks class-management features.
             const hasClasses = classCheck.data && classCheck.data.length > 0;
             const hasClassEnrollments = classEnrollmentCheck.data && classEnrollmentCheck.data.length > 0;
-            const isEnrolled = hasClasses || hasClassEnrollments;
+            const isEnrolled = true;
 
             console.log('Background tasks - enrollment result:', { 
               userId: sessionUser.id, 
@@ -585,6 +590,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!insertError) {
           insertSuccess = true;
           console.log('[Auth] User created successfully during signup:', data.user.email);
+
+
         } else {
           insertAttempts++;
           console.error(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
@@ -700,10 +707,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             .eq('created_by', user.id)
         ]);
         
-        // User is enrolled if they have class enrollments OR created classes (for class reps)
+        // Treat authenticated users as active app users even without a class assignment.
         const hasClassEnrollments = classEnrollmentResult.data && classEnrollmentResult.data.length > 0;
         const hasCreatedClasses = classResult.data && classResult.data.length > 0;
-        const isEnrolled = hasClassEnrollments || hasCreatedClasses;
+        const isEnrolled = true;
 
         console.log('refreshUser - enrollment result:', { 
           userId: user.id, 
@@ -723,10 +730,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  // Initialize auth state and listen for auth changes
+
+
+    // Initialize auth state and listen for auth changes
   useEffect(() => {
     mountedRef.current = true;
-
     // Subscribe to auth state changes - this handles ALL auth state including initialization
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
@@ -766,6 +774,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(loadingTimeout);
     };
   }, [handleAuthChange, loading]);
+
+
 
   // Handle deep links
   useEffect(() => {

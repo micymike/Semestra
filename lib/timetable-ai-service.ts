@@ -1,0 +1,166 @@
+import { simpleFreeAI } from "./simple-free-ai";
+
+export interface ExtractedUnit {
+  code: string;
+  name: string;
+  confidence: "high" | "medium" | "low";
+  raw?: string; // original text if confidence is low
+}
+
+interface TimetableExtractionResult {
+  units: ExtractedUnit[];
+  rawResponse: string;
+  error?: string;
+}
+
+const EXTRACTION_PROMPT = `Analyze this university timetable image. Extract ALL units/modules/courses shown.
+
+For each unit, return:
+- code: the unit code exactly as shown (e.g., "MTH 301", "CSC 111", "PHY 201")
+- name: the full unit/module name exactly as shown
+- confidence: "high" if you're certain, "medium" if mostly sure, "low" if guessing
+
+IMPORTANT RULES:
+1. Return ONLY a valid JSON array, no other text
+2. If a unit has no code visible, use the name as code and mark confidence as "low"
+3. If you can't read something clearly, make your best guess and mark as "low"
+4. Do NOT include time slots, days, or room numbers — only unit code and name
+5. Remove any duplicates
+
+Example output:
+[
+  {"code": "MTH 301", "name": "Abstract Algebra", "confidence": "high"},
+  {"code": "CSC 111", "name": "Introduction to Programming", "confidence": "high"},
+  {"code": "PHY 201", "name": "Classical Mechanics", "confidence": "medium"}
+]`;
+
+/**
+ * Extract units from a timetable image using AI vision
+ */
+export async function extractUnitsFromTimetable(
+  imageBase64: string,
+  imageMimeType: string = "image/jpeg"
+): Promise<TimetableExtractionResult> {
+  try {
+    const sizeKb = (imageBase64.length / 1024).toFixed(0);
+    console.log(
+      `[TimetableAI] Sending image for extraction... mime=${imageMimeType} base64=${sizeKb}KB startsWithDataUrl=${imageBase64.startsWith(
+        "data:"
+      )}`
+    );
+
+    const response = await simpleFreeAI.visionCompletion(
+      EXTRACTION_PROMPT,
+      imageBase64,
+      imageMimeType,
+      "You are a precise academic data extractor. Return only valid JSON.",
+      {
+        temperature: 0.1, // Low temperature for accuracy
+        maxTokens: 2000,
+      }
+    );
+
+    const text: string =
+      response?.choices?.[0]?.message?.content?.trim() ?? "";
+
+    if (!text) {
+      return {
+        units: [],
+        rawResponse: "",
+        error: "AI returned empty response. Try a clearer image.",
+      };
+    }
+
+    console.log("[TimetableAI] Raw response:", text);
+
+    // Parse the JSON response
+    const units = parseExtractionResponse(text);
+
+    return {
+      units,
+      rawResponse: text,
+    };
+  } catch (error: any) {
+    console.error("[TimetableAI] Extraction error:", error);
+    const raw: string = error?.rawBody || "";
+    const message = error?.message || "Failed to analyze timetable image.";
+    // Attach the raw backend body so the screen can show exactly what came back
+    const err: any = new Error(raw ? `${message} — ${raw.slice(0, 600)}` : message);
+    err.rawBody = raw;
+    return {
+      units: [],
+      rawResponse: "",
+      error: err.message,
+    };
+  }
+}
+
+/**
+ * Parse the AI response into structured units
+ */
+function parseExtractionResponse(text: string): ExtractedUnit[] {
+  try {
+    // Try to extract JSON from the response (might be wrapped in markdown)
+    let jsonStr = text;
+
+    // Remove markdown code blocks if present
+    const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (jsonMatch) {
+      jsonStr = jsonMatch[1].trim();
+    }
+
+    // Try to find a JSON array in the text
+    const arrayMatch = jsonStr.match(/\[[\s\S]*\]/);
+    if (arrayMatch) {
+      jsonStr = arrayMatch[0];
+    }
+
+    const parsed = JSON.parse(jsonStr);
+
+    if (!Array.isArray(parsed)) {
+      console.warn("[TimetableAI] Response is not an array:", typeof parsed);
+      return [];
+    }
+
+    // Validate and clean each unit
+    return parsed
+      .filter((item: any) => item && (item.code || item.name))
+      .map((item: any) => ({
+        code: String(item.code || "").trim().toUpperCase(),
+        name: String(item.name || "").trim(),
+        confidence: validateConfidence(item.confidence),
+        raw: item.raw || undefined,
+      }))
+      .filter((unit: ExtractedUnit) => unit.code || unit.name);
+  } catch (error) {
+    console.error("[TimetableAI] JSON parse error:", error);
+
+    // Fallback: try to extract unit codes and names from plain text
+    return extractFromPlainText(text);
+  }
+}
+
+function validateConfidence(conf: string): "high" | "medium" | "low" {
+  if (conf === "high" || conf === "medium" || conf === "low") return conf;
+  return "medium";
+}
+
+/**
+ * Fallback: extract units from plain text if JSON parsing fails
+ */
+function extractFromPlainText(text: string): ExtractedUnit[] {
+  const units: ExtractedUnit[] = [];
+  // Match patterns like "MTH 301 - Abstract Algebra" or "CSC111 Introduction to Programming"
+  const lineRegex = /([A-Z]{2,4}\s*\d{3})\s*[-–—]?\s*(.+?)(?:\n|$)/gi;
+  let match;
+
+  while ((match = lineRegex.exec(text)) !== null) {
+    units.push({
+      code: match[1].trim().toUpperCase(),
+      name: match[2].trim(),
+      confidence: "medium",
+    });
+  }
+
+  return units;
+}
