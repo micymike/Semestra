@@ -75,6 +75,5 @@ database/migrations/fix-exams-rls-policy.sql
 lib/exam-prep-service.ts
 windows
 backfill_partnerships.cjs
-
 .pnpm-store
 google-services.json
