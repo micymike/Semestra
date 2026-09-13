@@ -100,22 +100,24 @@ export async function extractUnitsFromTimetable(
  */
 function parseExtractionResponse(text: string): ExtractedUnit[] {
   try {
-    // Try to extract JSON from the response (might be wrapped in markdown)
-    let jsonStr = text;
+    // Strip markdown code fences
+    let jsonStr = text
+      .replace(/```json\s*/gi, "")
+      .replace(/```\s*/g, "")
+      .trim();
 
-    // Remove markdown code blocks if present
-    const jsonMatch = text.match(/```(?:json)?\s*([\s\S]*?)```/);
-    if (jsonMatch) {
-      jsonStr = jsonMatch[1].trim();
+    // Extract JSON array using bracket-depth counting
+    const arrayStr = extractJsonArray(jsonStr);
+    if (arrayStr) {
+      jsonStr = arrayStr;
     }
 
-    // Try to find a JSON array in the text
-    const arrayMatch = jsonStr.match(/\[[\s\S]*\]/);
-    if (arrayMatch) {
-      jsonStr = arrayMatch[0];
-    }
+    // Sanitize common AI output issues
+    const sanitized = jsonStr
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "")
+      .replace(/,\s*([\]}])/g, "$1");
 
-    const parsed = JSON.parse(jsonStr);
+    const parsed = JSON.parse(sanitized);
 
     if (!Array.isArray(parsed)) {
       console.warn("[TimetableAI] Response is not an array:", typeof parsed);
@@ -138,6 +140,30 @@ function parseExtractionResponse(text: string): ExtractedUnit[] {
     // Fallback: try to extract unit codes and names from plain text
     return extractFromPlainText(text);
   }
+}
+
+/** Find the outermost JSON array using bracket-depth counting. */
+function extractJsonArray(text: string): string | null {
+  const start = text.indexOf("[");
+  if (start === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escape = false;
+
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (escape) { escape = false; continue; }
+    if (ch === "\\" && inString) { escape = true; continue; }
+    if (ch === '"') { inString = !inString; continue; }
+    if (inString) continue;
+    if (ch === "[") depth++;
+    else if (ch === "]") {
+      depth--;
+      if (depth === 0) return text.substring(start, i + 1);
+    }
+  }
+  return text.substring(start);
 }
 
 function validateConfidence(conf: string): "high" | "medium" | "low" {

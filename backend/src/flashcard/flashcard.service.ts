@@ -80,13 +80,27 @@ export class FlashcardService {
     numQuestions: number,
     context: string,
   ): Promise<{ front: string; back: string; difficulty: string }[]> {
-    try {
-      const response = await this.callAzure(prompt);
-      return this.parseCards(response, numQuestions);
-    } catch (error) {
-      this.logger.error(`Azure ${context} failed:`, error);
-      throw new Error('Failed to generate flashcards: Azure AI unavailable');
+    const MAX_RETRIES = 2;
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        const response = await this.callAzure(prompt);
+        return this.parseCards(response, numQuestions);
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error));
+        this.logger.warn(
+          `Azure ${context} attempt ${attempt + 1}/${MAX_RETRIES + 1} failed: ${lastError.message}`,
+        );
+        if (attempt < MAX_RETRIES) {
+          // Brief delay before retry
+          await new Promise((r) => setTimeout(r, 1000 * (attempt + 1)));
+        }
+      }
     }
+
+    this.logger.error(`Azure ${context} failed after ${MAX_RETRIES + 1} attempts:`, lastError);
+    throw new Error('Failed to generate flashcards after multiple attempts');
   }
 
   private buildExamReadyFlashcardPrompt(content: string, numQuestions: number): string {
@@ -212,10 +226,24 @@ ${safeText}`;
     aiResponse: string,
     numQuestions: number,
   ): { front: string; back: string; difficulty: string }[] {
-    const match = aiResponse.match(/\[[\s\S]*?\]/);
-    if (!match) throw new Error('AI response did not contain a valid JSON array');
+    // Strip markdown code fences the AI sometimes wraps around JSON
+    let cleaned = aiResponse
+      .replace(/```json\s*/gi, '')
+      .replace(/```\s*/g, '')
+      .trim();
 
-    const cards = JSON.parse(match[0]);
+    // Extract JSON array using bracket-depth counting (not regex)
+    const jsonStr = this.extractJsonArray(cleaned);
+    if (!jsonStr) {
+      throw new Error('AI response did not contain a valid JSON array');
+    }
+
+    // Fix common JSON issues from AI output
+    const sanitized = jsonStr
+      .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')  // control chars
+      .replace(/,\s*([\]}])/g, '$1');                     // trailing commas
+
+    const cards = JSON.parse(sanitized);
     if (!Array.isArray(cards) || cards.length === 0) {
       throw new Error('AI returned invalid cards array');
     }
@@ -234,6 +262,48 @@ ${safeText}`;
     }
 
     return normalized.slice(0, numQuestions);
+  }
+
+  /** Find the outermost JSON array in text using bracket-depth counting. */
+  private extractJsonArray(text: string): string | null {
+    const start = text.indexOf('[');
+    if (start === -1) return null;
+
+    let depth = 0;
+    let inString = false;
+    let escape = false;
+
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+
+      if (escape) {
+        escape = false;
+        continue;
+      }
+
+      if (ch === '\\' && inString) {
+        escape = true;
+        continue;
+      }
+
+      if (ch === '"') {
+        inString = !inString;
+        continue;
+      }
+
+      if (inString) continue;
+
+      if (ch === '[') depth++;
+      else if (ch === ']') {
+        depth--;
+        if (depth === 0) {
+          return text.substring(start, i + 1);
+        }
+      }
+    }
+
+    // Incomplete JSON (truncated response) — return what we have and try to parse
+    return text.substring(start);
   }
 
   private isExamUsefulCard(front: string, back: string): boolean {
@@ -260,7 +330,7 @@ ${safeText}`;
             { role: 'user', content: prompt },
           ],
           temperature: 0.4,
-          max_tokens: 4096,
+          max_tokens: 8192,
         },
         {
           headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
