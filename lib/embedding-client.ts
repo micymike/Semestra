@@ -5,6 +5,16 @@
 
 import { BACKEND_URL } from './api-config';
 import { fileExtractionService } from './file-extraction-service';
+import { supabase } from './supabase-client';
+
+async function authHeaders(): Promise<Record<string, string>> {
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  return {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  };
+}
 
 export interface EmbeddingRequest {
   text: string;
@@ -86,9 +96,7 @@ export class EmbeddingClient {
     try {
       const response = await fetch(`${BACKEND_URL}/embeddings/generate`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: await authHeaders(),
         body: JSON.stringify({
           text: request.text,
           provider: request.provider || 'huggingface',
@@ -124,9 +132,7 @@ export class EmbeddingClient {
     try {
       const response = await fetch(`${BACKEND_URL}/embeddings/generate-batch`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers: await authHeaders(),
         body: JSON.stringify({
           texts: request.texts,
           provider: request.provider || 'huggingface',

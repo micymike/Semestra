@@ -44,7 +44,51 @@ export class AiGatewayService {
       });
     }
 
+    // Text requests go to Groq first (cheaper/faster); Azure is the fallback.
+    // Vision must use Azure — Groq's text models can't take image_url parts.
+    const hasImages = messages.some((m) => containsImagePart(m.content));
+    if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
+      try {
+        return await this.callGroq(messages, input.options);
+      } catch (err: any) {
+        this.logger.warn(
+          `Groq call failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure`,
+        );
+      }
+    }
+
     return this.callAzure(messages, input.options);
+  }
+
+  private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {
+    const apiKey = this.config.get<string>('GROQ_API_KEY');
+    const model = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
+
+    const isGptOss = /^openai\/gpt-oss/i.test(model);
+    const body: Record<string, unknown> = {
+      model,
+      messages,
+      max_completion_tokens: Math.min(options?.maxTokens ?? 1000, 4096),
+    };
+    // gpt-oss are reasoning models: they reject a custom temperature and, by
+    // default, spend most of the token budget on hidden reasoning (slow, and it
+    // eats the free tier's TPM). Keep reasoning minimal.
+    if (isGptOss) {
+      body.reasoning_effort = 'low';
+    } else {
+      body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
+    }
+
+    const res = await axios.post('https://api.groq.com/openai/v1/chat/completions', body, {
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      timeout: 60000,
+    });
+
+    if (!res.data?.choices?.[0]?.message?.content) {
+      throw new InternalServerErrorException('Groq returned an empty response');
+    }
+
+    return res.data;
   }
 
   private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {

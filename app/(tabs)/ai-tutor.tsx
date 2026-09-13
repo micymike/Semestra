@@ -162,8 +162,13 @@ async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
-export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) {
+export default function AITutorScreen(props: AITutorScreenProps) {
   const { user } = useAuth();
+  const router = useRouter();
+  const params = useLocalSearchParams();
+  const unitName = (params.unitName as string) || props.unitName;
+  const unitId = (params.unitId as string) || props.unitId;
+
   const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -178,7 +183,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   const [extractionProgress, setExtractionProgress] = useState<string>("");
   const [inputFocused, setInputFocused] = useState(false);
   const [currentAIMode, setCurrentAIMode] = useState<AIMode>('normal');
-    const [availableTools, setAvailableTools] = useState<AITool[]>([]);
+  const [availableTools, setAvailableTools] = useState<AITool[]>([]);
   const [toolHistory, setToolHistory] = useState<ToolExecution[]>([]);
 
   // Flashcard state
@@ -187,8 +192,6 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const params = useLocalSearchParams();
   const isGuest = !user;
 
   // Handle selected tool from AI tools page
@@ -206,15 +209,22 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     }
   }, [params.selectedTool]);
 
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+
   // ── Keyboard ──────────────────────────────────────────────────────────────
   useEffect(() => {
     const show = Keyboard.addListener(
       Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      () => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100),
+      () => {
+        setIsKeyboardVisible(true);
+        setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+      },
     );
     const hide = Keyboard.addListener(
       Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => {},
+      () => {
+        setIsKeyboardVisible(false);
+      },
     );
     return () => { show.remove(); hide.remove(); };
   }, []);
@@ -710,7 +720,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         <KeyboardAvoidingView
           style={styles.kav}
           behavior="padding"
-          keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24}
+          keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
         >
           {/* Chat scroll */}
           <ScrollView
@@ -884,7 +894,18 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
           )}
 
           {/* ── Input bar ─────────────────────────────────────────────────── */}
-          <View style={[styles.inputBar, { paddingBottom: insets.bottom > 0 ? insets.bottom : 16 }]}>
+          <View
+            style={[
+              styles.inputBar,
+              {
+                paddingBottom: isKeyboardVisible
+                  ? 8
+                  : insets.bottom > 0
+                  ? insets.bottom
+                  : 14,
+              },
+            ]}
+          >
             <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
               <TextInput
                 ref={inputRef}
@@ -897,7 +918,10 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
                 placeholderTextColor="#2a3744"
                 value={input}
                 onChangeText={text => { setInput(text); updateSuggestions(text); }}
-                onFocus={() => setInputFocused(true)}
+                onFocus={() => {
+                  setInputFocused(true);
+                  setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
+                }}
                 onBlur={() => setInputFocused(false)}
                 multiline
                 maxLength={1000}

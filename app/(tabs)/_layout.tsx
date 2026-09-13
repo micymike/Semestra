@@ -1,7 +1,6 @@
 import { OfflineModal } from '@/components/offline-modal';
 import { AdBanner } from '@/components/ads/ad-banner';
 import { AITutorFab } from '@/components/ai/ai-tutor-fab';
-import { AITutorModal } from '@/components/ai/ai-tutor-modal';
 import { WhatsNewTour } from '@/components/ui/whats-new-tour';
 import { useAuth } from '@/contexts/auth-context';
 import { checkConnectivity, useNetwork } from '@/contexts/network-context';
@@ -183,6 +182,10 @@ function TabBar({ state, navigation }: any) {
     navigation.navigate(route.name);
   };
 
+  if (activeRouteName === 'ai-tutor') {
+    return null;
+  }
+
   return (
     <View style={[styles.wrapper, { paddingBottom: insets.bottom || 20 }]}>
 
@@ -237,7 +240,6 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const [showOffline, setShowOffline] = useState(false);
-  const [showAITutor, setShowAITutor] = useState(false);
 
   useEffect(() => {
     if (!loading && !user && !isConnected) {
@@ -310,19 +312,12 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       <AdBanner />
       {children}
       <WhatsNewTour />
-      {!pathname.includes("unit-dashboard") && (
-        <>
-          <AITutorFab
-            isVisible
-            onPress={() => setShowAITutor(true)}
-            bottom={96}
-          />
-          <AITutorModal
-            isVisible={showAITutor}
-            onClose={() => setShowAITutor(false)}
-            unitName={user ? "Semestra" : "Guest Preview"}
-          />
-        </>
+      {!pathname.includes("unit-dashboard") && !pathname.includes("ai-tutor") && (
+        <AITutorFab
+          isVisible
+          onPress={() => router.push('/(tabs)/ai-tutor')}
+          bottom={96}
+        />
       )}
     </SafeAreaView>
   );
@@ -345,7 +340,7 @@ export default function TabLayout() {
         <Tabs.Screen name="index" />
         <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
         <Tabs.Screen name="ai-tools" />
-        <Tabs.Screen name="ai-tutor" options={{ href: null }} />
+        <Tabs.Screen name="ai-tutor" options={{ href: null, tabBarStyle: { display: 'none' } }} />
         <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
       </Tabs>
     </AuthGuard>
