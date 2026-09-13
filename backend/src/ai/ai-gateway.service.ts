@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { Observable, Observer } from 'rxjs';
 import { selectStudyDenseContent } from '../common/study-content';
 
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: unknown };
@@ -58,6 +59,141 @@ export class AiGatewayService {
     }
 
     return this.callAzure(messages, input.options);
+  }
+
+  /**
+   * Streaming essay generation — returns an Observable that emits SSE-style
+   * chunks as the model generates text. Falls back to non-streaming if the
+   * provider doesn't support streaming.
+   */
+  completeEssay(input: {
+    userId: string;
+    messages: AiMessage[];
+    options?: { temperature?: number; maxTokens?: number };
+  }): Observable<{ data: string; done: boolean }> {
+    if (!input.messages?.length) throw new BadRequestException('AI messages are required');
+
+    return new Observable((observer: Observer<{ data: string; done: boolean }>) => {
+      void (async () => {
+        try {
+          const hasImages = input.messages.some((m) => containsImagePart(m.content));
+
+        // Try streaming with Groq first (supports streaming natively)
+        if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
+          try {
+            await this.streamGroq(input.messages, input.options, observer);
+            return;
+          } catch (err: any) {
+            this.logger.warn(
+              `Groq streaming failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure`,
+            );
+          }
+        }
+
+        // Fallback: Azure non-streaming (we'll emit it as a single chunk)
+        const result = await this.callAzure(input.messages, input.options);
+        const content = result?.choices?.[0]?.message?.content ?? '';
+        observer.next({ data: content, done: true });
+        observer.complete();
+        } catch (err) {
+          observer.error(err);
+        }
+      })();
+    });
+  }
+
+  private async streamGroq(
+    messages: AiMessage[],
+    options: { temperature?: number; maxTokens?: number } | undefined,
+    observer: Observer<{ data: string; done: boolean }>,
+  ) {
+    const apiKey = this.config.get<string>('GROQ_API_KEY');
+    const model = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
+
+    const isGptOss = /^openai\/gpt-oss/i.test(model);
+    const body: Record<string, unknown> = {
+      model,
+      messages,
+      max_completion_tokens: Math.min(options?.maxTokens ?? 16000, 16000),
+      stream: true,
+    };
+    if (isGptOss) {
+      body.reasoning_effort = 'low';
+    } else {
+      body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.65, 2));
+    }
+
+    const response = await axios.post('https://api.groq.com/openai/v1/chat/completions', body, {
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      timeout: 180000, // 3 min for long essays
+      responseType: 'stream',
+    });
+
+    const stream = response.data;
+    let buffer = '';
+
+    return new Promise<void>((resolve, reject) => {
+      stream.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString();
+        // Process complete SSE lines
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+          const data = trimmed.slice(6);
+          if (data === '[DONE]') {
+            observer.next({ data: '', done: true });
+            observer.complete();
+            resolve();
+            return;
+          }
+          try {
+            const parsed = JSON.parse(data);
+            const delta = parsed.choices?.[0]?.delta?.content;
+            if (delta) {
+              observer.next({ data: delta, done: false });
+            }
+          } catch {
+            // Skip malformed JSON lines
+          }
+        }
+      });
+
+      stream.on('end', () => {
+        // Process any remaining buffer
+        if (buffer.trim()) {
+          const lines = buffer.split('\n');
+          for (const line of lines) {
+            const trimmed = line.trim();
+            if (!trimmed || !trimmed.startsWith('data: ')) continue;
+            const data = trimmed.slice(6);
+            if (data === '[DONE]') {
+              observer.next({ data: '', done: true });
+              observer.complete();
+              resolve();
+              return;
+            }
+            try {
+              const parsed = JSON.parse(data);
+              const delta = parsed.choices?.[0]?.delta?.content;
+              if (delta) {
+                observer.next({ data: delta, done: false });
+              }
+            } catch {}
+          }
+        }
+        observer.next({ data: '', done: true });
+        observer.complete();
+        resolve();
+      });
+
+      stream.on('error', (err: Error) => {
+        observer.error(err);
+        reject(err);
+      });
+    });
   }
 
   private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {

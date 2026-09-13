@@ -20,8 +20,16 @@ export class AiCompleteDto {
 
   @IsOptional()
   @IsString()
-  @IsIn(['quiz_generator', 'flashcards', 'ai_chat', 'ai_transcription'])
+  @IsIn(['quiz_generator', 'flashcards', 'ai_chat', 'ai_transcription', 'essay'])
   action?: string;
+
+  @IsOptional()
+  @IsObject()
+  essayOptions?: {
+    pages?: number;
+    topic?: string;
+    documentContext?: string;
+  };
 
   @IsOptional()
   @IsObject()

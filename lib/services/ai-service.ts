@@ -1,6 +1,6 @@
 // Import simple free AI providers
 import { stripMarkdown } from "../markdown-stripper";
-import { IntentType, simpleFreeAI, queryAI as visionQueryAI } from "../simple-free-ai";
+import { IntentType, simpleFreeAI, EssayOptions, EssayChunk, queryAI as visionQueryAI } from "../simple-free-ai";
 
 // ─── Intent classifier ────────────────────────────────────────────────────────
 type QueryIntent =
@@ -13,6 +13,7 @@ type QueryIntent =
   | "missed_content"
   | "exam_tips"
   | "vault_search"
+  | "essay"
   | "general";
 
 function classifyIntent(query: string): QueryIntent {
@@ -66,6 +67,12 @@ function classifyIntent(query: string): QueryIntent {
     return "exam_tips";
   if (/@\w/.test(q) || /\b(vault|my notes|my file|find in|search)\b/.test(q))
     return "vault_search";
+  if (
+    /\b(essay|write an essay|write me|composition|paper|academic writing|long form|dissertation|thesis)\b/.test(
+      q,
+    )
+  )
+    return "essay";
 
   return "general";
 }
@@ -116,6 +123,32 @@ function getIntentInstructions(intent: QueryIntent, context: any): string {
         return `Task: Answer about specific tagged notes. Focus on notes tagged with: ${taggedNotes.join(", ")}. Use retrieved document context first. Be precise about the tagged content. If tagged note not found, suggest uploading it.`;
       }
       return `Task: Answer about vault content. Use retrieved document context first. Be precise. If answer not in context, suggest uploading relevant file.`;
+
+    case "essay":
+      return `Task: Write a comprehensive, well-structured academic essay. The student has requested an essay of approximately ${context.essayPages || 5} pages.
+
+Essay Requirements:
+- Write in a natural, human academic tone. Vary sentence length and structure.
+- Use contractions occasionally (don't, can't, won't) to sound natural.
+- Include an engaging introduction with a clear thesis statement.
+- Develop each body paragraph with topic sentences, evidence, analysis, and transitions.
+- Use transitional phrases between paragraphs (However, Furthermore, In addition, Moreover, On the other hand, Consequently).
+- Include real-world examples, case studies, or scenarios where relevant.
+- Address counter-arguments or alternative perspectives where appropriate.
+- End with a strong conclusion that synthesizes key points and restates the thesis.
+- Target approximately ${context.essayPages ? context.essayPages * 400 : 2000} words.
+
+Formatting:
+- Use paragraph breaks (double newlines between paragraphs).
+- Number pages if the content allows.
+- Use clear section headings if the essay structure warrants them.
+- Do NOT use markdown formatting like **bold** or # headers.
+
+Style:
+- Sound like a thoughtful student wrote it, not a robot.
+- Show critical thinking and analytical depth.
+- Reference relevant concepts, theories, or frameworks naturally.
+- Maintain academic integrity - cite ideas where appropriate.`;
 
     default:
       return `Task: Answer helpfully and accurately. Use provided context where relevant. Keep responses concise but complete.`;
@@ -302,6 +335,7 @@ export async function queryAI(query: string, context: any, imageData?: string): 
     missed_content: 0.3,
     exam_tips: 0.5,
     vault_search: 0.2,
+    essay: 0.65,
     general: 0.6,
   };
   const maxTokensMap: Record<QueryIntent, number> = {
@@ -314,6 +348,7 @@ export async function queryAI(query: string, context: any, imageData?: string): 
     missed_content: 2500,
     exam_tips: 2500,
     vault_search: 2500,
+    essay: 16000,
     general: 2500,
   };
 
@@ -369,4 +404,104 @@ export async function quickAI(
     console.error("[AI Service] quickAI error:", error);
     return "";
   }
+}
+
+// ─── Essay streaming query ───────────────────────────────────────────────────
+export async function queryEssayStream(
+  query: string,
+  context: any,
+  pages: number,
+  onChunk: (chunk: EssayChunk) => void,
+): Promise<string> {
+  const safeContext = trimContext(context);
+
+  // Build essay-specific system prompt
+  const systemPrompt = buildEssaySystemPrompt(query, safeContext, pages);
+
+  const messages: any[] = [
+    { role: "system", content: systemPrompt },
+    ...(safeContext.conversationHistory || []).map((m: any) => ({
+      role: m.role === "user" ? "user" : "assistant",
+      content: m.content,
+    })),
+    { role: "user", content: query },
+  ];
+
+  console.log(
+    `[AI Service] Essay request | pages: ${pages} | est. tokens: ${messages.reduce((sum, m) => sum + estimateTokens(m.content), 0)}`
+  );
+
+  const fullText = await simpleFreeAI.essayStream(
+    messages,
+    { pages, temperature: 0.65 },
+    onChunk,
+  );
+
+  if (!fullText) {
+    throw new Error("Empty essay response from model");
+  }
+
+  return stripMarkdown(fullText.trim());
+}
+
+// ─── Build essay-specific system prompt ──────────────────────────────────────
+function buildEssaySystemPrompt(query: string, context: any, pages: number): string {
+  const intentInstructions = getIntentInstructions("essay", { ...context, essayPages: pages, query });
+
+  const now = new Date();
+  const dateStr = now.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+
+  let contextStr = `Unit: ${context.unitName || "General"} | Course: ${context.courseName || "N/A"} | Date: ${dateStr}`;
+
+  if (context.vaultContext) {
+    contextStr += `\n\nSource Material (use as evidence and examples):\n${context.vaultContext}`;
+  }
+
+  if (context.retrievedContext) {
+    contextStr += `\n\nDocument Context (reference in essay):\n${context.retrievedContext}`;
+  }
+
+  if (context.academicContext) {
+    contextStr += `\n\nStudent Academic Context:\n${JSON.stringify(context.academicContext)}`;
+  }
+
+  if (context.units && context.units.length > 0) {
+    contextStr += `\n\nStudent Units:\n${context.units
+      .slice(0, 20)
+      .map((unit: any, i: number) => `${i + 1}. ${unit.code ? `${unit.code} - ` : ""}${unit.name}`)
+      .join("\n")}`;
+  }
+
+  if (context.customInstructions) {
+    contextStr += `\n\nCustom Instructions:\n${context.customInstructions}`;
+  }
+
+  return `You are Semestra AI, an expert academic essay writer and tutor.
+
+Identity: You write high-quality, human-sounding academic essays that demonstrate critical thinking, deep analysis, and genuine understanding of the topic.
+
+Tone: Academic but natural. Write like a thoughtful, well-read student who genuinely understands the material. NOT robotic, NOT formulaic.
+
+Critical Rules:
+- Write in natural, flowing prose with varied sentence structures.
+- Use contractions occasionally (don't, can't, it's, won't) to maintain natural tone.
+- Include topic sentences that clearly connect to the thesis.
+- Use evidence and examples to support every major claim.
+- Provide analysis, not just description.
+- Include transitions between paragraphs (However, Furthermore, Moreover, Consequently).
+- Address counter-arguments where appropriate.
+- Never use markdown formatting (no **bold**, no # headers).
+- Write continuous paragraphs with double newlines between them.
+- Target approximately ${pages * 400} words for ${pages} pages.
+
+${intentInstructions}
+
+Context:
+${contextStr}
+
+Write the essay now. Begin with the introduction and work through each section systematically.`;
 }

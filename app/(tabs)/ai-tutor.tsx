@@ -31,8 +31,9 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queryAI } from "../../lib/services/ai-service";
+import { queryAI, queryEssayStream } from "../../lib/services/ai-service";
 import { vaultAIContext } from "../../lib/vault-ai-context.service";
+import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface AITutorScreenProps {
@@ -112,7 +113,7 @@ function TypingDots() {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'agents' | 'human';
+type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -188,6 +189,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // Flashcard state
   const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
+
+  // Essay mode state
+  const [essayPages, setEssayPages] = useState(5);
+  const [showEssayModal, setShowEssayModal] = useState(false);
+  const [essayPageInput, setEssayPageInput] = useState('5');
+  const [isEssayStreaming, setIsEssayStreaming] = useState(false);
+  const [streamingEssayText, setStreamingEssayText] = useState('');
+  const [completedEssayText, setCompletedEssayText] = useState('');
+  const [completedEssayTopic, setCompletedEssayTopic] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
+  const [showModePicker, setShowModePicker] = useState(false);
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -334,6 +346,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setPendingFile(null);
     setInput("");
     setFlashcardSession(null);
+    setCompletedEssayText("");
+    setCompletedEssayTopic("");
+    setIsEssayStreaming(false);
+    setStreamingEssayText("");
+    setShowModePicker(false);
+    setCurrentAIMode("normal");
   };
 
   // ── Pick image ────────────────────────────────────────────────────────────
@@ -564,6 +582,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     if (!textContent && !hasImage) return;
     if (isLoading) return;
 
+    // If essay mode is active, show page count modal first
+    if (currentAIMode === 'essay' && !isEssayStreaming) {
+      setShowEssayModal(true);
+      setEssayPageInput(String(essayPages));
+      return;
+    }
+
     
     const userText = textContent || "Please analyze this image and describe what you see.";
     const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
@@ -583,69 +608,181 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         return;
       }
 
-      let extraContext: Record<string, any> = {};
-      const tutorContext = await buildAITutorContext(user.id, userText, unitId);
+      // Handle essay mode with streaming
+      if (currentAIMode === 'essay') {
+        setIsEssayStreaming(true);
+        setStreamingEssayText('');
 
-      const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
-      if (mentionedFiles.length > 0) {
-        const fileContents: string[] = [];
-        for (const file of mentionedFiles) {
-          try {
-            const { data: fileData } = await supabase.from("files")
-              .select("title, description, file_url, file_type, category").eq("id", file.id).single();
-            if (fileData) {
-              const processResult = await enhancedAIContext.processFileForAI(
-                file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
-              );
-              let fileContent = processResult.success && processResult.extractedText
-                ? processResult.extractedText
-                : await vaultAIContext.getEmbeddedContent(file.id);
-              let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
-              if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
-              else if (fileData.description) fc += `Description: ${fileData.description}\n`;
-              else fc += `Link: ${fileData.file_url || "N/A"}\n`;
-              fileContents.push(fc);
-            }
-          } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
+        let extraContext: Record<string, any> = {};
+        const tutorContext = await buildAITutorContext(user.id, userText, unitId);
+
+        // Handle @ mentions for document context
+        const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
+        if (mentionedFiles.length > 0) {
+          const fileContents: string[] = [];
+          for (const file of mentionedFiles) {
+            try {
+              const { data: fileData } = await supabase.from("files")
+                .select("title, description, file_url, file_type, category").eq("id", file.id).single();
+              if (fileData) {
+                const processResult = await enhancedAIContext.processFileForAI(
+                  file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
+                );
+                let fileContent = processResult.success && processResult.extractedText
+                  ? processResult.extractedText
+                  : await vaultAIContext.getEmbeddedContent(file.id);
+                let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
+                if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
+                else if (fileData.description) fc += `Description: ${fileData.description}\n`;
+                else fc += `Link: ${fileData.file_url || "N/A"}\n`;
+                fileContents.push(fc);
+              }
+            } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
+          }
+          if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
         }
-        if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
+
+        const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const context = {
+          currentUnit: unitId || "main_dashboard",
+          unitName: unitName || selectedCourse?.name || "Main Dashboard",
+          courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
+          searchScope: ["notifications", "notes", "pdfs", "assignments"],
+          conversationHistory,
+          vaultContext: tutorContext.vaultContext,
+          academicContext: tutorContext.academicContext,
+          units: tutorContext.units,
+          announcements: tutorContext.announcements,
+          notifications: tutorContext.notifications,
+          query: userText,
+          essayPages,
+          ...extraContext,
+        };
+
+        // Add a streaming message placeholder
+        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
+
+        // Stream the essay
+        let fullEssayText = '';
+        await queryEssayStream(userText, context, essayPages, (chunk) => {
+          if (!chunk.done && chunk.data) {
+            fullEssayText += chunk.data;
+            setStreamingEssayText(fullEssayText);
+            // Update the last message with streaming content
+            setMessages(prev => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText };
+              }
+              return updated;
+            });
+          }
+        });
+
+        setIsEssayStreaming(false);
+        setStreamingEssayText('');
+        setCompletedEssayText(fullEssayText);
+        setCompletedEssayTopic(userText);
+      } else {
+        // Normal (non-essay) flow
+        let extraContext: Record<string, any> = {};
+        const tutorContext = await buildAITutorContext(user.id, userText, unitId);
+
+        const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
+        if (mentionedFiles.length > 0) {
+          const fileContents: string[] = [];
+          for (const file of mentionedFiles) {
+            try {
+              const { data: fileData } = await supabase.from("files")
+                .select("title, description, file_url, file_type, category").eq("id", file.id).single();
+              if (fileData) {
+                const processResult = await enhancedAIContext.processFileForAI(
+                  file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
+                );
+                let fileContent = processResult.success && processResult.extractedText
+                  ? processResult.extractedText
+                  : await vaultAIContext.getEmbeddedContent(file.id);
+                let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
+                if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
+                else if (fileData.description) fc += `Description: ${fileData.description}\n`;
+                else fc += `Link: ${fileData.file_url || "N/A"}\n`;
+                fileContents.push(fc);
+              }
+            } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
+          }
+          if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
+        }
+
+        const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const context = {
+          currentUnit: unitId || "main_dashboard",
+          unitName: unitName || selectedCourse?.name || "Main Dashboard",
+          courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
+          searchScope: ["notifications", "notes", "pdfs", "assignments"],
+          conversationHistory,
+          vaultContext: tutorContext.vaultContext,
+          academicContext: tutorContext.academicContext,
+          units: tutorContext.units,
+          announcements: tutorContext.announcements,
+          notifications: tutorContext.notifications,
+          query: userText,
+          ...extraContext,
+        };
+
+        let imageData: string | undefined;
+        if (imageSnapshot) {
+          try { imageData = await uriToBase64DataUrl(imageSnapshot.uri, imageSnapshot.mimeType); }
+          catch (e) { console.error("[AITutor] Base64 conversion failed:", e); }
+        }
+
+        const aiResponse = await queryAI(userText, context, imageData);
+        setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date() }]);
       }
-
-      const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
-      const context = {
-        currentUnit: unitId || "main_dashboard",
-        unitName: unitName || selectedCourse?.name || "Main Dashboard",
-        courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
-        searchScope: ["notifications", "notes", "pdfs", "assignments"],
-        conversationHistory,
-        vaultContext: tutorContext.vaultContext,
-        academicContext: tutorContext.academicContext,
-        units: tutorContext.units,
-        announcements: tutorContext.announcements,
-        notifications: tutorContext.notifications,
-        query: userText,
-        ...extraContext,
-      };
-
-      let imageData: string | undefined;
-      if (imageSnapshot) {
-        try { imageData = await uriToBase64DataUrl(imageSnapshot.uri, imageSnapshot.mimeType); }
-        catch (e) { console.error("[AITutor] Base64 conversion failed:", e); }
-      }
-
-      const aiResponse = await queryAI(userText, context, imageData);
-      setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date() }]);
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
       setMessages(prev => [...prev, { role: "ai", content: "Sorry, I encountered an error. Please try again.", timestamp: new Date() }]);
     } finally {
       setIsLoading(false);
+      setIsEssayStreaming(false);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
     }
   };
 
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
+
+  // ── Confirm Essay Page Count ───────────────────────────────────────────────
+  const confirmEssay = () => {
+    const parsed = parseInt(essayPageInput, 10);
+    if (isNaN(parsed) || parsed < 1 || parsed > 12) {
+      Alert.alert('Invalid Pages', 'Please enter a number between 1 and 12.');
+      return;
+    }
+    setEssayPages(parsed);
+    setShowEssayModal(false);
+    // Now send the message
+    setTimeout(() => sendMessage(), 100);
+  };
+
+  // ── Export Essay ──────────────────────────────────────────────────────────
+  const handleExportEssay = async (format: 'pdf' | 'docx') => {
+    if (!completedEssayText) return;
+    setIsExporting(true);
+    try {
+      const title = completedEssayTopic || 'Semestra Essay';
+      if (format === 'pdf') {
+        await exportEssayPdf(title, completedEssayText, essayPages);
+      } else {
+        await exportEssayDocx(title, completedEssayText, essayPages);
+      }
+    } catch (error) {
+      console.error('[AITutor] Export failed:', error);
+      Alert.alert('Export Failed', 'Could not export the essay. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -660,6 +797,93 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           />
         </Modal>
       )}
+
+      {/* Essay Page Count Modal */}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={showEssayModal}
+        onRequestClose={() => setShowEssayModal(false)}
+      >
+        <View style={essayModalStyles.overlay}>
+          <View style={essayModalStyles.modal}>
+            <View style={essayModalStyles.header}>
+              <Text style={essayModalStyles.title}>Essay Length</Text>
+              <Text style={essayModalStyles.subtitle}>How many pages do you need?</Text>
+            </View>
+
+            <View style={essayModalStyles.inputRow}>
+              <TouchableOpacity
+                style={[essayModalStyles.pageBtn, parseInt(essayPageInput) <= 1 && essayModalStyles.pageBtnDisabled]}
+                onPress={() => {
+                  const v = Math.max(1, parseInt(essayPageInput || '5', 10) - 1);
+                  setEssayPageInput(String(v));
+                }}
+              >
+                <Text style={essayModalStyles.pageBtnText}>-</Text>
+              </TouchableOpacity>
+              <TextInput
+                style={essayModalStyles.input}
+                value={essayPageInput}
+                onChangeText={setEssayPageInput}
+                keyboardType="numeric"
+                maxLength={2}
+                selectTextOnFocus
+              />
+              <TouchableOpacity
+                style={[essayModalStyles.pageBtn, parseInt(essayPageInput) >= 12 && essayModalStyles.pageBtnDisabled]}
+                onPress={() => {
+                  const v = Math.min(12, parseInt(essayPageInput || '5', 10) + 1);
+                  setEssayPageInput(String(v));
+                }}
+              >
+                <Text style={essayModalStyles.pageBtnText}>+</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={essayModalStyles.hint}>
+              ~{parseInt(essayPageInput || '5', 10) * 400} words estimated
+            </Text>
+
+            <View style={essayModalStyles.presets}>
+              {[1, 2, 3, 5, 8, 10, 12].map((p) => (
+                <TouchableOpacity
+                  key={p}
+                  style={[
+                    essayModalStyles.presetBtn,
+                    parseInt(essayPageInput) === p && essayModalStyles.presetBtnActive,
+                  ]}
+                  onPress={() => setEssayPageInput(String(p))}
+                >
+                  <Text
+                    style={[
+                      essayModalStyles.presetText,
+                      parseInt(essayPageInput) === p && essayModalStyles.presetTextActive,
+                    ]}
+                  >
+                    {p}p
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={essayModalStyles.actions}>
+              <TouchableOpacity
+                style={essayModalStyles.cancelBtn}
+                onPress={() => setShowEssayModal(false)}
+              >
+                <Text style={essayModalStyles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={essayModalStyles.confirmBtn}
+                onPress={confirmEssay}
+              >
+                <Text style={essayModalStyles.confirmText}>Generate Essay</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
 
       <LinearGradient colors={["#000000", "#030a05"]} style={styles.gradient}>
 
@@ -774,7 +998,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </View>
             ))}
 
-            {isLoading && (
+            {isLoading && !isEssayStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
@@ -784,6 +1008,58 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   <View style={styles.msgContent}>
                     <TypingDots />
                   </View>
+                </View>
+              </View>
+            )}
+
+            {/* Essay streaming progress */}
+            {isEssayStreaming && (
+              <View style={[styles.msgRow, styles.msgRowAI]}>
+                <View style={styles.msgAvatar}>
+                  <IconSymbol name="sparkles" size={10} color="#10b981" />
+                </View>
+                <View style={[styles.msgCard, styles.msgCardAI]}>
+                  <View style={styles.msgAccent} />
+                  <View style={styles.msgContent}>
+                    <View style={essayStreamStyles.progressRow}>
+                      <View style={essayStreamStyles.progressDot} />
+                      <Text style={essayStreamStyles.progressText}>
+                        Writing essay ({essayPages} pages)...
+                      </Text>
+                    </View>
+                    <Text style={essayStreamStyles.wordCount}>
+                      {streamingEssayText ? `~${Math.round(streamingEssayText.split(/\s+/).length)} words` : 'Starting...'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {/* Download bar after essay completes */}
+            {!isLoading && !isEssayStreaming && completedEssayText && (
+              <View style={essayStreamStyles.downloadBar}>
+                <Text style={essayStreamStyles.downloadLabel}>Essay ready</Text>
+                <View style={essayStreamStyles.downloadBtns}>
+                  <TouchableOpacity
+                    style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
+                    onPress={() => handleExportEssay('pdf')}
+                    disabled={isExporting}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={essayStreamStyles.downloadBtnText}>
+                      {isExporting ? '...' : 'PDF'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
+                    onPress={() => handleExportEssay('docx')}
+                    disabled={isExporting}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={essayStreamStyles.downloadBtnText}>
+                      {isExporting ? '...' : 'DOC'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             )}
@@ -950,25 +1226,79 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             <View style={styles.inputFooter}>
               <Text style={styles.inputHint}>@ to mention a file</Text>
               <TouchableOpacity
-                onPress={() => router.push('/(tabs)/ai-tools')}
+                onPress={() => setShowModePicker(!showModePicker)}
                 style={styles.modeBtn}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
-                <Text style={styles.modeBtnEmoji}>
-                  {currentAIMode === 'normal' ? '✨' : 
-                   currentAIMode === 'thinking' ? '🧠' :
-                   currentAIMode === 'agents' ? '🤖' : '👤'}
-                </Text>
+                <IconSymbol
+                  name={
+                    currentAIMode === 'thinking' ? 'brain.head.profile' :
+                    currentAIMode === 'agents' ? 'person.3.fill' :
+                    currentAIMode === 'human' ? 'person.fill' :
+                    currentAIMode === 'essay' ? 'doc.text.fill' :
+                    'sparkles'
+                  }
+                  size={12}
+                  color={currentAIMode !== 'normal' ? '#ffffff' : '#10b981'}
+                />
                 <Text style={[
                   styles.modeBtnText,
                   currentAIMode !== 'normal' && styles.modeBtnTextActive
                 ]}>
-                  {currentAIMode === 'normal' ? 'Tools' : 
+                  {currentAIMode === 'normal' ? 'Mode' : 
                    currentAIMode === 'thinking' ? 'Deep' :
-                   currentAIMode === 'agents' ? 'Agents' : 'Human'}
+                   currentAIMode === 'agents' ? 'Agents' :
+                   currentAIMode === 'essay' ? 'Essay' : 'Human'}
                 </Text>
               </TouchableOpacity>
             </View>
+
+            {/* Mode Picker Overlay */}
+            {showModePicker && (
+              <View style={modePickerStyles.overlay}>
+                <TouchableOpacity
+                  style={modePickerStyles.backdrop}
+                  activeOpacity={1}
+                  onPress={() => setShowModePicker(false)}
+                />
+                <View style={modePickerStyles.picker}>
+                  {([
+                    { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
+                    { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
+                    { key: 'agents' as AIMode, label: 'Multi-Agent', desc: 'Professional reports' },
+                    { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' },
+                    { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' },
+                  ]).map((mode) => (
+                    <TouchableOpacity
+                      key={mode.key}
+                      style={[
+                        modePickerStyles.option,
+                        currentAIMode === mode.key && modePickerStyles.optionActive,
+                      ]}
+                      onPress={() => {
+                        setCurrentAIMode(mode.key);
+                        setShowModePicker(false);
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <View style={[
+                        modePickerStyles.optionRadio,
+                        currentAIMode === mode.key && modePickerStyles.optionRadioActive,
+                      ]}>
+                        {currentAIMode === mode.key && <View style={modePickerStyles.optionRadioDot} />}
+                      </View>
+                      <View style={modePickerStyles.optionTextWrap}>
+                        <Text style={[
+                          modePickerStyles.optionLabel,
+                          currentAIMode === mode.key && modePickerStyles.optionLabelActive,
+                        ]}>{mode.label}</Text>
+                        <Text style={modePickerStyles.optionDesc}>{mode.desc}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
           </View>
         </KeyboardAvoidingView>
       </LinearGradient>
@@ -1185,9 +1515,283 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
     borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
   },
-  modeBtnEmoji: { fontSize: 12 },
   modeBtnText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
   modeBtnTextActive: { color: "#ffffff" },
+});
+
+
+// ── Essay modal styles ──────────────────────────────────────────────────────
+const essayModalStyles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  modal: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#0a0a0a',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    padding: 24,
+    gap: 16,
+  },
+  header: {
+    gap: 4,
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#f9fafb',
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#6b7280',
+    fontWeight: '500',
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  pageBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageBtnDisabled: {
+    opacity: 0.3,
+  },
+  pageBtnText: {
+    fontSize: 20,
+    color: '#10b981',
+    fontWeight: '700',
+  },
+  input: {
+    width: 64,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#10b981',
+    textAlign: 'center',
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#10b981',
+  },
+  hint: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: '#4b5563',
+    fontWeight: '500',
+  },
+  presets: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  presetBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+  },
+  presetBtnActive: {
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderColor: 'rgba(16,185,129,0.4)',
+  },
+  presetText: {
+    fontSize: 12,
+    color: '#6b7280',
+    fontWeight: '600',
+  },
+  presetTextActive: {
+    color: '#10b981',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  cancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    alignItems: 'center',
+  },
+  cancelText: {
+    fontSize: 13,
+    color: '#6b7280',
+    fontWeight: '600',
+  },
+  confirmBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: '#10b981',
+    alignItems: 'center',
+  },
+  confirmText: {
+    fontSize: 13,
+    color: '#000000',
+    fontWeight: '700',
+  },
+});
+
+
+// ── Essay streaming + download bar styles ──────────────────────────────────
+const essayStreamStyles = StyleSheet.create({
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  progressDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#10b981',
+  },
+  progressText: {
+    fontSize: 12,
+    color: '#10b981',
+    fontWeight: '600',
+  },
+  wordCount: {
+    fontSize: 10,
+    color: '#4b5563',
+    fontWeight: '500',
+    marginTop: 4,
+  },
+  downloadBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: 14,
+    marginBottom: 8,
+    backgroundColor: '#080808',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  downloadLabel: {
+    fontSize: 12,
+    color: '#10b981',
+    fontWeight: '600',
+  },
+  downloadBtns: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  downloadBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+  },
+  downloadBtnDisabled: {
+    opacity: 0.4,
+  },
+  downloadBtnText: {
+    fontSize: 11,
+    color: '#10b981',
+    fontWeight: '700',
+  },
+});
+
+
+// ── Mode picker styles ─────────────────────────────────────────────────────
+const modePickerStyles = StyleSheet.create({
+  overlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    top: 0,
+    justifyContent: 'flex-end',
+    zIndex: 100,
+  },
+  backdrop: {
+    flex: 1,
+  },
+  picker: {
+    backgroundColor: '#0a0a0a',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: '#1a1a1a',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 28,
+    gap: 4,
+  },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  optionActive: {
+    backgroundColor: 'rgba(16,185,129,0.1)',
+  },
+  optionRadio: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#374151',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionRadioActive: {
+    borderColor: '#10b981',
+  },
+  optionRadioDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#10b981',
+  },
+  optionTextWrap: {
+    flex: 1,
+  },
+  optionLabel: {
+    fontSize: 14,
+    color: '#d1d5db',
+    fontWeight: '600',
+  },
+  optionLabelActive: {
+    color: '#10b981',
+  },
+  optionDesc: {
+    fontSize: 11,
+    color: '#4b5563',
+    fontWeight: '400',
+    marginTop: 1,
+  },
 });
 
 

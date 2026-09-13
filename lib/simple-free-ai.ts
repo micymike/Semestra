@@ -12,12 +12,24 @@ type IntentType =
   | "exam_tips"
   | "vault_search"
   | "vision"
+  | "essay"
   | "general";
 
 type CompletionOptions = {
   temperature?: number;
   maxTokens?: number;
   action?: "ai_chat" | "ai_transcription";
+};
+
+export type EssayOptions = {
+  pages?: number;
+  topic?: string;
+  documentContext?: string;
+};
+
+export type EssayChunk = {
+  data: string;
+  done: boolean;
 };
 
 const API_BASE = BACKEND_URL;
@@ -163,6 +175,98 @@ export class SimpleFreeAI {
     } catch {
       return [{ provider: "Semestra AI Gateway", status: "unhealthy" as const }];
     }
+  }
+
+  /**
+   * Stream essay generation via SSE. Calls the backend /ai/essay endpoint
+   * and yields chunks as they arrive.
+   */
+  async essayStream(
+    messages: Array<{ role: string; content: any }>,
+    options: { pages?: number; temperature?: number } = {},
+    onChunk: (chunk: EssayChunk) => void,
+  ): Promise<string> {
+    const token = await getAuthHeader();
+    const endpoint = `${API_BASE}/ai/essay`;
+
+    const body = JSON.stringify({
+      messages,
+      intent: "essay",
+      essayOptions: {
+        pages: options.pages ?? 5,
+      },
+      options: {
+        temperature: options.temperature ?? 0.65,
+        maxTokens: Math.min((options.pages ?? 5) * 2000, 16000),
+      },
+    });
+
+    console.log(
+      `[Essay Stream] → POST ${endpoint} | pages=${options.pages ?? 5} | body ${(body.length / 1024).toFixed(1)}KB`
+    );
+
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        Authorization: token,
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+      },
+      body,
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      throw new Error(`Essay stream failed: HTTP ${response.status} - ${text}`);
+    }
+
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("Response body is not readable");
+
+    const decoder = new TextDecoder();
+    let fullText = "";
+    let buffer = "";
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+
+        // Process SSE lines
+        const lines = buffer.split("\n");
+        buffer = lines.pop() || "";
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith("data: ")) continue;
+
+          const dataStr = trimmed.slice(6);
+          if (dataStr === "[DONE]") {
+            onChunk({ data: "", done: true });
+            return fullText;
+          }
+
+          try {
+            const parsed = JSON.parse(dataStr);
+            if (parsed.data && !parsed.done) {
+              fullText += parsed.data;
+              onChunk({ data: parsed.data, done: false });
+            } else if (parsed.done) {
+              onChunk({ data: "", done: true });
+              return fullText;
+            }
+          } catch {
+            // Skip malformed JSON
+          }
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+
+    return fullText;
   }
 }
 

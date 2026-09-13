@@ -72,6 +72,21 @@ export class AITutorTools {
       ],
       handler: this.handleHuman.bind(this)
     });
+
+    // /essay - Essay Writing Mode
+    this.tools.set('/essay', {
+      command: '/essay',
+      description: 'Write academic essays up to 12 pages',
+      icon: '📝',
+      label: 'Essay Writer',
+      category: 'generation',
+      examples: [
+        '/essay Write an essay on climate change',
+        '/essay Discuss the impact of AI on education',
+        '/essay Analyze the causes of World War I'
+      ],
+      handler: this.handleEssay.bind(this)
+    });
   }
 
   async handleThinking(prompt: string, context: any): Promise<string> {
@@ -184,6 +199,40 @@ export class AITutorTools {
     } catch (error) {
       return '❌ Error in human mode: ' + error.message;
     }
+  }
+
+  async handleEssay(prompt: string, context: any): Promise<string> {
+    const startTime = Date.now();
+    
+    try {
+      let result = '📝 **Essay Writing Mode Activated**\n\n';
+      result += '**Topic:** ' + this.extractEssayTopic(prompt) + '\n';
+      result += '**Mode:** Streaming (text appears as it writes)\n\n';
+      result += '---\n\n';
+
+      // The actual essay will be streamed from the queryAI function
+      // This tool just sets up the mode indicator
+      result += '*Essay generation started. Text will stream in real-time...*\n\n';
+      result += '**Instructions:**\n';
+      result += '- Write in natural academic tone\n';
+      result += '- Use varied sentence structures\n';
+      result += '- Include evidence and examples\n';
+      result += '- Provide critical analysis\n';
+
+      const duration = Date.now() - startTime;
+      this.logExecution('/essay', prompt, result, duration);
+      
+      return result;
+    } catch (error) {
+      return '❌ Error in essay mode: ' + error.message;
+    }
+  }
+
+  private extractEssayTopic(prompt: string): string {
+    // Remove the /essay command prefix
+    const cleaned = prompt.replace(/^\/essay\s*/i, '').trim();
+    if (cleaned.length > 0) return cleaned.substring(0, 100);
+    return 'General essay topic';
   }
 
   // Helper methods for /thinking
