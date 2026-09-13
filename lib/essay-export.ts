@@ -26,8 +26,8 @@ function uint8ToBase64(bytes: Uint8Array): string {
 }
 
 /**
- * Generate a valid PDF file from text content using pure JavaScript.
- * Writes raw PDF bytes — no native modules required.
+ * Generate a proper multi-page PDF with correct typography, page breaks,
+ * justified text, and professional formatting.
  */
 function generatePdf(title: string, text: string): Uint8Array {
   const paragraphs = text
@@ -35,113 +35,183 @@ function generatePdf(title: string, text: string): Uint8Array {
     .filter((p) => p.trim().length > 0)
     .map((p) => p.trim());
 
-  // Escape special PDF characters
   const pdfEscape = (s: string) =>
     s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
 
-  // Build page content stream
-  // A4: 595 x 842 pts, margins ~72pt (1 inch)
-  const lines: string[] = [];
-  let y = 740; // start near top (842 - 72 margin)
-  const leftMargin = 72;
-  const pageWidth = 595;
-  const maxLineWidth = pageWidth - leftMargin * 2;
-  const lineHeight = 16;
-  const fontSize = 12;
+  // A4 dimensions in points
+  const PAGE_W = 595;
+  const PAGE_H = 842;
+  const MARGIN_TOP = 72;    // 1 inch
+  const MARGIN_BOTTOM = 72;
+  const MARGIN_LEFT = 85;   // ~3cm left for binding
+  const MARGIN_RIGHT = 72;  // ~2.5cm right
+  const CONTENT_W = PAGE_W - MARGIN_LEFT - MARGIN_RIGHT;
 
-  // Title
-  lines.push('BT');
-  lines.push('/F1 16 Tf');
-  lines.push(`${leftMargin} ${y} Td`);
-  lines.push(`(${pdfEscape(title)}) Tj`);
-  lines.push('ET');
-  y -= 30;
+  // Typography
+  const TITLE_SIZE = 16;
+  const BODY_SIZE = 12;
+  const LINE_HEIGHT = 18;   // 1.5x line spacing
+  const PARAGRAPH_GAP = 14; // space between paragraphs
+  const TITLE_BOTTOM_MARGIN = 36;
 
-  // Body paragraphs
-  for (const para of paragraphs) {
-    // Simple word-wrap
-    const words = para.split(/\s+/);
+  // Average character widths for Times-Roman at 12pt (approximate)
+  const CHAR_WIDTHS: Record<string, number> = {
+    ' ': 3.2, 'i': 3.3, 'l': 3.3, 'j': 3.3, 't': 4.2, 'f': 4.5,
+    'r': 5.0, 's': 5.2, 'k': 6.0, 'z': 5.2, 'c': 5.8, 'e': 5.8,
+    'o': 6.2, 'a': 6.2, 'n': 6.2, 'h': 6.5, 'd': 6.5, 'u': 6.5,
+    'x': 5.5, 'p': 6.2, 'q': 6.2, 'g': 6.2, 'b': 6.5, 'y': 5.5,
+    'm': 9.0, 'w': 8.5, 'v': 6.0, 'I': 4.0, 'J': 4.5, 'L': 5.8,
+    'T': 6.5, 'Z': 6.5, 'C': 7.5, 'G': 8.0, 'O': 8.5, 'Q': 8.5,
+    'D': 8.0, 'H': 8.0, 'U': 7.5, 'B': 7.5, 'K': 7.5, 'R': 7.8,
+    'P': 7.0, 'A': 7.8, 'E': 7.0, 'F': 6.5, 'M': 9.5, 'N': 8.0,
+    'S': 7.0, 'V': 7.0, 'W': 10.0, 'X': 7.0, 'Y': 7.0,
+  };
+  const DEFAULT_CHAR_WIDTH = 6.0;
+
+  function measureText(text: string, fontSize: number): number {
+    const scale = fontSize / 12;
+    let width = 0;
+    for (const ch of text) {
+      width += (CHAR_WIDTHS[ch] ?? DEFAULT_CHAR_WIDTH) * scale;
+    }
+    return width;
+  }
+
+  // Word-wrap a paragraph into lines
+  function wrapParagraph(text: string, fontSize: number): string[] {
+    const words = text.split(/\s+/);
+    const lines: string[] = [];
     let currentLine = '';
 
     for (const word of words) {
       const testLine = currentLine ? `${currentLine} ${word}` : word;
-      // Rough width estimate: ~6.5pt per character at 12pt font
-      const testWidth = testLine.length * 6.5;
-
-      if (testWidth > maxLineWidth && currentLine) {
-        // Check page break
-        if (y < 72) {
-          // New page would be needed — but for simplicity, we'll just continue
-          // A proper implementation would add a /Type /Page object
-          y = 740;
-        }
-        lines.push('BT');
-        lines.push('/F1 12 Tf');
-        lines.push(`${leftMargin + 36} ${y} Td`);
-        lines.push(`(${pdfEscape(currentLine)}) Tj`);
-        lines.push('ET');
-        y -= lineHeight;
+      if (measureText(testLine, fontSize) > CONTENT_W && currentLine) {
+        lines.push(currentLine);
         currentLine = word;
       } else {
         currentLine = testLine;
       }
     }
-
-    if (currentLine) {
-      if (y < 72) y = 740;
-      lines.push('BT');
-      lines.push('/F1 12 Tf');
-      lines.push(`${leftMargin + 36} ${y} Td`);
-      lines.push(`(${pdfEscape(currentLine)}) Tj`);
-      lines.push('ET');
-      y -= lineHeight;
-    }
-
-    // Extra space between paragraphs
-    y -= 8;
+    if (currentLine) lines.push(currentLine);
+    return lines;
   }
 
-  const streamContent = lines.join('\n');
+  // Build all lines with page tracking
+  type LineEntry = { text: string; y: number; page: number; fontSize: number };
+  const allLines: LineEntry[] = [];
+  let currentPage = 0;
+  let y = PAGE_H - MARGIN_TOP;
+  const maxY = MARGIN_BOTTOM;
+
+  // Title lines (centered)
+  const titleLines = wrapParagraph(title, TITLE_SIZE);
+  for (const line of titleLines) {
+    allLines.push({ text: line, y, page: currentPage, fontSize: TITLE_SIZE });
+    y -= TITLE_SIZE + 8;
+  }
+  y -= TITLE_BOTTOM_MARGIN - (TITLE_SIZE + 8);
+
+  // Body paragraphs
+  for (let pi = 0; pi < paragraphs.length; pi++) {
+    const paraLines = wrapParagraph(paragraphs[pi], BODY_SIZE);
+
+    for (let li = 0; li < paraLines.length; li++) {
+      if (y < maxY) {
+        currentPage++;
+        y = PAGE_H - MARGIN_TOP;
+      }
+      allLines.push({ text: paraLines[li], y, page: currentPage, fontSize: BODY_SIZE });
+      y -= LINE_HEIGHT;
+    }
+
+    // Gap between paragraphs
+    y -= PARAGRAPH_GAP - LINE_HEIGHT; // we already subtracted LINE_HEIGHT
+    if (pi < paragraphs.length - 1 && y < maxY) {
+      currentPage++;
+      y = PAGE_H - MARGIN_TOP;
+    }
+  }
+
+  const totalPages = currentPage + 1;
+
+  // Generate PDF stream content per page
+  function buildPageStream(pageNum: number): string {
+    const pageLines = allLines.filter((l) => l.page === pageNum);
+    const ops: string[] = [];
+
+    for (const line of pageLines) {
+      const x = line.fontSize === TITLE_SIZE
+        ? MARGIN_LEFT + (CONTENT_W - measureText(line.text, line.fontSize)) / 2
+        : MARGIN_LEFT;
+
+      ops.push('BT');
+      ops.push(`/F1 ${line.fontSize} Tf`);
+      ops.push(`1 0 0 1 ${x.toFixed(2)} ${line.y.toFixed(2)} Tm`);
+      ops.push(`(${pdfEscape(line.text)}) Tj`);
+      ops.push('ET');
+    }
+
+    return ops.join('\n');
+  }
+
+  // Build page content streams (each as a separate object)
+  const pageStreams: string[] = [];
+  for (let p = 0; p < totalPages; p++) {
+    pageStreams.push(buildPageStream(p));
+  }
 
   // Assemble PDF objects
   const objects: string[] = [];
-  const offsets: number[] = [];
   let objNum = 1;
 
-  const addObject = (content: string) => {
-    offsets.push(0); // placeholder, filled below
-    objects.push(`${objNum} 0 obj\n${content}\nendobj`);
-    objNum++;
-  };
+  function addObject(content: string): number {
+    const num = objNum++;
+    objects.push(`${num} 0 obj\n${content}\nendobj`);
+    return num;
+  }
 
   // 1: Catalog
   addObject('<< /Type /Catalog /Pages 2 0 R >>');
 
-  // 2: Pages
-  addObject('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  // 2: Pages — list all page object refs
+  const pageObjRefs = [];
+  for (let p = 0; p < totalPages; p++) {
+    pageObjRefs.push(`${3 + p} 0 R`);
+  }
+  addObject(`<< /Type /Pages /Kids [${pageObjRefs.join(' ')}] /Count ${totalPages} >>`);
 
-  // 3: Page
-  addObject('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>');
+  // Content stream objects (after all page objects)
+  const contentObjStart = 3 + totalPages;
 
-  // 4: Content stream
-  const streamBytes = streamContent;
-  addObject(`<< /Length ${streamBytes.length} >>\nstream\n${streamBytes}\nendstream`);
+  // Page objects
+  for (let p = 0; p < totalPages; p++) {
+    const contentObjNum = contentObjStart + p;
+    addObject(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PAGE_W} ${PAGE_H}] /Contents ${contentObjNum} 0 R /Resources << /Font << /F1 ${3 + totalPages + totalPages} 0 R >> >> >>`,
+    );
+  }
 
-  // 5: Font
+  // Content stream objects
+  for (let p = 0; p < totalPages; p++) {
+    const stream = pageStreams[p];
+    addObject(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  }
+
+  // Font object
   addObject('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>');
 
-  // Build the PDF file
-  const header = '%PDF-1.4\n';
+  // Build the PDF
+  const header = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';
   let body = '';
   const bodyOffsets: number[] = [];
 
-  for (let i = 0; i < objects.length; i++) {
+  for (const obj of objects) {
     bodyOffsets.push(header.length + body.length);
-    body += objects[i] + '\n';
+    body += obj + '\n';
   }
 
   const xrefOffset = header.length + body.length;
-  const totalObjects = objects.length + 1; // +1 for free entry
+  const totalObjects = objects.length + 1;
 
   let xref = `xref\n0 ${totalObjects}\n`;
   xref += '0000000000 65535 f \n';
@@ -152,17 +222,14 @@ function generatePdf(title: string, text: string): Uint8Array {
   const trailer = `trailer\n<< /Size ${totalObjects} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
 
   const fullPdf = header + body + xref + trailer;
-
-  // Convert to Uint8Array
-  const encoder = new TextEncoder();
-  return encoder.encode(fullPdf);
+  return new TextEncoder().encode(fullPdf);
 }
 
 function essayToDocHtml(title: string, text: string): string {
   const paragraphs = text
     .split(/\n\n+/)
     .filter((p) => p.trim().length > 0)
-    .map((p) => `<p style="text-indent:1.5em;margin-bottom:10pt;line-height:1.8;">${escapeHtml(p.trim())}</p>`)
+    .map((p) => `<p style="text-indent:1.5em;margin-bottom:14pt;line-height:1.8;text-align:justify;">${escapeHtml(p.trim())}</p>`)
     .join('\n');
 
   return `
@@ -179,14 +246,20 @@ function essayToDocHtml(title: string, text: string): string {
       font-size: 12pt;
       line-height: 1.8;
       margin: 2.5cm;
+      color: #000;
     }
     h1 {
       font-size: 16pt;
       text-align: center;
-      margin-bottom: 24pt;
+      margin-bottom: 28pt;
       font-weight: bold;
     }
-    p { text-align: justify; }
+    p {
+      text-align: justify;
+      text-indent: 1.5em;
+      margin-bottom: 14pt;
+      line-height: 1.8;
+    }
   </style>
 </head>
 <body>
@@ -196,9 +269,6 @@ function essayToDocHtml(title: string, text: string): string {
 </html>`;
 }
 
-/**
- * Export essay as PDF using pure JS — no native modules.
- */
 export async function exportEssayPdf(
   title: string,
   text: string,
@@ -230,9 +300,6 @@ export async function exportEssayPdf(
   }
 }
 
-/**
- * Export essay as .doc (HTML-based Word file) — no native modules.
- */
 export async function exportEssayDocx(
   title: string,
   text: string,

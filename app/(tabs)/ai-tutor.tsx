@@ -200,6 +200,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [completedEssayTopic, setCompletedEssayTopic] = useState('');
   const [isExporting, setIsExporting] = useState(false);
   const [showModePicker, setShowModePicker] = useState(false);
+  const essayConfirmedRef = useRef(false);
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -352,6 +353,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setStreamingEssayText("");
     setShowModePicker(false);
     setCurrentAIMode("normal");
+    essayConfirmedRef.current = false;
   };
 
   // ── Pick image ────────────────────────────────────────────────────────────
@@ -582,12 +584,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     if (!textContent && !hasImage) return;
     if (isLoading) return;
 
-    // If essay mode is active, show page count modal first
-    if (currentAIMode === 'essay' && !isEssayStreaming) {
+    // If essay mode is active, show page count modal first (skip if already confirmed)
+    if (currentAIMode === 'essay' && !isEssayStreaming && !essayConfirmedRef.current) {
       setShowEssayModal(true);
       setEssayPageInput(String(essayPages));
       return;
     }
+    essayConfirmedRef.current = false;
 
     
     const userText = textContent || "Please analyze this image and describe what you see.";
@@ -761,6 +764,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
     setEssayPages(parsed);
     setShowEssayModal(false);
+    essayConfirmedRef.current = true;
     // Now send the message
     setTimeout(() => sendMessage(), 100);
   };

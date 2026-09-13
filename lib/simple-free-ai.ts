@@ -178,8 +178,8 @@ export class SimpleFreeAI {
   }
 
   /**
-   * Stream essay generation via SSE. Calls the backend /ai/essay endpoint
-   * and yields chunks as they arrive.
+   * Stream essay generation via SSE. Uses XMLHttpRequest for reliable
+   * streaming in React Native (fetch doesn't support ReadableStream on RN).
    */
   async essayStream(
     messages: Array<{ role: string; content: any }>,
@@ -205,39 +205,25 @@ export class SimpleFreeAI {
       `[Essay Stream] → POST ${endpoint} | pages=${options.pages ?? 5} | body ${(body.length / 1024).toFixed(1)}KB`
     );
 
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        Authorization: token,
-        "Content-Type": "application/json",
-        Accept: "text/event-stream",
-      },
-      body,
-    });
+    return new Promise<string>((resolve, reject) => {
+      let fullText = "";
+      let buffer = "";
 
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`Essay stream failed: HTTP ${response.status} - ${text}`);
-    }
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", endpoint, true);
+      xhr.setRequestHeader("Authorization", token);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.setRequestHeader("Accept", "text/event-stream");
+      xhr.timeout = 180000; // 3 min for long essays
 
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error("Response body is not readable");
+      xhr.onprogress = () => {
+        const raw = xhr.responseText || "";
+        // Only process new data
+        if (raw.length <= buffer.length) return;
+        const newData = raw.slice(buffer.length);
+        buffer = raw;
 
-    const decoder = new TextDecoder();
-    let fullText = "";
-    let buffer = "";
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-
-        // Process SSE lines
-        const lines = buffer.split("\n");
-        buffer = lines.pop() || "";
-
+        const lines = newData.split("\n");
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed || !trimmed.startsWith("data: ")) continue;
@@ -245,9 +231,9 @@ export class SimpleFreeAI {
           const dataStr = trimmed.slice(6);
           if (dataStr === "[DONE]") {
             onChunk({ data: "", done: true });
-            return fullText;
+            resolve(fullText);
+            return;
           }
-
           try {
             const parsed = JSON.parse(dataStr);
             if (parsed.data && !parsed.done) {
@@ -255,18 +241,35 @@ export class SimpleFreeAI {
               onChunk({ data: parsed.data, done: false });
             } else if (parsed.done) {
               onChunk({ data: "", done: true });
-              return fullText;
+              resolve(fullText);
+              return;
             }
           } catch {
             // Skip malformed JSON
           }
         }
-      }
-    } finally {
-      reader.releaseLock();
-    }
+      };
 
-    return fullText;
+      xhr.onload = () => {
+        // Process any remaining data
+        if (fullText) {
+          onChunk({ data: "", done: true });
+          resolve(fullText);
+        } else {
+          reject(new Error(`Essay stream failed: HTTP ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Essay stream network error"));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Essay stream timed out"));
+      };
+
+      xhr.send(body);
+    });
   }
 }
 
