@@ -127,6 +127,12 @@ function getIntentInstructions(intent: QueryIntent, context: any): string {
     case "essay":
       return `Task: Write a comprehensive, well-structured academic essay. The student has requested an essay of approximately ${context.essayPages || 5} pages.
 
+TITLE:
+- Generate a proper academic title for the essay. The title should be concise, specific, and reflect the essay's argument or focus.
+- NEVER repeat the student's prompt or question as the title.
+- Place the title on the first line, followed by two blank lines before the body begins.
+- Examples of good titles: "The Role of Artificial Intelligence in Transforming Modern Education", "Climate Change and Its Economic Implications for Sub-Saharan Africa"
+
 Essay Requirements:
 - Write in a natural, human academic tone. Vary sentence length and structure.
 - Use contractions occasionally (don't, can't, won't) to sound natural.
@@ -140,9 +146,9 @@ Essay Requirements:
 
 Formatting:
 - Use paragraph breaks (double newlines between paragraphs).
-- Number pages if the content allows.
 - Use clear section headings if the essay structure warrants them.
 - Do NOT use markdown formatting like **bold** or # headers.
+- Do NOT include page numbers, headers, or footers in the text.
 
 Style:
 - Sound like a thoughtful student wrote it, not a robot.
@@ -487,6 +493,8 @@ Identity: You write high-quality, human-sounding academic essays that demonstrat
 Tone: Academic but natural. Write like a thoughtful, well-read student who genuinely understands the material. NOT robotic, NOT formulaic.
 
 Critical Rules:
+- The FIRST thing you output must be a proper academic title on its own line, followed by two blank lines before the introduction.
+- NEVER repeat the student's prompt or question as the title.
 - Write in natural, flowing prose with varied sentence structures.
 - Use contractions occasionally (don't, can't, it's, won't) to maintain natural tone.
 - Include topic sentences that clearly connect to the thesis.

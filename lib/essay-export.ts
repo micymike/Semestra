@@ -269,13 +269,52 @@ function essayToDocHtml(title: string, text: string): string {
 </html>`;
 }
 
+/**
+ * Extract the title from essay text. The model outputs the title as the
+ * first line(s) before a blank line. Falls back to the passed-in title.
+ */
+function extractEssayTitle(text: string, fallback: string): string {
+  const lines = text.split('\n');
+  const titleLines: string[] = [];
+
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) break; // stop at first blank line
+    titleLines.push(trimmed);
+  }
+
+  const extracted = titleLines.join(' ').trim();
+  // Use extracted title if it looks like a real title (not too long, not a sentence fragment)
+  if (extracted.length > 3 && extracted.length < 120) {
+    return extracted;
+  }
+  return fallback;
+}
+
+/** Strip the title from essay body text so we don't duplicate it. */
+function stripEssayTitle(text: string): string {
+  const lines = text.split('\n');
+  let bodyStart = 0;
+
+  for (let i = 0; i < lines.length; i++) {
+    if (!lines[i].trim()) {
+      bodyStart = i + 1;
+      break;
+    }
+  }
+
+  return lines.slice(bodyStart).join('\n').trim();
+}
+
 export async function exportEssayPdf(
   title: string,
   text: string,
   _pages: number,
 ): Promise<string | null> {
   try {
-    const pdfBytes = generatePdf(title, text);
+    const essayTitle = extractEssayTitle(text, title);
+    const bodyText = stripEssayTitle(text);
+    const pdfBytes = generatePdf(essayTitle, bodyText);
     const base64 = uint8ToBase64(pdfBytes);
 
     const safeName = title.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 50);
@@ -306,7 +345,9 @@ export async function exportEssayDocx(
   _pages: number,
 ): Promise<string | null> {
   try {
-    const html = essayToDocHtml(title, text);
+    const essayTitle = extractEssayTitle(text, title);
+    const bodyText = stripEssayTitle(text);
+    const html = essayToDocHtml(essayTitle, bodyText);
 
     const safeName = title.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 50);
     const destUri = `${FileSystem.cacheDirectory}${safeName}.doc`;
