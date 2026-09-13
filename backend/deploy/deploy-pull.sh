@@ -5,7 +5,7 @@ set -euo pipefail
 
 REPO_DIR="/root/Semestra"
 APP_DIR="/root/Semestra/backend"
-BRANCH="main"
+BRANCH="prod"
 
 cd "$APP_DIR"
 
