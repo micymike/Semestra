@@ -163,7 +163,7 @@ export default function RoleSelectionScreen() {
             onPress: async () => {
               await refreshUser();
               setTimeout(() => {
-                router.replace('/(tabs)/unit-dashboard');
+                router.replace('/class-management/class-creation-screen');
               }, 500);
             },
           },
