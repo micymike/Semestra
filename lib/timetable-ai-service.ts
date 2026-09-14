@@ -56,7 +56,7 @@ export async function extractUnitsFromTimetable(
       "You are a precise academic data extractor. Return only valid JSON.",
       {
         temperature: 0.1, // Low temperature for accuracy
-        maxTokens: 2000,
+        maxTokens: 4096,
       }
     );
 
