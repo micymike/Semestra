@@ -4,17 +4,8 @@
  */
 
 import { BACKEND_URL } from './api-config';
+import { authorizedFetch } from './backend-auth';
 import { fileExtractionService } from './file-extraction-service';
-import { supabase } from './supabase-client';
-
-async function authHeaders(): Promise<Record<string, string>> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  return {
-    'Content-Type': 'application/json',
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-  };
-}
 
 export interface EmbeddingRequest {
   text: string;
@@ -94,9 +85,8 @@ export class EmbeddingClient {
    */
   async generateEmbedding(request: EmbeddingRequest): Promise<EmbeddingResponse> {
     try {
-      const response = await fetch(`${BACKEND_URL}/embeddings/generate`, {
+      const response = await authorizedFetch(`${BACKEND_URL}/embeddings/generate`, {
         method: 'POST',
-        headers: await authHeaders(),
         body: JSON.stringify({
           text: request.text,
           provider: request.provider || 'huggingface',
@@ -130,9 +120,8 @@ export class EmbeddingClient {
    */
   async generateBatchEmbeddings(request: BatchEmbeddingRequest): Promise<BatchEmbeddingResponse> {
     try {
-      const response = await fetch(`${BACKEND_URL}/embeddings/generate-batch`, {
+      const response = await authorizedFetch(`${BACKEND_URL}/embeddings/generate-batch`, {
         method: 'POST',
-        headers: await authHeaders(),
         body: JSON.stringify({
           texts: request.texts,
           provider: request.provider || 'huggingface',

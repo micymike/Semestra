@@ -2,16 +2,8 @@
 // Super Admin, Class Rep Registration, Student Join, and Password Management
 
 import React, { useEffect, useState } from 'react';
-import {
-    ActivityIndicator,
-    Alert,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
-} from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { enhancedAuthService } from '../../lib/enhanced-auth';
 
 interface AuthScreenProps {

@@ -190,27 +190,21 @@ export default function AllNotesScreen() {
       const ctx = { title: selectedNote.title, content: selectedNote.description || 'No content available.', type: 'document' as 'document' };
       const response = await queryVaultAI(prompt, ctx, [], selectedNote.id);
       if (mode === 'flashcards') {
-        const cards: any[] = [];
-        const blocks = response.split(/\n\n+/);
-        for (const block of blocks) {
-          const qMatch = block.match(/Q:\s*(.+)/i);
-          const aMatch = block.match(/A:\s*(.+)/i);
-          if (qMatch && aMatch) cards.push({ q: qMatch[1].trim(), a: aMatch[1].trim() });
-        }
+        const qaRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*(?:A|Answer)\s*\d*\s*:\s*([\s\S]*?)(?=\s*(?:-{2,}\s*)?(?:Q|Question)\s*\d*\s*:|$)/gi;
+        const cards = Array.from(response.matchAll(qaRegex))
+          .map((m) => ({ q: m[1].trim(), a: m[2].trim() }))
+          .filter((c) => c.q && c.a);
         if (cards.length === 0) throw new Error('Could not parse flashcards from response');
         setStudyData(cards);
       } else {
-        const questions: any[] = [];
-        const blocks = response.split(/\n\n+/);
-        for (const block of blocks) {
-          const qMatch = block.match(/Q:\s*(.+)/i);
-          const options = Array.from(block.matchAll(/[A-D]\)\s*(.+)/g)).map(m => m[1].trim());
-          const correctMatch = block.match(/Correct:\s*([A-D])/i);
-          if (qMatch && options.length === 4 && correctMatch) {
-            const correctIdx = 'ABCD'.indexOf(correctMatch[1].toUpperCase());
-            if (correctIdx >= 0) questions.push({ q: qMatch[1].trim(), options, correct: correctIdx });
-          }
-        }
+        const quizRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*A\)\s*([\s\S]*?)\s*B\)\s*([\s\S]*?)\s*C\)\s*([\s\S]*?)\s*D\)\s*([\s\S]*?)\s*Correct\s*:\s*([A-D])/gi;
+        const questions = Array.from(response.matchAll(quizRegex))
+          .map((m) => ({
+            q: m[1].trim(),
+            options: [m[2], m[3], m[4], m[5]].map((o) => o.trim()),
+            correct: 'ABCD'.indexOf(m[6].toUpperCase()),
+          }))
+          .filter((question) => question.q && question.options.every(Boolean) && question.correct >= 0);
         if (questions.length === 0) throw new Error('Could not parse quiz from response');
         setStudyData(questions);
       }

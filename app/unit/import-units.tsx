@@ -9,16 +9,8 @@ import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type Step = "capture" | "review" | "done";
@@ -152,7 +144,7 @@ export default function ImportUnitsScreen() {
             { text: "Go Back", onPress: () => router.back(), style: "cancel" },
             {
               text: "Join Class",
-              onPress: () => router.replace("/role-selection-screen"),
+              onPress: () => router.replace("/class-management/role-selection-screen"),
             },
           ]
         );

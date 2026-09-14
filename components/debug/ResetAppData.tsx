@@ -1,11 +1,6 @@
 import React, { useState } from 'react';
-import {
-  Alert,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { ResetService } from '@/lib/reset-service';
 
 /**

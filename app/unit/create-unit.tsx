@@ -1,17 +1,7 @@
 import { useRouter } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import {
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  TextInput,
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
@@ -130,7 +120,7 @@ export default function CreateUnitScreen() {
             { text: 'Go Back', onPress: () => router.back(), style: 'cancel' },
             {
               text: 'Join Class',
-              onPress: () => router.replace('/role-selection-screen'),
+              onPress: () => router.replace('/class-management/role-selection-screen'),
             },
           ]
         );

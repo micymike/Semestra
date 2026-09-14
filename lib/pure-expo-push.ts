@@ -5,6 +5,9 @@ import { Platform } from 'react-native';
 import { supabase } from './supabase-client';
 
 function canUsePushNotifications(): boolean {
+  // Remote push isn't available in a browser (it needs a Web Push/VAPID
+  // service worker setup, not Expo/FCM tokens). Everything below no-ops there.
+  if (Platform.OS === 'web') return false;
   if (Device.isDevice) return true;
   if (Platform.OS === 'windows') return true;
   return false;

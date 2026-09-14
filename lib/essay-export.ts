@@ -1,5 +1,4 @@
-import * as Sharing from 'expo-sharing';
-import * as FileSystem from 'expo-file-system/legacy';
+import { deliverFile } from '@/lib/file-delivery';
 
 function escapeHtml(text: string): string {
   return text
@@ -7,22 +6,6 @@ function escapeHtml(text: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
-}
-
-/** Convert Uint8Array to base64 without btoa (which may not exist in RN). */
-function uint8ToBase64(bytes: Uint8Array): string {
-  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-  let result = '';
-  for (let i = 0; i < bytes.length; i += 3) {
-    const b0 = bytes[i];
-    const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
-    const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
-    result += chars[(b0 >> 2) & 0x3f];
-    result += chars[((b0 & 3) << 4) | ((b1 >> 4) & 0xf)];
-    result += i + 1 < bytes.length ? chars[((b1 & 0xf) << 2) | ((b2 >> 6) & 0x3)] : '=';
-    result += i + 2 < bytes.length ? chars[b2 & 0x3f] : '=';
-  }
-  return result;
 }
 
 /**
@@ -315,24 +298,17 @@ export async function exportEssayPdf(
     const essayTitle = extractEssayTitle(text, title);
     const bodyText = stripEssayTitle(text);
     const pdfBytes = generatePdf(essayTitle, bodyText);
-    const base64 = uint8ToBase64(pdfBytes);
 
     const safeName = title.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 50);
-    const destUri = `${FileSystem.cacheDirectory}${safeName}.pdf`;
 
-    await FileSystem.writeAsStringAsync(destUri, base64, {
-      encoding: FileSystem.EncodingType.Base64,
+    return await deliverFile({
+      kind: 'bytes',
+      bytes: pdfBytes,
+      fileName: `${safeName}.pdf`,
+      mimeType: 'application/pdf',
+      dialogTitle: 'Save Essay as PDF',
+      uti: 'com.adobe.pdf',
     });
-
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(destUri, {
-        mimeType: 'application/pdf',
-        dialogTitle: 'Save Essay as PDF',
-        UTI: 'com.adobe.pdf',
-      });
-    }
-
-    return destUri;
   } catch (error) {
     console.error('[EssayExport] PDF export failed:', error);
     throw error;
@@ -350,21 +326,15 @@ export async function exportEssayDocx(
     const html = essayToDocHtml(essayTitle, bodyText);
 
     const safeName = title.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 50);
-    const destUri = `${FileSystem.cacheDirectory}${safeName}.doc`;
 
-    await FileSystem.writeAsStringAsync(destUri, html, {
-      encoding: FileSystem.EncodingType.UTF8,
+    return await deliverFile({
+      kind: 'text',
+      text: html,
+      fileName: `${safeName}.doc`,
+      mimeType: 'application/msword',
+      dialogTitle: 'Save Essay as DOC',
+      uti: 'com.microsoft.word.doc',
     });
-
-    if (await Sharing.isAvailableAsync()) {
-      await Sharing.shareAsync(destUri, {
-        mimeType: 'application/msword',
-        dialogTitle: 'Save Essay as DOC',
-        UTI: 'com.microsoft.word.doc',
-      });
-    }
-
-    return destUri;
   } catch (error) {
     console.error('[EssayExport] DOCX export failed:', error);
     throw error;

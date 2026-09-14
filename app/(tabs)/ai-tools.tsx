@@ -4,14 +4,8 @@ import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { router } from 'expo-router';
 import { useState } from 'react';
-import {
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 

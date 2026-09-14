@@ -7,6 +7,7 @@
  */
 
 import { BACKEND_URL } from './api-config';
+import { authorizedFetch } from './backend-auth';
 import { supabase } from './supabase-client';
 
 export interface EmbedCandidate {
@@ -29,16 +30,8 @@ const inFlight = new Set<string>();
 const attempted = new Set<string>();
 
 async function post(path: string, body?: unknown): Promise<{ ok: boolean; text: string }> {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (session?.access_token) {
-    headers.Authorization = `Bearer ${session.access_token}`;
-  }
-  const response = await fetch(`${BACKEND_URL}${path}`, {
+  const response = await authorizedFetch(`${BACKEND_URL}${path}`, {
     method: 'POST',
-    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
   return { ok: response.ok, text: await response.text() };

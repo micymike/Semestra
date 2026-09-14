@@ -87,6 +87,23 @@ export default {
       bundleIdentifier: 'com.micymike.semestra',
       buildNumber: '1.0.4'
     },
+    web: {
+      bundler: 'metro',
+      // SPA: the app reads window/localStorage at runtime and calls Dimensions.get()
+      // at module scope, so prerendering would break. Client-side routing only.
+      output: 'single',
+      favicon: './assets/images/new_icon.png',
+      name: 'Semestra',
+      shortName: 'Semestra',
+      description: 'Smart academic management for students and class reps.',
+      lang: 'en',
+      themeColor: '#000000',
+      backgroundColor: '#000000',
+      display: 'standalone',
+      orientation: 'any',
+      scope: '/',
+      startUrl: '/'
+    },
     androidStatusBar: {
       backgroundColor: '#000000',
       barStyle: 'light-content',

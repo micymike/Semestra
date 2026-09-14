@@ -9,12 +9,16 @@ APP_DIR="/root/Semestra/backend"
 DOMAIN="api.semestra.co.ke"
 WEB_DOMAIN="semestra.co.ke"
 WEB_ROOT="/var/www/semestra"
+APP_DOMAIN="app.semestra.co.ke"
+APP_VHOST="semestra-app"
+APP_WEB_ROOT="/var/www/semestra-app"
 
 echo "=== Semestra VPS Setup ==="
 echo "Repo dir: $REPO_DIR"
 echo "App dir:  $APP_DIR"
 echo "API:      $DOMAIN"
 echo "Web:      $WEB_DOMAIN"
+echo "Web app:  $APP_DOMAIN"
 echo ""
 
 # --- Step 1: Verify repo exists ---
@@ -63,6 +67,17 @@ if [ ! -f "$WEB_ROOT/index.html" ]; then
     echo "Site not published yet." > "$WEB_ROOT/index.html"
 fi
 
+# Web app vhost (app.semestra.co.ke) — served from /var/www/semestra-app, populated
+# by deploy/publish-webapp.sh. Uses the same vhost name that script expects, so
+# re-running either one won't create a duplicate server block.
+echo "[4/6] Configuring nginx for $APP_DOMAIN (web app)..."
+cp "$APP_DIR/nginx/$APP_DOMAIN.conf" "/etc/nginx/sites-available/$APP_VHOST"
+ln -sf "/etc/nginx/sites-available/$APP_VHOST" "/etc/nginx/sites-enabled/$APP_VHOST"
+mkdir -p "$APP_WEB_ROOT"
+if [ ! -f "$APP_WEB_ROOT/index.html" ]; then
+    echo "Web app not published yet." > "$APP_WEB_ROOT/index.html"
+fi
+
 nginx -t && systemctl reload nginx
 
 # --- Step 5: Set up .env ---
@@ -78,6 +93,17 @@ else
     echo "[5/6] .env exists, building and starting services..."
 fi
 
+# The web app build bakes EXPO_PUBLIC_* values into the bundle at export time,
+# so the repo-root .env has to exist alongside the backend's.
+if [ ! -f "$REPO_DIR/.env" ]; then
+    echo "[5/6] Creating repo-root .env from template (required by the web app build)..."
+    cp "$REPO_DIR/.env.example" "$REPO_DIR/.env"
+    echo ""
+    echo "  >>> EDIT $REPO_DIR/.env with the real EXPO_PUBLIC_SUPABASE_URL and <<<"
+    echo "  >>> EXPO_PUBLIC_SUPABASE_ANON_KEY, or the web app build will fail. <<<"
+    echo ""
+fi
+
 # --- Step 6: Build and start ---
 echo "[6/6] Building and starting services..."
 cd "$APP_DIR"
@@ -91,6 +117,14 @@ echo "=== Publishing web site ==="
 (bash "$APP_DIR/deploy/publish-web.sh") || {
     echo "Web publish failed. Retry later with:"
     echo "  bash $APP_DIR/deploy/publish-web.sh"
+}
+
+# Same for the web app, so app.semestra.co.ke is never a placeholder either.
+echo ""
+echo "=== Publishing web app ==="
+(bash "$APP_DIR/deploy/publish-webapp.sh") || {
+    echo "Web app publish failed. Retry later with:"
+    echo "  bash $APP_DIR/deploy/publish-webapp.sh"
 }
 
 # --- Step 7: TLS certificates ---
@@ -109,6 +143,14 @@ certbot --nginx -d "$WEB_DOMAIN" -d "www.$WEB_DOMAIN" --non-interactive --agree-
     echo "  certbot --nginx -d $WEB_DOMAIN -d www.$WEB_DOMAIN"
 }
 
+echo ""
+echo "=== Requesting TLS certificate for $APP_DOMAIN ==="
+echo "(Only succeeds once DNS for $APP_DOMAIN points at this server.)"
+certbot --nginx -d "$APP_DOMAIN" --non-interactive --agree-tos --email "admin@semestra.co.ke" || {
+    echo "Certbot failed for $APP_DOMAIN (DNS may not point here yet). Retry later with:"
+    echo "  certbot --nginx -d $APP_DOMAIN"
+}
+
 # --- Step 8: Install systemd auto-deploy timer ---
 echo ""
 echo "=== Installing auto-deploy systemd timer ==="
@@ -123,7 +165,8 @@ echo "=== Setup complete! ==="
 echo "Backend:  https://$DOMAIN"
 echo "Health:   https://$DOMAIN/file-extraction/health"
 echo "Swagger:  https://$DOMAIN/api"
-echo "Web:      https://$WEB_DOMAIN  (first publish happens on the next auto-deploy)"
+echo "Web:      https://$WEB_DOMAIN  (marketing/legal site)"
+echo "Web app:  https://$APP_DOMAIN  (installable PWA)"
 echo ""
 echo "Timer status: systemctl status deploy-pull.timer"
 echo "Logs:         docker compose logs -f"

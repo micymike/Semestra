@@ -6,18 +6,8 @@ import { ChannelService } from '@/lib/channel-service';
 import { supabase } from '@/lib/supabase-client';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { useCallback, useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
-} from 'react-native';
+import { ActivityIndicator, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 
 export function BulletinTab() {
   const { user, role } = useAuth();

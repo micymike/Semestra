@@ -11,9 +11,25 @@ async function bootstrap() {
   // so real camera photos don't hit the default 100KB body limit.
   app.useBodyParser('json', { limit: '15mb' });
 
-  // CORS disabled - Mobile apps don't need CORS headers
-  // Mobile apps (React Native) don't implement same-origin policy
-  // Removing CORS eliminates unnecessary overhead and complexity
+  // CORS: React Native clients ignore same-origin policy, but the web app is a
+  // real browser origin and must be explicitly allow-listed. Origins come from
+  // CORS_ORIGINS (comma-separated); an empty value keeps CORS off entirely.
+  const corsOrigins = (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  if (corsOrigins.length > 0) {
+    app.enableCors({
+      origin: corsOrigins,
+      credentials: true,
+    });
+    console.log(`🌐 CORS enabled for: ${corsOrigins.join(', ')}`);
+  } else {
+    console.warn(
+      '⚠️  CORS_ORIGINS is empty — browser clients (the web app) will be blocked.',
+    );
+  }
 
   // Global validation pipe
   app.useGlobalPipes(new ValidationPipe({

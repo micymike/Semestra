@@ -39,12 +39,19 @@ publish_web() {
     bash "$APP_DIR/deploy/publish-web.sh"
 }
 
+# Build and publish the Expo web app to app.semestra.co.ke. Same rule: a web
+# failure must never fail the backend deploy. Logic lives in publish-webapp.sh.
+publish_webapp() {
+    bash "$APP_DIR/deploy/publish-webapp.sh"
+}
+
 # Wait for health check
 echo "[$(date -Is)] Deploy: waiting for health check..."
 for i in $(seq 1 30); do
     if curl -sf http://127.0.0.1:3001/file-extraction/health > /dev/null 2>&1; then
         echo "[$(date -Is)] Deploy: backend is healthy!"
         (publish_web) || echo "[$(date -Is)] Web: WARNING - web publish failed (backend unaffected)."
+        (publish_webapp) || echo "[$(date -Is)] WebApp: WARNING - webapp publish failed (backend unaffected)."
         exit 0
     fi
     sleep 2

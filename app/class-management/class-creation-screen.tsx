@@ -20,20 +20,8 @@ const RANDOM_CODE_NUMBERS = 3;
 const FALLBACK_COURSE_INITIALS = 'XX';
 const POSTGRES_NOT_FOUND_CODE = 'PGRST116';
 const DEFAULT_UNIT_CODE = 'GEN';
-import {
-  ActivityIndicator,
-  Alert,
-  Clipboard,
-  Dimensions,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Clipboard, Dimensions, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');

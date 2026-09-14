@@ -9,7 +9,8 @@ import { UNITS } from '@/lib/units';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import * as Notifications from 'expo-notifications';
 import { useState } from 'react';
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 ///do not use this file its corrupted very corrupted 
 const Tab = createMaterialTopTabNavigator();
 

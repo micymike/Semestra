@@ -2,6 +2,8 @@
 // Supports: PDF streaming, Base64 encoding, local extraction, embeddings
 // Free models: HuggingFace, Groq
 
+import { BACKEND_URL } from "./api-config";
+import { authorizedFetch } from "./backend-auth";
 import { stripMarkdown } from "./markdown-stripper";
 import { simpleFreeAI } from "./simple-free-ai";
 import { supabase } from "./supabase-client";
@@ -228,6 +230,8 @@ export interface DocumentContext {
   pdfUrl?: string;
   pdfBase64?: string;
   extractionMethod?: string;
+  /** False when no usable document text exists (content then holds an instruction, not notes). */
+  hasContent?: boolean;
 }
 
 // ============================================================================
@@ -271,9 +275,83 @@ async function extractTextFromEmbeddings(fileId: string): Promise<string | null>
 // MAIN EXTRACTION WITH FALLBACKS
 // ============================================================================
 
+/** Stored text shorter than this is treated as unusable. */
+const MIN_USABLE_TEXT = 100;
+
 /**
- * Extract document with multiple fallback strategies
- * Priority: Embeddings → Local extraction → Base64 streaming
+ * Keeps a single request from blowing the model's context window. A 300-page PDF
+ * extracts to hundreds of KB, which would fail the call outright.
+ */
+const MAX_CONTEXT_CHARS = 40000;
+
+function clampContext(text: string): string {
+  if (text.length <= MAX_CONTEXT_CHARS) return text;
+  return `${text.slice(0, MAX_CONTEXT_CHARS)}\n\n[Document truncated at ${MAX_CONTEXT_CHARS} characters.]`;
+}
+
+// Rebuild at most once per file per session, so repeatedly opening the same note
+// never triggers repeated downloads/extractions.
+const rebuiltFiles = new Set<string>();
+
+/**
+ * Rebuild a document's text through the backend, which downloads the file,
+ * extracts it and persists `files.extracted_text` plus its embeddings. This is
+ * the repair path for uploads whose initial AI processing never completed —
+ * without it the model is handed a placeholder instead of the document.
+ */
+async function rebuildDocumentText(file: {
+  id: string;
+  title: string;
+  fileUrl?: string;
+  fileType?: string;
+  unitId?: string;
+}): Promise<string> {
+  if (rebuiltFiles.has(file.id)) return "";
+  rebuiltFiles.add(file.id);
+
+  if (!file.fileUrl) {
+    console.warn("[VaultAI] Cannot rebuild text for", file.id, "- no file URL on record");
+    return "";
+  }
+
+  try {
+    console.log("[VaultAI] No usable stored text - rebuilding via /file-extraction/process:", file.id);
+    const started = Date.now();
+    const response = await authorizedFetch(`${BACKEND_URL}/file-extraction/process`, {
+      method: "POST",
+      body: JSON.stringify({
+        fileId: file.id,
+        fileName: file.title || file.id,
+        fileUrl: file.fileUrl,
+        unitId: file.unitId || "",
+        mimeType: file.fileType || "application/pdf",
+      }),
+    });
+
+    const result = await response.json().catch(() => ({} as any));
+    if (!response.ok || !result?.success) {
+      console.warn(
+        "[VaultAI] Rebuild failed after", (Date.now() - started) + "ms:",
+        result?.error || result?.message || `HTTP ${response.status}`,
+      );
+      return "";
+    }
+
+    const text = String(result?.data?.extractedText || "").trim();
+    console.log("[VaultAI] Rebuild produced", text.length, "chars in", (Date.now() - started) + "ms");
+    return text;
+  } catch (error) {
+    console.warn("[VaultAI] Rebuild error:", error instanceof Error ? error.message : error);
+    return "";
+  }
+}
+
+/**
+ * Build the model's document context.
+ *
+ * Reads the text persisted on the file. If it is missing (the usual cause of
+ * "I don't have any notes" answers) it rebuilds it on demand, so the current
+ * request still gets real content rather than a placeholder.
  */
 export async function extractDocumentContext(resource: {
   id: string;
@@ -286,21 +364,37 @@ export async function extractDocumentContext(resource: {
 
   const { data, error } = await supabase
     .from("files")
-    .select("extracted_text, extraction_method, extraction_status")
+    .select("extracted_text, extraction_method, extraction_status, file_url, file_type, unit_id")
     .eq("id", resource.id)
     .maybeSingle(); // Use maybeSingle() instead of single() to handle 0 rows
-
-  console.log("[VaultAI] Query result:", { data: data ? "found" : "null", error: error?.message });
 
   if (error) {
     console.error("[VaultAI] Failed to fetch extracted_text:", error);
   } else if (!data) {
-    console.log("[VaultAI] No extracted text found for document:", resource.id);
+    console.log("[VaultAI] No file row found for document:", resource.id);
   } else {
-    console.log("[VaultAI] Found extracted text, length:", data.extracted_text?.length || 0);
+    console.log("[VaultAI] Stored text length:", data.extracted_text?.length || 0, "| extraction_status:", data.extraction_status);
   }
 
-  const extractedText = data?.extracted_text?.trim() || "";
+  let extractedText = data?.extracted_text?.trim() || "";
+  let extractionMethod = data?.extraction_method || "stored_text";
+
+  if (extractedText.length < MIN_USABLE_TEXT) {
+    const rebuilt = await rebuildDocumentText({
+      id: resource.id,
+      title: resource.title,
+      fileUrl: data?.file_url || resource.downloadUrl,
+      fileType: data?.file_type,
+      unitId: data?.unit_id,
+    });
+    if (rebuilt.length > extractedText.length) {
+      extractedText = rebuilt;
+      extractionMethod = "rebuilt_on_demand";
+    }
+  }
+
+  const hasContent = extractedText.length >= MIN_USABLE_TEXT;
+  console.log("[VaultAI] Usable document content:", hasContent ? `${extractedText.length} chars` : "NONE");
 
   const lines: string[] = [];
   if (resource.title) lines.push(`DOCUMENT: ${resource.title}`);
@@ -309,9 +403,9 @@ export async function extractDocumentContext(resource: {
   lines.push("", "=".repeat(60), "DOCUMENT CONTENT:", "=".repeat(60), "");
 
   lines.push(
-    extractedText.length > 100
-      ? extractedText
-      : "[No extracted content available yet. This note may still be processing.]"
+    hasContent
+      ? clampContext(extractedText)
+      : "[The text of this file could not be read, so there is no document content for this request. Tell the user plainly that this file's text could not be extracted and they should re-upload it, instead of guessing at its contents.]"
   );
 
   return {
@@ -319,7 +413,8 @@ export async function extractDocumentContext(resource: {
     content: lines.join("\n").trim(),
     type: "document",
     pdfUrl: resource.downloadUrl,
-    extractionMethod: data?.extraction_method || "stored_text",
+    extractionMethod: hasContent ? extractionMethod : "unavailable",
+    hasContent,
   };
 }
 
@@ -415,12 +510,12 @@ Avoid phrases like "based on the provided context" or "it appears that".
 
 Be direct, helpful, and human.
 
-${relevantContent ? `Document: ${documentContext.title}
+${documentContext.hasContent !== false ? `Document: ${documentContext.title}
 
 Notes:
-${relevantContent}` : `Document: ${documentContext.title}
+${clampContext(relevantContent)}` : `Document: ${documentContext.title}
 
-Note: No specific content available yet. Respond helpfully to general questions about the topic.`}
+Note: The text of this file could not be extracted, so there are no notes to work from. Say so plainly and offer to help with the topic in general.`}
     `.trim();
 
     // Build messages array

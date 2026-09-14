@@ -30,9 +30,13 @@ export class EnhancedAIContextService {
   private contextCache: EnhancedContext | null = null;
 
   constructor() {
+    // No session persistence: this is an auxiliary client, and persisting would
+    // share the app's storage key with the real client (browser "Multiple
+    // GoTrueClient instances" warning, plus possible session thrash).
     this.supabase = createClient(
       process.env.EXPO_PUBLIC_SUPABASE_URL!,
       process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,
+      { auth: { persistSession: false, autoRefreshToken: false } },
     );
   }
 

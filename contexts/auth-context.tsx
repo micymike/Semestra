@@ -14,7 +14,8 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Alert, Linking, Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
+import { Alert } from '@/lib/alert';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
 
@@ -615,19 +616,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = async () => {
     try {
-      const redirectTo = 'semestra://auth/callback';
+      const web = Platform.OS === 'web';
+      // A browser can't be handed a semestra:// URL, so the OAuth round trip
+      // has to come back to a real https route.
+      const redirectTo = web
+        ? `${window.location.origin}/auth/callback`
+        : 'semestra://auth/callback';
       console.log('Starting Google OAuth, redirect:', redirectTo);
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo,
-          skipBrowserRedirect: true,
+          // Native opens the URL itself; in a browser Supabase should navigate.
+          skipBrowserRedirect: !web,
           queryParams: { access_type: 'offline', prompt: 'consent' },
         },
       });
 
       if (error) return { success: false, error: error.message || 'Google sign in failed' };
+
+      // The browser is already being redirected — nothing left to open.
+      if (web) return { success: true };
+
       if (!data?.url) return { success: false, error: 'No OAuth URL returned from Supabase' };
 
       await Linking.openURL(data.url);
@@ -777,8 +788,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 
 
-  // Handle deep links
+  // Handle deep links (native only — in a browser the OAuth redirect lands on
+  // the /auth/callback route and Supabase reads the session from the URL).
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     const subscription = Linking.addEventListener('url', ({ url }: { url: string }) => handleDeepLink(url));
     return () => subscription?.remove();
   }, [handleDeepLink]);

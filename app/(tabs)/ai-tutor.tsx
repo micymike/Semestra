@@ -13,23 +13,9 @@ import { useAuth } from "@/contexts/auth-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system/legacy";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Animated,
-  Image,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI, queryEssayStream } from "../../lib/services/ai-service";
 import { vaultAIContext } from "../../lib/vault-ai-context.service";
@@ -416,9 +402,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         return;
       }
 
-      setExtractionProgress("Reading file...");
-      const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: "base64" });
-
       setExtractionProgress("standby as we process the document...");
 
       const backendUrl = BACKEND_URL;
@@ -433,11 +416,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
       // Create FormData for multipart upload (handles larger files better than JSON)
       const formData = new FormData();
-      formData.append("file", {
-        uri: file.uri,
-        name: file.name || (isDocx ? "document.docx" : "document.pdf"),
-        type: fileType,
-      } as any);
+      const fileName = file.name || (isDocx ? "document.docx" : "document.pdf");
+      // Browsers require a real File/Blob; React Native uses the {uri,name,type}
+      // shape. expo-document-picker exposes the File on web as `asset.file`.
+      if (file?.file) {
+        formData.append("file", file.file, fileName);
+      } else {
+        formData.append("file", {
+          uri: file.uri,
+          name: fileName,
+          type: fileType,
+        } as any);
+      }
 
       const response = await fetch(extractUrl, {
         method: "POST",

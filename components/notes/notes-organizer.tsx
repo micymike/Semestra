@@ -1,4 +1,5 @@
 import { BACKEND_URL } from '@/lib/api-config';
+import { appendFileToFormData } from '@/lib/form-data-file';
 import { useAuth } from '@/contexts/auth-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
@@ -6,18 +7,8 @@ import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Animated, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 interface SectionProps {
   isGuest: boolean;
   showPremiumFeatures?: boolean;
@@ -134,11 +125,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       const extractUrl = `${backendUrl}/file-extraction/extract-text`;
 
       const formData = new FormData();
-      formData.append('file', {
-        uri: fileUri,
-        name: fileName,
-        type: mimeType,
-      } as any);
+      await appendFileToFormData(formData, 'file', fileUri, fileName, mimeType);
 
       const response = await fetch(extractUrl, {
         method: 'POST',

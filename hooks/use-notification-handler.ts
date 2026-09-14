@@ -1,5 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
+import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase-client';
 
@@ -9,6 +10,10 @@ export function useNotificationHandler(user?: { id: string; email?: string } | n
   const responseListener = useRef<Notifications.Subscription | undefined>(undefined);
 
   useEffect(() => {
+    // expo-notifications has no listener support on web — registering would only
+    // log its "not yet fully supported" warning on every load.
+    if (Platform.OS === 'web') return;
+
     // Handle notification received while app is in foreground
     notificationListener.current = Notifications.addNotificationReceivedListener(notification => {
       console.log('📬 Notification received:', notification);

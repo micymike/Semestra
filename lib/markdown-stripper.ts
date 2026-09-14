@@ -2,6 +2,17 @@
 export function stripMarkdown(text: string): string {
   if (!text) return text;
 
+  // Preserve LaTeX math spans verbatim so formatting rules don't corrupt them
+  // (e.g. subscripts like \(a_n\) must not be treated as italic).
+  const mathSpans: string[] = [];
+  text = text.replace(
+    /\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|\$\$[\s\S]*?\$\$|\$(?!\s)[^$\n]*[^\s$]\$/g,
+    (match) => {
+      mathSpans.push(match);
+      return `\uE000${mathSpans.length - 1}\uE001`;
+    },
+  );
+
   // Remove bold (**text** or __text__)
   text = text.replace(/\*\*(.+?)\*\*/g, '$1');
   text = text.replace(/__(.+?)__/g, '$1');
@@ -28,6 +39,9 @@ export function stripMarkdown(text: string): string {
   // Remove list markers (-, *, +, or numbers)
   text = text.replace(/^[\s]*[-*+]\s+/gm, '• ');
   text = text.replace(/^[\s]*\d+\.\s+/gm, '');
+
+  // Restore preserved LaTeX math spans
+  text = text.replace(/\uE000(\d+)\uE001/g, (_, i) => mathSpans[Number(i)]);
 
   return text.trim();
 }

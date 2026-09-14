@@ -78,15 +78,14 @@ function AppContent() {
       <ThemeProvider value={DarkTheme}>
         <Stack>
           <Stack.Screen name="auth" options={{ headerShown: false }} />
-          <Stack.Screen name="class-creation-screen" options={{ headerShown: false }} />
-          <Stack.Screen name="role-selection-screen" options={{ headerShown: false }} />
+          <Stack.Screen name="class-management/class-creation-screen" options={{ headerShown: false }} />
+          <Stack.Screen name="class-management/role-selection-screen" options={{ headerShown: false }} />
           <Stack.Screen name="unit/create-unit" options={{ headerShown: false }} />
           <Stack.Screen name="unit/import-units" options={{ headerShown: false }} />
           <Stack.Screen name="explore-courses" options={{ headerShown: false }} />
           <Stack.Screen name="course-viewer" options={{ headerShown: false }} />
           <Stack.Screen name="all-notes" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>
         <StatusBar style="light" />
       </ThemeProvider>

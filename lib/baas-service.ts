@@ -2,10 +2,14 @@ import { createClient } from '@supabase/supabase-js';
 import { supabase, SupabaseHelper } from "./supabase-client";
 import { getVisibleFilesForUnit } from './visibility.utils';
 
-// Create service role client only for file operations (bypasses RLS)
+// Create service role client only for file operations (bypasses RLS).
+// It must not persist or refresh a session: it shares the app's storage key
+// otherwise, which logs a "Multiple GoTrueClient instances" warning (and can
+// thrash the real session on web).
 const fileServiceRoleClient = createClient(
   process.env.EXPO_PUBLIC_SUPABASE_URL!,
-  process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!
+  process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!,
+  { auth: { persistSession: false, autoRefreshToken: false } }
 );
 
 if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
