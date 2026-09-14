@@ -84,6 +84,7 @@ function AppContent() {
           <Stack.Screen name="unit/import-units" options={{ headerShown: false }} />
           <Stack.Screen name="explore-courses" options={{ headerShown: false }} />
           <Stack.Screen name="course-viewer" options={{ headerShown: false }} />
+          <Stack.Screen name="all-notes" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
         </Stack>

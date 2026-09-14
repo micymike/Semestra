@@ -136,16 +136,27 @@ export default function ImportUnitsScreen() {
     setCreating(true);
     try {
       // Get class enrollment
-      const { data: enrollmentData } = await supabase
+      const { data: enrollmentData, error: enrollmentError } = await supabase
         .from("class_enrollments")
         .select("class_id")
         .eq("user_id", user.id)
         .eq("is_active", true)
         .limit(1)
-        .single();
+        .maybeSingle();
 
-      if (!enrollmentData?.class_id) {
-        throw new Error("You must be enrolled in a class to create units.");
+      if (enrollmentError || !enrollmentData?.class_id) {
+        Alert.alert(
+          "Not Enrolled",
+          "You must be enrolled in a class before creating units. Please join a class first using your class code.",
+          [
+            { text: "Go Back", onPress: () => router.back(), style: "cancel" },
+            {
+              text: "Join Class",
+              onPress: () => router.replace("/role-selection-screen"),
+            },
+          ]
+        );
+        return;
       }
 
       const classId = enrollmentData.class_id;

@@ -95,7 +95,7 @@ export default {
     updates: {
       url: 'https://u.expo.dev/6bf7392a-75b1-45ea-a5bc-11c11b59038b',
       checkAutomatically: 'ON_LOAD',
-      fallbackToCacheTimeout: 0,
+      fallbackToCacheTimeout: 5,
     },
     runtimeVersion: {
       policy: 'appVersion'
