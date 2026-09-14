@@ -1,21 +1,12 @@
 import { FlashcardApi } from '@/api/flashcard-api';
 import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { renderLatex } from '@/lib/latex-renderer';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Animated, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 
 interface SectionProps {
   isGuest: boolean;
@@ -293,11 +284,11 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   {currentCard + 1} / {sessionCards.length} • {Math.round((sessionCorrect / Math.max(1, currentCard)) * 100) || 0}%
                 </Text>
                 <View style={styles.cardArea}>
-                  <Text style={styles.cardQuestion}>{sessionCards[currentCard]?.front}</Text>
+                  <Text style={styles.cardQuestion}>{renderLatex(sessionCards[currentCard]?.front)}</Text>
                   {revealed && (
                     <View style={styles.cardAnswer}>
                       <Text style={styles.cardAnswerLabel}>Answer:</Text>
-                      <Text style={styles.cardAnswerText}>{sessionCards[currentCard]?.back}</Text>
+                      <Text style={styles.cardAnswerText}>{renderLatex(sessionCards[currentCard]?.back)}</Text>
                     </View>
                   )}
                 </View>

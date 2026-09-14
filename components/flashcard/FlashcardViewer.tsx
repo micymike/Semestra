@@ -1,5 +1,6 @@
 import { Flashcard, FlashcardSession, FlashcardStep } from '@/types/flashcard.types';
 import { queryAI } from '@/lib/services/ai-service';
+import { renderLatex } from '@/lib/latex-renderer';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -361,7 +362,7 @@ Focus on making the explanation practical and relatable for someone learning thi
             <View style={fcStyles.cardBadge}>
               <Text style={fcStyles.cardBadgeText}>QUESTION</Text>
             </View>
-            <Text style={fcStyles.cardQuestionText}>{current.question}</Text>
+            <Text style={fcStyles.cardQuestionText}>{renderLatex(current.question)}</Text>
           </View>
 
           {/* Answer side (revealed) */}
@@ -380,7 +381,7 @@ Focus on making the explanation practical and relatable for someone learning thi
                 <IconSymbol name="checkmark.circle.fill" size={11} color="#10b981" />
                 <Text style={fcStyles.cardAnswerBadgeText}>ANSWER</Text>
               </View>
-              <Text style={fcStyles.cardAnswerText}>{current.answer}</Text>
+              <Text style={fcStyles.cardAnswerText}>{renderLatex(current.answer)}</Text>
               
               {/* Explanation Button */}
               <TouchableOpacity 

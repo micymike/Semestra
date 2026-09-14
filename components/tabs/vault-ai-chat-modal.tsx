@@ -7,6 +7,7 @@
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
+import { renderLatex } from "@/lib/latex-renderer";
 import {
     extractDocumentContext,
     queryVaultAI
@@ -24,7 +25,7 @@ import {
     View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
+import { WebView } from "@/components/web-view";
 
 interface VaultAIChatModalProps {
   visible: boolean;
@@ -531,7 +532,7 @@ export function VaultAIChatModal({
                           msg.sender === "user" && styles.bubbleTextUser,
                         ]}
                       >
-                        {msg.text}
+                        {renderLatex(msg.text)}
                       </Text>
                     </View>
                   </View>
