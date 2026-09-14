@@ -1,8 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
 export class EmbeddingService {
+  private readonly logger = new Logger(EmbeddingService.name);
   private readonly azureKey: string;
   private readonly azureEndpoint: string;
   private readonly azureDeployment: string;
@@ -11,13 +12,44 @@ export class EmbeddingService {
     this.azureKey = this.configService.get<string>('AZURE_EMBEDDING_API_KEY') ?? '';
     this.azureEndpoint = this.configService.get<string>('AZURE_EMBEDDING_ENDPOINT') ?? '';
     this.azureDeployment = this.configService.get<string>('AZURE_EMBEDDING_DEPLOYMENT') ?? 'text-embedding-3-small';
+
+    // Surface missing config at boot rather than as an opaque 500 per request.
+    // deploy/setup-vps.sh seeds .env from deploy/.env.example, which ships these
+    // as placeholders — so a server can come up "healthy" but unable to embed.
+    if (!this.isConfigured()) {
+      this.logger.error(
+        'Azure embeddings are NOT configured (AZURE_EMBEDDING_API_KEY / AZURE_EMBEDDING_ENDPOINT). ' +
+          'Vector search and document embedding will fail until these are set. ' +
+          `Current endpoint: ${this.azureEndpoint || '(unset)'}`,
+      );
+    } else {
+      this.logger.log(
+        `Azure embeddings ready — deployment "${this.azureDeployment}" at ${this.azureEndpoint}`,
+      );
+    }
+  }
+
+  private isConfigured(): boolean {
+    return Boolean(this.azureKey && this.azureEndpoint);
   }
 
   async generateEmbedding(text: string, _provider: string = 'azure'): Promise<number[]> {
+    if (!this.isConfigured()) {
+      throw new BadRequestException(
+        'Azure embeddings are not configured on the server ' +
+          '(AZURE_EMBEDDING_API_KEY / AZURE_EMBEDDING_ENDPOINT are missing or still placeholders)',
+      );
+    }
+
     try {
-      return this.generateAzureEmbedding(text);
+      // Must be awaited. Returning the promise instead would let a rejection
+      // escape this catch, and Nest would report a bare "Internal server error"
+      // with the actual Azure failure discarded.
+      return await this.generateAzureEmbedding(text);
     } catch (error) {
-      throw new BadRequestException(`Failed to generate embedding: ${error.message}`);
+      const message = error instanceof Error ? error.message : String(error);
+      this.logger.error(`Embedding generation failed: ${message}`);
+      throw new BadRequestException(`Failed to generate embedding: ${message}`);
     }
   }
 
