@@ -13,23 +13,31 @@ async function bootstrap() {
 
   // CORS: React Native clients ignore same-origin policy, but the web app is a
   // real browser origin and must be explicitly allow-listed. Origins come from
-  // CORS_ORIGINS (comma-separated); an empty value keeps CORS off entirely.
-  const corsOrigins = (process.env.CORS_ORIGINS ?? '')
+  // CORS_ORIGINS (comma-separated). Localhost/127.0.0.1 origins are always
+  // allowed so `expo start --web` can hit the API during development without a
+  // proxy — they're only reachable from the same machine, so this is safe.
+  const configuredOrigins = (process.env.CORS_ORIGINS ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
 
-  if (corsOrigins.length > 0) {
-    app.enableCors({
-      origin: corsOrigins,
-      credentials: true,
-    });
-    console.log(`🌐 CORS enabled for: ${corsOrigins.join(', ')}`);
-  } else {
-    console.warn(
-      '⚠️  CORS_ORIGINS is empty — browser clients (the web app) will be blocked.',
-    );
-  }
+  const isLocalDevOrigin = (origin: string) =>
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+
+  const allowedOrigins = [...configuredOrigins];
+  app.enableCors({
+    origin: (origin, callback) => {
+      if (!origin || allowedOrigins.includes(origin) || isLocalDevOrigin(origin)) {
+        callback(null, true);
+      } else {
+        callback(null, false);
+      }
+    },
+    credentials: true,
+  });
+  console.log(
+    `🌐 CORS enabled for: ${configuredOrigins.join(', ') || '(none configured)'} + localhost dev origins`,
+  );
 
   // Global validation pipe
   app.useGlobalPipes(new ValidationPipe({
