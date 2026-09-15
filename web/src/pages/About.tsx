@@ -159,9 +159,12 @@ export default function About() {
             <h2 className="text-5xl md:text-7xl font-bold mb-10 tracking-tighter" style={{ fontFamily: "'DM Serif Display', serif" }}>
                 Begin your <span className="text-emerald-500">evolution.</span>
             </h2>
-            <button className="bg-white text-black px-12 py-5 rounded-full font-bold text-sm uppercase tracking-widest hover:bg-emerald-500 hover:text-white transition-all duration-300 transform hover:-translate-y-1">
+            <a href="https://app.semestra.co.ke"
+               target="_blank"
+               rel="noopener noreferrer"
+               className="inline-block bg-white text-black px-12 py-5 rounded-full font-bold text-sm uppercase tracking-widest hover:bg-emerald-500 hover:text-white transition-all duration-300 transform hover:-translate-y-1">
                 Get Started Now
-            </button>
+            </a>
         </div>
       </section>
     </div>

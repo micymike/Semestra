@@ -1,4 +1,4 @@
-import { ArrowRight, Bell, BookOpen, ChevronRight, Download, Shield, Sparkles, Users, Zap } from 'lucide-react'
+import { ArrowRight, Bell, BookOpen, ChevronRight, Download, Globe, Shield, Sparkles, Users, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useSEO } from '../hooks/useSEO'
 
@@ -103,8 +103,13 @@ export default function Home() {
 
             {/* CTAs */}
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center mb-12 sm:mb-16">
-              <Link to="/about"
+              <a href="https://app.semestra.co.ke"
                 className="group inline-flex items-center justify-center gap-2 sm:gap-3 px-6 sm:px-8 py-3 sm:py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_32px_rgba(16,185,129,0.4)] text-xs sm:text-sm tracking-wide w-full sm:w-auto">
+                Get Started
+                <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 group-hover:translate-x-1 transition-transform" />
+              </a>
+              <Link to="/about"
+                className="group inline-flex items-center justify-center gap-2 sm:gap-3 px-6 sm:px-8 py-3 sm:py-4 border border-emerald-500/40 text-emerald-400 font-bold rounded-xl hover:bg-emerald-500/8 hover:border-emerald-500/70 transition-all duration-200 text-xs sm:text-sm tracking-wide w-full sm:w-auto">
                 Explore the Platform
                 <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
@@ -340,17 +345,30 @@ export default function Home() {
             reduce academic stress.
           </p>
 
-          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
-            <button
-              className="group inline-flex items-center justify-center gap-3 px-8 py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_40px_rgba(16,185,129,0.35)] text-sm tracking-wide cursor-default">
+          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-8">
+            <a href="https://play.google.com/store/apps/details?id=com.semestra.app"
+               target="_blank"
+               rel="noopener noreferrer"
+               className="group inline-flex items-center justify-center gap-3 px-8 py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_40px_rgba(16,185,129,0.35)] text-sm tracking-wide">
               <Download className="w-4 h-4" />
-              Coming Soon
-            </button>
+              Get it on Google Play
+            </a>
             <button
               className="inline-flex items-center justify-center gap-3 px-8 py-4 border border-emerald-500/40 text-emerald-400 font-bold rounded-xl hover:bg-emerald-500/8 hover:border-emerald-500/60 transition-all duration-200 text-sm tracking-wide cursor-default">
               <Download className="w-4 h-4" />
-              Coming Soon
+              App Store — Coming Soon
             </button>
+          </div>
+
+          <div className="flex justify-center mb-12">
+            <a href="https://app.semestra.co.ke"
+               target="_blank"
+               rel="noopener noreferrer"
+               className="group inline-flex items-center justify-center gap-2 px-6 py-3 text-emerald-400 font-semibold rounded-xl hover:text-emerald-300 transition-all duration-200 text-sm tracking-wide">
+              <Globe className="w-4 h-4" />
+              Or get started on the web
+              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            </a>
           </div>
 
           {/* Trust badges */}
