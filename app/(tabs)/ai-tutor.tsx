@@ -18,7 +18,7 @@ import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, Scrol
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI, queryEssayStream } from "../../lib/services/ai-service";
-import { vaultAIContext } from "../../lib/vault-ai-context.service";
+import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -176,6 +176,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // Flashcard state
   const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
 
+  // Web notes panel state
+  const [vaultNotesList, setVaultNotesList] = useState<VaultNote[]>([]);
+  const [noteSearchQuery, setNoteSearchQuery] = useState("");
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [notePanelWidth, setNotePanelWidth] = useState(340);
+  const [showNotesPanel, setShowNotesPanel] = useState(false);
+  const isWeb = Platform.OS === 'web';
+
   // Essay mode state
   const [essayPages, setEssayPages] = useState(5);
   const [showEssayModal, setShowEssayModal] = useState(false);
@@ -291,8 +299,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       if (files)
         setUserFiles(files.map((f: any) => ({ id: f.id, label: `@${f.title}`, type: "file" })));
       try {
-        await vaultAIContext.syncWithVault(unitId);
-        await enhancedAIContext.syncEnhancedContext(unitId);
+      await vaultAIContext.syncWithVault(unitId);
+      await enhancedAIContext.syncEnhancedContext(unitId);
+      
+      // Load vault notes for web sidebar
+      if (isWeb) {
+        const allNotes = vaultAIContext.getAllNotes();
+        setVaultNotesList(allNotes);
+      }
       } catch (e) {
         console.error("[AITutor] Vault sync error:", e);
       }
@@ -880,8 +894,119 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       </Modal>
 
       <LinearGradient colors={["#000000", "#030a05"]} style={styles.gradient}>
+        {/* ── Web split: Notes + AI side-by-side ────────────────────────── */}
+        <View style={isWeb && showNotesPanel ? styles.webSplitContainer : {flex: 1}}>
+          {isWeb && showNotesPanel && (
+            <>
+            {/* ── Notes Panel (Left) ──────────────────────────────────────── */}
+            <View style={styles.notesPanel}>
+              <View style={styles.notesPanelHeader}>
+                <View style={styles.notesPanelTitleRow}>
+                  <IconSymbol name="doc.text" size={14} color="#10b981" />
+                  <Text style={styles.notesPanelTitle}>My Notes</Text>
+                  <Text style={styles.notesPanelCount}>{vaultNotesList.length}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setShowNotesPanel(false)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <IconSymbol name="xmark" size={14} color="#6b7280" />
+                </TouchableOpacity>
+              </View>
 
-        {/* ── Header ──────────────────────────────────────────────────────── */}
+              {/* Search */}
+              <View style={styles.notesSearchRow}>
+                <IconSymbol name="magnifyingglass" size={13} color="#374151" />
+                <TextInput
+                  style={styles.notesSearchInput}
+                  placeholder="Search notes..."
+                  placeholderTextColor="#2a3744"
+                  value={noteSearchQuery}
+                  onChangeText={setNoteSearchQuery}
+                />
+                {noteSearchQuery.length > 0 && (
+                  <TouchableOpacity onPress={() => setNoteSearchQuery('')}>
+                    <IconSymbol name="xmark.circle" size={13} color="#374151" />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Notes list */}
+              <ScrollView
+                style={styles.notesList}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.notesListContent}
+              >
+                {vaultNotesList
+                  .filter(n => {
+                    if (!noteSearchQuery.trim()) return true;
+                    const q = noteSearchQuery.toLowerCase();
+                    return (
+                      n.title.toLowerCase().includes(q) ||
+                      n.description?.toLowerCase().includes(q) ||
+                      n.category.toLowerCase().includes(q) ||
+                      n.tags?.some(t => t.toLowerCase().includes(q))
+                    );
+                  })
+                  .map((note) => (
+                    <TouchableOpacity
+                      key={note.id}
+                      style={[
+                        styles.noteItem,
+                        selectedNoteId === note.id && styles.noteItemActive,
+                      ]}
+                      onPress={() => setSelectedNoteId(selectedNoteId === note.id ? null : note.id)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={styles.noteItemTop}>
+                        <View style={styles.noteItemCatBadge}>
+                          <Text style={styles.noteItemCatText}>{note.category}</Text>
+                        </View>
+                        {note.starred && (
+                          <IconSymbol name="star.fill" size={10} color="#f59e0b" />
+                        )}
+                        {note.pinned && (
+                          <IconSymbol name="pin.fill" size={10} color="#6b7280" />
+                        )}
+                      </View>
+                      <Text style={styles.noteItemTitle} numberOfLines={1}>{note.title}</Text>
+                      {note.description ? (
+                        <Text style={styles.noteItemDesc} numberOfLines={2}>{note.description}</Text>
+                      ) : null}
+                      {selectedNoteId === note.id && note.content ? (
+                        <View style={styles.noteItemExpanded}>
+                          <Text style={styles.noteItemContent} numberOfLines={8}>{note.content}</Text>
+                        </View>
+                      ) : null}
+                      <View style={styles.noteItemFooter}>
+                        <Text style={styles.noteItemDate}>\u2022 {new Date(note.uploadDate).toLocaleDateString()}</Text>
+                        {note.tags && note.tags.length > 0 && (
+                          <View style={styles.noteItemTags}>
+                            {note.tags.slice(0, 2).map(tag => (
+                              <Text key={tag} style={styles.noteItemTag}>{tag}</Text>
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                {vaultNotesList.length === 0 && (
+                  <View style={styles.notesEmpty}>
+                    <IconSymbol name="doc.text" size={28} color="#1a1a1a" />
+                    <Text style={styles.notesEmptyTitle}>No vault notes yet</Text>
+                    <Text style={styles.notesEmptySub}>Upload files to your vault to see them here</Text>
+                  </View>
+                )}
+              </ScrollView>
+            </View>
+
+            {/* ── Divider ──────────────────────────────────────────────────── */}
+            <View style={styles.webSplitDivider} />
+            </>
+          )}
+
+          {/* ── AI Chat ─────────────────────────────────────────────────── */}
+          <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <TouchableOpacity
             style={styles.backBtn}
@@ -904,6 +1029,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           </View>
 
           <View style={styles.headerActions}>
+            {isWeb && (
+              <TouchableOpacity
+                style={[styles.attachBtn, showNotesPanel && styles.attachBtnActive]}
+                onPress={() => setShowNotesPanel(!showNotesPanel)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <IconSymbol name="doc.text" size={14} color={showNotesPanel ? '#10b981' : '#6b7280'} />
+              </TouchableOpacity>
+            )}
             {!pendingImage && !pendingFile && (
               <TouchableOpacity
                 style={styles.attachBtn}
@@ -1295,6 +1429,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             )}
           </View>
         </KeyboardAvoidingView>
+          </View>
+        </View>
       </LinearGradient>
     </View>
   );
@@ -1334,6 +1470,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center",
   },
+  attachBtnActive: {
+    backgroundColor: "rgba(16,185,129,0.12)",
+    borderColor: "rgba(16,185,129,0.3)",
+  },
   clearBtn: {
     width: 34, height: 34, borderRadius: 10,
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
@@ -1345,6 +1485,70 @@ const styles = StyleSheet.create({
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
   chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14 },
+
+  // ── Web Split Layout ──────────────────────────────────────────────────────
+  webSplitContainer: { flex: 1, flexDirection: "row" },
+  webSplitDivider: { width: 1, backgroundColor: "#161616" },
+  chatPanel: { flex: 1 },
+
+  // ── Notes Panel ───────────────────────────────────────────────────────────
+  notesPanel: {
+    width: 340, backgroundColor: "#050505",
+    borderRightWidth: 1, borderRightColor: "#161616",
+    flexDirection: "column",
+  },
+  notesPanelHeader: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 16, paddingVertical: 14,
+    borderBottomWidth: 1, borderBottomColor: "#111111",
+  },
+  notesPanelTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  notesPanelTitle: { fontSize: 13, fontWeight: "700", color: "#f9fafb" },
+  notesPanelCount: {
+    fontSize: 10, fontWeight: "700", color: "#10b981",
+    backgroundColor: "rgba(16,185,129,0.1)",
+    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
+  },
+  notesSearchRow: {
+    flexDirection: "row", alignItems: "center",
+    marginHorizontal: 12, marginTop: 10, marginBottom: 6,
+    backgroundColor: "#0a0a0a", borderRadius: 10,
+    borderWidth: 1, borderColor: "#1a1a1a",
+    paddingHorizontal: 10, gap: 6,
+  },
+  notesSearchInput: { flex: 1, paddingVertical: 8, color: "#f3f4f6", fontSize: 12 },
+  notesList: { flex: 1 },
+  notesListContent: { padding: 12, gap: 8 },
+  noteItem: {
+    backgroundColor: "#0a0a0a", borderRadius: 10,
+    borderWidth: 1, borderColor: "#161616",
+    padding: 12, gap: 6,
+  },
+  noteItemActive: { borderColor: "rgba(16,185,129,0.35)", backgroundColor: "rgba(16,185,129,0.04)" },
+  noteItemTop: { flexDirection: "row", alignItems: "center", gap: 6 },
+  noteItemCatBadge: {
+    backgroundColor: "rgba(16,185,129,0.1)",
+    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
+  },
+  noteItemCatText: { fontSize: 9, fontWeight: "700", color: "#10b981", letterSpacing: 0.5 },
+  noteItemTitle: { fontSize: 13, fontWeight: "700", color: "#f9fafb" },
+  noteItemDesc: { fontSize: 11, color: "#6b7280", lineHeight: 16 },
+  noteItemExpanded: {
+    marginTop: 4, paddingTop: 8,
+    borderTopWidth: 1, borderTopColor: "#1a1a1a",
+  },
+  noteItemContent: { fontSize: 11, color: "#9ca3af", lineHeight: 17 },
+  noteItemFooter: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
+  noteItemDate: { fontSize: 9, color: "#374151" },
+  noteItemTags: { flexDirection: "row", gap: 4 },
+  noteItemTag: {
+    fontSize: 9, color: "#10b981", fontWeight: "600",
+    backgroundColor: "rgba(16,185,129,0.08)",
+    paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4,
+  },
+  notesEmpty: { alignItems: "center", paddingVertical: 40, gap: 8 },
+  notesEmptyTitle: { fontSize: 13, fontWeight: "700", color: "#4b5563" },
+  notesEmptySub: { fontSize: 11, color: "#374151", textAlign: "center" },
 
   // ── Empty state ───────────────────────────────────────────────────────────
   emptyState: { alignItems: "center", paddingTop: 48, paddingBottom: 24, gap: 12 },

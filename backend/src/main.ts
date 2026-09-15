@@ -24,7 +24,10 @@ async function bootstrap() {
   const isLocalDevOrigin = (origin: string) =>
     /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
 
-  const allowedOrigins = [...configuredOrigins];
+  const allowedOrigins = [
+    ...configuredOrigins,
+    'https://app.semestra.co.ke',
+  ];
   app.enableCors({
     origin: (origin, callback) => {
       if (!origin || allowedOrigins.includes(origin) || isLocalDevOrigin(origin)) {
