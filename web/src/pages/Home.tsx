@@ -1,5 +1,7 @@
 import { ArrowRight, Bell, BookOpen, ChevronRight, Download, Shield, Sparkles, Users, Zap } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useSEO } from '../hooks/useSEO'
+
 
 const FEATURES = [
   {
@@ -48,6 +50,11 @@ const STATS = [
 ]
 
 export default function Home() {
+  useSEO({
+    title: 'Semestra - Smart Academic Management for Students',
+    description: 'AI tutor, notes organizer, flashcards, timetable extraction, and real-time class updates — all in one academic management app for university students.',
+    path: '/',
+  })
   return (
     <div className="min-h-screen bg-black text-white overflow-x-hidden" style={{ fontFamily: "'DM Mono', 'Courier New', monospace" }}>
 

@@ -18,6 +18,45 @@
     />
     <title>%WEB_TITLE%</title>
 
+    <!-- SEO: Meta description (Expo also appends one from app.config, but we
+         set it here so the raw template is self-documenting). -->
+    <meta name="description" content="Semestra — smart academic management for university students. AI tutor, notes, flashcards, timetables, and real-time class updates." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://app.semestra.co.ke/" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://app.semestra.co.ke/" />
+    <meta property="og:title" content="Semestra - Smart Academic Management" />
+    <meta property="og:description" content="AI tutor, notes organizer, flashcards, timetable extraction, and real-time class updates — all in one app for university students." />
+    <meta property="og:image" content="https://app.semestra.co.ke/icons/icon-512.png" />
+    <meta property="og:site_name" content="Semestra" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Semestra - Smart Academic Management" />
+    <meta name="twitter:description" content="AI tutor, notes organizer, flashcards, timetable extraction, and real-time class updates for university students." />
+    <meta name="twitter:image" content="https://app.semestra.co.ke/icons/icon-512.png" />
+
+    <!-- Structured Data: SoftwareApplication -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Semestra",
+      "applicationCategory": "EducationApplication",
+      "operatingSystem": "Android, iOS, Web",
+      "description": "Smart academic management for university students and class reps.",
+      "url": "https://app.semestra.co.ke",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "KES"
+      }
+    }
+    </script>
+
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
 

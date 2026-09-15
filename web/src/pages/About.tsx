@@ -1,5 +1,6 @@
 import { ArrowRight, Rocket } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useSEO } from '../hooks/useSEO'
 
 const TEAM = {
   founder: {
@@ -41,6 +42,11 @@ const MISSION_STEPS = [
 ]
 
 export default function About() {
+  useSEO({
+    title: 'About Semestra - Our Team & Mission',
+    description: 'Meet the team behind Semestra — a smart academic management platform built to enhance the university experience with AI-powered study tools.',
+    path: '/about',
+  })
   return (
     <div className="min-h-screen bg-[#030303] text-white selection:bg-emerald-500/30 selection:text-emerald-400">
       

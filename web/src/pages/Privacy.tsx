@@ -1,5 +1,6 @@
 import { ChevronRight, Database, Eye, Lock, Shield, UserCheck } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useSEO } from '../hooks/useSEO'
 
 const PRIVACY_SECTIONS = [
   {
@@ -56,6 +57,11 @@ const ADDITIONAL_SECTIONS = [
 ]
 
 export default function Privacy() {
+  useSEO({
+    title: 'Privacy Policy | Semestra',
+    description: 'How Semestra collects, uses, and protects your data. Read our full privacy policy for the academic management platform.',
+    path: '/privacy',
+  })
   return (
     <div className="min-h-screen bg-black text-white overflow-x-hidden" style={{ fontFamily: "'DM Mono', 'Courier New', monospace" }}>
       
