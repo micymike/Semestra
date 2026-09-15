@@ -12,6 +12,7 @@ import {
     extractDocumentContext,
     queryVaultAI
 } from "@/lib/vault-ai-service-streaming";
+import { processAIResponseWithYouTube, YouTubeVideo } from "@/lib/youtube-search";
 import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -51,6 +52,7 @@ interface ChatMessage {
   sender: "user" | "ai";
   text: string;
   imageDataUrl?: string;
+  videos?: YouTubeVideo[];
 }
 
 /** Reads a file URI into a base64 data URL (e.g. "data:image/jpeg;base64,..."). */
@@ -237,6 +239,45 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     backgroundColor: "#10b981",
+  },
+  videoSuggestions: {
+    marginTop: 12,
+    gap: 8,
+  },
+  videoSuggestLabel: {
+    color: "#10b981",
+    fontSize: 12,
+    fontWeight: "600",
+    marginBottom: 2,
+  },
+  videoCard: {
+    flexDirection: "row",
+    gap: 10,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  videoThumb: {
+    width: 80,
+    height: 50,
+    borderRadius: 4,
+    backgroundColor: "#111",
+  },
+  videoInfo: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  videoTitle: {
+    color: "#e5e5e5",
+    fontSize: 12,
+    fontWeight: "500",
+    marginBottom: 2,
+  },
+  videoChannel: {
+    color: "#777",
+    fontSize: 10,
   },
   inputRow: {
     flexDirection: "row",
@@ -525,7 +566,9 @@ export function VaultAIChatModal({
 
       console.log("[VaultAI] AI Response:", aiResponse);
 
-      setMessages((prev) => [...prev, { sender: "ai", text: aiResponse }]);
+      const { text: cleanedText, videos } = await processAIResponseWithYouTube(aiResponse);
+
+      setMessages((prev) => [...prev, { sender: "ai", text: cleanedText, videos: videos.length > 0 ? videos : undefined }]);
     } catch (err) {
       console.error("[VaultAIChatModal] Error:", err);
       setMessages((prev) => [
@@ -693,6 +736,35 @@ export function VaultAIChatModal({
                       >
                         {renderLatex(msg.text)}
                       </Text>
+                      {msg.videos && msg.videos.length > 0 && (
+                        <View style={styles.videoSuggestions}>
+                          <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+                          {msg.videos.map((video, vi) => (
+                            <TouchableOpacity
+                              key={vi}
+                              style={styles.videoCard}
+                              onPress={() => {
+                                if (isWeb) {
+                                  window.open(video.url, "_blank");
+                                } else {
+                                  const { Linking } = require("react-native");
+                                  Linking.openURL(video.url);
+                                }
+                              }}
+                            >
+                              <Image
+                                source={{ uri: video.thumbnail }}
+                                style={styles.videoThumb}
+                                resizeMode="cover"
+                              />
+                              <View style={styles.videoInfo}>
+                                <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
+                                <Text style={styles.videoChannel}>{video.channel} · {video.duration}</Text>
+                              </View>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      )}
                     </View>
                   </View>
                 ))}

@@ -2,11 +2,13 @@ import { queryAI } from "@/lib/services/ai-service";
 import { supabase } from "@/lib/supabase-client";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { vaultAIContext } from "@/lib/vault-ai-context.service";
+import { processAIResponseWithYouTube, YouTubeVideo } from "@/lib/youtube-search";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import {
     Animated,
     Dimensions,
+    Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -30,7 +32,7 @@ interface AITutorModalProps {
   lastSync?: Date | null;
 }
 
-type Message = { role: "user" | "ai"; content: string; timestamp: Date };
+type Message = { role: "user" | "ai"; content: string; timestamp: Date; videos?: YouTubeVideo[] };
 
 function buildGuestTutorResponse(content: string) {
   const question = content.toLowerCase();
@@ -303,9 +305,11 @@ export function AITutorModal({
         ...extraContext,
       });
       
+      const { text: cleanedText, videos } = await processAIResponseWithYouTube(response);
+
       setMessages((prev) => [
         ...prev,
-        { role: "ai", content: response, timestamp: new Date() },
+        { role: "ai", content: cleanedText, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined },
       ]);
       if (onRequest) await onRequest(content);
     } catch (error) {
@@ -432,6 +436,31 @@ export function AITutorModal({
                       >
                         {msg.content}
                       </Text>
+                      {msg.videos && msg.videos.length > 0 && (
+                        <View style={styles.videoSuggestions}>
+                          <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+                          {msg.videos.map((video, vi) => (
+                            <TouchableOpacity
+                              key={vi}
+                              style={styles.videoCard}
+                              onPress={() => {
+                                const { Linking } = require("react-native");
+                                Linking.openURL(video.url);
+                              }}
+                            >
+                              <Image
+                                source={{ uri: video.thumbnail }}
+                                style={styles.videoThumb}
+                                resizeMode="cover"
+                              />
+                              <View style={styles.videoInfo}>
+                                <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
+                                <Text style={styles.videoChannel}>{video.channel} · {video.duration}</Text>
+                              </View>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      )}
                       <Text style={styles.bubbleTime}>
                         {msg.timestamp.toLocaleTimeString("en-US", {
                           hour: "2-digit",
@@ -729,6 +758,45 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: "right",
     letterSpacing: 0.5,
+  },
+  videoSuggestions: {
+    marginTop: 12,
+    gap: 8,
+  },
+  videoSuggestLabel: {
+    color: "#10b981",
+    fontSize: 12,
+    fontWeight: "600",
+    marginBottom: 2,
+  },
+  videoCard: {
+    flexDirection: "row",
+    gap: 10,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  videoThumb: {
+    width: 80,
+    height: 50,
+    borderRadius: 4,
+    backgroundColor: "#111",
+  },
+  videoInfo: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  videoTitle: {
+    color: "#e5e5e5",
+    fontSize: 12,
+    fontWeight: "500",
+    marginBottom: 2,
+  },
+  videoChannel: {
+    color: "#777",
+    fontSize: 10,
   },
   quickScroll: { marginBottom: 8 },
   quickContent: { gap: 4, paddingRight: 0 },

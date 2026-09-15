@@ -1,8 +1,9 @@
-import { Body, Controller, Headers, Post, Sse } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Query, Sse } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Observable, map } from 'rxjs';
 import { SupabaseService } from '../supabase/supabase.service';
 import { AiGatewayService } from './ai-gateway.service';
+import { YouTubeSearchService } from './youtube-search.service';
 import { AiCompleteDto } from './dto';
 
 @ApiTags('ai')
@@ -11,6 +12,7 @@ export class AiController {
   constructor(
     private readonly supabaseService: SupabaseService,
     private readonly aiGateway: AiGatewayService,
+    private readonly youtubeSearch: YouTubeSearchService,
   ) {}
 
   @Post('complete')
@@ -68,5 +70,13 @@ export class AiController {
         })
         .catch((err) => observer.error(err));
     });
+  }
+
+  @Get('youtube-search')
+  @ApiOperation({ summary: 'Search YouTube for educational videos' })
+  async searchYouTube(@Query('q') query: string, @Query('max') max?: string) {
+    const maxResults = Math.min(parseInt(max || '5') || 5, 10);
+    const result = await this.youtubeSearch.search(query, maxResults);
+    return { success: true, ...result };
   }
 }

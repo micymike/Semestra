@@ -18,6 +18,9 @@ FROM node:22-alpine AS production
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nestjs -u 1001
 
+RUN apk add --no-cache python3 py3-pip && \
+    pip3 install --break-system-packages yt-dlp
+
 WORKDIR /app
 
 COPY --from=builder --chown=nestjs:nodejs /app/dist ./dist
