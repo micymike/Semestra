@@ -706,6 +706,9 @@ export default function ClassCreationScreen() {
               keyboardShouldPersistTaps="handled"
             >
               <View style={styles.header}>
+                <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={12}>
+                  <Text style={styles.backBtnText}>‹</Text>
+                </TouchableOpacity>
                 <Text style={styles.title}>Create Your Class</Text>
                 <Text style={styles.subtitle}>Admin approval is required before creating a class</Text>
               </View>
@@ -867,6 +870,9 @@ export default function ClassCreationScreen() {
               keyboardShouldPersistTaps="handled"
             >
               <View style={styles.header}>
+                <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={12}>
+                  <Text style={styles.backBtnText}>‹</Text>
+                </TouchableOpacity>
                 <Text style={styles.title}>Add Subjects</Text>
                 <Text style={styles.subtitle}>Create units for each subject/topic in this semester</Text>
               </View>
@@ -980,6 +986,18 @@ const styles = StyleSheet.create({
   header: {
     marginBottom: 32,
   },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  backBtnText: { fontSize: 24, color: '#10b981', fontWeight: '300', marginTop: -4 },
   title: {
     fontSize: 32,
     fontWeight: '900',

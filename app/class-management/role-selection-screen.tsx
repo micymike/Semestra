@@ -194,6 +194,9 @@ export default function RoleSelectionScreen() {
 
             {/* Header */}
             <View style={styles.header}>
+              <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={12}>
+                <Text style={styles.backBtnText}>‹</Text>
+              </TouchableOpacity>
               <Text style={styles.eyebrow}>SEMESTRA</Text>
               <Text style={styles.title}>Class access</Text>
               <Text style={styles.subtitle}>Use this path only if your account is tied to a class or you manage one</Text>
@@ -373,6 +376,18 @@ const styles = StyleSheet.create({
   header: {
     gap: 6,
   },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  backBtnText: { fontSize: 24, color: '#10b981', fontWeight: '300', marginTop: -4 },
   eyebrow: {
     fontSize: 11,
     color: '#10b981',

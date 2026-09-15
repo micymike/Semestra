@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Dimensions, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 
 const { width } = Dimensions.get('window');
 
@@ -233,6 +234,15 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
 
   return (
     <SafeAreaView style={s.container}>
+      {/* Back button — essential for PWA where there's no browser back */}
+      <TouchableOpacity
+        style={s.backBtn}
+        onPress={() => router.back()}
+        hitSlop={12}
+      >
+        <Text style={s.backBtnText}>‹</Text>
+      </TouchableOpacity>
+
       {/* Grid */}
       <View style={s.grid} pointerEvents="none">
         {Array.from({ length: 8 }).map((_, i) => (
@@ -416,6 +426,21 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000000' },
   gradient:  { flex: 1, backgroundColor: '#000000' },
+  backBtn: {
+    position: 'absolute',
+    top: 16,
+    left: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  backBtnText: { fontSize: 24, color: '#10b981', fontWeight: '300', marginTop: -4 },
 
   // Background
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
