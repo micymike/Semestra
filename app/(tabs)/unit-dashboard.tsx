@@ -649,7 +649,9 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         .from("academic_periods")
         .select("id, name")
         .or(`class_id.eq.${classId},course_id.eq.${courseId}`)
-        .eq("name", periodName);
+        .eq("name", periodName)
+        .eq("is_active", true)
+        .eq("is_archived", false);
 
       const { data: existingPeriod, error: findError } = await periodQuery.maybeSingle();
 
@@ -663,6 +665,21 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       if (existingPeriod) {
         periodIdToUse = existingPeriod.id;
       } else {
+        // Archive any other active periods for this class before creating a new one
+        const { error: archiveError } = await supabase
+          .from("academic_periods")
+          .update({
+            is_active: false,
+            is_archived: true,
+            end_date: new Date().toISOString().slice(0, 10),
+          })
+          .eq("class_id", classId)
+          .eq("is_active", true);
+
+        if (archiveError) {
+          console.warn("[UnitDashboard] Failed to archive existing active periods:", archiveError.message);
+        }
+
         const { data: newPeriod, error: createPeriodError } = await supabase
           .from("academic_periods")
           .insert({

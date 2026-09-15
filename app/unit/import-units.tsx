@@ -175,7 +175,7 @@ export default function ImportUnitsScreen() {
       // Get active period
       const { data: activePeriod } = await supabase
         .from("academic_periods")
-        .select("id")
+        .select("id, name")
         .eq("class_id", classId)
         .eq("is_active", true)
         .eq("is_archived", false)
@@ -189,11 +189,64 @@ export default function ImportUnitsScreen() {
         );
       }
 
+      // Check if the active period already has units
+      const { data: existingUnits } = await supabase
+        .from("units")
+        .select("code")
+        .eq("period_id", activePeriod.id)
+        .eq("is_active", true);
+
+      const existingCodes = new Set(
+        (existingUnits || []).map((u: any) => u.code.toUpperCase())
+      );
+
+      // Check how many of the new units are duplicates
+      const newUnits = validUnits.filter(
+        (u) => !existingCodes.has(u.code.trim().toUpperCase())
+      );
+      const duplicateCount = validUnits.length - newUnits.length;
+
+      // If the period already has units and some new ones are duplicates, warn the user
+      if (existingCodes.size > 0 && duplicateCount > 0) {
+        const shouldContinue = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            "Duplicate Units Detected",
+            `${duplicateCount} unit(s) already exist in "${activePeriod.name}". Only ${newUnits.length} new unit(s) will be added. Continue?`,
+            [
+              { text: "Cancel", onPress: () => resolve(false), style: "cancel" },
+              { text: "Continue", onPress: () => resolve(true) },
+            ]
+          );
+        });
+
+        if (!shouldContinue) {
+          return;
+        }
+      } else if (existingCodes.size > 0) {
+        // Period already has units but none are duplicates — still warn
+        const shouldContinue = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            "Semester Already Has Units",
+            `"${activePeriod.name}" already has ${existingCodes.size} unit(s). You are about to add ${newUnits.length} more. Is this correct?`,
+            [
+              { text: "Cancel", onPress: () => resolve(false), style: "cancel" },
+              { text: "Add Units", onPress: () => resolve(true) },
+            ]
+          );
+        });
+
+        if (!shouldContinue) {
+          return;
+        }
+      }
+
+      const unitsToCreate = newUnits.length > 0 ? newUnits : validUnits;
+
       // Batch insert units
       let created = 0;
       let skipped = 0;
 
-      for (const unit of validUnits) {
+      for (const unit of unitsToCreate) {
         const { error } = await supabase.from("units").insert({
           name: unit.name.trim(),
           code: unit.code.trim().toUpperCase(),
