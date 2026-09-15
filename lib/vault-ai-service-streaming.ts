@@ -431,7 +431,7 @@ export async function queryVaultAI(
   documentContext: DocumentContext,
   conversationHistory: Array<{ role: string; content: string }> = [],
   fileId?: string,
-  options?: { persona?: string; memory?: string; action?: string },
+  options?: { persona?: string; memory?: string; action?: string; imageDataUrl?: string },
 ): Promise<string> {
   try {
     let relevantContent = documentContext.content;
@@ -518,11 +518,20 @@ ${clampContext(relevantContent)}` : `Document: ${documentContext.title}
 Note: The text of this file could not be extracted, so there are no notes to work from. Say so plainly and offer to help with the topic in general.`}
     `.trim();
 
-    // Build messages array
-    const messages: Array<{ role: string; content: string }> = [
+    // Build messages array. When an image is attached, the user message
+    // becomes a multimodal content array (text + image_url) which the backend
+    // routes to the vision deployment (AZURE_VISION_DEPLOYMENT_NAME).
+    const userContent = options?.imageDataUrl
+      ? [
+          { type: "text" as const, text: question },
+          { type: "image_url" as const, image_url: { url: options.imageDataUrl } },
+        ]
+      : question;
+
+    const messages: Array<{ role: string; content: any }> = [
       { role: "system", content: systemPrompt },
       ...conversationHistory.slice(-6),
-      { role: "user", content: question },
+      { role: "user", content: userContent },
     ];
 
     console.log(`[VaultAI] Querying with ${messages.length} messages, method: ${documentContext.extractionMethod}`);
