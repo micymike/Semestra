@@ -1,5 +1,6 @@
 import { queryAI } from "@/lib/services/ai-service";
 import { MarkdownText } from "@/components/markdown-text";
+import { renderLatex } from "@/lib/latex-renderer";
 import { supabase } from "@/lib/supabase-client";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { vaultAIContext } from "@/lib/vault-ai-context.service";
@@ -431,7 +432,7 @@ export function AITutorModal({
                       ]}
                     >
                       <MarkdownText
-                        text={msg.content}
+                        text={renderLatex(msg.content)}
                         fontSize={13}
                         color={msg.role === "user" ? "#000000" : "#e0e0e0"}
                         lineHeight={19}

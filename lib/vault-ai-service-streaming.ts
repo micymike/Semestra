@@ -543,7 +543,7 @@ Note: The text of this file could not be extracted, so there are no notes to wor
       "vault_search",
       {
         temperature: 0.7,
-        maxTokens: 1200,
+        maxTokens: 4096,
         action: (options?.action as any) || "ai_chat",
       },
     );

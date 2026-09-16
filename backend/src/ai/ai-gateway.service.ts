@@ -204,7 +204,7 @@ export class AiGatewayService {
     const body: Record<string, unknown> = {
       model,
       messages,
-      max_completion_tokens: Math.min(options?.maxTokens ?? 1000, 4096),
+      max_completion_tokens: Math.min(options?.maxTokens ?? 4096, 8192),
     };
     // gpt-oss are reasoning models: they reject a custom temperature and, by
     // default, spend most of the token budget on hidden reasoning (slow, and it
@@ -258,7 +258,7 @@ export class AiGatewayService {
     const body: Record<string, unknown> = {
       model,
       messages,
-      [tokenLimitParam]: Math.min(options?.maxTokens ?? 1000, 4096),
+      [tokenLimitParam]: Math.min(options?.maxTokens ?? 4096, 8192),
     };
     if (!isNewModelFamily) {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));

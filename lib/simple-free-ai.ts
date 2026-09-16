@@ -285,7 +285,7 @@ export async function queryAI(
 
   const response = imageData
     ? await simpleFreeAI.visionCompletion(content, imageData, "image/jpeg", systemPrompt, {
-        maxTokens: 1024,
+        maxTokens: 4096,
         temperature: 0.5,
       })
     : await simpleFreeAI.chatCompletion(
@@ -295,7 +295,7 @@ export async function queryAI(
           { role: "user", content: buildUserPrompt(content, context) },
         ],
         detectIntent(content),
-        { maxTokens: 800, temperature: 0.7 },
+        { maxTokens: 4096, temperature: 0.7 },
       );
 
   const text: string = response?.choices?.[0]?.message?.content?.trim() ?? "";
