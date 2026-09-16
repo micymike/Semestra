@@ -1,10 +1,14 @@
 import { Flashcard, FlashcardSession, FlashcardStep } from '@/types/flashcard.types';
 import { queryAI } from '@/lib/services/ai-service';
 import { renderLatex } from '@/lib/latex-renderer';
+import { MarkdownText } from '@/components/markdown-text';
+
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Animated,
+  Dimensions,
   Modal,
   StyleSheet,
   Text,
@@ -13,6 +17,8 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { IconSymbol } from '../ui/icon-symbol';
+
+const { width } = Dimensions.get('window');
 
 interface FlashcardViewerProps {
   session: FlashcardSession;
@@ -73,9 +79,9 @@ export function FlashcardViewer({ session, onClose, onComplete }: FlashcardViewe
   const progressAnim = useRef(new Animated.Value(0)).current;
 
   const countOptions = [
-    ...([5, 10, 15].filter(n => n <= session.cards.length)),
-    session.cards.length,
-  ].filter((v, i, a) => a.indexOf(v) === i); // dedupe
+    ...([5, 6, 7, 8, 9, 10].filter(n => n <= session.cards.length)),
+    session.cards.length > 10 ? session.cards.length : null,
+  ].filter((v): v is number => v !== null).filter((v, i, a) => a.indexOf(v) === i);
 
   const startSession = () => {
     const shuffled = [...session.cards].sort(() => Math.random() - 0.5).slice(0, selectedCount);
@@ -209,7 +215,7 @@ Focus on making the explanation practical and relatable for someone learning thi
                 activeOpacity={0.75}
               >
                 <Text style={[fcStyles.countBtnNum, selectedCount === n && fcStyles.countBtnNumActive]}>
-                  {n === session.cards.length && n !== 5 && n !== 10 && n !== 15 ? "All" : n}
+                  {n === session.cards.length && n > 10 ? "All" : n}
                 </Text>
                 <Text style={[fcStyles.countBtnLabel, selectedCount === n && fcStyles.countBtnLabelActive]}>
                   {n === 1 ? "card" : "cards"}
@@ -328,11 +334,24 @@ Focus on making the explanation practical and relatable for someone learning thi
         {/* Top bar */}
         <View style={fcStyles.sessionTopBar}>
           <TouchableOpacity
-            onPress={onClose}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={() => {
+              if (currentIndex > 0) {
+                Alert.alert(
+                  'End Session?',
+                  'Your progress in this session will be lost. Are you sure?',
+                  [
+                    { text: 'Keep Studying', style: 'cancel' },
+                    { text: 'End Session', style: 'destructive', onPress: onClose },
+                  ]
+                );
+              } else {
+                onClose();
+              }
+            }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             style={fcStyles.sessionCloseBtn}
           >
-            <IconSymbol name="xmark" size={12} color="#6b7280" />
+            <IconSymbol name="xmark" size={16} color="#f87171" />
           </TouchableOpacity>
 
           <Text style={fcStyles.sessionCounter}>
@@ -362,7 +381,13 @@ Focus on making the explanation practical and relatable for someone learning thi
             <View style={fcStyles.cardBadge}>
               <Text style={fcStyles.cardBadgeText}>QUESTION</Text>
             </View>
-            <Text style={fcStyles.cardQuestionText}>{renderLatex(current.question)}</Text>
+            <MarkdownText
+              text={renderLatex(current.question)}
+              fontSize={15}
+              color="#ffffff"
+              lineHeight={22}
+              style={fcStyles.cardQuestionText}
+            />
           </View>
 
           {/* Answer side (revealed) */}
@@ -381,7 +406,13 @@ Focus on making the explanation practical and relatable for someone learning thi
                 <IconSymbol name="checkmark.circle.fill" size={11} color="#10b981" />
                 <Text style={fcStyles.cardAnswerBadgeText}>ANSWER</Text>
               </View>
-              <Text style={fcStyles.cardAnswerText}>{renderLatex(current.answer)}</Text>
+              <MarkdownText
+                text={renderLatex(current.answer)}
+                fontSize={14}
+                color="#d1fae5"
+                lineHeight={20}
+                style={fcStyles.cardAnswerText}
+              />
               
               {/* Explanation Button */}
               <TouchableOpacity 
@@ -409,7 +440,13 @@ Focus on making the explanation practical and relatable for someone learning thi
                     <IconSymbol name="lightbulb.circle.fill" size={14} color="#3b82f6" />
                     <Text style={fcStyles.explanationHeaderText}>Explanation</Text>
                   </View>
-                  <Text style={fcStyles.explanationText}>{explanation}</Text>
+                  <MarkdownText
+                    text={renderLatex(explanation)}
+                    fontSize={12}
+                    color="#e0e0e0"
+                    lineHeight={18}
+                    style={fcStyles.explanationText}
+                  />
                 </Animated.View>
               )}
             </Animated.View>
@@ -457,6 +494,29 @@ Focus on making the explanation practical and relatable for someone learning thi
             </TouchableOpacity>
           </View>
         )}
+
+        {/* End Session button — always visible */}
+        <TouchableOpacity
+          style={fcStyles.endSessionBtn}
+          onPress={() => {
+            if (currentIndex > 0) {
+              Alert.alert(
+                'End Session?',
+                'Your progress in this session will be lost. Are you sure?',
+                [
+                  { text: 'Keep Studying', style: 'cancel' },
+                  { text: 'End Session', style: 'destructive', onPress: onClose },
+                ]
+              );
+            } else {
+              onClose();
+            }
+          }}
+          activeOpacity={0.8}
+        >
+          <IconSymbol name="stop.fill" size={12} color="#9ca3af" />
+          <Text style={fcStyles.endSessionBtnText}>End Session</Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
@@ -512,11 +572,11 @@ const fcStyles = StyleSheet.create({
   },
   totalBadgeText: { fontSize: 12, color: "#10b981", fontWeight: "600" },
   pickLabel: { fontSize: 11, color: "#4b5563", fontWeight: "700", letterSpacing: 1.2, marginBottom: 12 },
-  countGrid: { flexDirection: "row", gap: 10, marginBottom: 16 },
+  countGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
   countBtn: {
-    flex: 1, backgroundColor: "#0c0c0c", borderRadius: 12,
+    width: (width - 40 - 24) / 3, backgroundColor: "#0c0c0c", borderRadius: 12,
     borderWidth: 1, borderColor: "#1c1c1c",
-    paddingVertical: 14, alignItems: "center", gap: 2,
+    paddingVertical: 12, alignItems: "center", gap: 2,
   },
   countBtnActive: {
     backgroundColor: "rgba(16,185,129,0.08)",
@@ -547,8 +607,9 @@ const fcStyles = StyleSheet.create({
     justifyContent: "space-between", marginBottom: 14,
   },
   sessionCloseBtn: {
-    width: 28, height: 28, borderRadius: 9,
-    backgroundColor: "#0c0c0c", borderWidth: 1, borderColor: "#1c1c1c",
+    width: 32, height: 32, borderRadius: 10,
+    backgroundColor: "rgba(248,113,113,0.08)", borderWidth: 1,
+    borderColor: "rgba(248,113,113,0.2)",
     alignItems: "center", justifyContent: "center",
   },
   sessionCounter: { fontSize: 15, fontWeight: "800", color: "#f9fafb", letterSpacing: -0.3 },
@@ -640,6 +701,13 @@ const fcStyles = StyleSheet.create({
     gap: 7, paddingVertical: 15,
   },
   gotItBtnText: { fontSize: 14, fontWeight: "800", color: "#000" },
+  endSessionBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 6, marginTop: 14, paddingVertical: 10,
+    borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "rgba(255,255,255,0.03)",
+  },
+  endSessionBtnText: { fontSize: 12, color: "#9ca3af", fontWeight: "600" },
 
   // ── Complete ─────────────────────────────────────────────────────────────
   completeContent: { alignItems: "center", paddingTop: 10, paddingBottom: 8 },
@@ -668,9 +736,9 @@ const fcStyles = StyleSheet.create({
   scoreLabel: { fontSize: 10, color: "#4b5563", fontWeight: "600", letterSpacing: 0.5 },
   scoreDivider: { width: 1, height: 36, backgroundColor: "#1f2937" },
   doneBtn: {
-    marginTop: 10, paddingVertical: 14, alignSelf: "stretch",
-    borderRadius: 14, borderWidth: 1, borderColor: "#1c1c1c",
-    alignItems: "center", backgroundColor: "#0c0c0c",
+    marginTop: 12, paddingVertical: 15, alignSelf: "stretch",
+    borderRadius: 14, borderWidth: 1.5, borderColor: "rgba(16,185,129,0.4)",
+    alignItems: "center", backgroundColor: "rgba(16,185,129,0.08)",
   },
-  doneBtnText: { fontSize: 14, color: "#4b5563", fontWeight: "600" },
+  doneBtnText: { fontSize: 15, color: "#10b981", fontWeight: "700" },
 });

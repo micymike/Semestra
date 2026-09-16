@@ -15,6 +15,8 @@ import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase-client';
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
+import { renderLatex } from '@/lib/latex-renderer';
+import { MarkdownText } from '@/components/markdown-text';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -385,13 +387,13 @@ export default function AllNotesScreen() {
                 ) : studyMode === 'flashcards' ? (
                   <View>
                     <ScrollView style={{ maxHeight: 200 }}>
-                      <Text style={styles.detailDesc}>{studyData[studyCurrent]?.q}</Text>
+                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.q || '')} fontSize={14} color="#d1d5db" />
                     </ScrollView>
                     {studyRevealed ? (
                       <View>
                         <View style={{ backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: 8, padding: 12, marginTop: 10 }}>
                           <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Answer</Text>
-                          <Text style={{ color: '#c0c0c0', fontSize: 13, lineHeight: 20 }}>{studyData[studyCurrent]?.a}</Text>
+                          <MarkdownText text={renderLatex(studyData[studyCurrent]?.a || '')} fontSize={13} color="#c0c0c0" />
                         </View>
                         <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                           {studyCurrent < studyData.length - 1 ? (
@@ -415,7 +417,7 @@ export default function AllNotesScreen() {
                 ) : (
                   <View>
                     <ScrollView style={{ maxHeight: 200 }}>
-                      <Text style={styles.detailDesc}>{studyData[studyCurrent]?.q}</Text>
+                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.q || '')} fontSize={14} color="#d1d5db" />
                     </ScrollView>
                     {studyData[studyCurrent]?.options?.map((opt: string, i: number) => (
                       <TouchableOpacity
@@ -423,7 +425,7 @@ export default function AllNotesScreen() {
                         style={[styles.quizOption, quizAnswered && i === studyData[studyCurrent].correct && styles.quizOptionCorrect, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && styles.quizOptionWrong]}
                         onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); if (i === studyData[studyCurrent].correct) setQuizScore(s => s + 1); } }}
                       >
-                        <Text style={[styles.quizOptionText, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {opt}</Text>
+                        <Text style={[styles.quizOptionText, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt)}</Text>
                       </TouchableOpacity>
                     ))}
                     {quizAnswered && (

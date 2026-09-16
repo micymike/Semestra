@@ -19,6 +19,7 @@
     "contexts/**/*.ts",
     "contexts/**/*.tsx",
     "lib/**/*.ts",
+    "types/**/*.d.ts",
     "hooks/**/*.ts",
     "windows-app/**/*.ts",
     "windows-app/**/*.tsx"

@@ -2,6 +2,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import * as ImagePicker from 'expo-image-picker';
+import { Image } from 'expo-image';
 import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -19,6 +21,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { error as logError } from '@/lib/logger';
 
 const { width } = Dimensions.get('window');
 const EM = '#10b981';
@@ -30,6 +33,9 @@ export default function ProfileEditScreen() {
   const [fullName, setFullName] = useState('');
   const [studentId, setStudentId] = useState('');
   const [email, setEmail] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [newAvatarUri, setNewAvatarUri] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
 
@@ -45,13 +51,14 @@ export default function ProfileEditScreen() {
     try {
       const { data } = await supabase
         .from('users')
-        .select('full_name, student_id, email')
+        .select('full_name, student_id, email, avatar_url')
         .eq('id', user.id)
         .maybeSingle();
       if (data) {
         setFullName(data.full_name || '');
         setStudentId(data.student_id || '');
         setEmail(data.email || user.email || '');
+        setAvatarUrl(data.avatar_url || null);
       } else {
         setEmail(user.email || '');
         setFullName(user.user_metadata?.full_name || '');
@@ -64,6 +71,57 @@ export default function ProfileEditScreen() {
     }
   };
 
+  const handlePickAvatar = async () => {
+    if (!user?.id) return;
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+        allowsMultipleSelection: false,
+      });
+
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+
+      setNewAvatarUri(result.assets[0].uri);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to pick image.');
+    }
+  };
+
+  const uploadAvatar = async (): Promise<string | null> => {
+    if (!newAvatarUri || !user?.id) return null;
+
+    setUploadingAvatar(true);
+    try {
+      const fileExt = newAvatarUri.split('.').pop()?.toLowerCase() || 'jpg';
+      const fileName = `avatars/${user.id}/avatar-${Date.now()}.${fileExt}`;
+      const contentType = `image/${fileExt === 'jpg' ? 'jpeg' : fileExt}`;
+
+      const response = await fetch(newAvatarUri);
+      const blob = await response.blob();
+
+      const { error: uploadError } = await supabase.storage
+        .from('files')
+        .upload(fileName, blob, {
+          contentType,
+          upsert: false,
+        });
+
+      if (uploadError) throw uploadError;
+
+      const { data: urlData } = supabase.storage.from('files').getPublicUrl(fileName);
+      return urlData.publicUrl;
+    } catch (e: any) {
+      logError('Avatar upload failed:', e);
+      Alert.alert('Upload Failed', e?.message || 'Could not upload avatar.');
+      return null;
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   const handleSave = async () => {
     if (!fullName.trim()) {
       Alert.alert('Required', 'Please enter your full name.');
@@ -73,11 +131,24 @@ export default function ProfileEditScreen() {
 
     setSaving(true);
     try {
+      let finalAvatarUrl = avatarUrl;
+
+      if (newAvatarUri) {
+        const uploadedUrl = await uploadAvatar();
+        if (uploadedUrl) {
+          finalAvatarUrl = uploadedUrl;
+        } else {
+          setSaving(false);
+          return;
+        }
+      }
+
       const { error: dbError } = await supabase
         .from('users')
         .update({
           full_name: fullName.trim(),
           student_id: studentId.trim() || null,
+          avatar_url: finalAvatarUrl,
           updated_at: new Date().toISOString(),
         })
         .eq('id', user.id);
@@ -139,10 +210,27 @@ export default function ProfileEditScreen() {
             <Animated.View style={{ opacity: fadeAnim }}>
               {/* Avatar */}
               <View style={s.avatarWrap}>
-                <View style={s.avatar}>
-                  <Text style={s.avatarText}>{initials || '?'}</Text>
-                </View>
-                <Text style={s.avatarHint}>Profile photo coming soon</Text>
+                <TouchableOpacity onPress={handlePickAvatar} activeOpacity={0.8}>
+                  {newAvatarUri || avatarUrl ? (
+                    <Image
+                      source={newAvatarUri || avatarUrl}
+                      style={s.avatarImage}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <View style={s.avatar}>
+                      <Text style={s.avatarText}>{initials || '?'}</Text>
+                    </View>
+                  )}
+                  <View style={s.avatarEditBadge}>
+                    {uploadingAvatar ? (
+                      <ActivityIndicator size="small" color="#000" />
+                    ) : (
+                      <Ionicons name="camera" size={14} color="#000" />
+                    )}
+                  </View>
+                </TouchableOpacity>
+                <Text style={s.avatarHint}>Tap to {avatarUrl || newAvatarUri ? 'change' : 'upload'} photo</Text>
               </View>
 
               {/* Form */}
@@ -235,6 +323,26 @@ const s = StyleSheet.create({
     borderColor: 'rgba(16,185,129,0.3)',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  avatarImage: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 2,
+    borderColor: 'rgba(16,185,129,0.3)',
+  },
+  avatarEditBadge: {
+    position: 'absolute',
+    bottom: 0,
+    right: 0,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: EM,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: '#000',
   },
   avatarText: { color: EM, fontSize: 28, fontWeight: '800' },
   avatarHint: { color: '#555', fontSize: 11, marginTop: 8 },

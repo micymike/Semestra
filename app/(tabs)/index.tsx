@@ -10,11 +10,15 @@ import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Dimensions, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { extractDocumentContext, queryVaultAI } from '@/lib/vault-ai-service-streaming';
+import { MarkdownText } from '@/components/markdown-text';
+import { renderLatex } from '@/lib/latex-renderer';
+
 
 const { width } = Dimensions.get('window');
 
@@ -613,6 +617,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  endStudyBtn: {
+    marginTop: 10,
+    paddingVertical: 9,
+    borderRadius: 8,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  endStudyBtnText: {
+    color: '#9ca3af',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   holidayCard: {
     backgroundColor: '#080808',
     borderRadius: 2,
@@ -993,6 +1011,8 @@ export default function HomeScreen() {
   const [guestQuizScore, setGuestQuizScore] = useState(0);
   const [guestQuizAnswered, setGuestQuizAnswered] = useState(false);
   const [guestStudySelectedAnswer, setGuestStudySelectedAnswer] = useState(-1);
+  const [guestStudyCount, setGuestStudyCount] = useState(5);
+  const [guestStudyPicking, setGuestStudyPicking] = useState<'flashcards' | 'quiz' | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   // Load guest liked IDs from local storage
@@ -1361,6 +1381,7 @@ export default function HomeScreen() {
     if (!requireAuth("Using study tools", router, isGuest)) return;
     if (!selectedGuestNote) return;
     setGuestStudyMode(mode);
+    setGuestStudyPicking(null);
     setGuestStudyLoading(true);
     setGuestStudyError('');
     setGuestStudyData([]);
@@ -1374,13 +1395,14 @@ export default function HomeScreen() {
         content: selectedGuestNote.description || 'No content available.',
         type: 'document' as const,
       };
+      const count = guestStudyCount;
       const prompt = mode === 'flashcards'
-        ? `Generate 5 flashcards from this note. Format each flashcard as:
+        ? `Generate ${count} flashcards from this note. Format each flashcard as:
 Q: [question]
 A: [answer]
 
 Separate each flashcard with a blank line. Keep questions clear and answers concise.`
-        : `Generate 5 multiple-choice quiz questions from this note. Format each as:
+        : `Generate ${count} multiple-choice quiz questions from this note. Format each as:
 Q: [question]
 A) [option]
 B) [option]
@@ -1821,22 +1843,64 @@ Separate each question with a blank line.`;
 
                 {!guestStudyMode ? (
                   <>
-                    <View style={styles.studyBtnRow}>
-                      <TouchableOpacity
-                        style={[styles.studyBtn, styles.studyBtnFlashcards]}
-                        onPress={() => handleGenerateStudy('flashcards')}
-                      >
-                        <Text style={{ fontSize: 16 }}>🃏</Text>
-                        <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Flashcards</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.studyBtn, styles.studyBtnQuiz]}
-                        onPress={() => handleGenerateStudy('quiz')}
-                      >
-                        <Text style={{ fontSize: 16 }}>✍️</Text>
-                        <Text style={[styles.studyBtnText, { color: '#3b82f6' }]}>Quiz</Text>
-                      </TouchableOpacity>
-                    </View>
+                    {guestStudyPicking ? (
+                      <View style={{ paddingVertical: 8 }}>
+                        <Text style={{ color: '#9ca3af', fontSize: 12, fontWeight: '600', marginBottom: 10, textAlign: 'center' }}>
+                          How many questions?
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginBottom: 14 }}>
+                          {[5, 6, 7, 8, 9, 10].map(n => (
+                            <TouchableOpacity
+                              key={n}
+                              onPress={() => setGuestStudyCount(n)}
+                              style={{
+                                width: 44, height: 44, borderRadius: 10,
+                                alignItems: 'center', justifyContent: 'center',
+                                backgroundColor: guestStudyCount === n ? 'rgba(16,185,129,0.12)' : '#0c0c0c',
+                                borderWidth: 1,
+                                borderColor: guestStudyCount === n ? '#10b981' : '#1c1c1c',
+                              }}
+                            >
+                              <Text style={{
+                                fontSize: 16, fontWeight: '700',
+                                color: guestStudyCount === n ? '#10b981' : '#6b7280',
+                              }}>{n}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <TouchableOpacity
+                            style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.08)' }]}
+                            onPress={() => setGuestStudyPicking(null)}
+                          >
+                            <Text style={[styles.studyBtnText, { color: '#9ca3af' }]}>Cancel</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.3)' }]}
+                            onPress={() => handleGenerateStudy(guestStudyPicking === 'flashcards' ? 'flashcards' : 'quiz')}
+                          >
+                            <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Start</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : (
+                      <>
+                        <View style={styles.studyBtnRow}>
+                          <TouchableOpacity
+                            style={[styles.studyBtn, styles.studyBtnFlashcards]}
+                            onPress={() => { setGuestStudyPicking('flashcards' as any); setGuestStudyCount(5); }}
+                          >
+                            <Text style={{ fontSize: 16 }}>🃏</Text>
+                            <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Flashcards</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.studyBtn, styles.studyBtnQuiz]}
+                            onPress={() => { setGuestStudyPicking('quiz' as any); setGuestStudyCount(5); }}
+                          >
+                            <Text style={{ fontSize: 16 }}>✍️</Text>
+                            <Text style={[styles.studyBtnText, { color: '#3b82f6' }]}>Quiz</Text>
+                          </TouchableOpacity>
+                        </View>
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
                       {!isGuest && (
                         <TouchableOpacity
@@ -1876,6 +1940,8 @@ Separate each question with a blank line.`;
                       </TouchableOpacity>
                     </View>
                   </>
+                    )}
+                  </>
                 ) : guestStudyLoading ? (
                   <View style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>
                     <ActivityIndicator color="#10b981" size="large" />
@@ -1893,9 +1959,11 @@ Separate each question with a blank line.`;
                     <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length}</Text>
                     <ScrollView style={{ maxHeight: 280 }}>
                       <View style={styles.studyCard}>
-                        <Text style={styles.studyCardQuestion}>{guestStudyData[guestStudyCurrent]?.q}</Text>
+                        <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#ffffff" />
                         {guestStudyRevealed && (
-                          <Text style={styles.studyCardAnswer}>{guestStudyData[guestStudyCurrent]?.a}</Text>
+                          <View style={{ paddingTop: 14, borderTopWidth: 1, borderTopColor: '#1e1e1e' }}>
+                            <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.a || '')} fontSize={14} color="#d1fae5" />
+                          </View>
                         )}
                       </View>
                     </ScrollView>
@@ -1915,12 +1983,15 @@ Separate each question with a blank line.`;
                             <Text style={styles.studyNavBtnText}>Next →</Text>
                           </TouchableOpacity>
                         ) : (
-                          <TouchableOpacity style={styles.studyCloseBtn} onPress={() => setGuestStudyMode(null)}>
-                            <Text style={styles.studyCloseBtnText}>Done</Text>
+                          <TouchableOpacity style={[styles.studyCloseBtn, { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.4)' }]} onPress={() => setGuestStudyMode(null)}>
+                            <Text style={[styles.studyCloseBtnText, { color: '#10b981', fontSize: 13, fontWeight: '700' }]}>Done</Text>
                           </TouchableOpacity>
                         )}
                       </View>
                     )}
+                    <TouchableOpacity style={styles.endStudyBtn} onPress={() => setGuestStudyMode(null)}>
+                      <Text style={styles.endStudyBtnText}>End Session</Text>
+                    </TouchableOpacity>
                   </>
                 ) : guestStudyMode === 'quiz' && guestStudyData.length > 0 ? (
                   <>
@@ -1928,11 +1999,11 @@ Separate each question with a blank line.`;
                     <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length}</Text>
                     <ScrollView style={{ maxHeight: 300 }}>
                       <View style={styles.studyCard}>
-                        <Text style={styles.studyCardQuestion}>{guestStudyData[guestStudyCurrent]?.q}</Text>
+                        <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#ffffff" />
                         {guestStudyData[guestStudyCurrent]?.options.map((opt: string, oi: number) => {
                           const correct = guestStudyData[guestStudyCurrent]?.correct;
-                          let optStyle = styles.studyOption;
-                          let textStyle = styles.studyOptionText;
+                          let optStyle: StyleProp<ViewStyle> = styles.studyOption;
+                          let textStyle: StyleProp<TextStyle> = styles.studyOptionText;
                           if (guestQuizAnswered) {
                             if (oi === correct) {
                               optStyle = styles.studyOptionCorrect;
@@ -1951,7 +2022,7 @@ Separate each question with a blank line.`;
                               disabled={guestQuizAnswered}
                               onPress={() => setGuestStudySelectedAnswer(oi)}
                             >
-                              <Text style={textStyle}>{String.fromCharCode(65 + oi)}) {opt}</Text>
+                              <Text style={textStyle}>{String.fromCharCode(65 + oi)}) {renderLatex(opt)}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -1976,12 +2047,15 @@ Separate each question with a blank line.`;
                             <Text style={styles.studyNavBtnText}>Next →</Text>
                           </TouchableOpacity>
                         ) : (
-                          <TouchableOpacity style={styles.studyCloseBtn} onPress={() => setGuestStudyMode(null)}>
-                            <Text style={styles.studyCloseBtnText}>Done</Text>
+                          <TouchableOpacity style={[styles.studyCloseBtn, { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.4)' }]} onPress={() => setGuestStudyMode(null)}>
+                            <Text style={[styles.studyCloseBtnText, { color: '#10b981', fontSize: 13, fontWeight: '700' }]}>Done</Text>
                           </TouchableOpacity>
                         )}
                       </View>
                     )}
+                    <TouchableOpacity style={styles.endStudyBtn} onPress={() => setGuestStudyMode(null)}>
+                      <Text style={styles.endStudyBtnText}>End Session</Text>
+                    </TouchableOpacity>
                   </>
                 ) : null}
               </>

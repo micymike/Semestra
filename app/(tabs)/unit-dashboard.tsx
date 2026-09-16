@@ -953,6 +953,20 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 
               <View style={styles.headerActions}>
                 <TouchableOpacity
+                  style={styles.progressHeaderBtn}
+                  onPress={() => router.push('/progress')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.aiTutorHeaderText}>MY PROGRESS</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.progressHeaderBtn}
+                  onPress={() => router.push('/study-timer')}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.aiTutorHeaderText}>STUDY TIMER</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
                   style={styles.aiTutorHeaderBtn}
                   onPress={() => setShowAITutor(true)}
                   activeOpacity={0.8}
@@ -1206,6 +1220,14 @@ const styles = StyleSheet.create({
   header: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 4 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   headerActions: { alignItems: "flex-end", gap: 8 },
+  progressHeaderBtn: {
+    borderWidth: 0.5,
+    borderColor: "rgba(16,185,129,0.35)",
+    backgroundColor: "rgba(16,185,129,0.08)",
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+  },
   aiTutorHeaderBtn: {
     borderWidth: 0.5,
     borderColor: "rgba(16,185,129,0.35)",

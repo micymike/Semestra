@@ -58,7 +58,7 @@ export const storage = {
 
   // Specific helpers (maintaining backward compatibility or for convenience)
   async getSelectedCourse(): Promise<Course | null> {
-    return this.getData<Course>('SELECTED_COURSE');
+    return storage.getData<Course>('SELECTED_COURSE');
   },
 
   async setSelectedCourse(course: Course): Promise<void> {

@@ -16,7 +16,7 @@ import {
 } from 'react';
 import { Linking, Platform } from 'react-native';
 import { Alert } from '@/lib/alert';
-import { log, warn, error } from '@/lib/logger';
+import { log, warn, error as logError } from '@/lib/logger';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
 
@@ -42,7 +42,7 @@ async function generateTokenManually(): Promise<void> {
       );
     }
   } catch (error: any) {
-    error('Manual token generation error:', error);
+    logError('Manual token generation error:', error);
     Alert.alert(
       'Error',
       `Failed to generate token: ${error.message}`,
@@ -140,7 +140,7 @@ async function forceNotificationPermissionInline(): Promise<void> {
               }
               
             } catch (error: any) {
-              error('Permission request error:', error);
+              logError('Permission request error:', error);
               Alert.alert(
                 'Error', 
                 `Failed to request permission: ${error.message}`,
@@ -170,7 +170,7 @@ async function forceNotificationPermissionInline(): Promise<void> {
     );
     
   } catch (error: any) {
-    error('Force permission error:', error);
+    logError('Force permission error:', error);
     Alert.alert(
       'Error', 
       `Failed to check permissions: ${error.message}`,
@@ -225,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await AsyncStorage.setItem('@supabase_session', JSON.stringify(session));
     } catch (error) {
-      error('Failed to store session:', error);
+      logError('Failed to store session:', error);
     }
   };
 
@@ -234,7 +234,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const stored = await AsyncStorage.getItem('@supabase_session');
       if (stored) return JSON.parse(stored);
     } catch (error) {
-      error('Failed to retrieve stored session:', error);
+      logError('Failed to retrieve stored session:', error);
     }
     return null;
   };
@@ -243,7 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await AsyncStorage.removeItem('@supabase_session');
     } catch (error) {
-      error('Failed to clear stored session:', error);
+      logError('Failed to clear stored session:', error);
     }
   };
 
@@ -286,7 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (session && mountedRef.current) {
             storeSession(session);
           }
-        }).catch(error);
+        }).catch((sessionError) => logError('Failed to restore session:', sessionError));
 
         // Set loading to false and default role immediately
         safeSetState(setLoading, false);
@@ -330,7 +330,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               });
               
               if (insertError) {
-                error('[Auth] User migration failed:', insertError.message);
+                logError('[Auth] User migration failed:', insertError.message);
                 // Don't throw - continue with existing flow
               } else {
                 log('[Auth] User migrated successfully:', sessionUser.email);
@@ -385,7 +385,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               safeSetState(setIsEnrolled, isEnrolled);
             }
           } catch (e) {
-            error('Error in background tasks:', e);
+            logError('Error in background tasks:', e);
             // Reset migration flag on error
             userMigrationInProgressRef.current = false;
           }
@@ -399,7 +399,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Notification permission prompt (delayed, non-blocking)
         setTimeout(() => {
           if (mountedRef.current) {
-            forceNotificationPermissionInline().catch(error);
+            forceNotificationPermissionInline().catch((permissionError) =>
+              logError('Notification permission prompt failed:', permissionError)
+            );
           }
         }, 3000);
 
@@ -411,7 +413,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lastHandledUserIdRef.current = null;
       }
     } catch (err) {
-      error('handleAuthChange error:', err);
+      logError('handleAuthChange error:', err);
       if (mountedRef.current) {
         safeSetState(setLoading, false);
       }
@@ -458,7 +460,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               log('[Auth] OAuth user migrated successfully');
             }
           } catch (error) {
-            error('[Auth] OAuth migration failed (non-blocking):', error);
+            logError('[Auth] OAuth migration failed (non-blocking):', error);
             // Continue anyway - don't break OAuth flow
           }
           
@@ -503,7 +505,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               log('[Auth] Token OAuth user migrated successfully');
             }
           } catch (error) {
-            error('[Auth] Token OAuth migration failed (non-blocking):', error);
+            logError('[Auth] Token OAuth migration failed (non-blocking):', error);
             // Continue anyway - don't break OAuth flow
           }
           
@@ -516,7 +518,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       warn('No valid code or tokens in callback URL');
       safeSetState(setLoading, false);
     } catch (err) {
-      error('Deep link handling failed:', err);
+      logError('Deep link handling failed:', err);
       safeSetState(setLoading, false);
     } finally {
       processingOAuthRef.current = false;
@@ -548,7 +550,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { success: true };
     } catch (error: any) {
       safeSetState(setLoading, false);
-      error('Sign in error:', error);
+      logError('Sign in error:', error);
       
       // Handle network errors specifically
       if (error.message?.includes('502') || error.message?.includes('Bad Gateway') || 
@@ -596,7 +598,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         } else {
           insertAttempts++;
-          error(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
+          logError(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
           
           if (insertAttempts < maxAttempts) {
             // Wait a bit before retry
@@ -666,7 +668,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setLoading, false);
       lastHandledUserIdRef.current = null;
     } catch (error) {
-      error('Error during sign out:', error);
+      logError('Error during sign out:', error);
       safeSetState(setLoading, false);
     }
   };
@@ -691,7 +693,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       return false;
     } catch (error: any) {
-      error('Permission request error:', error);
+      logError('Permission request error:', error);
       return false;
     }
   };
@@ -744,7 +746,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
     } catch (error) {
-      error('Error refreshing user:', error);
+      logError('Error refreshing user:', error);
     }
   };
 

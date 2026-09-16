@@ -127,9 +127,9 @@ export class CourseService {
 
       if (!unitDetails) return null
 
-      const cohort = unitDetails.semester?.academic_year?.cohorts?.[0]
-      const department = cohort?.department
-      const faculty = department?.faculty
+      const cohort = unitDetails.semester?.[0]?.academic_year?.[0]?.cohorts?.[0]
+      const department = cohort?.department?.[0]
+      const faculty = department?.faculty?.[0]
 
       return {
         id: unitDetails.id,
@@ -325,9 +325,9 @@ export class CourseService {
 
       if (!unit) return null
 
-      const cohort = unit.semester?.academic_year?.cohorts?.[0]
-      const department = cohort?.department
-      const faculty = department?.faculty
+      const cohort = unit.semester?.[0]?.academic_year?.[0]?.cohorts?.[0]
+      const department = cohort?.department?.[0]
+      const faculty = department?.faculty?.[0]
 
       const course: Course = {
         id: unit.id,

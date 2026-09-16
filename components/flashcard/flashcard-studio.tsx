@@ -2,6 +2,8 @@ import { FlashcardApi } from '@/api/flashcard-api';
 import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { renderLatex } from '@/lib/latex-renderer';
+import { MarkdownText } from '@/components/markdown-text';
+
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
@@ -284,11 +286,23 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   {currentCard + 1} / {sessionCards.length} • {Math.round((sessionCorrect / Math.max(1, currentCard)) * 100) || 0}%
                 </Text>
                 <View style={styles.cardArea}>
-                  <Text style={styles.cardQuestion}>{renderLatex(sessionCards[currentCard]?.front)}</Text>
+                  <MarkdownText
+                    text={renderLatex(sessionCards[currentCard]?.front || '')}
+                    fontSize={15}
+                    color="#ffffff"
+                    lineHeight={22}
+                    style={styles.cardQuestion}
+                  />
                   {revealed && (
                     <View style={styles.cardAnswer}>
                       <Text style={styles.cardAnswerLabel}>Answer:</Text>
-                      <Text style={styles.cardAnswerText}>{renderLatex(sessionCards[currentCard]?.back)}</Text>
+                      <MarkdownText
+                        text={renderLatex(sessionCards[currentCard]?.back || '')}
+                        fontSize={14}
+                        color="#d1fae5"
+                        lineHeight={20}
+                        style={styles.cardAnswerText}
+                      />
                     </View>
                   )}
                 </View>

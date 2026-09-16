@@ -7,7 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { IconSymbol } from './ui/icon-symbol';
+import { IconSymbol } from './icon-symbol';
 import { useRouter } from 'expo-router';
 
 interface HelpItem {

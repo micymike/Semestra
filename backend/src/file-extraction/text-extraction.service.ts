@@ -28,16 +28,32 @@ export class TextExtractionService {
   private azureVisionDeployment: string;
 
   constructor(private configService: ConfigService) {
-    this.azureKey = this.configService.get<string>('AZURE_API_KEY') || '';
-    this.azureEndpoint = this.configService.get<string>('AZURE_BASE_URL') || '';
-    this.azureDeployment = this.configService.get<string>('AZURE_DEPLOYMENT_NAME') || '';
+    // Fall back to EXPO_PUBLIC_ variants — same pattern as ai-gateway.service.ts
+    // and flashcard.service.ts, so a single .env with only the prefixed names works.
+    this.azureKey =
+      this.configService.get<string>('AZURE_API_KEY') ||
+      this.configService.get<string>('EXPO_PUBLIC_AZURE_API_KEY') ||
+      '';
+    this.azureEndpoint =
+      this.configService.get<string>('AZURE_BASE_URL') ||
+      this.configService.get<string>('EXPO_PUBLIC_AZURE_BASE_URL') ||
+      '';
+    this.azureDeployment =
+      this.configService.get<string>('AZURE_DEPLOYMENT_NAME') ||
+      this.configService.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') ||
+      '';
     // Falls back to the main deployment if you haven't set up a separate vision
     // deployment — but confirm whatever AZURE_DEPLOYMENT_NAME points at actually
     // supports image input (e.g. gpt-4o, gpt-4o-mini), or vision calls will 400.
-    this.azureVisionDeployment = this.configService.get<string>('AZURE_VISION_DEPLOYMENT_NAME') || this.azureDeployment;
+    this.azureVisionDeployment =
+      this.configService.get<string>('AZURE_VISION_DEPLOYMENT_NAME') ||
+      this.configService.get<string>('EXPO_PUBLIC_AZURE_VISION_DEPLOYMENT_NAME') ||
+      this.azureDeployment;
 
     if (!this.azureKey || !this.azureEndpoint || !this.azureVisionDeployment) {
       this.logger.warn('Azure vision fallback is not fully configured; image/OCR features will be unavailable.');
+    } else {
+      this.logger.log(`Azure vision ready — deployment "${this.azureVisionDeployment}" at ${this.azureEndpoint}`);
     }
   }
 

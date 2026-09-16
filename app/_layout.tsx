@@ -12,6 +12,14 @@ import { useEffect, useState } from 'react';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as Font from 'expo-font';
 
+// Silence verbose console logs in production — keep warn/error for diagnostics.
+if (!__DEV__) {
+  const noop = () => {};
+  console.log = noop;
+  console.debug = noop;
+  console.info = noop;
+}
+
 // Keep the native splash screen visible while we initialize the app
 ExpoSplashScreen.preventAutoHideAsync();
 

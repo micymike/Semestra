@@ -38,6 +38,8 @@ interface ResourceItem {
   pinned: boolean;
   pin_type?: "everyone" | "me";
   downloadUrl?: string;
+  fileUrl?: string;
+  unitId: string;
   uploaderName: string;
   processingStatus?: string;
   public_id?: string;
@@ -1024,6 +1026,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           starred: f.is_starred || false,
           cached: false,
           downloadUrl: f.file_url,
+          fileUrl: f.file_url,
+          unitId,
           uploaderName: uploaderName(f) || 'Class Rep',
           processingStatus: f.processing_status,
           public_id: f.public_id,
@@ -1294,6 +1298,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             pin_type: "everyone" as "everyone" | "me",
             cached: false,
             downloadUrl: downloadUrl || uploadResult.publicUrl || uploadResult.fileUrl,
+            fileUrl: downloadUrl || uploadResult.publicUrl || uploadResult.fileUrl,
+            unitId: options.unitId,
             uploaderName: "You",
             public_id: uploadResult.key,
             processingStatus: undefined,

@@ -1,366 +1,723 @@
 /**
- * Convert LaTeX math expressions to readable plain text for React Native display.
- * Handles inline math \( ... \) and display math \[ ... \].
+ * renderLatex.ts
+ *
+ * Convert LaTeX math coming from an LLM into readable plain-text/Unicode
+ * suitable for a React Native <Text> element.
+ *
+ * Handles:
+ *   - delimiters: \( ... \), \[ ... \], $ ... $, $$ ... $$, and bare
+ *     \begin{env} ... \end{env} blocks
+ *   - brace groups, nested commands, recursive arguments
+ *   - fractions, roots, accents, binomials, delimiters (\left / \right)
+ *   - super/subscripts with Unicode mapping and safe fallbacks
+ *   - environments (matrix family, cases, align, array, ...)
+ *   - stray LaTeX commands left outside any math delimiter
+ *
+ * Nothing here throws: unknown input degrades to something readable.
  */
 
-const GREEK_MAP: Record<string, string> = {
-  alpha: '\u03B1', beta: '\u03B2', gamma: '\u03B3', delta: '\u03B4',
-  epsilon: '\u03B5', varepsilon: '\u03B5', zeta: '\u03B6', eta: '\u03B7',
-  theta: '\u03B8', vartheta: '\u03D1', iota: '\u03B9', kappa: '\u03BA',
-  lambda: '\u03BB', mu: '\u03BC', nu: '\u03BD', xi: '\u03BE',
-  pi: '\u03C0', varpi: '\u03D6', rho: '\u03C1', varrho: '\u03F1',
-  sigma: '\u03C3', varsigma: '\u03C2', tau: '\u03C4', upsilon: '\u03C5',
-  phi: '\u03C6', varphi: '\u03D5', chi: '\u03C7', psi: '\u03C8',
-  omega: '\u03C9',
-  Gamma: '\u0393', Delta: '\u0394', Theta: '\u0398', Lambda: '\u039B',
-  Xi: '\u039E', Pi: '\u03A0', Sigma: '\u03A3', Upsilon: '\u03A5',
-  Phi: '\u03A6', Psi: '\u03A8', Omega: '\u03A9',
+/* ------------------------------------------------------------------ *
+ * Tables
+ * ------------------------------------------------------------------ */
+
+const GREEK: Record<string, string> = {
+  alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ε', varepsilon: 'ε',
+  zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
+  lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', omicron: 'ο', pi: 'π', varpi: 'ϖ',
+  rho: 'ρ', varrho: 'ϱ', sigma: 'σ', varsigma: 'ς', tau: 'τ', upsilon: 'υ',
+  phi: 'φ', varphi: 'ϕ', chi: 'χ', psi: 'ψ', omega: 'ω',
+  Alpha: 'Α', Beta: 'Β', Gamma: 'Γ', Delta: 'Δ', Epsilon: 'Ε', Zeta: 'Ζ',
+  Eta: 'Η', Theta: 'Θ', Iota: 'Ι', Kappa: 'Κ', Lambda: 'Λ', Mu: 'Μ', Nu: 'Ν',
+  Xi: 'Ξ', Omicron: 'Ο', Pi: 'Π', Rho: 'Ρ', Sigma: 'Σ', Tau: 'Τ',
+  Upsilon: 'Υ', Phi: 'Φ', Chi: 'Χ', Psi: 'Ψ', Omega: 'Ω',
 };
 
-const SYMBOL_MAP: Record<string, string> = {
-  in: '\u2208', notin: '\u2209', subset: '\u2282', supset: '\u2283',
- subseteq: '\u2286', supseteq: '\u2287', cup: '\u222A', cap: '\u2229',
-  emptyset: '\u2205', forall: '\u2200', exists: '\u2203', nexists: '\u2204',
-  neg: '\u00AC', land: '\u2227', lor: '\u2228', implies: '\u21D2',
-  iff: '\u21D4', mapsto: '\u21A6', to: '\u2192',
-  leftarrow: '\u2190', rightarrow: '\u2192', Leftrightarrow: '\u21D4',
-  leq: '\u2264', geq: '\u2265', neq: '\u2260', approx: '\u2248',
-  sim: '\u223C', equiv: '\u2261', propto: '\u221D',
-  pm: '\u00B1', mp: '\u2213', cdot: '\u00B7', times: '\u00D7',
-  div: '\u00F7', ast: '\u2217', star: '\u2605',
-  partial: '\u2202', nabla: '\u2207', infty: '\u221E',
-  sqrt: '\u221A', sum: '\u2211', prod: '\u220F', int: '\u222B',
-  oint: '\u222E', coprod: '\u2210',
-  alpha: '\u03B1', beta: '\u03B2',
-  log: 'log', ln: 'ln', exp: 'exp', sin: 'sin', cos: 'cos', tan: 'tan',
-  lim: 'lim', max: 'max', min: 'min', sup: 'sup', inf: 'inf',
-  deg: 'deg', det: 'det',
-  comma: ',', colon: ':', semicolon: ';',
- quad: '  ', qquad: '    ',
-  text: '',mathrm: '', mathbf: '', mathit: '', mathsf: '',
+const SYMBOLS: Record<string, string> = {
+  // sets / logic
+  in: '∈', notin: '∉', ni: '∋', subset: '⊂', supset: '⊃', subseteq: '⊆',
+  supseteq: '⊇', subsetneq: '⊊', supsetneq: '⊋', cup: '∪', cap: '∩',
+  bigcup: '⋃', bigcap: '⋂', emptyset: '∅', varnothing: '∅', setminus: '\\',
+  complement: '∁', forall: '∀', exists: '∃', nexists: '∄', neg: '¬', lnot: '¬',
+  land: '∧', wedge: '∧', lor: '∨', vee: '∨', bigwedge: '⋀', bigvee: '⋁',
+  therefore: '∴', because: '∵', models: '⊨', vdash: '⊢', dashv: '⊣',
+  top: '⊤', bot: '⊥',
+
+  // relations
+  leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈',
+  sim: '∼', simeq: '≃', cong: '≅', equiv: '≡', propto: '∝', asymp: '≍',
+  ll: '≪', gg: '≫', prec: '≺', succ: '≻', preceq: '⪯', succeq: '⪰',
+  perp: '⊥', parallel: '∥', nparallel: '∦', mid: '∣', nmid: '∤',
+  doteq: '≐', leqslant: '≤', geqslant: '≥',
+
+  // arrows
+  to: '→', gets: '←', mapsto: '↦', rightarrow: '→', leftarrow: '←',
+  leftrightarrow: '↔', uparrow: '↑', downarrow: '↓', updownarrow: '↕',
+  Rightarrow: '⇒', Leftarrow: '⇐', Leftrightarrow: '⇔', Uparrow: '⇑',
+  Downarrow: '⇓', implies: '⟹', impliedby: '⟸', iff: '⟺',
+  longrightarrow: '⟶', longleftarrow: '⟵', longleftrightarrow: '⟷',
+  Longrightarrow: '⟹', Longleftarrow: '⟸', Longleftrightarrow: '⟺',
+  hookrightarrow: '↪', hookleftarrow: '↩', rightharpoonup: '⇀',
+  nearrow: '↗', searrow: '↘', swarrow: '↙', nwarrow: '↖',
+
+  // operators
+  pm: '±', mp: '∓', cdot: '·', times: '×', div: '÷', ast: '∗', star: '⋆',
+  circ: '∘', bullet: '•', oplus: '⊕', ominus: '⊖', otimes: '⊗', oslash: '⊘',
+  odot: '⊙', dagger: '†', ddagger: '‡', amalg: '⨿', uplus: '⊎',
+  sum: '∑', prod: '∏', coprod: '∐', int: '∫', iint: '∬', iiint: '∭',
+  oint: '∮', sqrt: '√', surd: '√', partial: '∂', nabla: '∇', infty: '∞',
+  aleph: 'ℵ', hbar: 'ℏ', ell: 'ℓ', wp: '℘', Re: 'ℜ', Im: 'ℑ', imath: 'ı',
+  jmath: 'ȷ', angle: '∠', measuredangle: '∡', triangle: '△', square: '□',
+  diamond: '⋄', flat: '♭', sharp: '♯', natural: '♮', checkmark: '✓',
+  degree: '°', prime: '′', dprime: '″', percent: '%',
+
+  // dots & misc
+  ldots: '…', dots: '…', cdots: '⋯', vdots: '⋮', ddots: '⋱',
+  langle: '⟨', rangle: '⟩', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉',
+  lVert: '‖', rVert: '‖', Vert: '‖', vert: '|', backslash: '\\',
+  textbackslash: '\\', S: '§', P: '¶', copyright: '©', pounds: '£',
+  cdotp: '·', colon: ':', quad: '  ', qquad: '    ', space: ' ', enspace: ' ',
+  thinspace: ' ', nobreakspace: ' ',
 };
 
-const OPERATOR_MAP: Record<string, string> = {
-  frac: '/',
+/** Commands rendered as their own literal name (function-like operators). */
+const FUNCTIONS = new Set([
+  'sin', 'cos', 'tan', 'cot', 'sec', 'csc',
+  'arcsin', 'arccos', 'arctan', 'arccot',
+  'sinh', 'cosh', 'tanh', 'coth',
+  'log', 'ln', 'lg', 'exp', 'lim', 'limsup', 'liminf',
+  'max', 'min', 'sup', 'inf', 'arg', 'deg', 'det', 'dim', 'gcd', 'lcm',
+  'hom', 'ker', 'Pr', 'mod', 'bmod',
+]);
+
+const BLACKBOARD: Record<string, string> = {
+  R: 'ℝ', C: 'ℂ', Z: 'ℤ', N: 'ℕ', Q: 'ℚ', P: 'ℙ', H: 'ℍ', E: '𝔼', F: '𝔽',
+  A: '𝔸', B: '𝔹', D: '𝔻', G: '𝔾', K: '𝕂', S: '𝕊', T: '𝕋', V: '𝕍',
+  '1': '𝟙', '0': '𝟘',
 };
 
-function convertSingleCommand(cmd: string, args: string[]): string {
-  switch (cmd) {
-    case 'frac':
-    case 'dfrac':
-    case 'tfrac': {
-      const num = args[0] || '';
-      const den = args[1] || '';
-      if (num.length === 1 && den.length === 1) return `${num}/${den}`;
-      return `(${num})/(${den})`;
-    }
-    case 'sqrt': {
-      const inner = args[0] || '';
-      return `\u221A(${inner})`;
-    }
-    case 'overline':
-    case 'underline':
-    case 'bar': {
-      const inner = args[0] || '';
-      return `\u0305${inner}`;
-    }
-    case 'hat':
-    case 'widehat': {
-      const inner = args[0] || '';
-      return `${inner}\u0302`;
-    }
-    case 'vec': {
-      const inner = args[0] || '';
-      return `${inner}\u20D7`;
-    }
-    case 'dot': {
-      const inner = args[0] || '';
-      return `${inner}\u0307`;
-    }
-    case 'ddot': {
-      const inner = args[0] || '';
-      return `${inner}\u0308`;
-    }
-    case 'tilde':
-    case 'widetilde': {
-      const inner = args[0] || '';
-      return `${inner}\u0303`;
-    }
-    case 'mathbb': {
-      const inner = args[0] || '';
-      const bbMap: Record<string, string> = {
-        R: '\u211D', C: '\u2102', Z: '\u2124', N: '\u2115', Q: '\u211A',
-        P: '\u2119', H: '\u210D', B: '\u1D539',
-      };
-      return bbMap[inner] || `\u{1D53B}${inner}`;
-    }
-    case 'mathcal':
-    case 'mathscr': {
-      return args[0] || '';
-    }
-    case 'operatorname': {
-      return args[0] || '';
-    }
-    case 'left':
-    case 'right': {
-      return args[0] || '';
-    }
-    case 'begin':
-    case 'end': {
-      return '';
-    }
-    case 'color': {
-      return args[1] || args[0] || '';
-    }
-    case 'bm':
-    case 'boldsymbol': {
-      return args[0] || '';
-    }
-    case 'not': {
-      const inner = args[0] || '';
-      return `${inner}\u0338`;
-    }
-    case 'limits': {
-      return '';
-    }
-    case 'nonumber':
-    case 'notag':
-    case 'label':
-    case 'tag': {
-      return '';
-    }
-    default: {
-      if (GREEK_MAP[cmd]) return GREEK_MAP[cmd];
-      if (SYMBOL_MAP[cmd]) return SYMBOL_MAP[cmd];
-      return `${cmd}(${args.join(', ')})`;
-    }
-  }
+const SUPERSCRIPT: Record<string, string> = {
+  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶',
+  '7': '⁷', '8': '⁸', '9': '⁹',
+  '+': '⁺', '-': '⁻', '−': '⁻', '=': '⁼', '(': '⁽', ')': '⁾', '.': '.',
+  ',': ',', ' ': ' ', '/': 'ᐟ',
+  a: 'ᵃ', b: 'ᵇ', c: 'ᶜ', d: 'ᵈ', e: 'ᵉ', f: 'ᶠ', g: 'ᵍ', h: 'ʰ', i: 'ⁱ',
+  j: 'ʲ', k: 'ᵏ', l: 'ˡ', m: 'ᵐ', n: 'ⁿ', o: 'ᵒ', p: 'ᵖ', r: 'ʳ', s: 'ˢ',
+  t: 'ᵗ', u: 'ᵘ', v: 'ᵛ', w: 'ʷ', x: 'ˣ', y: 'ʸ', z: 'ᶻ',
+  A: 'ᴬ', B: 'ᴮ', D: 'ᴰ', E: 'ᴱ', G: 'ᴳ', H: 'ᴴ', I: 'ᴵ', J: 'ᴶ', K: 'ᴷ',
+  L: 'ᴸ', M: 'ᴹ', N: 'ᴺ', O: 'ᴼ', P: 'ᴾ', R: 'ᴿ', T: 'ᵀ', U: 'ᵁ', V: 'ⱽ',
+  W: 'ᵂ',
+  β: 'ᵝ', γ: 'ᵞ', δ: 'ᵟ', θ: 'ᶿ', φ: 'ᵠ', χ: 'ᵡ',
+  '°': '°', '′': '′', '″': '″', '∘': '°', '*': '*',
+};
+
+const SUBSCRIPT: Record<string, string> = {
+  '0': '₀', '1': '₁', '2': '₂', '3': '₃', '4': '₄', '5': '₅', '6': '₆',
+  '7': '₇', '8': '₈', '9': '₉',
+  '+': '₊', '-': '₋', '−': '₋', '=': '₌', '(': '₍', ')': '₎', ',': ',',
+  ' ': ' ',
+  a: 'ₐ', e: 'ₑ', h: 'ₕ', i: 'ᵢ', j: 'ⱼ', k: 'ₖ', l: 'ₗ', m: 'ₘ', n: 'ₙ',
+  o: 'ₒ', p: 'ₚ', r: 'ᵣ', s: 'ₛ', t: 'ₜ', u: 'ᵤ', v: 'ᵥ', x: 'ₓ',
+  β: 'ᵦ', γ: 'ᵧ', ρ: 'ᵨ', φ: 'ᵩ', χ: 'ᵪ',
+};
+
+/** Commands that swallow exactly one argument and render it unchanged. */
+const PASSTHROUGH_ONE_ARG = new Set([
+  'text', 'textrm', 'textnormal', 'textbf', 'textit', 'textsf', 'texttt',
+  'textmd', 'textup', 'mbox', 'hbox', 'emph', 'mathrm', 'mathbf', 'mathit',
+  'mathsf', 'mathtt', 'mathnormal', 'mathcal', 'mathscr', 'mathfrak',
+  'boldsymbol', 'bm', 'pmb', 'operatorname', 'mathop', 'mathbin', 'mathrel',
+  'underbrace', 'overbrace', 'cancel', 'bcancel', 'xcancel', 'substack',
+  'phantom', 'hphantom', 'vphantom', 'ensuremath', 'unboldmath',
+]);
+
+/** Commands with no argument that produce nothing. */
+const IGNORED = new Set([
+  'limits', 'nolimits', 'displaystyle', 'textstyle', 'scriptstyle',
+  'scriptscriptstyle', 'nonumber', 'notag', 'noalign', 'rm', 'bf', 'it',
+  'sf', 'tt', 'rmfamily', 'bfseries', 'itshape', 'small', 'large', 'Large',
+  'LARGE', 'huge', 'Huge', 'tiny', 'footnotesize', 'normalsize', 'centering',
+  'allowbreak', 'medspace', 'negthinspace', 'negmedspace', 'negthickspace',
+]);
+
+/** Commands that take one argument which is discarded entirely. */
+const DROP_ONE_ARG = new Set(['label', 'tag', 'ref', 'eqref', 'hspace', 'vspace', 'raisebox']);
+
+const ACCENTS: Record<string, string> = {
+  hat: '\u0302', widehat: '\u0302', check: '\u030C', breve: '\u0306',
+  acute: '\u0301', grave: '\u0300', tilde: '\u0303', widetilde: '\u0303',
+  bar: '\u0304', overline: '\u0304', underline: '\u0332', dot: '\u0307',
+  ddot: '\u0308', dddot: '\u20DB', vec: '\u20D7', overrightarrow: '\u20D7',
+  overleftarrow: '\u20D6', mathring: '\u030A',
+};
+
+const DELIM_COMMANDS = new Set([
+  'left', 'right', 'big', 'Big', 'bigg', 'Bigg',
+  'bigl', 'Bigl', 'biggl', 'Biggl', 'bigr', 'Bigr', 'biggr', 'Biggr',
+  'middle',
+]);
+
+const TWO_ARG = new Set([
+  'frac', 'dfrac', 'tfrac', 'cfrac', 'binom', 'dbinom', 'tbinom',
+  'color', 'textcolor', 'stackrel', 'overset', 'underset',
+]);
+
+/* ------------------------------------------------------------------ *
+ * Parser
+ * ------------------------------------------------------------------ */
+
+/** Internal sentinels for table cells / row breaks. */
+const CELL = '\u0001';
+const ROW = '\u0002';
+
+interface State {
+  s: string;
+  i: number;
+  /**
+   * "bare" mode: we are outside math delimiters, so only well-known LaTeX
+   * commands are touched. Braces, ^ and _ are left alone so that ordinary
+   * prose (snake_case, JSON, code) is not mangled.
+   */
+  bare: boolean;
+  depth: number;
 }
 
-function parseArgs(tex: string, start: number): { args: string[]; pos: number } {
-  const args: string[] = [];
-  let pos = start;
-
-  for (let i = 0; i < 3; i++) {
-    if (pos >= tex.length) break;
-
-    // Skip whitespace
-    while (pos < tex.length && tex[pos] === ' ') pos++;
-
-    if (tex[pos] === '{') {
-      // Brace-delimited arg
-      let depth = 1;
-      const argStart = pos + 1;
-      pos++;
-      while (pos < tex.length && depth > 0) {
-        if (tex[pos] === '{') depth++;
-        if (tex[pos] === '}') depth--;
-        pos++;
-      }
-      args.push(tex.substring(argStart, pos - 1));
-    } else if (tex[pos] === '\\') {
-      // Single escaped char or command = one arg
-      const cmdStart = pos;
-      pos++;
-      if (pos < tex.length && /[a-zA-Z]/.test(tex[pos])) {
-        while (pos < tex.length && /[a-zA-Z]/.test(tex[pos])) pos++;
-        const cmd = tex.substring(cmdStart + 1, pos);
-        if (GREEK_MAP[cmd] || SYMBOL_MAP[cmd] || ['frac', 'sqrt', 'bar', 'hat', 'vec', 'dot', 'ddot', 'tilde', 'overline', 'underline', 'mathbb', 'mathcal'].includes(cmd)) {
-          break; // This is a standalone command, not an arg
-        }
-      }
-      args.push(tex.substring(cmdStart, pos));
-    } else {
-      // Single char arg
-      args.push(tex[pos]);
-      pos++;
-    }
-  }
-
-  return { args, pos };
+function isLetter(c: string): boolean {
+  return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
 }
 
-function processLatexCommands(tex: string): string {
-  let result = '';
-  let i = 0;
+function isKnownCommand(name: string): boolean {
+  return (
+    GREEK[name] !== undefined ||
+    SYMBOLS[name] !== undefined ||
+    FUNCTIONS.has(name) ||
+    ACCENTS[name] !== undefined ||
+    TWO_ARG.has(name) ||
+    PASSTHROUGH_ONE_ARG.has(name) ||
+    IGNORED.has(name) ||
+    DROP_ONE_ARG.has(name) ||
+    DELIM_COMMANDS.has(name) ||
+    name === 'sqrt' || name === 'root' || name === 'mathbb' ||
+    name === 'begin' || name === 'end' || name === 'not' ||
+    name === 'pmod' || name === 'over' || name === 'choose'
+  );
+}
 
-  while (i < tex.length) {
-    if (tex[i] === '\\') {
-      const cmdStart = i + 1;
-      i++;
+function skipSpaces(st: State): void {
+  while (st.i < st.s.length && (st.s[st.i] === ' ' || st.s[st.i] === '\t')) st.i++;
+}
 
-      if (i >= tex.length) { result += '\\'; break; }
-
-      // Escaped character
-      if (!/[a-zA-Z]/.test(tex[i])) {
-        const ch = tex[i];
-        if (ch === '{' || ch === '}' || ch === ' ') {
-          result += ch;
-        } else {
-          result += ch;
-        }
-        i++;
-        continue;
-      }
-
-      // Command name
-      while (i < tex.length && /[a-zA-Z]/.test(tex[i])) i++;
-      const cmd = tex.substring(cmdStart, i);
-
-      // Skip whitespace after command
-      while (i < tex.length && tex[i] === ' ') i++;
-
-      // Commands that take arguments
-      const argCmds = ['frac', 'dfrac', 'tfrac', 'sqrt', 'overline', 'underline',
-        'bar', 'hat', 'widehat', 'vec', 'dot', 'ddot', 'tilde', 'widetilde',
-        'mathbb', 'mathcal', 'mathscr', 'operatorname', 'color', 'bm', 'boldsymbol'];
-      const singleArgCmds = ['sqrt', 'overline', 'underline', 'bar', 'hat', 'widehat',
-        'vec', 'dot', 'ddot', 'tilde', 'widetilde', 'mathbb', 'mathcal', 'mathscr',
-        'bm', 'boldsymbol', 'not'];
-
-      if (cmd === 'frac' || cmd === 'dfrac' || cmd === 'tfrac') {
-        const { args, pos } = parseArgs(tex, i);
-        i = pos;
-        const num = args[0] || '?';
-        const den = args[1] || '?';
-        result += `(${num})/(${den})`;
-      } else if (singleArgCmds.includes(cmd)) {
-        const { args, pos } = parseArgs(tex, i);
-        i = pos;
-        result += convertSingleCommand(cmd, args);
-      } else if (cmd === 'left' || cmd === 'right') {
-        if (i < tex.length) {
-          result += tex[i];
-          i++;
-        }
-      } else if (cmd === 'begin' || cmd === 'end') {
-        // Skip {environment}
-        while (i < tex.length && tex[i] !== '}') i++;
-        if (i < tex.length) i++; // skip }
-      } else if (cmd === 'mathbb') {
-        const { args, pos } = parseArgs(tex, i);
-        i = pos;
-        result += convertSingleCommand('mathbb', args);
-      } else if (GREEK_MAP[cmd]) {
-        result += GREEK_MAP[cmd];
-      } else if (SYMBOL_MAP[cmd] !== undefined) {
-        result += SYMBOL_MAP[cmd];
-      } else if (cmd === 'quad' || cmd === 'qquad') {
-        result += SYMBOL_MAP[cmd] || '  ';
-      } else if (cmd === 'text' || cmd === 'mathrm') {
-        const { args, pos } = parseArgs(tex, i);
-        i = pos;
-        result += args[0] || '';
-      } else if (cmd === 'limits') {
-        // Skip
-      } else {
-        result += cmd;
-      }
-    } else if (tex[i] === '^') {
-      i++;
-      if (i < tex.length) {
-        if (tex[i] === '{') {
-          let depth = 1;
-          const supStart = i + 1;
-          i++;
-          while (i < tex.length && depth > 0) {
-            if (tex[i] === '{') depth++;
-            if (tex[i] === '}') depth--;
-            i++;
-          }
-          const sup = tex.substring(supStart, i - 1);
-          const supChars = sup.split('');
-          result += supChars.map(c => {
-            const supMap: Record<string, string> = {
-              '0': '\u2070', '1': '\u00B9', '2': '\u00B2', '3': '\u00B3',
-              '4': '\u2074', '5': '\u2075', '6': '\u2076', '7': '\u2077',
-              '8': '\u2078', '9': '\u2079', 'n': '\u207F', 'i': '\u2071',
-              '+': '\u207A', '-': '\u207B', '=': '\u207C', '(': '\u207D',
-              ')': '\u207E',
-            };
-            return supMap[c] || c;
-          }).join('');
-        } else {
-          const c = tex[i];
-          const supMap: Record<string, string> = {
-            '0': '\u2070', '1': '\u00B9', '2': '\u00B2', '3': '\u00B3',
-            '4': '\u2074', '5': '\u2075', '6': '\u2076', '7': '\u2077',
-            '8': '\u2078', '9': '\u2079', 'n': '\u207F', 'i': '\u2071',
-            '+': '\u207A', '-': '\u207B', '=': '\u207C', '(': '\u207D',
-            ')': '\u207E',
-          };
-          result += supMap[c] || `^${c}`;
-          i++;
-        }
-      }
-    } else if (tex[i] === '_') {
-      i++;
-      if (i < tex.length) {
-        if (tex[i] === '{') {
-          let depth = 1;
-          const subStart = i + 1;
-          i++;
-          while (i < tex.length && depth > 0) {
-            if (tex[i] === '{') depth++;
-            if (tex[i] === '}') depth--;
-            i++;
-          }
-          const sub = tex.substring(subStart, i - 1);
-          const subChars = sub.split('');
-          result += subChars.map(c => {
-            const subMap: Record<string, string> = {
-              '0': '\u2080', '1': '\u2081', '2': '\u2082', '3': '\u2083',
-              '4': '\u2084', '5': '\u2085', '6': '\u2086', '7': '\u2087',
-              '8': '\u2088', '9': '\u2089', 'n': '\u2099', 'i': '\u2086',
-              '+': '\u208A', '-': '\u208B', '=': '\u208C', '(': '\u208D',
-              ')': '\u208E',
-            };
-            return subMap[c] || c;
-          }).join('');
-        } else {
-          const c = tex[i];
-          const subMap: Record<string, string> = {
-            '0': '\u2080', '1': '\u2081', '2': '\u2082', '3': '\u2083',
-            '4': '\u2084', '5': '\u2085', '6': '\u2086', '7': '\u2087',
-            '8': '\u2088', '9': '\u2089', 'n': '\u2099', 'i': '\u2086',
-            '+': '\u208A', '-': '\u208B', '=': '\u208C', '(': '\u208D',
-            ')': '\u208E',
-          };
-          result += subMap[c] || `_${c}`;
-          i++;
-        }
-      }
-    } else {
-      result += tex[i];
-      i++;
-    }
+/** Read a raw `{...}` group without interpreting it. Returns null if absent. */
+function readRawGroup(st: State): string | null {
+  skipSpaces(st);
+  if (st.s[st.i] !== '{') return null;
+  let depth = 1;
+  const start = ++st.i;
+  while (st.i < st.s.length && depth > 0) {
+    const c = st.s[st.i];
+    if (c === '\\') { st.i += 2; continue; }
+    if (c === '{') depth++;
+    else if (c === '}') depth--;
+    st.i++;
   }
+  return st.s.slice(start, st.i - (depth === 0 ? 1 : 0));
+}
 
-  return result;
+/** Read an optional `[...]` argument. Returns null if absent. */
+function readOptional(st: State): string | null {
+  skipSpaces(st);
+  if (st.s[st.i] !== '[') return null;
+  const start = ++st.i;
+  let depth = 1;
+  while (st.i < st.s.length && depth > 0) {
+    const c = st.s[st.i];
+    if (c === '[') depth++;
+    else if (c === ']') depth--;
+    st.i++;
+  }
+  const raw = st.s.slice(start, st.i - (depth === 0 ? 1 : 0));
+  return convertFragment(raw, st.bare);
 }
 
 /**
- * Convert LaTeX math expressions in text to readable Unicode.
- * Handles \( ... \) inline math and \[ ... \] display math.
+ * Read one argument: a brace group, a command, or a single character.
+ * Always rendered recursively.
  */
-export function renderLatex(text: string): string {
+function parseArg(st: State): string {
+  skipSpaces(st);
+  if (st.i >= st.s.length) return '';
+
+  const wasBare = st.bare;
+  st.bare = false; // inside a known command, always interpret fully
+  let out = '';
+
+  if (st.s[st.i] === '{') {
+    st.i++;
+    out = parseSequence(st, { stopBrace: true });
+    if (st.s[st.i] === '}') st.i++;
+  } else if (st.s[st.i] === '\\') {
+    out = parseCommand(st);
+  } else {
+    out = st.s[st.i];
+    st.i++;
+  }
+
+  st.bare = wasBare;
+  return out;
+}
+
+function parseSequence(
+  st: State,
+  opts: { stopBrace?: boolean; env?: string } = {},
+): string {
+  let out = '';
+  if (++st.depth > 80) { st.depth--; return st.s.slice(st.i); } // runaway guard
+
+  while (st.i < st.s.length) {
+    const c = st.s[st.i];
+
+    if (c === '}' && opts.stopBrace) break;
+
+    if (opts.env && c === '\\' && st.s.startsWith('\\end', st.i)) {
+      const save = st.i;
+      st.i += 4;
+      const name = readRawGroup(st);
+      if (name !== null) break;
+      st.i = save;
+    }
+
+    if (c === '\\') { out += parseCommand(st); continue; }
+
+    if (c === '{') {
+      if (st.bare) { out += c; st.i++; continue; }
+      st.i++;
+      out += parseSequence(st, { stopBrace: true });
+      if (st.s[st.i] === '}') st.i++;
+      continue;
+    }
+
+    if (c === '}') { st.i++; continue; } // stray closer
+
+    if ((c === '^' || c === '_') && !st.bare) {
+      st.i++;
+      out += script(c, parseArg(st));
+      continue;
+    }
+
+    if (c === '&' && !st.bare) { st.i++; out += CELL; continue; }
+    if (c === '~' && !st.bare) { st.i++; out += ' '; continue; }
+    if (c === '$' && !st.bare) { st.i++; continue; } // stray delimiter
+
+    out += c;
+    st.i++;
+  }
+
+  st.depth--;
+  return out;
+}
+
+function parseCommand(st: State): string {
+  const s = st.s;
+  st.i++; // consume '\'
+  if (st.i >= s.length) return '';
+
+  const c = s[st.i];
+
+  // Non-letter commands: escapes and spacing
+  if (!isLetter(c)) {
+    st.i++;
+    switch (c) {
+      case '\\': return st.bare ? '\n' : ROW;
+      case ',': case ':': case ';': case '>': case ' ': return ' ';
+      case '!': return '';
+      case '{': case '}': case '%': case '$': case '&': case '#':
+      case '_': case '-': return c;
+      case '|': return '‖';
+      case '\n': return '\n';
+      default: return c;
+    }
+  }
+
+  let j = st.i;
+  while (j < s.length && isLetter(s[j])) j++;
+  const name = s.slice(st.i, j);
+  st.i = j;
+  if (s[st.i] === '*') st.i++; // \operatorname*, \align* etc.
+
+  if (st.bare && !isKnownCommand(name)) return '\\' + name;
+
+  return applyCommand(st, name);
+}
+
+function applyCommand(st: State, name: string): string {
+  // --- environments -------------------------------------------------
+  if (name === 'begin') return parseEnvironment(st);
+  if (name === 'end') { readRawGroup(st); return ''; }
+
+  // --- delimiters ---------------------------------------------------
+  if (DELIM_COMMANDS.has(name)) return parseDelimiter(st);
+
+  // --- discarded ----------------------------------------------------
+  if (IGNORED.has(name)) return '';
+  if (DROP_ONE_ARG.has(name)) { parseArg(st); return name === 'hspace' || name === 'vspace' ? ' ' : ''; }
+
+  // --- two-argument commands ----------------------------------------
+  if (TWO_ARG.has(name)) {
+    const a = parseArg(st);
+    const b = parseArg(st);
+    switch (name) {
+      case 'frac': case 'dfrac': case 'tfrac': case 'cfrac':
+        return fraction(a, b);
+      case 'binom': case 'dbinom': case 'tbinom':
+        return `C(${a}, ${b})`;
+      case 'color': case 'textcolor':
+        return b; // first arg is the colour name
+      case 'stackrel': case 'overset':
+        return `${b}${script('^', a)}`;
+      case 'underset':
+        return `${b}${script('_', a)}`;
+      default:
+        return `${a} ${b}`;
+    }
+  }
+
+  // --- roots ---------------------------------------------------------
+  if (name === 'sqrt' || name === 'root') {
+    const index = readOptional(st);
+    const inner = parseArg(st);
+    const radical = index ? `${script('^', index)}√` : '√';
+    return isAtomic(inner) ? `${radical}${inner}` : `${radical}(${inner})`;
+  }
+
+  // --- accents -------------------------------------------------------
+  if (ACCENTS[name] !== undefined) return accent(parseArg(st), ACCENTS[name]);
+
+  if (name === 'not') {
+    const inner = parseArg(st);
+    return inner ? inner + '\u0338' : '¬';
+  }
+
+  // --- blackboard bold ------------------------------------------------
+  if (name === 'mathbb') {
+    const inner = parseArg(st);
+    if (inner.length === 1 && BLACKBOARD[inner]) return BLACKBOARD[inner];
+    return inner;
+  }
+
+  // --- one-argument passthroughs ---------------------------------------
+  if (PASSTHROUGH_ONE_ARG.has(name)) return parseArg(st);
+
+  if (name === 'pmod') return ` (mod ${parseArg(st)})`;
+
+  // --- plain symbols ----------------------------------------------------
+  if (GREEK[name] !== undefined) return GREEK[name];
+  if (SYMBOLS[name] !== undefined) return SYMBOLS[name];
+  if (FUNCTIONS.has(name)) return name;
+
+  // --- unknown command ---------------------------------------------------
+  // If it is followed by a group, assume it is a wrapper and keep the content.
+  const save = st.i;
+  skipSpaces(st);
+  if (st.s[st.i] === '{') { st.i = save; return parseArg(st); }
+  st.i = save;
+  return name;
+}
+
+function parseDelimiter(st: State): string {
+  skipSpaces(st);
+  const c = st.s[st.i];
+  if (c === undefined) return '';
+  if (c === '.') { st.i++; return ''; }          // \left. => invisible
+  if (c === '\\') return parseCommand(st);        // \left\{ , \left\langle
+  st.i++;
+  return c;
+}
+
+function parseEnvironment(st: State): string {
+  const raw = readRawGroup(st);
+  const env = (raw || '').replace(/\*$/, '').trim();
+
+  // array / tabular carry a column spec we don't need
+  if (env === 'array' || env === 'tabular' || env === 'subarray') readRawGroup(st);
+
+  const body = parseSequence(st, { env });
+  return formatEnvironment(env, body);
+}
+
+function formatEnvironment(env: string, body: string): string {
+  const rows = body
+    .split(ROW)
+    .map(r => r.split(CELL).map(cell => cell.trim()))
+    .filter(cells => cells.some(cell => cell.length > 0));
+
+  const alignLike = /^(align|aligned|alignat|split|gather|gathered|equation|multline|eqnarray|flalign)$/.test(env);
+  const caseLike = env === 'cases' || env === 'dcases';
+  const sep = alignLike ? ' ' : caseLike ? ',  ' : '  ';
+
+  const lines = rows.map(cells => cells.filter(Boolean).join(sep).trim());
+
+  if (lines.length === 0) return '';
+  if (lines.length === 1) return lines[0];
+  return lines.join('\n');
+}
+
+/* ------------------------------------------------------------------ *
+ * Rendering helpers
+ * ------------------------------------------------------------------ */
+
+/** A short, operator-free token that doesn't need wrapping parentheses. */
+function isAtomic(s: string): boolean {
+  return /^[\w\u00B0-\u03FF\u2070-\u209F]{1,2}$/.test(s);
+}
+
+function fraction(num: string, den: string): string {
+  const n = num || '?';
+  const d = den || '?';
+  // The denominator needs parentheses more eagerly than the numerator:
+  // "1/2a" would be read as (1/2)*a, so only a bare token stays unwrapped.
+  const denAtomic = /^[\w\u00B0-\u03FF\u2070-\u209F]$/.test(d) || /^\d+$/.test(d);
+  const left = isAtomic(n) ? n : `(${n})`;
+  const right = denAtomic ? d : `(${d})`;
+  return `${left}/${right}`;
+}
+
+function accent(inner: string, mark: string): string {
+  if (!inner) return '';
+  const chars = Array.from(inner);
+  if (chars.length === 1) return inner + mark;
+  if (/^[A-Za-z0-9]+$/.test(inner)) return inner + mark; // e.g. \vec{AB}
+  return `(${inner})${mark}`;
+}
+
+function script(kind: '^' | '_', inner: string): string {
+  if (!inner) return '';
+  const table = kind === '^' ? SUPERSCRIPT : SUBSCRIPT;
+  const chars = Array.from(inner);
+
+  let mapped = '';
+  let ok = true;
+  for (const ch of chars) {
+    const m = table[ch];
+    if (m === undefined) { ok = false; break; }
+    mapped += m;
+  }
+  if (ok) return mapped;
+
+  // Fallbacks that stay unambiguous
+  if (chars.length === 1) return `${kind}${inner}`;
+  return `${kind}(${inner})`;
+}
+
+/* ------------------------------------------------------------------ *
+ * Entry points
+ * ------------------------------------------------------------------ */
+
+function finalize(s: string): string {
+  return s.split(ROW).join('\n').split(CELL).join('  ');
+}
+
+/** Convert a fragment of LaTeX source (no delimiters) to plain text. */
+function convertFragment(tex: string, bare = false): string {
+  const st: State = { s: tex, i: 0, bare, depth: 0 };
+  return finalize(parseSequence(st));
+}
+
+/** Math mode: everything is interpreted. */
+function convertMath(tex: string): string {
+  return convertFragment(tex, false)
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/([([{])\s+/g, '$1')
+    .replace(/\s+([)\]}])/g, '$1')
+    .trim();
+}
+
+/** Prose mode: only known `\commands` are touched. */
+function convertProse(text: string): string {
+  if (text.indexOf('\\') === -1) return text;
+  return convertFragment(text, true);
+}
+
+function indentBlock(s: string, indent: string): string {
+  return s.split('\n').map(line => indent + line).join('\n');
+}
+
+/**
+ * Heuristic: is the text between two `$` signs actually math, or is it
+ * currency / prose? LLMs emit both.
+ */
+function looksLikeMath(body: string): boolean {
+  if (!body || body.length > 400) return false;
+  if (/^\s|\s$/.test(body)) return false;          // "$5 and $10"
+  if (/\n\s*\n/.test(body)) return false;          // spans a blank line
+  if (/^[\d.,]+$/.test(body)) return false;        // "$42.50"
+  if (/^\d[\d.,]*\s*(million|billion|k|m|bn)?$/i.test(body)) return false;
+  return true;
+}
+
+export interface RenderLatexOptions {
+  /** Also convert stray `\commands` found outside math delimiters. Default true. */
+  processBareCommands?: boolean;
+  /** Indent applied to display-math blocks. Default two spaces. */
+  displayIndent?: string;
+  /** Put display math on its own lines. Default true. */
+  blockDisplayMath?: boolean;
+}
+
+/**
+ * Convert every LaTeX math expression inside `text` into readable Unicode.
+ * Text outside math is preserved as-is (apart from stray commands, which are
+ * cleaned up unless `processBareCommands` is false).
+ */
+export function renderLatex(text: string, options: RenderLatexOptions = {}): string {
   if (!text) return text;
 
-  let result = text;
+  const {
+    processBareCommands = true,
+    displayIndent = '  ',
+    blockDisplayMath = true,
+  } = options;
 
-  // Replace display math \[ ... \]
-  result = result.replace(/\\\[(.+?)\\\]/gs, (_, math) => {
-    const converted = processLatexCommands(math.trim());
-    return `\n  ${converted}  \n`;
-  });
+  let out = '';
+  let plainStart = 0;
+  let i = 0;
 
-  // Replace inline math \( ... \)
-  result = result.replace(/\\\((.+?)\\\)/g, (_, math) => {
-    return processLatexCommands(math.trim());
-  });
+  const flushPlain = (end: number) => {
+    const seg = text.slice(plainStart, end);
+    if (!seg) return;
+    out += processBareCommands ? convertProse(seg) : seg;
+  };
 
-  // Clean up extra backslashes that might remain
-  result = result.replace(/\\\\/g, '\\');
+  const emitDisplay = (body: string) => {
+    const converted = convertMath(body);
+    if (!converted) return;
+    out += blockDisplayMath
+      ? `\n${indentBlock(converted, displayIndent)}\n`
+      : converted;
+  };
 
-  return result;
+  while (i < text.length) {
+    // --- \[ ... \] ---------------------------------------------------
+    if (text.startsWith('\\[', i)) {
+      const end = text.indexOf('\\]', i + 2);
+      if (end !== -1) {
+        flushPlain(i);
+        emitDisplay(text.slice(i + 2, end));
+        i = end + 2;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // --- \( ... \) ---------------------------------------------------
+    if (text.startsWith('\\(', i)) {
+      const end = text.indexOf('\\)', i + 2);
+      if (end !== -1) {
+        flushPlain(i);
+        out += convertMath(text.slice(i + 2, end));
+        i = end + 2;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // --- \begin{env} ... \end{env} ------------------------------------
+    if (text.startsWith('\\begin{', i)) {
+      const close = text.indexOf('}', i + 7);
+      if (close !== -1) {
+        const env = text.slice(i + 7, close);
+        const endTag = `\\end{${env}}`;
+        const end = text.indexOf(endTag, close);
+        if (end !== -1) {
+          flushPlain(i);
+          emitDisplay(text.slice(i, end + endTag.length));
+          i = end + endTag.length;
+          plainStart = i;
+          continue;
+        }
+      }
+    }
+
+    // --- $$ ... $$ ----------------------------------------------------
+    if (text.startsWith('$$', i)) {
+      const end = text.indexOf('$$', i + 2);
+      if (end !== -1) {
+        flushPlain(i);
+        emitDisplay(text.slice(i + 2, end));
+        i = end + 2;
+        plainStart = i;
+        continue;
+      }
+    }
+
+    // --- $ ... $ -------------------------------------------------------
+    if (text[i] === '$') {
+      let end = -1;
+      for (let j = i + 1; j < text.length; j++) {
+        if (text[j] === '\\') { j++; continue; }
+        if (text[j] === '$') { end = j; break; }
+      }
+      if (end !== -1) {
+        const body = text.slice(i + 1, end);
+        if (looksLikeMath(body)) {
+          flushPlain(i);
+          out += convertMath(body);
+          i = end + 1;
+          plainStart = i;
+          continue;
+        }
+      }
+      i++;
+      continue;
+    }
+
+    // --- skip over escaped characters so they don't confuse the scanner --
+    if (text[i] === '\\') { i += 2; continue; }
+
+    i++;
+  }
+
+  flushPlain(text.length);
+
+  return out
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+/, '')
+    .replace(/\n+$/, '');
+}
+
+export default renderLatex;
+
+/* ------------------------------------------------------------------ *
+ * Smoke test — run with:  npx ts-node renderLatex.ts
+ * ------------------------------------------------------------------ */
+
+const SAMPLES: string[] = [
+  'The area is \\( \\pi r^2 \\) square units.',
+  'Solve \\[ x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a} \\]',
+  'Half of it, $\\frac{1}{2}x$, plus 3.',
+  'Let $f: \\mathbb{R}^n \\to \\mathbb{R}$ be convex.',
+  'Loss: $$\\mathcal{L} = -\\frac{1}{N}\\sum_{i=1}^{N} y_i \\log(\\hat{y}_i)$$',
+  'Gradient \\(\\nabla_\\theta J(\\theta)\\) with \\(\\theta \\in \\mathbb{R}^d\\).',
+  '\\begin{cases} 1 & x > 0 \\\\ 0 & x \\leq 0 \\end{cases}',
+  '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}',
+  '\\begin{align} y &= mx + b \\\\ &= 2x + 1 \\end{align}',
+  'Note \\(\\left( \\frac{x+1}{y-1} \\right)^{n+1}\\) and \\(\\sqrt[3]{27} = 3\\).',
+  'Temperature was $-40^\\circ$ and cost $25 for two items.',
+  'Inline text with \\textbf{bold} and \\alpha outside math.',
+  'Bound: \\( \\lim_{n \\to \\infty} \\frac{1}{n} = 0 \\)',
+  'A variable named my_value should stay untouched.',
+];
+
+declare const require: any;
+declare const module: any;
+
+if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {
+  for (const sample of SAMPLES) {
+    // eslint-disable-next-line no-console
+    console.log('IN :', sample);
+    // eslint-disable-next-line no-console
+    console.log('OUT:', renderLatex(sample));
+    // eslint-disable-next-line no-console
+    console.log('---');
+  }
 }

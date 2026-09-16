@@ -83,7 +83,7 @@ export class EnhancedAIContextService {
       // First, try semantic search using embeddings
       const semanticResults = await Promise.race([
         embeddingClient.semanticSearch(query, {
-          provider: 'azure',
+          provider: 'huggingface',
           threshold,
         }),
         new Promise((resolve) => setTimeout(() => resolve({ success: false, message: 'Timeout' }), 10000))

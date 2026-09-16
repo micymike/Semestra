@@ -117,7 +117,7 @@ class MonitoringService {
 
       const metrics = data || []
       const successful = metrics.filter(m => m.success)
-      const failed = metrics.filter(m => !success)
+      const failed = metrics.filter(m => !m.success)
 
       // Calculate analytics
       const analytics: CourseChangeAnalytics = {

@@ -20,6 +20,8 @@ import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { log, warn, error } from '@/lib/logger';
+import { Image } from 'expo-image';
+import { useFocusEffect } from '@react-navigation/native';
 
 const { width } = Dimensions.get('window');
 
@@ -104,17 +106,43 @@ export default function SettingsScreen() {
   const [semesterStatus, setSemesterStatus] = useState<SemesterStatus | null>(null);
   const [isArchivingSemester, setIsArchivingSemester] = useState(false);
   const [isCreatingSemester, setIsCreatingSemester] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   // Load class enrollment on mount
   React.useEffect(() => {
     if (user?.id) {
       loadClassEnrollment();
+      loadAvatarUrl();
       // Load notification preference
       storage.getData(`NOTIF_PREF_${user.id}`).then((val) => {
         setNotificationsEnabled(val !== 'off');
       });
     }
   }, [user]);
+
+
+  const loadAvatarUrl = async () => {
+    try {
+      const { data } = await supabase
+        .from('users')
+        .select('avatar_url')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (data?.avatar_url) {
+        setAvatarUrl(data.avatar_url);
+      }
+    } catch {
+      // Non-critical — silently ignore
+    }
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      if (user?.id) {
+        loadAvatarUrl();
+      }
+    }, [user?.id])
+  );
 
   const loadClassEnrollment = async () => {
     try {
@@ -426,7 +454,18 @@ export default function SettingsScreen() {
                   label={user?.user_metadata?.full_name || 'Your Name'}
                   sub={user?.email || ''}
                   onPress={() => router.push('/profile-edit')}
-                  right={<Text style={s.arrow}>›</Text>}
+                  right={
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      {avatarUrl && (
+                        <Image
+                          source={avatarUrl}
+                          style={{ width: 32, height: 32, borderRadius: 16, marginRight: 8 }}
+                          contentFit="cover"
+                        />
+                      )}
+                      <Text style={s.arrow}>›</Text>
+                    </View>
+                  }
                 />
               </Card>
               <Card>
@@ -638,6 +677,7 @@ export default function SettingsScreen() {
                   glyph="◉"
                   label="Push Notifications"
                   sub="Announcements and deadline alerts"
+                  last
                   right={
                     <Switch
                       value={notificationsEnabled}
@@ -652,13 +692,6 @@ export default function SettingsScreen() {
                       ios_backgroundColor="#1a1a1a"
                     />
                   }
-                />
-                <SettingRow
-                  glyph="◈"
-                  label="Dark Mode"
-                  sub="Always on"
-                  last
-                  right={<Text style={[s.metaValue, { color: '#10b981' }]}>Active</Text>}
                 />
               </Card>
             </View>
