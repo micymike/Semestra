@@ -63,6 +63,16 @@ mkdir -p "$WEB_ROOT"
 find "$WEB_ROOT" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 cp -r "$REPO_DIR/dist/." "$WEB_ROOT/"
 
+# Expo's web export bundles @expo/vector-icons fonts under a deeply-nested
+# .pnpm path, but the JS bundle references them at /vendor/…/Fonts/.
+# Create a symlink so nginx can serve them at the expected URL.
+VENDOR_FONTS_SRC=$(find "$WEB_ROOT/assets" -path '*/react-native-vector-icons/Fonts' -type d 2>/dev/null | head -1)
+if [ -n "$VENDOR_FONTS_SRC" ]; then
+    mkdir -p "$WEB_ROOT/vendor/react-native-vector-icons"
+    ln -sfn "$VENDOR_FONTS_SRC" "$WEB_ROOT/vendor/react-native-vector-icons/Fonts"
+    echo "[$(date -Is)] WebApp: linked vendor fonts → $VENDOR_FONTS_SRC"
+fi
+
 # Install + enable the vhost once (idempotent)
 if [ ! -f "/etc/nginx/sites-available/$VHOST" ]; then
     cp "$REPO_DIR/backend/nginx/$APP_DOMAIN.conf" "/etc/nginx/sites-available/$VHOST"
