@@ -1471,7 +1471,9 @@ Separate each question with a blank line.`;
                 {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
               </Text>
             </View>
-            <Text style={styles.greeting}>Welcome{'\n'}back.</Text>
+            <Text style={styles.greeting}>
+              {`Hello, ${user?.user_metadata?.full_name?.split(' ')[0] || 'there'}!\nWelcome back.`}
+            </Text>
             <View style={styles.greetingLine} />
             <Text style={styles.subtitle}>Your academic journey continues</Text>
           </FadeInView>

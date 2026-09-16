@@ -421,6 +421,15 @@ export default function SettingsScreen() {
             <View style={s.section}>
               <SectionLabel text="◉ PROFILE" />
               <Card>
+                <SettingRow
+                  glyph="👤"
+                  label={user?.user_metadata?.full_name || 'Your Name'}
+                  sub={user?.email || ''}
+                  onPress={() => router.push('/profile-edit')}
+                  right={<Text style={s.arrow}>›</Text>}
+                />
+              </Card>
+              <Card>
                 <View style={[s.row, s.rowBorder]}>
                   <View style={s.rowGlyph}>
                     <Text style={s.rowGlyphText}>◈</Text>
