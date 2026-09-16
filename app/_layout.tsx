@@ -9,6 +9,8 @@ import * as ExpoSplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
+import { useFonts } from 'expo-font';
+import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 
 // Keep the native splash screen visible while we initialize the app
 ExpoSplashScreen.preventAutoHideAsync();
@@ -18,6 +20,15 @@ function AppContent() {
   const [appReady, setAppReady] = useState(false);
   const [showCustomSplash, setShowCustomSplash] = useState(true);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(!__DEV__); // Skip check in dev mode
+
+  // Load icon fonts eagerly so tab bar icons render on web.
+  // useFonts integrates with expo-font and ensures fonts are available
+  // before the component tree paints — unlike the fire-and-forget
+  // Ionicons.loadFont() which silently fails on web in production.
+  const [fontsLoaded] = useFonts({
+    ...Ionicons.font,
+    ...MaterialIcons.font,
+  });
 
   useNotificationHandler(user);
 
@@ -54,8 +65,8 @@ function AppContent() {
 
   // 3. Coordinate App Readiness
   useEffect(() => {
-    // Only proceed if auth is done loading AND update checking is finished
-    if (!loading && !isCheckingUpdate) {
+    // Only proceed if auth is done loading, update checking is finished, AND fonts are loaded
+    if (!loading && !isCheckingUpdate && fontsLoaded) {
       ExpoSplashScreen.hideAsync().catch(() => {});
       setAppReady(true);
       
@@ -66,7 +77,7 @@ function AppContent() {
       
       return () => clearTimeout(customSplashTimer);
     }
-  }, [loading, isCheckingUpdate]);
+  }, [loading, isCheckingUpdate, fontsLoaded]);
 
   // Show custom splash screen while app is loading or checking updates
   if (isCheckingUpdate || !appReady || showCustomSplash) {
