@@ -482,7 +482,6 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const router = useRouter();
   const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
-  const [showAITutor, setShowAITutor] = useState(false);
   const [archiveMode, setArchiveMode] = useState<ArchiveMode | null>(null);
   const viewingPeriodId = archiveMode?.periodId || null;
   const { units, academicInfo, loading, error, refresh } = useUserUnits(viewingPeriodId);
@@ -951,37 +950,14 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 </Text>
               </View>
 
-              <View style={styles.headerActions}>
+              {viewingPeriodId && (
                 <TouchableOpacity
-                  style={styles.progressHeaderBtn}
-                  onPress={() => router.push('/progress')}
-                  activeOpacity={0.8}
+                  style={styles.archiveBadge}
+                  onPress={exitArchiveMode}
                 >
-                  <Text style={styles.aiTutorHeaderText}>MY PROGRESS</Text>
+                  <Text style={styles.archiveBadgeText}>EXIT ARCHIVE X</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.progressHeaderBtn}
-                  onPress={() => router.push('/study-timer')}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.aiTutorHeaderText}>STUDY TIMER</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.aiTutorHeaderBtn}
-                  onPress={() => setShowAITutor(true)}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.aiTutorHeaderText}>AI TUTOR</Text>
-                </TouchableOpacity>
-                {viewingPeriodId && (
-                  <TouchableOpacity
-                    style={styles.archiveBadge}
-                    onPress={exitArchiveMode}
-                  >
-                    <Text style={styles.archiveBadgeText}>EXIT ARCHIVE X</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+              )}
             </View>
 
             {/* Gradient divider */}
@@ -1112,12 +1088,6 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           <Text style={styles.fabIcon}>+</Text>
         </TouchableOpacity>
       )}
-      <AITutorModal
-        isVisible={showAITutor}
-        onClose={() => setShowAITutor(false)}
-        unitName={academicInfo?.courseName || "Class Management"}
-        unitId={selectedUnit || undefined}
-      />
     </SafeAreaView>
   );
 }
@@ -1217,17 +1187,8 @@ const styles = StyleSheet.create({
   gridLine: { position: "absolute", top: 0, bottom: 0, width: 1, backgroundColor: "#ffffff" },
 
   // ── Header
-  header: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 4 },
+  header: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 10 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  headerActions: { alignItems: "flex-end", gap: 8 },
-  progressHeaderBtn: {
-    borderWidth: 0.5,
-    borderColor: "rgba(16,185,129,0.35)",
-    backgroundColor: "rgba(16,185,129,0.08)",
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-  },
   aiTutorHeaderBtn: {
     borderWidth: 0.5,
     borderColor: "rgba(16,185,129,0.35)",
@@ -1266,14 +1227,14 @@ const styles = StyleSheet.create({
   periodChipText: { fontSize: 10, fontWeight: "700", color: "#10b981", letterSpacing: 1.8 },
 
   // Course title
-  title: { fontSize: 22, fontWeight: "700", color: "#ffffff", letterSpacing: -0.3, lineHeight: 28 },
+  title: { fontSize: 28, fontWeight: "800", color: "#ffffff", letterSpacing: -0.6, lineHeight: 34 },
 
   // Gradient divider
   gradientDivider: {
     height: 0.5,
     backgroundColor: "rgba(16,185,129,0.35)",
-    marginTop: 14,
-    marginBottom: 10,
+    marginTop: 20,
+    marginBottom: 12,
   },
 
   subtitle: { fontSize: 11, color: "#4a4a4a", letterSpacing: 0.8, fontWeight: "600" },

@@ -66,6 +66,28 @@ export default function StudyHubScreen() {
         </View>
       </View>
 
+      <View style={styles.toolsSection}>
+        <Text style={styles.toolsEyebrow}>STUDY TOOLS</Text>
+        <Text style={styles.toolsTitle}>Keep your study loop moving</Text>
+        <View style={styles.toolsGrid}>
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/progress')} activeOpacity={0.8}>
+            <Text style={styles.toolGlyph}>↗</Text>
+            <Text style={styles.toolLabel}>MY PROGRESS</Text>
+            <Text style={styles.toolHint}>See your momentum</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/study-timer')} activeOpacity={0.8}>
+            <Text style={styles.toolGlyph}>◷</Text>
+            <Text style={styles.toolLabel}>STUDY TIMER</Text>
+            <Text style={styles.toolHint}>Start a focused session</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/ai-tutor')} activeOpacity={0.8}>
+            <Text style={styles.toolGlyph}>✦</Text>
+            <Text style={styles.toolLabel}>AI TUTOR</Text>
+            <Text style={styles.toolHint}>Ask, revise, understand</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll} contentContainerStyle={styles.tabContainer}>
         {SECTIONS.map((section) => {
           const active = activeSection === section.key;
@@ -117,6 +139,31 @@ const styles = StyleSheet.create({
   headerText: { flex: 1 },
   eyebrow: { fontSize: 9, color: '#10b981', letterSpacing: 2, fontWeight: '700' },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff' },
+  toolsSection: {
+    marginHorizontal: 20,
+    marginTop: 20,
+    marginBottom: 8,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.18)',
+    borderRadius: 12,
+    backgroundColor: 'rgba(16,185,129,0.035)',
+  },
+  toolsEyebrow: { color: '#10b981', fontSize: 9, fontWeight: '800', letterSpacing: 1.8 },
+  toolsTitle: { color: '#ffffff', fontSize: 18, fontWeight: '800', marginTop: 5, marginBottom: 14 },
+  toolsGrid: { flexDirection: 'row', gap: 8 },
+  toolCard: {
+    flex: 1,
+    minHeight: 96,
+    padding: 11,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#1b2b25',
+    backgroundColor: '#080b09',
+  },
+  toolGlyph: { color: '#10b981', fontSize: 20, marginBottom: 10 },
+  toolLabel: { color: '#d1fae5', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  toolHint: { color: '#6b7280', fontSize: 10, lineHeight: 14, marginTop: 5 },
   tierBadge: {
     flexDirection: 'row',
     alignItems: 'center',
