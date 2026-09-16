@@ -79,4 +79,11 @@ export class AiController {
     const result = await this.youtubeSearch.search(query, maxResults);
     return { success: true, ...result };
   }
+
+  @Post('suggest-videos')
+  @ApiOperation({ summary: 'LLM judges if videos are needed and searches YouTube' })
+  async suggestVideos(@Body('question') question: string) {
+    const videos = await this.youtubeSearch.judgeAndSearch(question || '');
+    return { success: true, videos };
+  }
 }

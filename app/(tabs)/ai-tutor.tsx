@@ -20,6 +20,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI, queryEssayStream } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
+import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface AITutorScreenProps {
@@ -32,6 +33,7 @@ type Message = {
   content: string;
   timestamp: Date;
   imageUri?: string;
+  videos?: YouTubeVideo[];
 };
 
 type UploadedFile = {
@@ -669,6 +671,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // Add a streaming message placeholder
         setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
+        // Start video suggestion in parallel with streaming
+        const videosPromise = suggestVideos(userText);
+
         // Stream the essay
         let fullEssayText = '';
         await queryEssayStream(userText, context, essayPages, (chunk) => {
@@ -689,6 +694,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         setIsEssayStreaming(false);
         setStreamingEssayText('');
+
+        const videos = await videosPromise;
+        setMessages(prev => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+            updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined };
+          }
+          return updated;
+        });
+
         setCompletedEssayText(fullEssayText);
         setCompletedEssayTopic(userText);
       } else {
@@ -743,8 +759,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           catch (e) { console.error("[AITutor] Base64 conversion failed:", e); }
         }
 
-        const aiResponse = await queryAI(userText, context, imageData);
-        setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date() }]);
+        const [aiResponse, videos] = await Promise.all([
+          queryAI(userText, context, imageData),
+          suggestVideos(userText),
+        ]);
+        setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined }]);
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
@@ -1034,8 +1053,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 style={[styles.attachBtn, showNotesPanel && styles.attachBtnActive]}
                 onPress={() => setShowNotesPanel(!showNotesPanel)}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Toggle notes panel"
               >
                 <IconSymbol name="doc.text" size={14} color={showNotesPanel ? '#10b981' : '#6b7280'} />
+                {isWeb && <Text style={styles.iconTooltip}>Notes</Text>}
               </TouchableOpacity>
             )}
             {!pendingImage && !pendingFile && (
@@ -1043,8 +1064,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 style={styles.attachBtn}
                 onPress={pickImage}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Attach image"
               >
                 <IconSymbol name="photo" size={14} color="#6b7280" />
+                {isWeb && <Text style={styles.iconTooltip}>Image</Text>}
               </TouchableOpacity>
             )}
             {!pendingImage && !pendingFile && (
@@ -1052,16 +1075,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 style={styles.attachBtn}
                 onPress={pickDocument}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Attach document"
               >
                 <IconSymbol name="doc" size={14} color="#6b7280" />
+                {isWeb && <Text style={styles.iconTooltip}>File</Text>}
               </TouchableOpacity>
             )}
             <TouchableOpacity
               style={styles.clearBtn}
               onPress={clearHistory}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Clear chat history"
             >
               <IconSymbol name="trash" size={13} color="#6b7280" />
+              {isWeb && <Text style={styles.iconTooltip}>Clear</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -1118,6 +1145,41 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     <Text style={[styles.msgText, msg.role === "user" && styles.msgTextUser]}>
                       {msg.content}
                     </Text>
+                    {msg.videos && msg.videos.length > 0 && (
+                      <View style={styles.videoSuggestions}>
+                        <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+                        {msg.videos.map((video, vi) => (
+                          <TouchableOpacity
+                            key={vi}
+                            style={styles.videoCard}
+                            onPress={() => {
+                              if (Platform.OS === "web") {
+                                window.open(video.url, "_blank");
+                              } else {
+                                const { Linking } = require("react-native");
+                                Linking.openURL(video.url);
+                              }
+                            }}
+                          >
+                            {video.thumbnail ? (
+                              <Image
+                                source={{ uri: video.thumbnail }}
+                                style={styles.videoThumb}
+                                resizeMode="cover"
+                              />
+                            ) : (
+                              <View style={[styles.videoThumb, { alignItems: "center", justifyContent: "center" }]}>
+                                <IconSymbol name="play.rectangle" size={20} color="#10b981" />
+                              </View>
+                            )}
+                            <View style={styles.videoInfo}>
+                              <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
+                              <Text style={styles.videoChannel}>{video.channel}{video.duration ? ` · ${video.duration}` : ""}</Text>
+                            </View>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
                     <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
                       {formatTime(msg.timestamp)}
                     </Text>
@@ -1479,6 +1541,14 @@ const styles = StyleSheet.create({
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center",
   },
+  iconTooltip: {
+    position: "absolute",
+    bottom: -14,
+    fontSize: 8,
+    color: "#4b5563",
+    fontWeight: "500",
+    letterSpacing: 0.3,
+  },
   headerDivider: { height: 1, backgroundColor: "#0e0e0e", marginHorizontal: 16 },
 
   // ── Layout ────────────────────────────────────────────────────────────────
@@ -1598,6 +1668,16 @@ const styles = StyleSheet.create({
   msgTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
   msgTimeUser: { color: "rgba(0,0,0,0.3)" },
   msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
+  videoSuggestions: { marginTop: 12, gap: 8 },
+  videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },
+  videoCard: {
+    flexDirection: "row", gap: 10, padding: 8, borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
+  },
+  videoThumb: { width: 80, height: 50, borderRadius: 4, backgroundColor: "#111" },
+  videoInfo: { flex: 1, justifyContent: "center" },
+  videoTitle: { color: "#e5e5e5", fontSize: 12, fontWeight: "500", marginBottom: 2 },
+  videoChannel: { color: "#777", fontSize: 10 },
 
   // ── Quick prompts ─────────────────────────────────────────────────────────
   quickSection: {

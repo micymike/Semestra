@@ -279,11 +279,10 @@ Rules:
 - Never fabricate dates or data
 - If data missing, say so honestly
 - Keep responses scannable with bullets
-- No markdown formatting (no **bold**, no # headers)
+- No markdown formatting (no **bold**, no # headers, no markdown tables, no | pipe characters)
+- Use simple line-by-line formatting: bullet points with • or numbers, line breaks between sections
 - Be concise but thorough
-- When you think a YouTube video would help the student understand a concept better (e.g. math, science, programming, complex topics), end your response with a line like:
-[YOUTUBE_SUGGEST: concise search query]
-The app will search YouTube and show relevant videos. Only add this when the question is about a learnable concept — not for greetings, simple tasks, or schedule questions.
+
 
 ${intentInstructions}
 

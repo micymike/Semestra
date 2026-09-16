@@ -12,7 +12,7 @@ import {
     extractDocumentContext,
     queryVaultAI
 } from "@/lib/vault-ai-service-streaming";
-import { processAIResponseWithYouTube, YouTubeVideo } from "@/lib/youtube-search";
+import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -560,15 +560,16 @@ export function VaultAIChatModal({
         type: "document",
       };
 
-      const aiResponse = await queryVaultAI(userMessage, ctx, conversationHistory, fileId, {
-        imageDataUrl: imageDataUrl ?? undefined,
-      });
+      const [aiResponse, videos] = await Promise.all([
+        queryVaultAI(userMessage, ctx, conversationHistory, fileId, {
+          imageDataUrl: imageDataUrl ?? undefined,
+        }),
+        suggestVideos(userMessage),
+      ]);
 
       console.log("[VaultAI] AI Response:", aiResponse);
 
-      const { text: cleanedText, videos } = await processAIResponseWithYouTube(aiResponse);
-
-      setMessages((prev) => [...prev, { sender: "ai", text: cleanedText, videos: videos.length > 0 ? videos : undefined }]);
+      setMessages((prev) => [...prev, { sender: "ai", text: aiResponse, videos: videos.length > 0 ? videos : undefined }]);
     } catch (err) {
       console.error("[VaultAIChatModal] Error:", err);
       setMessages((prev) => [

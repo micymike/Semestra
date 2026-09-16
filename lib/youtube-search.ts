@@ -9,26 +9,16 @@ export interface YouTubeVideo {
   thumbnail: string;
 }
 
-const YOUTUBE_SUGGEST_PATTERN = /\[YOUTUBE_SUGGEST:\s*(.+?)\s*\]/i;
-
-export function extractYouTubeSuggestion(text: string): { cleanedText: string; searchQuery: string | null } {
-  const match = text.match(YOUTUBE_SUGGEST_PATTERN);
-  if (!match) {
-    return { cleanedText: text, searchQuery: null };
-  }
-
-  const searchQuery = match[1].trim();
-  const cleanedText = text.replace(YOUTUBE_SUGGEST_PATTERN, "").trim();
-  return { cleanedText, searchQuery };
-}
-
-export async function searchYouTube(query: string, maxResults: number = 3): Promise<YouTubeVideo[]> {
+export async function suggestVideos(question: string): Promise<YouTubeVideo[]> {
   try {
-    const url = `${BACKEND_URL}/ai/youtube-search?q=${encodeURIComponent(query)}&max=${maxResults}`;
-    const response = await fetch(url);
+    const response = await fetch(`${BACKEND_URL}/ai/suggest-videos`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question }),
+    });
 
     if (!response.ok) {
-      console.error("[YouTubeSearch] Request failed:", response.status);
+      console.error("[YouTubeSuggest] Request failed:", response.status);
       return [];
     }
 
@@ -37,22 +27,9 @@ export async function searchYouTube(query: string, maxResults: number = 3): Prom
       return [];
     }
 
-    return data.videos.slice(0, maxResults);
+    return data.videos;
   } catch (error) {
-    console.error("[YouTubeSearch] Error:", error);
+    console.error("[YouTubeSuggest] Error:", error);
     return [];
   }
-}
-
-export async function processAIResponseWithYouTube(
-  text: string
-): Promise<{ text: string; videos: YouTubeVideo[] }> {
-  const { cleanedText, searchQuery } = extractYouTubeSuggestion(text);
-
-  if (!searchQuery) {
-    return { text: cleanedText, videos: [] };
-  }
-
-  const videos = await searchYouTube(searchQuery, 3);
-  return { text: cleanedText, videos };
 }

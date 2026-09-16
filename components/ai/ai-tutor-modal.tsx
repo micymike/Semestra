@@ -2,7 +2,7 @@ import { queryAI } from "@/lib/services/ai-service";
 import { supabase } from "@/lib/supabase-client";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { vaultAIContext } from "@/lib/vault-ai-context.service";
-import { processAIResponseWithYouTube, YouTubeVideo } from "@/lib/youtube-search";
+import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -292,24 +292,25 @@ export function AITutorModal({
         }
       }
 
-      const response = await queryAI(content, {
-        currentUnit: unitId || unitName,
-        unitName: unitName,
-        courseName: tutorContext.academicContext?.courseName,
-        searchScope: ["notifications", "notes", "pdfs", "assignments"],
-        vaultContext: tutorContext.vaultContext,
-        academicContext: tutorContext.academicContext,
-        units: tutorContext.units,
-        announcements: tutorContext.announcements,
-        notifications: tutorContext.notifications,
-        ...extraContext,
-      });
-      
-      const { text: cleanedText, videos } = await processAIResponseWithYouTube(response);
+      const [response, videos] = await Promise.all([
+        queryAI(content, {
+          currentUnit: unitId || "main",
+          unitName: unitName || "AI Tutor",
+          courseName: tutorContext.academicContext?.courseName,
+          searchScope: ["notifications", "notes", "pdfs", "assignments"],
+          vaultContext: tutorContext.vaultContext,
+          academicContext: tutorContext.academicContext,
+          units: tutorContext.units,
+          announcements: tutorContext.announcements,
+          notifications: tutorContext.notifications,
+          ...extraContext,
+        }),
+        suggestVideos(content),
+      ]);
 
       setMessages((prev) => [
         ...prev,
-        { role: "ai", content: cleanedText, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined },
+        { role: "ai", content: response, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined },
       ]);
       if (onRequest) await onRequest(content);
     } catch (error) {
