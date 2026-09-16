@@ -6,6 +6,7 @@ import { supabase } from '@/lib/supabase-client'
 import { useWindowsAuth } from '../contexts/AuthContext'
 import { windowsStorage } from '../services/electron-storage'
 import { queryAI } from '@/lib/simple-free-ai'
+import { markdownToHtml } from '../utils/markdown-to-html'
 
 interface Note {
   id: string
@@ -217,8 +218,8 @@ export default function NotesOrganizer() {
                 alignSelf: message.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '88%', padding: '11px 13px', borderRadius: 10,
                 background: message.role === 'user' ? colors.primary : colors.backgroundTertiary,
                 border: message.role === 'user' ? 'none' : `1px solid ${colors.borderLighter}`,
-                color: message.role === 'user' ? '#001d12' : colors.textSecondary, fontSize: 13, lineHeight: 1.55, whiteSpace: 'pre-wrap',
-              }}>{message.content}</div>
+                color: message.role === 'user' ? '#001d12' : colors.textSecondary, fontSize: 13, lineHeight: 1.55,
+              }} dangerouslySetInnerHTML={{ __html: message.role === 'user' ? message.content : markdownToHtml(message.content) }} />
             ))}
             {chatLoading && <div style={{ color: colors.primary, fontSize: 12 }}>Thinking…</div>}
           </div>

@@ -279,7 +279,7 @@ Rules:
 - Never fabricate dates or data
 - If data missing, say so honestly
 - Keep responses scannable with bullets
-- No markdown formatting (no **bold**, no # headers, no markdown tables, no | pipe characters)
+- Markdown tables are allowed when presenting structured comparisons or tabular data
 - Use simple line-by-line formatting: bullet points with • or numbers, line breaks between sections
 - Be concise but thorough
 

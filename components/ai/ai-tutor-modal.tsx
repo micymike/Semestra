@@ -1,4 +1,5 @@
 import { queryAI } from "@/lib/services/ai-service";
+import { MarkdownText } from "@/components/markdown-text";
 import { supabase } from "@/lib/supabase-client";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { vaultAIContext } from "@/lib/vault-ai-context.service";
@@ -429,14 +430,13 @@ export function AITutorModal({
                           : styles.bubbleAI,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.bubbleText,
-                          msg.role === "user" && styles.bubbleTextUser,
-                        ]}
-                      >
-                        {msg.content}
-                      </Text>
+                      <MarkdownText
+                        text={msg.content}
+                        fontSize={13}
+                        color={msg.role === "user" ? "#000000" : "#e0e0e0"}
+                        lineHeight={19}
+                        fontWeight={msg.role === "user" ? "500" : "400"}
+                      />
                       {msg.videos && msg.videos.length > 0 && (
                         <View style={styles.videoSuggestions}>
                           <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>

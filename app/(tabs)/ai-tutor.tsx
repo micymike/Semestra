@@ -1,5 +1,6 @@
 
 import { BACKEND_URL } from "@/lib/api-config";
+import { MarkdownText } from "@/components/markdown-text";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
 import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
@@ -1142,9 +1143,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     {msg.imageUri && (
                       <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
                     )}
-                    <Text style={[styles.msgText, msg.role === "user" && styles.msgTextUser]}>
-                      {msg.content}
-                    </Text>
+                    <MarkdownText
+                      text={msg.content}
+                      fontSize={13.5}
+                      color={msg.role === "user" ? "#000000" : "#d1fae5"}
+                      lineHeight={21}
+                      fontWeight={msg.role === "user" ? "500" : "400"}
+                    />
                     {msg.videos && msg.videos.length > 0 && (
                       <View style={styles.videoSuggestions}>
                         <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>

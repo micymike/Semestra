@@ -6,6 +6,7 @@
 // handles the "no content" case gracefully.
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { MarkdownText } from "@/components/markdown-text";
 import { useAuth } from "@/contexts/auth-context";
 import { renderLatex } from "@/lib/latex-renderer";
 import {
@@ -729,14 +730,13 @@ export function VaultAIChatModal({
                           resizeMode="cover"
                         />
                       )}
-                      <Text
-                        style={[
-                          styles.bubbleText,
-                          msg.sender === "user" && styles.bubbleTextUser,
-                        ]}
-                      >
-                        {renderLatex(msg.text)}
-                      </Text>
+                      <MarkdownText
+                        text={renderLatex(msg.text)}
+                        fontSize={12}
+                        color={msg.sender === "user" ? "#000000" : "#d1fae5"}
+                        lineHeight={18}
+                        fontWeight={msg.sender === "user" ? "500" : "400"}
+                      />
                       {msg.videos && msg.videos.length > 0 && (
                         <View style={styles.videoSuggestions}>
                           <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>

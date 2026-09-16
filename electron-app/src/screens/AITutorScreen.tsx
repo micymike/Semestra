@@ -6,6 +6,7 @@ import { useWindowsAuth } from '../contexts/AuthContext'
 import { windowsStorage } from '../services/electron-storage'
 import { supabase } from '@/lib/supabase-client'
 import { fileExtractionService } from '@/lib/ai-enhancement-service'
+import { markdownToHtml } from '../utils/markdown-to-html'
 
 interface ChatMessage {
   id: string; role: 'user' | 'assistant'; content: string; timestamp: Date
@@ -240,7 +241,7 @@ export default function AITutorScreen() {
                 📎 {m.attachment.name}
               </div>
             )}
-            <div style={{ fontSize: 13, color: m.role === 'user' ? '#000' : colors.textSecondary, lineHeight: '20px', whiteSpace: 'pre-wrap' }}>{m.content}</div>
+            <div style={{ fontSize: 13, color: m.role === 'user' ? '#000' : colors.textSecondary, lineHeight: '20px' }} dangerouslySetInnerHTML={{ __html: m.role === 'user' ? m.content : markdownToHtml(m.content) }} />
             <div style={{ fontSize: 10, color: m.role === 'user' ? 'rgba(0,0,0,0.6)' : colors.textFaint, marginTop: 4 }}>{m.timestamp.toLocaleTimeString()}</div>
           </div>
         ))}

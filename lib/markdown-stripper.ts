@@ -40,6 +40,9 @@ export function stripMarkdown(text: string): string {
   text = text.replace(/^[\s]*[-*+]\s+/gm, '• ');
   text = text.replace(/^[\s]*\d+\.\s+/gm, '');
 
+  // Convert <br> tags to newlines
+  text = text.replace(/<br\s*\/?>/gi, '\n');
+
   // Restore preserved LaTeX math spans
   text = text.replace(/\uE000(\d+)\uE001/g, (_, i) => mathSpans[Number(i)]);
 
