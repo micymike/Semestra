@@ -13,6 +13,7 @@ import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import React, { useState } from 'react';
 import { Animated, Dimensions, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
@@ -107,6 +108,10 @@ export default function SettingsScreen() {
   React.useEffect(() => {
     if (user?.id) {
       loadClassEnrollment();
+      // Load notification preference
+      storage.getData(`NOTIF_PREF_${user.id}`).then((val) => {
+        setNotificationsEnabled(val !== 'off');
+      });
     }
   }, [user]);
 
@@ -119,10 +124,9 @@ export default function SettingsScreen() {
         .eq('id', user.id)
         .maybeSingle();
 
-      console.log('[Settings] User role:', userData?.role);
+
 
       if (userData?.role === 'class_rep') {
-        console.log('[Settings] Fetching class enrollment for class rep...');
         // For class reps, get classes they're enrolled/assigned to through class_enrollments
         const { data: enrollmentData, error: enrollmentError } = await supabase
           .from('class_enrollments')
@@ -194,10 +198,9 @@ export default function SettingsScreen() {
     }
   };
 
-  // Check if user is the super admin (Moses Michael or Nonnie)
-  const isSuperAdmin = user?.email?.toLowerCase() === 'mosesmichael878@gmail.com' || user?.email?.toLowerCase() === 'callhernonnie@gmail.com';
+  // Check if user is the super admin via database role
+  const isSuperAdmin = userRole === 'super_admin';
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const [darkMode, setDarkMode] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [periods, setPeriods] = useState<any[]>([]);
   const [promptVisible, setPromptVisible] = useState(false);
@@ -607,7 +610,7 @@ export default function SettingsScreen() {
                     glyph="🔧"
                     label="System Settings"
                     sub="Global app configuration"
-                    onPress={() => {}}
+                    onPress={() => Alert.alert('Coming Soon', 'System-wide configuration tools are under development.')}
                     right={<Text style={s.arrow}>›</Text>}
                     last
                   />
@@ -628,7 +631,12 @@ export default function SettingsScreen() {
                   right={
                     <Switch
                       value={notificationsEnabled}
-                      onValueChange={setNotificationsEnabled}
+                      onValueChange={async (val) => {
+                        setNotificationsEnabled(val);
+                        if (user?.id) {
+                          await storage.saveData(`NOTIF_PREF_${user.id}`, val ? 'on' : 'off');
+                        }
+                      }}
                       trackColor={{ false: '#1a1a1a', true: 'rgba(16,185,129,0.3)' }}
                       thumbColor={notificationsEnabled ? '#10b981' : '#3a3a3a'}
                       ios_backgroundColor="#1a1a1a"
@@ -638,17 +646,9 @@ export default function SettingsScreen() {
                 <SettingRow
                   glyph="◈"
                   label="Dark Mode"
-                  sub="Always on — it's non-negotiable"
+                  sub="Always on"
                   last
-                  right={
-                    <Switch
-                      value={darkMode}
-                      onValueChange={setDarkMode}
-                      trackColor={{ false: '#1a1a1a', true: 'rgba(16,185,129,0.3)' }}
-                      thumbColor={darkMode ? '#10b981' : '#3a3a3a'}
-                      ios_backgroundColor="#1a1a1a"
-                    />
-                  }
+                  right={<Text style={[s.metaValue, { color: '#10b981' }]}>Active</Text>}
                 />
               </Card>
             </View>
@@ -662,7 +662,27 @@ export default function SettingsScreen() {
                   glyph="&#x25c9;"
                   label="Clear Cache"
                   sub="Free up local storage space"
-                  onPress={() => {}}
+                  onPress={() => {
+                    Alert.alert(
+                      'Clear Cache?',
+                      'This will free up local storage. Your data will be re-downloaded when needed.',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Clear',
+                          style: 'destructive',
+                          onPress: async () => {
+                            try {
+                              if (user?.id) await HomeDataService.clearUserCache(user.id);
+                              Alert.alert('Done', 'Local cache has been cleared.');
+                            } catch {
+                              Alert.alert('Error', 'Failed to clear cache.');
+                            }
+                          },
+                        },
+                      ],
+                    );
+                  }}
                   right={<Text style={s.arrow}>&rsaquo;</Text>}
                   last
                 />
@@ -682,7 +702,9 @@ export default function SettingsScreen() {
                 <SettingRow
                   glyph="◉"
                   label="Privacy Policy"
-                  onPress={() => {}}
+                  onPress={() => {
+                    Linking.openURL('https://semestra.co.ke/privacy');
+                  }}
                   right={<Text style={s.arrow}>›</Text>}
                   last
                 />

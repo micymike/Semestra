@@ -190,7 +190,7 @@ interface AuthContextType {
   signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
   requestNotificationPermission: () => Promise<boolean>;
   forceNotificationPermissionInline: () => Promise<void>;
-  role: 'student' | 'lecturer' | 'class_rep' | 'admin';
+  role: 'student' | 'lecturer' | 'class_rep' | 'admin' | 'super_admin';
   refreshUser: () => Promise<void>;
   selectedCourse: any;
   academicInfo: any;
