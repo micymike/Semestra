@@ -13,7 +13,9 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     // On web the provider redirects back to an https:// route, so Supabase has
     // to read the session/code out of the URL itself. Native gets the
     // semestra:// deep link instead and handles it in auth-context.
-    detectSessionInUrl: Platform.OS === 'web',
+    // Use both Platform.OS and window check for robust web detection.
+    detectSessionInUrl: Platform.OS === 'web' ||
+      (typeof window !== 'undefined' && !!window.location?.origin),
   },
 });
 

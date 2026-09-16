@@ -616,20 +616,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signInWithGoogle = async () => {
     try {
-      const web = Platform.OS === 'web';
-      // A browser can't be handed a semestra:// URL, so the OAuth round trip
-      // has to come back to a real https route.
-      const redirectTo = web
-        ? `${window.location.origin}/auth/callback`
+      // Robust web detection: Platform.OS should be 'web' on Expo web,
+      // but also check for window.location as a fallback.
+      const isWeb = Platform.OS === 'web' ||
+        (typeof window !== 'undefined' && !!window.location?.origin);
+
+      // On web, redirect back to an https route. On native, use the deep link.
+      const webOrigin = (typeof window !== 'undefined' && window.location?.origin)
+        ? window.location.origin
+        : 'https://app.semestra.co.ke';
+      const redirectTo = isWeb
+        ? `${webOrigin}/auth/callback`
         : 'semestra://auth/callback';
-      console.log('Starting Google OAuth, redirect:', redirectTo);
+      console.log('Starting Google OAuth, redirect:', redirectTo, '| isWeb:', isWeb);
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
           redirectTo,
           // Native opens the URL itself; in a browser Supabase should navigate.
-          skipBrowserRedirect: !web,
+          skipBrowserRedirect: !isWeb,
           queryParams: { access_type: 'offline', prompt: 'consent' },
         },
       });
@@ -637,7 +643,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) return { success: false, error: error.message || 'Google sign in failed' };
 
       // The browser is already being redirected — nothing left to open.
-      if (web) return { success: true };
+      if (isWeb) return { success: true };
 
       if (!data?.url) return { success: false, error: 'No OAuth URL returned from Supabase' };
 
