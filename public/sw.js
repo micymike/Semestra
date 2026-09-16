@@ -8,7 +8,7 @@
  * and can never go stale.
  */
 
-const CACHE_NAME = 'semestra-shell-v1';
+const CACHE_NAME = 'semestra-shell-v2';
 
 // Hashed build output and icons are immutable; the shell HTML is not, so it is
 // revalidated on every navigation.

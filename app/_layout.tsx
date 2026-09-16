@@ -9,8 +9,8 @@ import * as ExpoSplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useState } from 'react';
-import { useFonts } from 'expo-font';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
+import * as Font from 'expo-font';
 
 // Keep the native splash screen visible while we initialize the app
 ExpoSplashScreen.preventAutoHideAsync();
@@ -21,14 +21,12 @@ function AppContent() {
   const [showCustomSplash, setShowCustomSplash] = useState(true);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(!__DEV__); // Skip check in dev mode
 
-  // Load icon fonts eagerly so tab bar icons render on web.
-  // useFonts integrates with expo-font and ensures fonts are available
-  // before the component tree paints — unlike the fire-and-forget
-  // Ionicons.loadFont() which silently fails on web in production.
-  const [fontsLoaded] = useFonts({
-    ...Ionicons.font,
-    ...MaterialIcons.font,
-  });
+  // Load icon fonts in background — fire-and-forget so the app is never
+  // blocked.  On web the fonts may arrive a tick late; the tab bar icons
+  // simply pop in once the CSS @font-face kicks in.
+  useEffect(() => {
+    Font.loadAsync({ ...Ionicons.font, ...MaterialIcons.font }).catch(() => {});
+  }, []);
 
   useNotificationHandler(user);
 
@@ -65,8 +63,8 @@ function AppContent() {
 
   // 3. Coordinate App Readiness
   useEffect(() => {
-    // Only proceed if auth is done loading, update checking is finished, AND fonts are loaded
-    if (!loading && !isCheckingUpdate && fontsLoaded) {
+    // Only proceed if auth is done loading AND update checking is finished
+    if (!loading && !isCheckingUpdate) {
       ExpoSplashScreen.hideAsync().catch(() => {});
       setAppReady(true);
       
@@ -77,7 +75,7 @@ function AppContent() {
       
       return () => clearTimeout(customSplashTimer);
     }
-  }, [loading, isCheckingUpdate, fontsLoaded]);
+  }, [loading, isCheckingUpdate]);
 
   // Show custom splash screen while app is loading or checking updates
   if (isCheckingUpdate || !appReady || showCustomSplash) {
