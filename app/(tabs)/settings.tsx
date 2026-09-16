@@ -19,6 +19,7 @@ import { Animated, Dimensions, Modal, Platform, ScrollView, StyleSheet, Switch, 
 import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { log, warn, error } from '@/lib/logger';
 
 const { width } = Dimensions.get('window');
 
@@ -134,10 +135,10 @@ export default function SettingsScreen() {
           .eq('user_id', user.id)
           .eq('is_active', true);
         
-        console.log('[Settings] Class rep enrollment result:', { enrollmentData, enrollmentError });
+        log('[Settings] Class rep enrollment result:', { enrollmentData, enrollmentError });
 
         if (enrollmentError) {
-          console.error('[Settings] Class rep enrollment query failed:', enrollmentError);
+          error('[Settings] Class rep enrollment query failed:', enrollmentError);
           setEnrolledClass(null); // Clear state on enrollment error
         } else if (enrollmentData && enrollmentData.length > 0) {
           // Get all class details for the enrolled classes
@@ -147,10 +148,10 @@ export default function SettingsScreen() {
             .select('id, course_name, name, code, faculty')
             .in('id', classIds);
           
-          console.log('[Settings] Classes data query result:', { classesData, classesError });
+          log('[Settings] Classes data query result:', { classesData, classesError });
           
           if (classesError) {
-            console.error('[Settings] Classes data query failed:', classesError);
+            error('[Settings] Classes data query failed:', classesError);
             setEnrolledClass(null); // Clear state on class data error
           } else if (classesData && classesData.length > 0) {
             // Fetch enrollment counts for each class
@@ -178,12 +179,12 @@ export default function SettingsScreen() {
             });
             setSemesterStatus(await SemesterArchiveService.getSemesterStatus(classesData[0].id));
           } else {
-            console.warn('[Settings] Classes not found for enrollments:', classIds);
+            warn('[Settings] Classes not found for enrollments:', classIds);
             setEnrolledClass(null);
             setSemesterStatus(null);
           }
         } else {
-          console.warn('[Settings] Class rep not enrolled in any class:', user.id);
+          warn('[Settings] Class rep not enrolled in any class:', user.id);
           setEnrolledClass(null);
           setSemesterStatus(null);
         }
@@ -194,7 +195,7 @@ export default function SettingsScreen() {
         setSemesterStatus(classData?.id ? await SemesterArchiveService.getSemesterStatus(classData.id) : null);
       }
     } catch (error) {
-      console.error('Error loading class enrollment:', error);
+      error('Error loading class enrollment:', error);
     }
   };
 
@@ -566,7 +567,7 @@ export default function SettingsScreen() {
                               await Clipboard.setStringAsync(classItem.code);
                               Alert.alert('Copied!', `Invite code "${classItem.code}" copied to clipboard`);
                             } catch (error) {
-                              console.error('Failed to copy to clipboard:', error);
+                              error('Failed to copy to clipboard:', error);
                               Alert.alert('Error', 'Failed to copy code to clipboard');
                             }
                           }}

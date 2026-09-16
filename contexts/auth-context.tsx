@@ -16,13 +16,14 @@ import {
 } from 'react';
 import { Linking, Platform } from 'react-native';
 import { Alert } from '@/lib/alert';
+import { log, warn, error } from '@/lib/logger';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
 
 
 // Manual token generation function
 async function generateTokenManually(): Promise<void> {
-  console.log('Manually generating push token...');
+  log('Manually generating push token...');
   
   try {
     const token = await registerAndSavePushToken();
@@ -41,7 +42,7 @@ async function generateTokenManually(): Promise<void> {
       );
     }
   } catch (error: any) {
-    console.error('Manual token generation error:', error);
+    error('Manual token generation error:', error);
     Alert.alert(
       'Error',
       `Failed to generate token: ${error.message}`,
@@ -52,7 +53,7 @@ async function generateTokenManually(): Promise<void> {
 
 // Inline permission forcing function to avoid import issues
 async function forceNotificationPermissionInline(): Promise<void> {
-  console.log('Forcing notification permission check...');
+  log('Forcing notification permission check...');
   
   if (!Device.isDevice && Platform.OS !== 'windows') {
     Alert.alert('Device Check', 'Push notifications only work on physical devices, not simulators.');
@@ -63,10 +64,10 @@ async function forceNotificationPermissionInline(): Promise<void> {
     // First, check current permission status
     const perms = await Notifications.getPermissionsAsync() as any;
     const currentStatus = perms.status || perms.granted;
-    console.log('Current permission status:', currentStatus);
+    log('Current permission status:', currentStatus);
     
     if (currentStatus === 'granted') {
-      console.log('Permission already granted!');
+      log('Permission already granted!');
       await registerAndSavePushToken();
       return;
     }
@@ -79,13 +80,13 @@ async function forceNotificationPermissionInline(): Promise<void> {
         {
           text: 'Enable Notifications',
           onPress: async () => {
-            console.log('User requested permission...');
+            log('User requested permission...');
             
             try {
               // Request permission
               const reqPerms = await Notifications.requestPermissionsAsync() as any;
               const status = reqPerms.status || reqPerms.granted;
-              console.log('Permission request result:', status);
+              log('Permission request result:', status);
               
               if (status === 'granted') {
                 Alert.alert('Success!', 'Notifications enabled. You will receive important updates.');
@@ -126,7 +127,7 @@ async function forceNotificationPermissionInline(): Promise<void> {
                   'Permission Denied', 
                   'You denied notification permission. You can enable it in Settings > Notifications > Semestra.',
                   [{ text: 'Go to Settings', onPress: () => {
-                    console.log('Opening app settings...');
+                    log('Opening app settings...');
                   }}]
                 );
                 
@@ -139,7 +140,7 @@ async function forceNotificationPermissionInline(): Promise<void> {
               }
               
             } catch (error: any) {
-              console.error('Permission request error:', error);
+              error('Permission request error:', error);
               Alert.alert(
                 'Error', 
                 `Failed to request permission: ${error.message}`,
@@ -155,7 +156,7 @@ async function forceNotificationPermissionInline(): Promise<void> {
         {
           text: 'Maybe Later',
           onPress: () => {
-            console.log('User chose to enable later');
+            log('User chose to enable later');
             Alert.alert(
               'Reminder', 
               'You can enable notifications anytime in Settings > Notifications > Semestra.',
@@ -169,7 +170,7 @@ async function forceNotificationPermissionInline(): Promise<void> {
     );
     
   } catch (error: any) {
-    console.error('Force permission error:', error);
+    error('Force permission error:', error);
     Alert.alert(
       'Error', 
       `Failed to check permissions: ${error.message}`,
@@ -224,7 +225,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await AsyncStorage.setItem('@supabase_session', JSON.stringify(session));
     } catch (error) {
-      console.error('Failed to store session:', error);
+      error('Failed to store session:', error);
     }
   };
 
@@ -233,7 +234,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const stored = await AsyncStorage.getItem('@supabase_session');
       if (stored) return JSON.parse(stored);
     } catch (error) {
-      console.error('Failed to retrieve stored session:', error);
+      error('Failed to retrieve stored session:', error);
     }
     return null;
   };
@@ -242,7 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await AsyncStorage.removeItem('@supabase_session');
     } catch (error) {
-      console.error('Failed to clear stored session:', error);
+      error('Failed to clear stored session:', error);
     }
   };
 
@@ -256,19 +257,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   ) => {
     // Skip duplicate events for same user
     if (!forceReprocess && sessionUser && sessionUser.id === lastHandledUserIdRef.current) {
-      console.log(`Skipping duplicate event (${source}) for:`, sessionUser.email);
+      log(`Skipping duplicate event (${source}) for:`, sessionUser.email);
       safeSetState(setLoading, false);
       return;
     }
 
     // Drop concurrent calls - mutex
     if (isHandlingAuthRef.current) {
-      console.log(`Already handling, dropping (${source})`);
+      log(`Already handling, dropping (${source})`);
       return;
     }
 
     isHandlingAuthRef.current = true;
-    console.log(`Processing (${source}):`, sessionUser?.email ?? 'signed out');
+    log(`Processing (${source}):`, sessionUser?.email ?? 'signed out');
 
     // Safety check: ensure we're still mounted before any async work
     if (!mountedRef.current) {
@@ -285,7 +286,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (session && mountedRef.current) {
             storeSession(session);
           }
-        }).catch(console.error);
+        }).catch(error);
 
         // Set loading to false and default role immediately
         safeSetState(setLoading, false);
@@ -299,7 +300,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           try {
             // Add additional check to prevent duplicate migrations
             if (userMigrationInProgressRef.current) {
-              console.log('[Auth] User migration already in progress, skipping...');
+              log('[Auth] User migration already in progress, skipping...');
               return;
             }
             
@@ -313,7 +314,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               .maybeSingle();
 
             if (!checkError && !existingUser && mountedRef.current) {
-              console.log('[Auth] User not found in users table, migrating:', sessionUser.email);
+              log('[Auth] User not found in users table, migrating:', sessionUser.email);
               
               // Create user record safely with upsert to handle race conditions
               const { error: insertError } = await supabase.from('users').upsert({
@@ -329,10 +330,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               });
               
               if (insertError) {
-                console.error('[Auth] User migration failed:', insertError.message);
+                error('[Auth] User migration failed:', insertError.message);
                 // Don't throw - continue with existing flow
               } else {
-                console.log('[Auth] User migrated successfully:', sessionUser.email);
+                log('[Auth] User migrated successfully:', sessionUser.email);
               }
             }
 
@@ -352,7 +353,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
             // Check onboarding status by looking at classes and class enrollments
             // Class reps create classes, students join via invite codes
-            console.log('Background tasks - checking class/class enrollment for user:', sessionUser.id);
+            log('Background tasks - checking class/class enrollment for user:', sessionUser.id);
             
             // Simple check: Does user have any classes OR class enrollments?
             const [classCheck, classEnrollmentCheck] = await Promise.all([
@@ -371,7 +372,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             const hasClassEnrollments = classEnrollmentCheck.data && classEnrollmentCheck.data.length > 0;
             const isEnrolled = true;
 
-            console.log('Background tasks - enrollment result:', { 
+            log('Background tasks - enrollment result:', { 
               userId: sessionUser.id, 
               isEnrolled,
               hasClasses,
@@ -384,7 +385,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               safeSetState(setIsEnrolled, isEnrolled);
             }
           } catch (e) {
-            console.error('Error in background tasks:', e);
+            error('Error in background tasks:', e);
             // Reset migration flag on error
             userMigrationInProgressRef.current = false;
           }
@@ -392,13 +393,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         // Push token registration (non-blocking)
         registerAndSavePushToken().catch((e: any) =>
-          console.warn('Push token registration failed (non-blocking):', e?.message || e)
+          warn('Push token registration failed (non-blocking):', e?.message || e)
         );
 
         // Notification permission prompt (delayed, non-blocking)
         setTimeout(() => {
           if (mountedRef.current) {
-            forceNotificationPermissionInline().catch(console.error);
+            forceNotificationPermissionInline().catch(error);
           }
         }, 3000);
 
@@ -410,7 +411,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         lastHandledUserIdRef.current = null;
       }
     } catch (err) {
-      console.error('handleAuthChange error:', err);
+      error('handleAuthChange error:', err);
       if (mountedRef.current) {
         safeSetState(setLoading, false);
       }
@@ -427,12 +428,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     safeSetState(setLoading, true);
 
     try {
-      console.log('Deep link received:', url);
+      log('Deep link received:', url);
       const parsed = ExpoLinking.parse(url);
       const code = parsed.queryParams?.code as string | undefined;
 
       if (code) {
-        console.log('Exchanging code for session...');
+        log('Exchanging code for session...');
         const { data, error } = await supabase.auth.exchangeCodeForSession(code);
         if (error) throw error;
         if (data.session?.user) {
@@ -445,7 +446,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               .maybeSingle();
             
             if (!existingUser) {
-              console.log('[Auth] OAuth user migration needed:', data.session.user.email);
+              log('[Auth] OAuth user migration needed:', data.session.user.email);
               await supabase.from('users').insert({
                 id: data.session.user.id,
                 email: data.session.user.email || '',
@@ -454,10 +455,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 is_active: true,
                 created_at: new Date().toISOString(),
               });
-              console.log('[Auth] OAuth user migrated successfully');
+              log('[Auth] OAuth user migrated successfully');
             }
           } catch (error) {
-            console.error('[Auth] OAuth migration failed (non-blocking):', error);
+            error('[Auth] OAuth migration failed (non-blocking):', error);
             // Continue anyway - don't break OAuth flow
           }
           
@@ -477,7 +478,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         hashParams.get('refresh_token') || undefined;
 
       if (access_token && refresh_token) {
-        console.log('Setting session from tokens...');
+        log('Setting session from tokens...');
         const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
         if (error) throw error;
         if (data.session?.user) {
@@ -490,7 +491,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               .maybeSingle();
             
             if (!existingUser) {
-              console.log('[Auth] Token OAuth user migration needed:', data.session.user.email);
+              log('[Auth] Token OAuth user migration needed:', data.session.user.email);
               await supabase.from('users').insert({
                 id: data.session.user.id,
                 email: data.session.user.email || '',
@@ -499,10 +500,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 is_active: true,
                 created_at: new Date().toISOString(),
               });
-              console.log('[Auth] Token OAuth user migrated successfully');
+              log('[Auth] Token OAuth user migrated successfully');
             }
           } catch (error) {
-            console.error('[Auth] Token OAuth migration failed (non-blocking):', error);
+            error('[Auth] Token OAuth migration failed (non-blocking):', error);
             // Continue anyway - don't break OAuth flow
           }
           
@@ -512,10 +513,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
 
-      console.warn('No valid code or tokens in callback URL');
+      warn('No valid code or tokens in callback URL');
       safeSetState(setLoading, false);
     } catch (err) {
-      console.error('Deep link handling failed:', err);
+      error('Deep link handling failed:', err);
       safeSetState(setLoading, false);
     } finally {
       processingOAuthRef.current = false;
@@ -533,7 +534,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       return false;
     } catch (err) {
-      console.warn('Session refresh failed:', err);
+      warn('Session refresh failed:', err);
       await handleAuthChange(null, 'refresh-failed');
       return false;
     }
@@ -547,7 +548,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { success: true };
     } catch (error: any) {
       safeSetState(setLoading, false);
-      console.error('Sign in error:', error);
+      error('Sign in error:', error);
       
       // Handle network errors specifically
       if (error.message?.includes('502') || error.message?.includes('Bad Gateway') || 
@@ -590,18 +591,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         if (!insertError) {
           insertSuccess = true;
-          console.log('[Auth] User created successfully during signup:', data.user.email);
+          log('[Auth] User created successfully during signup:', data.user.email);
 
 
         } else {
           insertAttempts++;
-          console.error(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
+          error(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
           
           if (insertAttempts < maxAttempts) {
             // Wait a bit before retry
             await new Promise(resolve => setTimeout(resolve, 500));
           } else {
-            console.warn('[Auth] User creation failed after retries, but continuing with auth flow');
+            warn('[Auth] User creation failed after retries, but continuing with auth flow');
           }
         }
       }
@@ -628,7 +629,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const redirectTo = isWeb
         ? `${webOrigin}/auth/callback`
         : 'semestra://auth/callback';
-      console.log('Starting Google OAuth, redirect:', redirectTo, '| isWeb:', isWeb);
+      log('Starting Google OAuth, redirect:', redirectTo, '| isWeb:', isWeb);
 
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -665,7 +666,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setLoading, false);
       lastHandledUserIdRef.current = null;
     } catch (error) {
-      console.error('Error during sign out:', error);
+      error('Error during sign out:', error);
       safeSetState(setLoading, false);
     }
   };
@@ -690,7 +691,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       return false;
     } catch (error: any) {
-      console.error('Permission request error:', error);
+      error('Permission request error:', error);
       return false;
     }
   };
@@ -710,7 +711,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
 
         // Also check enrollment status
-        console.log('refreshUser - checking class/class enrollment for user:', user.id);
+        log('refreshUser - checking class/class enrollment for user:', user.id);
         
         // Check if user has class enrollments (student enrollment) OR created classes (class rep status)
         const [classResult, classEnrollmentResult] = await Promise.all([
@@ -729,7 +730,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const hasCreatedClasses = classResult.data && classResult.data.length > 0;
         const isEnrolled = true;
 
-        console.log('refreshUser - enrollment result:', { 
+        log('refreshUser - enrollment result:', { 
           userId: user.id, 
           isEnrolled,
           hasClassEnrollments,
@@ -743,7 +744,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
     } catch (error) {
-      console.error('Error refreshing user:', error);
+      error('Error refreshing user:', error);
     }
   };
 
@@ -755,7 +756,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Subscribe to auth state changes - this handles ALL auth state including initialization
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (event, session) => {
-        console.log(`Auth event: ${event}`, session?.user?.email ?? 'null');
+        log(`Auth event: ${event}`, session?.user?.email ?? 'null');
 
         // Set initial load done on first event
         if (!initialLoadDoneRef.current) {
@@ -779,7 +780,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Set a timeout to ensure loading state is cleared if no auth event comes
     const loadingTimeout = setTimeout(() => {
       if (mountedRef.current && loading) {
-        console.log('Auth timeout - clearing loading state due to possible network issues');
+        log('Auth timeout - clearing loading state due to possible network issues');
         safeSetState(setLoading, false);
         initialLoadDoneRef.current = true;
       }
