@@ -17,10 +17,12 @@ import {
   updateTopicMastery,
   saveSession,
   buildSessionSummary,
+  getNextPhase,
   SessionSummary,
 } from '@/lib/study-session';
 import { buildGuidedLearningPrompt, parseTutorResponse } from '@/lib/guided-learning-prompt';
 import { simpleFreeAI } from '@/lib/simple-free-ai';
+import { log } from '@/lib/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
@@ -58,6 +60,7 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
   const [showHintPanel, setShowHintPanel] = useState(false);
   const [showSummary, setShowSummary] = useState(false);
   const [summary, setSummary] = useState<SessionSummary | null>(null);
+  const [planTopics, setPlanTopics] = useState<string[]>([]);
 
   const scrollRef = useRef<ScrollView>(null);
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -73,21 +76,8 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
     const newSession = createSession(topic, existing);
     setSession(newSession);
 
-    // Send initial diagnostic greeting
-    const greeting: StudyMessage = {
-      id: `msg_${Date.now()}`,
-      role: 'tutor',
-      content: `Let's study **${topic.name}** together! 📚\n\nBefore we dive in, I want to understand what you already know. This helps me teach you better.`,
-      action: 'ASK',
-      phase: 'diagnose',
-      timestamp: new Date(),
-    };
-
-    const withGreeting = { ...newSession, messages: [greeting] };
-    setSession(withGreeting);
-
-    // Auto-ask the first diagnostic question
-    setTimeout(() => sendTutorMessage(withGreeting), 800);
+    // Start in plan phase — ask the LLM to generate a study plan
+    setTimeout(() => sendTutorMessage(newSession), 500);
   };
 
   const sendTutorMessage = async (currentSession: StudySession) => {
@@ -96,7 +86,12 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 
     try {
       // Build the guided learning prompt
-      const systemPrompt = buildGuidedLearningPrompt(currentSession, unitContext, vaultContext);
+      const systemPrompt = buildGuidedLearningPrompt(currentSession, {
+        unitContext,
+        vaultContext,
+        requestedHintLevel: currentSession.hintLevel > 0 ? currentSession.hintLevel : undefined,
+        studentName: user?.user_metadata?.full_name,
+      });
 
       const messagesForAI = [
         { role: 'system', content: systemPrompt },
@@ -121,25 +116,68 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
       }
 
       // Parse the structured response
-      const parsed = parseTutorResponse(response);
-
-      const tutorMsg: StudyMessage = {
-        id: `msg_${Date.now()}`,
-        role: 'tutor',
-        content: parsed.message || response,
-        action: parsed.action,
+      const parsed = parseTutorResponse(response, {
         phase: currentSession.phase,
-        hintLevel: parsed.hintLevel,
-        concept: parsed.concept,
-        timestamp: new Date(),
+        authorizedHintLevel: currentSession.hintLevel,
+      });
+
+      if (parsed.warnings.length > 0) {
+        log('[StudySession] Parser warnings:', parsed.warnings);
+      }
+
+      // Create a message for each renderable segment
+      const newMessages: StudyMessage[] = parsed.segments
+        .filter((seg) => seg.message && seg.message.trim())
+        .map((seg, i) => ({
+          id: `msg_${Date.now()}_${i}`,
+          role: 'tutor' as const,
+          content: stripMarkdown(seg.message),
+          action: seg.action,
+          phase: currentSession.phase,
+          hintLevel: seg.hintLevel,
+          concept: seg.concept,
+          timestamp: new Date(Date.now() + i),
+        }));
+
+      if (newMessages.length === 0) {
+        // Fallback: use the raw response stripped of markers
+        newMessages.push({
+          id: `msg_${Date.now()}`,
+          role: 'tutor',
+          content: stripMarkdown(response.replace(/\[ACTION:[^\]]*\]/gi, '').replace(/\[CONCEPT:[^\]]*\]/gi, '').trim()) || "Let's keep going — what are you thinking?",
+          action: 'ASK',
+          phase: currentSession.phase,
+          timestamp: new Date(),
+        });
+      }
+
+      // Track correct answers using the parsed `correct` flag
+      const withAnswer = {
+        ...currentSession,
+        correctAnswers: currentSession.correctAnswers + (parsed.correct === true ? 1 : 0),
       };
 
+      // Phase transitions: LLM-driven via PHASE_DONE, with fallback
+      const shouldAdvance = parsed.phaseDone;
+      const nextPhase = shouldAdvance ? getNextPhase(withAnswer) : currentSession.phase;
+      const phaseChanged = nextPhase !== currentSession.phase;
+
       const updated = {
-        ...currentSession,
-        messages: [...currentSession.messages, tutorMsg],
+        ...withAnswer,
+        messages: [...withAnswer.messages, ...newMessages],
+        phase: nextPhase,
+        questionsAsked: withAnswer.questionsAsked + 1,
       };
 
       setSession(updated);
+
+      // If in plan phase, parse numbered topics from the tutor's response
+      if (currentSession.phase === 'plan') {
+        const topics = parsePlanTopics(response);
+        if (topics.length > 0) {
+          setPlanTopics(topics);
+        }
+      }
     } catch (err) {
       const errorMsg: StudyMessage = {
         id: `msg_${Date.now()}`,
@@ -189,17 +227,16 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
     const hintMsg: StudyMessage = {
       id: `msg_${Date.now()}`,
       role: 'tutor',
-      content: `💡 **Hint (Level ${newLevel}/${5})**\n\n${
+      content:
         newLevel === 1
-          ? 'Think about what concept this problem is testing.'
+          ? 'Think about what type of concept this problem is testing.'
           : newLevel === 2
-            ? 'Try identifying the key variables first.'
+            ? 'Try identifying the key idea or relationship at play here.'
             : newLevel === 3
-              ? 'You might want to start by setting up the equation.'
+              ? 'You might want to consider the approach that applies to this type of problem.'
               : newLevel === 4
-                ? 'The first step is to identify the knowns and unknowns.'
-                : 'Let me walk you through this step by step...'
-      }`,
+                ? "Let me get you started — the first step is to identify what you know and what you need to find."
+                : "Here's how to think about this one...",
       action: 'HINT',
       phase: session.phase,
       hintLevel: newLevel,
@@ -218,6 +255,33 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 
     // Ask LLM for a contextual hint
     setTimeout(() => sendTutorMessage({ ...updated, hintLevel: newLevel }), 500);
+  };
+
+  const handleSelectPlanTopic = async (topicName: string, index: number) => {
+    if (!session || sending) return;
+
+    const studentMsg: StudyMessage = {
+      id: `msg_${Date.now()}`,
+      role: 'student',
+      content: `Let's start with ${topicName}`,
+      phase: 'plan',
+      timestamp: new Date(),
+    };
+
+    const updated = {
+      ...session,
+      messages: [...session.messages, studentMsg],
+      phase: 'diagnose' as SessionPhase,
+      selectedTopicIndex: index,
+      topicName: topicName,
+    };
+
+    setSession(updated);
+    setPlanTopics([]);
+    setInput('');
+
+    // Send to LLM to start diagnosing
+    setTimeout(() => sendTutorMessage(updated), 300);
   };
 
   const handleEndSession = async () => {
@@ -289,7 +353,7 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 
           {/* Phase Progress Bar */}
           <View style={s.phaseBar}>
-            {(['diagnose', 'teach', 'practice', 'assess'] as SessionPhase[]).map((p, i) => {
+            {(['plan', 'diagnose', 'teach', 'practice', 'assess'] as SessionPhase[]).map((p, i) => {
               const isActive = session?.phase === p;
               const isPast =
                 session &&
@@ -335,6 +399,25 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
                 <View style={[s.typingDot, { opacity: 0.3 }]} />
               </View>
             )}
+
+            {/* Plan phase: tappable topic buttons */}
+            {session?.phase === 'plan' && planTopics.length > 0 && !sending && (
+              <View style={s.planTopicsWrap}>
+                {planTopics.map((topic, i) => (
+                  <TouchableOpacity
+                    key={i}
+                    style={s.planTopicBtn}
+                    onPress={() => handleSelectPlanTopic(topic, i)}
+                    activeOpacity={0.7}
+                  >
+                    <View style={s.planTopicNum}>
+                      <Text style={s.planTopicNumText}>{i + 1}</Text>
+                    </View>
+                    <Text style={s.planTopicText} numberOfLines={2}>{topic}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
           </ScrollView>
 
           {/* Hint Panel */}
@@ -369,11 +452,13 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
               value={input}
               onChangeText={setInput}
               placeholder={
-                session?.phase === 'diagnose'
-                  ? 'Tell me what you know...'
-                  : session?.phase === 'assess'
-                    ? 'Your answer...'
-                    : 'Type your response...'
+                session?.phase === 'plan'
+                  ? 'Pick a topic above or type a number...'
+                  : session?.phase === 'diagnose'
+                    ? 'Tell me what you know...'
+                    : session?.phase === 'assess'
+                      ? 'Your answer...'
+                      : 'Type your response...'
               }
               placeholderTextColor="#555"
               multiline
@@ -405,8 +490,6 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 function MessageBubble({ message }: { message: StudyMessage }) {
   const isTutor = message.role === 'tutor';
   const isHint = message.action === 'HINT';
-  const isCorrect = message.content.startsWith('✅');
-  const isWrong = message.content.startsWith('❌');
 
   return (
     <View
@@ -426,15 +509,8 @@ function MessageBubble({ message }: { message: StudyMessage }) {
           s.msgBubble,
           isTutor ? s.msgBubbleTutor : s.msgBubbleStudent,
           isHint && s.msgBubbleHint,
-          isCorrect && s.msgBubbleCorrect,
-          isWrong && s.msgBubbleWrong,
         ]}
       >
-        {message.action && message.action !== 'ASK' && message.action !== 'EXPLAIN' && (
-          <View style={s.actionBadge}>
-            <Text style={s.actionBadgeText}>{message.action}</Text>
-          </View>
-        )}
         <Text
           style={[
             s.msgText,
@@ -542,12 +618,58 @@ function SessionSummaryView({
 
 function getPhaseColor(phase?: SessionPhase): string {
   switch (phase) {
+    case 'plan': return '#06b6d4';
     case 'diagnose': return '#f59e0b';
     case 'teach': return '#3b82f6';
     case 'practice': return '#10b981';
     case 'assess': return '#8b5cf6';
     case 'summary': return '#ec4899';
     default: return '#6b7280';
+  }
+}
+
+/** Strip markdown formatting for a natural chat feel */
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/\*\*(.*?)\*\*/g, '$1')     // bold
+    .replace(/\*(.*?)\*/g, '$1')          // italic
+    .replace(/^#{1,3}\s+/gm, '')          // headers
+    .replace(/^[-*]\s+/gm, '• ')          // bullet lists → simple bullet
+    .replace(/^\d+\.\s+/gm, (m) => m)     // numbered lists keep as-is
+    .replace(/`{1,3}[^`]*`{1,3}/g, (m) => m.replace(/`/g, ''))  // inline code
+    .replace(/\[ACTION:[^\]]*\]/gi, '')   // strip action markers
+    .replace(/\[CONCEPT:[^\]]*\]/gi, '')  // strip concept markers
+    .replace(/\n{3,}/g, '\n\n')           // collapse triple newlines
+    .trim();
+}
+
+/** Parse numbered list items from a study plan response */
+function parsePlanTopics(text: string): string[] {
+  const topics: string[] = [];
+  // Match patterns like "1. Topic Name" or "1) Topic Name" or "1. Topic Name — description"
+  const pattern = /^\d+[\.\)]\s+(.+?)(?:\s*[—–-]\s*.+)?$/gm;
+  let match;
+  while ((match = pattern.exec(text)) !== null) {
+    const topic = match[1].trim();
+    if (topic.length > 2 && topic.length < 80) {
+      topics.push(topic);
+    }
+  }
+  return topics;
+}
+
+function getPhaseTransitionMessage(phase: SessionPhase): string {
+  switch (phase) {
+    case 'teach':
+      return '📚 **Now let me teach you the key concepts.** I\'ll break this down step by step.';
+    case 'practice':
+      return '🏋️ **Time for guided practice!** Try these problems — I\'ll give hints if you get stuck.';
+    case 'assess':
+      return '📝 **Assessment time!** Let\'s see what you\'ve learned. No hints this time.';
+    case 'summary':
+      return '✨ **Let\'s wrap up and see how far you\'ve come!**';
+    default:
+      return '';
   }
 }
 
@@ -649,23 +771,6 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(245,158,11,0.08)',
     borderColor: 'rgba(245,158,11,0.2)',
   },
-  msgBubbleCorrect: {
-    backgroundColor: 'rgba(16,185,129,0.08)',
-    borderColor: 'rgba(16,185,129,0.2)',
-  },
-  msgBubbleWrong: {
-    backgroundColor: 'rgba(239,68,68,0.08)',
-    borderColor: 'rgba(239,68,68,0.2)',
-  },
-  actionBadge: {
-    backgroundColor: 'rgba(16,185,129,0.15)',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    alignSelf: 'flex-start',
-    marginBottom: 6,
-  },
-  actionBadgeText: { color: EM, fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
   msgText: { color: '#d1d5db', fontSize: 14, lineHeight: 20 },
   msgTextStudent: { color: '#fff' },
   msgTextHint: { color: '#fbbf24' },
@@ -708,6 +813,40 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   hintConfirmText: { color: '#fbbf24', fontSize: 13, fontWeight: '700' },
+
+  // Plan topics
+  planTopicsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 4,
+    paddingTop: 8,
+    paddingBottom: 4,
+  },
+  planTopicBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+    maxWidth: '100%',
+  },
+  planTopicNum: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  planTopicNumText: { color: EM, fontSize: 11, fontWeight: '800' },
+  planTopicText: { color: '#d1d5db', fontSize: 13, flex: 1 },
 
   // Input Bar
   inputBar: {

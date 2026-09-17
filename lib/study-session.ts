@@ -12,18 +12,20 @@ import { storage } from '@/lib/storage';
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
-export type SessionPhase = 'diagnose' | 'teach' | 'practice' | 'assess' | 'summary';
+export type SessionPhase = 'plan' | 'diagnose' | 'teach' | 'practice' | 'assess' | 'summary';
 
 export type TutorAction =
   | 'EXPLAIN'
   | 'ASK'
   | 'HINT'
   | 'QUIZ'
+  | 'EVAL'
   | 'CORRECT'
   | 'RECAP'
   | 'CHALLENGE'
   | 'REFLECT'
   | 'RETRIEVE'
+  | 'PHASE_DONE'
   | 'DONE';
 
 export interface StudyTopic {
@@ -55,6 +57,13 @@ export interface TopicMastery {
   misconceptionNotes: string[];
 }
 
+export interface StudyPlanTopic {
+  name: string;
+  description: string;
+  difficulty: 'beginner' | 'intermediate' | 'advanced';
+  estimatedMinutes: number;
+}
+
 export interface StudySession {
   id: string;
   topicId: string;
@@ -63,6 +72,8 @@ export interface StudySession {
   unitName?: string;
   phase: SessionPhase;
   messages: StudyMessage[];
+  studyPlan: StudyPlanTopic[];
+  selectedTopicIndex: number | null;
   mastery: TopicMastery;
   hintLevel: number;
   questionsAsked: number;
@@ -95,8 +106,8 @@ const SESSION_HISTORY_KEY = 'study_sessions_v1';
 
 export async function getMastery(userId: string): Promise<TopicMastery[]> {
   try {
-    const raw = await storage.getData(`${MASTERY_KEY}_${userId}`);
-    return raw ? JSON.parse(raw as string) : [];
+    const raw = await storage.getData<string>(`${MASTERY_KEY}_${userId}`);
+    return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
@@ -156,8 +167,8 @@ export async function updateTopicMastery(
 
 export async function getSessionHistory(userId: string): Promise<StudySession[]> {
   try {
-    const raw = await storage.getData(`${SESSION_HISTORY_KEY}_${userId}`);
-    return raw ? JSON.parse(raw as string) : [];
+    const raw = await storage.getData<string>(`${SESSION_HISTORY_KEY}_${userId}`);
+    return raw ? JSON.parse(raw) : [];
   } catch {
     return [];
   }
@@ -191,8 +202,10 @@ export function createSession(
     topicName: topic.name,
     unitCode: topic.unitCode,
     unitName: topic.unitName,
-    phase: 'diagnose',
+    phase: 'plan',
     messages: [],
+    studyPlan: [],
+    selectedTopicIndex: null,
     mastery: existingMastery || {
       topicId: topic.id,
       topicName: topic.name,
@@ -215,23 +228,23 @@ export function createSession(
 // ─── Phase Transitions ──────────────────────────────────────────────────────────
 
 export function getNextPhase(session: StudySession): SessionPhase {
-  const { phase, questionsAsked, correctAnswers } = session;
+  const { phase, questionsAsked } = session;
 
   switch (phase) {
+    case 'plan':
+      // Plan transitions to diagnose when user picks a sub-topic (handled by UI)
+      return 'diagnose';
+
     case 'diagnose':
-      // After 2-3 diagnostic questions, move to teach
       return questionsAsked >= 3 ? 'teach' : 'diagnose';
 
     case 'teach':
-      // After tutor explanation, move to guided practice
       return 'practice';
 
     case 'practice':
-      // After 3 practice questions, assess
       return questionsAsked >= 6 ? 'assess' : 'practice';
 
     case 'assess':
-      // After 3 assessment questions, summarize
       return questionsAsked >= 9 ? 'summary' : 'assess';
 
     case 'summary':
