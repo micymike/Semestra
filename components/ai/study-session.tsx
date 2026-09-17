@@ -22,6 +22,7 @@ import {
 import { buildGuidedLearningPrompt } from '@/lib/guided-learning-prompt';
 import { simpleFreeAI } from '@/lib/simple-free-ai';
 import { MCQBlock, parseMCQ } from '@/components/ai/mcq-block';
+import { renderLatex } from '@/lib/latex-renderer';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
@@ -488,7 +489,7 @@ function MessageBubble({ message, onMCQAnswer }: { message: StudyMessage; onMCQA
               isHint && s.msgTextHint,
             ]}
           >
-            {message.content}
+            {isTutor ? renderLatex(message.content) : message.content}
           </Text>
         )}
       </View>

@@ -12,6 +12,7 @@
 
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View, ViewStyle, TextStyle } from 'react-native';
+import { renderLatex } from '@/lib/latex-renderer';
 
 const EM = '#10b981';
 const RED = '#ef4444';
@@ -62,7 +63,7 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
         const selected = answers[qi];
         return (
           <View key={qi} style={mcqStyles.questionBlock}>
-            <Text style={mcqStyles.questionText}>{q.question}</Text>
+            <Text style={mcqStyles.questionText}>{renderLatex(q.question)}</Text>
             {q.options.map((opt, oi) => {
               const isSelected = selected === oi;
               const isCorrect = showCorrect && oi === q.correctIndex;
@@ -102,7 +103,7 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
                     {isCorrect && <Text style={mcqStyles.radioCheck}>✓</Text>}
                     {isWrong && <Text style={mcqStyles.radioX}>✗</Text>}
                   </View>
-                  <Text style={textStyle}>{opt}</Text>
+                  <Text style={textStyle}>{renderLatex(opt)}</Text>
                 </TouchableOpacity>
               );
             })}
