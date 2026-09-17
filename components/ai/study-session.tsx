@@ -21,6 +21,7 @@ import {
 } from '@/lib/study-session';
 import { buildGuidedLearningPrompt } from '@/lib/guided-learning-prompt';
 import { simpleFreeAI } from '@/lib/simple-free-ai';
+import { MCQBlock, parseMCQ } from '@/components/ai/mcq-block';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
@@ -253,6 +254,27 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
     setShowSummary(true);
   };
 
+  const handleMCQAnswers = async (answers: string[]) => {
+    if (!session || sending) return;
+
+    const answerText = "My answers:\n" + answers.join("\n");
+    const studentMsg: StudyMessage = {
+      id: `msg_${Date.now()}`,
+      role: 'student',
+      content: answerText,
+      phase: session.phase,
+      timestamp: new Date(),
+    };
+
+    const updated = {
+      ...session,
+      messages: [...session.messages, studentMsg],
+    };
+
+    setSession(updated);
+    setTimeout(() => sendTutorMessage(updated), 300);
+  };
+
   // ─── Render ────────────────────────────────────────────────────────────────────
 
   if (showSummary && summary) {
@@ -331,7 +353,11 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
           >
             {(session?.messages || []).map((msg) => (
-              <MessageBubble key={msg.id} message={msg} />
+              <MessageBubble
+                key={msg.id}
+                message={msg}
+                onMCQAnswer={(answers) => handleMCQAnswers(answers)}
+              />
             ))}
 
             {sending && (
@@ -427,9 +453,10 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 
 // ─── Message Bubble ──────────────────────────────────────────────────────────────
 
-function MessageBubble({ message }: { message: StudyMessage }) {
+function MessageBubble({ message, onMCQAnswer }: { message: StudyMessage; onMCQAnswer?: (answers: string[]) => void }) {
   const isTutor = message.role === 'tutor';
   const isHint = message.action === 'HINT';
+  const mcqQuestions = isTutor ? parseMCQ(message.content) : null;
 
   return (
     <View
@@ -451,15 +478,19 @@ function MessageBubble({ message }: { message: StudyMessage }) {
           isHint && s.msgBubbleHint,
         ]}
       >
-        <Text
-          style={[
-            s.msgText,
-            !isTutor && s.msgTextStudent,
-            isHint && s.msgTextHint,
-          ]}
-        >
-          {message.content}
-        </Text>
+        {mcqQuestions ? (
+          <MCQBlock questions={mcqQuestions} onAllAnswered={onMCQAnswer || (() => {})} />
+        ) : (
+          <Text
+            style={[
+              s.msgText,
+              !isTutor && s.msgTextStudent,
+              isHint && s.msgTextHint,
+            ]}
+          >
+            {message.content}
+          </Text>
+        )}
       </View>
     </View>
   );
