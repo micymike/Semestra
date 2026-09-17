@@ -85,6 +85,11 @@ export default function StudyHubScreen() {
             <Text style={styles.toolLabel}>AI TUTOR</Text>
             <Text style={styles.toolHint}>Ask, revise, understand</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
+            <Text style={styles.toolGlyph}>🎓</Text>
+            <Text style={styles.toolLabel}>GUIDED LEARNING</Text>
+            <Text style={styles.toolHint}>Socratic study sessions</Text>
+          </TouchableOpacity>
         </View>
       </View>
 

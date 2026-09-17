@@ -23,6 +23,8 @@ import { queryAI, queryEssayStream } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
+import { StudySessionUI } from "@/components/ai/study-session";
+import { StudyTopic } from "@/lib/study-session";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface AITutorScreenProps {
@@ -103,7 +105,7 @@ function TypingDots() {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay';
+type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay' | 'guided';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -198,6 +200,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [completedEssayTopic, setCompletedEssayTopic] = useState('');
   const [isExporting, setIsExporting] = useState(false);
   const [showModePicker, setShowModePicker] = useState(false);
+  const [studyTopic, setStudyTopic] = useState<StudyTopic | null>(null);
+  const [showTopicModal, setShowTopicModal] = useState(false);
+  const [topicInput, setTopicInput] = useState('');
   const essayConfirmedRef = useRef(false);
 
   const scrollRef = useRef<ScrollView>(null);
@@ -208,14 +213,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // Handle selected tool from AI tools page
   useEffect(() => {
     const selectedTool = params.selectedTool as string;
-    console.log('[AITutor] Search params:', params);
-    console.log('[AITutor] Selected tool from params:', selectedTool);
     
-    if (selectedTool) {
-      console.log('[AITutor] Setting tool command:', selectedTool + ' ');
+    if (selectedTool === '/guided') {
+      // Special handling for guided learning: show topic input
+      setCurrentAIMode('guided');
+      setShowTopicModal(true);
+    } else if (selectedTool) {
       setInput(selectedTool + ' ');
       setCurrentAIMode(selectedTool as AIMode);
-      // Focus the input
       setTimeout(() => inputRef.current?.focus(), 300);
     }
   }, [params.selectedTool]);
@@ -814,8 +819,87 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────────────
+  // Guided Learning: render full-screen study session instead of normal chat
+  if (currentAIMode === 'guided' && studyTopic) {
+    return (
+      <StudySessionUI
+        topic={studyTopic}
+        onClose={() => {
+          setCurrentAIMode('normal');
+          setStudyTopic(null);
+        }}
+        unitContext={unitName}
+      />
+    );
+  }
+
   return (
     <View style={styles.root}>
+      {/* Topic Input Modal for Guided Learning */}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={showTopicModal}
+        onRequestClose={() => setShowTopicModal(false)}
+      >
+        <View style={essayModalStyles.overlay}>
+          <View style={essayModalStyles.modal}>
+            <Text style={essayModalStyles.title}>What do you want to study?</Text>
+            <Text style={essayModalStyles.subtitle}>Enter a topic and I'll guide you through it step by step</Text>
+            <TextInput
+              style={{
+                backgroundColor: 'rgba(255,255,255,0.04)',
+                borderWidth: 1,
+                borderColor: 'rgba(255,255,255,0.1)',
+                borderRadius: 12,
+                paddingHorizontal: 14,
+                paddingVertical: 12,
+                color: '#fff',
+                fontSize: 15,
+                marginTop: 16,
+                width: '100%',
+              }}
+              value={topicInput}
+              onChangeText={setTopicInput}
+              placeholder="e.g. Newton-Raphson Method"
+              placeholderTextColor="#555"
+              autoFocus
+            />
+            <View style={[essayModalStyles.inputRow, { marginTop: 16 }]}>
+              <TouchableOpacity
+                style={[essayModalStyles.cancelBtn]}
+                onPress={() => {
+                  setShowTopicModal(false);
+                  setTopicInput('');
+                }}
+              >
+                <Text style={essayModalStyles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[essayModalStyles.confirmBtn, !topicInput.trim() && { opacity: 0.4 }]}
+                onPress={() => {
+                  const topic = topicInput.trim();
+                  if (!topic) return;
+                  setCurrentAIMode('guided');
+                  setStudyTopic({
+                    id: topic.toLowerCase().replace(/\s+/g, '-'),
+                    name: topic,
+                    unitCode: unitName || undefined,
+                    unitName: unitName || undefined,
+                  });
+                  setShowTopicModal(false);
+                  setTopicInput('');
+                }}
+                disabled={!topicInput.trim()}
+              >
+                <Text style={essayModalStyles.confirmText}>Start Studying</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
       {/* Flashcard Modal */}
       {flashcardSession && (
         <Modal transparent animationType="slide" visible statusBarTranslucent>
@@ -1429,6 +1513,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <IconSymbol
                   name={
                     currentAIMode === 'thinking' ? 'brain.head.profile' :
+                    currentAIMode === 'guided' ? 'book.fill' :
                     currentAIMode === 'agents' ? 'person.3.fill' :
                     currentAIMode === 'human' ? 'person.fill' :
                     currentAIMode === 'essay' ? 'doc.text.fill' :
@@ -1443,6 +1528,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 ]}>
                   {currentAIMode === 'normal' ? 'Mode' : 
                    currentAIMode === 'thinking' ? 'Deep' :
+                   currentAIMode === 'guided' ? 'Study' :
                    currentAIMode === 'agents' ? 'Agents' :
                    currentAIMode === 'essay' ? 'Essay' : 'Human'}
                 </Text>
@@ -1461,6 +1547,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
+                    { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Socratic tutoring session' },
                     { key: 'agents' as AIMode, label: 'Multi-Agent', desc: 'Professional reports' },
                     { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' },
                     { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' },
@@ -1472,8 +1559,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         currentAIMode === mode.key && modePickerStyles.optionActive,
                       ]}
                       onPress={() => {
-                        setCurrentAIMode(mode.key);
-                        setShowModePicker(false);
+                        if (mode.key === 'guided') {
+                          setShowModePicker(false);
+                          setShowTopicModal(true);
+                        } else {
+                          setCurrentAIMode(mode.key);
+                          setShowModePicker(false);
+                        }
                       }}
                       activeOpacity={0.7}
                     >
