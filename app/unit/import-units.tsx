@@ -25,7 +25,7 @@ export default function ImportUnitsScreen() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Pick an image using document picker (supports images on all platforms)
+  // Pick an image using document picker
   const pickImage = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -306,12 +306,17 @@ export default function ImportUnitsScreen() {
         </View>
 
         {step === "capture" && (
-          <View style={styles.captureContainer}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, justifyContent: "center", paddingVertical: 20 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
             {processing ? (
               <View style={styles.processingContainer}>
                 <ActivityIndicator color="#10b981" size="large" />
                 <Text style={styles.processingText}>
-                  Analyzing your timetable...
+                  Analyzing your document...
                 </Text>
                 <Text style={styles.processingSubtext}>
                   Reading the units and codes
@@ -328,8 +333,10 @@ export default function ImportUnitsScreen() {
 
                 <Text style={styles.captureTitle}>Import units</Text>
                 <Text style={styles.captureDesc}>
-                  Choose a photo of your class timetable and the units on it
-                  will be listed for you to confirm before anything is created.
+                  Upload a screenshot or photo of your class timetable. If your
+                  timetable is a PDF or Word doc, take a screenshot of it first.
+                  The units will be listed for you to confirm before anything is
+                  created.
                 </Text>
 
                 {error && (
@@ -368,7 +375,7 @@ export default function ImportUnitsScreen() {
                 </TouchableOpacity>
               </>
             )}
-          </View>
+          </ScrollView>
         )}
 
         {step === "review" && (
@@ -464,7 +471,7 @@ export default function ImportUnitsScreen() {
                 setError(null);
               }}
             >
-              <Text style={styles.retryButtonText}>Try a different photo</Text>
+              <Text style={styles.retryButtonText}>Try a different document</Text>
             </TouchableOpacity>
           </ScrollView>
         )}

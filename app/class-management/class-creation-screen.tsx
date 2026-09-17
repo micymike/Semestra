@@ -37,6 +37,10 @@ export default function ClassCreationScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [courses, setCourses] = useState<Course[]>([]);
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
+  const [courseSearch, setCourseSearch] = useState('');
+  const [customCourseName, setCustomCourseName] = useState('');
+  const [customCourseCode, setCustomCourseCode] = useState('');
+  const [addingCustomCourse, setAddingCustomCourse] = useState(false);
   
   // Class details
   const [classRepAccessCode, setClassRepAccessCode] = useState('');
@@ -190,6 +194,65 @@ export default function ClassCreationScreen() {
     }
   };
 
+  const addCustomCourse = async () => {
+    const name = customCourseName.trim();
+    const code = customCourseCode.trim().toUpperCase();
+
+    if (!name) {
+      Alert.alert('Missing name', 'Please enter the course name.');
+      return;
+    }
+    if (!code) {
+      Alert.alert('Missing code', 'Please enter a short course code, e.g. BSC-CS.');
+      return;
+    }
+
+    setAddingCustomCourse(true);
+    try {
+      const { data, error } = await supabase
+        .from('courses')
+        .insert({ name, code })
+        .select('id, code, name, description, duration')
+        .single();
+
+      if (error) {
+        if (error.code === DATABASE_UNIQUE_VIOLATION_CODE) {
+          Alert.alert('Code taken', 'A course with that code already exists. Try a different code.');
+        } else {
+          Alert.alert('Error', error.message || 'Failed to add course.');
+        }
+        return;
+      }
+
+      const newCourse: Course = {
+        id: data.id,
+        code: data.code,
+        name: data.name,
+        description: data.description,
+        duration: data.duration ?? 4,
+      };
+
+      setCourses((prev) => [...prev, newCourse]);
+      setSelectedCourse(newCourse);
+      setCustomCourseName('');
+      setCustomCourseCode('');
+      setCourseSearch('');
+    } catch (error: any) {
+      Alert.alert('Error', error?.message || 'Failed to add course.');
+    } finally {
+      setAddingCustomCourse(false);
+    }
+  };
+
+  const filteredCourses = courseSearch.trim()
+    ? courses.filter((c) => {
+        const q = courseSearch.toLowerCase();
+        return c.name.toLowerCase().includes(q) || c.code.toLowerCase().includes(q);
+      })
+    : courses;
+
+  const showCustomCourseInput = courseSearch.trim().length > 0 && filteredCourses.length === 0;
+
   const validateClassRepAccessCode = async () => {
     const code = classRepAccessCode.trim().toUpperCase();
     if (!code) {
@@ -247,10 +310,7 @@ export default function ClassCreationScreen() {
 
     setSubmitting(true);
     try {
-      const classRepInvite = await validateClassRepAccessCode();
-
       // 0. Update user role in users table to class_rep if not already
-      // This is often required for RLS on administrative tables like invite_codes
       await supabase
         .from('users')
         .update({ role: 'class_rep' })
@@ -352,6 +412,7 @@ export default function ClassCreationScreen() {
       };
       
       const classCode = await generateClassCode(selectedCourse.name, intakeYear);
+      setClassCode(classCode);
       
       // Validate user data before database operations
       if (!user?.id || !user?.email) {
@@ -519,12 +580,10 @@ export default function ClassCreationScreen() {
           }
         }
         
-        // REGARDLESS of DB success, we show the code to the user
-        // This ensures the flow isn't blocked by RLS issues
-        setClassCode(code);
+        // Invite code is stored in invite_codes table separately
+        // Class code is already set above from generateClassCode()
       } catch (err) {
         console.warn('[DEBUG] Unexpected error during invite generation:', err);
-        setClassCode(code);
       }
 
       // 5. Update student academic info
@@ -539,10 +598,6 @@ export default function ClassCreationScreen() {
         is_archived: false,
       });
 
-      await supabase
-        .from('invite_codes')
-        .update({ uses_count: classRepInvite.usesCount + 1 })
-        .eq('id', classRepInvite.id);
 
       setStep('success');
     } catch (error: any) {
@@ -714,29 +769,20 @@ export default function ClassCreationScreen() {
               </View>
 
               <View style={styles.section}>
-                <Text style={styles.sectionTitle}>1. ADMIN CLASS CREATION CODE</Text>
-                <View style={styles.accessCodeCard}>
-                  <Text style={styles.accessCodeText}>
-                    Class creation is protected. Enter the class-rep code issued by the Semestra administrator before setting up a cohort.
-                  </Text>
-                  <TextInput
-                    style={styles.input}
-                    value={classRepAccessCode}
-                    onChangeText={(value) => setClassRepAccessCode(value.toUpperCase())}
-                    autoCapitalize="characters"
-                    placeholder="Enter admin code"
-                    placeholderTextColor="#4a4a4a"
-                  />
-                  <TouchableOpacity style={styles.requestCodeButton} onPress={requestClassRepCode}>
-                    <Text style={styles.requestCodeButtonText}>Request invite code on WhatsApp</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+                <Text style={styles.sectionTitle}>1. SELECT COURSE</Text>
 
-              <View style={styles.section}>
-                <Text style={styles.sectionTitle}>2. SELECT COURSE</Text>
+                <TextInput
+                  style={styles.courseSearchInput}
+                  value={courseSearch}
+                  onChangeText={setCourseSearch}
+                  placeholder="Search by name or code…"
+                  placeholderTextColor="#4a4a4a"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+
                 <View style={styles.courseGrid}>
-                  {courses.map((course) => (
+                  {filteredCourses.map((course) => (
                     <TouchableOpacity
                       key={course.id}
                       style={[
@@ -750,11 +796,46 @@ export default function ClassCreationScreen() {
                     </TouchableOpacity>
                   ))}
                 </View>
+
+                {filteredCourses.length === 0 && !showCustomCourseInput && (
+                  <Text style={styles.noResultsText}>No courses found. Try a different search.</Text>
+                )}
+
+                {showCustomCourseInput && (
+                  <View style={styles.customCourseBox}>
+                    <Text style={styles.customCourseTitle}>Can't find your course? Add it:</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={customCourseName}
+                      onChangeText={setCustomCourseName}
+                      placeholder="Course name (e.g. Bachelor of Science in Data Science)"
+                      placeholderTextColor="#4a4a4a"
+                    />
+                    <TextInput
+                      style={styles.input}
+                      value={customCourseCode}
+                      onChangeText={setCustomCourseCode}
+                      placeholder="Short code (e.g. BSC-DS)"
+                      placeholderTextColor="#4a4a4a"
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                    />
+                    <TouchableOpacity
+                      style={[styles.createBtn, addingCustomCourse && { opacity: 0.6 }]}
+                      onPress={addCustomCourse}
+                      disabled={addingCustomCourse}
+                    >
+                      <Text style={styles.createBtnText}>
+                        {addingCustomCourse ? 'Adding…' : 'Add & Select Course'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
               </View>
 
               {selectedCourse && (
                 <View style={styles.section}>
-                  <Text style={styles.sectionTitle}>3. CLASS DETAILS</Text>
+                  <Text style={styles.sectionTitle}>2. CLASS DETAILS</Text>
                   
                   <View style={styles.inputGroup}>
                     <Text style={styles.label}>INTAKE YEAR</Text>
@@ -1076,6 +1157,50 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#ffffff',
     lineHeight: 18,
+  },
+  courseSearchInput: {
+    backgroundColor: '#0a0a0a',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    borderRadius: 8,
+    padding: 14,
+    color: '#ffffff',
+    fontSize: 14,
+    marginBottom: 14,
+  },
+  noResultsText: {
+    color: '#4a4a4a',
+    fontSize: 13,
+    textAlign: 'center',
+    paddingVertical: 12,
+  },
+  customCourseBox: {
+    backgroundColor: 'rgba(16,185,129,0.04)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    borderRadius: 10,
+    padding: 16,
+    gap: 12,
+    marginTop: 8,
+  },
+  customCourseTitle: {
+    color: '#10b981',
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 2,
+  },
+  createBtn: {
+    backgroundColor: '#10b981',
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: 'center',
+    marginTop: 4,
+  },
+  createBtnText: {
+    color: '#000000',
+    fontSize: 13,
+    fontWeight: '800',
+    letterSpacing: 0.5,
   },
   inputGroup: {
     marginBottom: 20,

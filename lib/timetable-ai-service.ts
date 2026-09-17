@@ -13,6 +13,79 @@ interface TimetableExtractionResult {
   error?: string;
 }
 
+const TEXT_EXTRACTION_PROMPT = `Analyze the following text extracted from a university document. Extract ONLY the units for ONE semester — the current/most recent semester shown.
+
+STRICT RULES:
+1. First, identify which semester/year the timetable is for (e.g., "Year 1 Semester 1"). Extract units ONLY from that one semester.
+2. If the document contains units from multiple semesters or years, pick ONLY the first/current semester. Ignore all others.
+3. Only extract entries that have a clear unit code matching the pattern: 2-5 letters followed by 2-4 digits (e.g., "MTH 301", "SCH 2102", "SMA 2101").
+4. Each unit must have BOTH a code AND a name. Do NOT create entries with only a name.
+5. Do NOT extract: course descriptions, prerequisites, lecturer names, department names, faculty names, room locations, time slots, or general information text.
+6. If the same unit code appears multiple times (different days/times), include it ONLY ONCE.
+7. A typical semester has 5-10 units. If you find more than 12, you are likely extracting from multiple semesters — stop and re-evaluate.
+8. Return ONLY a valid JSON array, no other text. If no units are found, return [].
+
+Example output:
+[
+  {"code": "MTH 301", "name": "Abstract Algebra", "confidence": "high"},
+  {"code": "CSC 111", "name": "Introduction to Programming", "confidence": "high"}
+]`;
+
+/**
+ * Extract units from pre-extracted text (e.g. from a PDF) using AI
+ */
+export async function extractUnitsFromText(
+  text: string,
+): Promise<TimetableExtractionResult> {
+  try {
+    const response = await simpleFreeAI.chatCompletion(
+      [
+        {
+          role: "system",
+          content:
+            "You are a precise academic data extractor. Return only valid JSON.",
+        },
+        {
+          role: "user",
+          content: `${TEXT_EXTRACTION_PROMPT}\n\n--- DOCUMENT TEXT ---\n${text}`,
+        },
+      ],
+      "general",
+      {
+        temperature: 0.1,
+        maxTokens: 4096,
+      },
+    );
+
+    const content: string =
+      response?.choices?.[0]?.message?.content?.trim() ?? "";
+
+    if (!content) {
+      return {
+        units: [],
+        rawResponse: "",
+        error: "AI returned empty response. Try a different document.",
+      };
+    }
+
+    console.log("[TimetableAI] Text extraction response:", content);
+
+    const units = parseExtractionResponse(content);
+
+    return {
+      units,
+      rawResponse: content,
+    };
+  } catch (error: any) {
+    console.error("[TimetableAI] Text extraction error:", error);
+    return {
+      units: [],
+      rawResponse: "",
+      error: error?.message || "Failed to analyze document text.",
+    };
+  }
+}
+
 const EXTRACTION_PROMPT = `Analyze this university timetable image. Extract ALL units/modules/courses shown.
 
 For each unit, return:
@@ -124,7 +197,8 @@ function parseExtractionResponse(text: string): ExtractedUnit[] {
       return [];
     }
 
-    // Validate and clean each unit
+    // Validate, clean, and deduplicate each unit
+    const seen = new Set<string>();
     return parsed
       .filter((item: any) => item && (item.code || item.name))
       .map((item: any) => ({
@@ -133,7 +207,13 @@ function parseExtractionResponse(text: string): ExtractedUnit[] {
         confidence: validateConfidence(item.confidence),
         raw: item.raw || undefined,
       }))
-      .filter((unit: ExtractedUnit) => unit.code || unit.name);
+      .filter((unit: ExtractedUnit) => {
+        if (!unit.code || !unit.name) return false;
+        const key = unit.code.replace(/\s+/g, "");
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
   } catch (error) {
     console.error("[TimetableAI] JSON parse error:", error);
 
