@@ -17,12 +17,10 @@ import {
   updateTopicMastery,
   saveSession,
   buildSessionSummary,
-  getNextPhase,
   SessionSummary,
 } from '@/lib/study-session';
-import { buildGuidedLearningPrompt, parseTutorResponse } from '@/lib/guided-learning-prompt';
+import { buildGuidedLearningPrompt } from '@/lib/guided-learning-prompt';
 import { simpleFreeAI } from '@/lib/simple-free-ai';
-import { log } from '@/lib/logger';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
@@ -95,14 +93,14 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 
       const messagesForAI = [
         { role: 'system', content: systemPrompt },
-        ...currentSession.messages.slice(-6).map((m) => ({
+        ...currentSession.messages.slice(-8).map((m) => ({
           role: m.role === 'tutor' ? 'assistant' : 'user',
           content: m.content,
         })),
       ];
 
       const rawResponse = await simpleFreeAI.chatCompletion(messagesForAI, 'general', {
-        temperature: 0.6,
+        temperature: 0.7,
         maxTokens: 2000,
       });
 
@@ -115,69 +113,26 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
         throw new Error('No response from tutor');
       }
 
-      // Parse the structured response
-      const parsed = parseTutorResponse(response, {
+      // Clean up any stray markers the model might still emit
+      const cleanResponse = response
+        .replace(/\[ACTION:[^\]]*\]/gi, '')
+        .replace(/\[CONCEPT:[^\]]*\]/gi, '')
+        .trim();
+
+      const tutorMsg: StudyMessage = {
+        id: `msg_${Date.now()}`,
+        role: 'tutor',
+        content: stripMarkdown(cleanResponse),
         phase: currentSession.phase,
-        authorizedHintLevel: currentSession.hintLevel,
-      });
-
-      if (parsed.warnings.length > 0) {
-        log('[StudySession] Parser warnings:', parsed.warnings);
-      }
-
-      // Create a message for each renderable segment
-      const newMessages: StudyMessage[] = parsed.segments
-        .filter((seg) => seg.message && seg.message.trim())
-        .map((seg, i) => ({
-          id: `msg_${Date.now()}_${i}`,
-          role: 'tutor' as const,
-          content: stripMarkdown(seg.message),
-          action: seg.action,
-          phase: currentSession.phase,
-          hintLevel: seg.hintLevel,
-          concept: seg.concept,
-          timestamp: new Date(Date.now() + i),
-        }));
-
-      if (newMessages.length === 0) {
-        // Fallback: use the raw response stripped of markers
-        newMessages.push({
-          id: `msg_${Date.now()}`,
-          role: 'tutor',
-          content: stripMarkdown(response.replace(/\[ACTION:[^\]]*\]/gi, '').replace(/\[CONCEPT:[^\]]*\]/gi, '').trim()) || "Let's keep going — what are you thinking?",
-          action: 'ASK',
-          phase: currentSession.phase,
-          timestamp: new Date(),
-        });
-      }
-
-      // Track correct answers using the parsed `correct` flag
-      const withAnswer = {
-        ...currentSession,
-        correctAnswers: currentSession.correctAnswers + (parsed.correct === true ? 1 : 0),
+        timestamp: new Date(),
       };
 
-      // Phase transitions: LLM-driven via PHASE_DONE, with fallback
-      const shouldAdvance = parsed.phaseDone;
-      const nextPhase = shouldAdvance ? getNextPhase(withAnswer) : currentSession.phase;
-      const phaseChanged = nextPhase !== currentSession.phase;
-
       const updated = {
-        ...withAnswer,
-        messages: [...withAnswer.messages, ...newMessages],
-        phase: nextPhase,
-        questionsAsked: withAnswer.questionsAsked + 1,
+        ...currentSession,
+        messages: [...currentSession.messages, tutorMsg],
       };
 
       setSession(updated);
-
-      // If in plan phase, parse numbered topics from the tutor's response
-      if (currentSession.phase === 'plan') {
-        const topics = parsePlanTopics(response);
-        if (topics.length > 0) {
-          setPlanTopics(topics);
-        }
-      }
     } catch (err) {
       const errorMsg: StudyMessage = {
         id: `msg_${Date.now()}`,
@@ -221,40 +176,27 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
   };
 
   const handleHint = async () => {
-    if (!session) return;
+    if (!session || sending) return;
 
-    const newLevel = Math.min(session.hintLevel + 1, 5);
-    const hintMsg: StudyMessage = {
+    // Just send a message asking for more help — the model will naturally explain more
+    const hintRequest: StudyMessage = {
       id: `msg_${Date.now()}`,
-      role: 'tutor',
-      content:
-        newLevel === 1
-          ? 'Think about what type of concept this problem is testing.'
-          : newLevel === 2
-            ? 'Try identifying the key idea or relationship at play here.'
-            : newLevel === 3
-              ? 'You might want to consider the approach that applies to this type of problem.'
-              : newLevel === 4
-                ? "Let me get you started — the first step is to identify what you know and what you need to find."
-                : "Here's how to think about this one...",
-      action: 'HINT',
+      role: 'student',
+      content: "Can you explain that a bit more? I'm not quite following.",
       phase: session.phase,
-      hintLevel: newLevel,
       timestamp: new Date(),
     };
 
     const updated = {
       ...session,
-      messages: [...session.messages, hintMsg],
-      hintLevel: newLevel,
+      messages: [...session.messages, hintRequest],
       hintsUsed: session.hintsUsed + 1,
     };
 
     setSession(updated);
     setShowHintPanel(false);
 
-    // Ask LLM for a contextual hint
-    setTimeout(() => sendTutorMessage({ ...updated, hintLevel: newLevel }), 500);
+    setTimeout(() => sendTutorMessage(updated), 300);
   };
 
   const handleSelectPlanTopic = async (topicName: string, index: number) => {
@@ -423,16 +365,14 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
           {/* Hint Panel */}
           {showHintPanel && (
             <View style={s.hintPanel}>
-              <Text style={s.hintPanelTitle}>Request a Hint</Text>
-              <Text style={s.hintPanelSub}>
-                Current level: {session?.hintLevel || 0}/5 — higher levels give more help
-              </Text>
+              <Text style={s.hintPanelTitle}>Need help?</Text>
+              <Text style={s.hintPanelSub}>I'll ask the tutor to explain more</Text>
               <TouchableOpacity
                 style={s.hintConfirmBtn}
                 onPress={handleHint}
                 activeOpacity={0.7}
               >
-                <Text style={s.hintConfirmText}>Get Hint (Level {(session?.hintLevel || 0) + 1})</Text>
+                <Text style={s.hintConfirmText}>Ask for help</Text>
               </TouchableOpacity>
             </View>
           )}
