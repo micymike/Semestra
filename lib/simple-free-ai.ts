@@ -51,12 +51,77 @@ async function getAuthHeader() {
   return `Bearer ${token}`;
 }
 
+// ─── AI Usage Tracking ──────────────────────────────────────────────────────────
+
+async function logAIUsage(params: {
+  feature: string;
+  model?: string;
+  provider?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  latencyMs: number;
+  success: boolean;
+  fallbackUsed?: boolean;
+  estimatedCostKes?: number;
+  errorMessage?: string;
+}) {
+  try {
+    const { data: session } = await supabase.auth.getSession();
+    const userId = session.session?.user?.id;
+    const userEmail = session.session?.user?.email;
+
+    await supabase.from("ai_usage_logs").insert({
+      user_id: userId || null,
+      user_email: userEmail || null,
+      feature: params.feature,
+      model: params.model || null,
+      provider: params.provider || null,
+      input_tokens: params.inputTokens || 0,
+      output_tokens: params.outputTokens || 0,
+      total_tokens: params.totalTokens || 0,
+      latency_ms: params.latencyMs,
+      success: params.success,
+      fallback_used: params.fallbackUsed || false,
+      estimated_cost_kes: params.estimatedCostKes || 0,
+      error_message: params.errorMessage || null,
+    });
+  } catch {
+    // Non-critical — don't let tracking break the AI call
+  }
+}
+
+function estimateCostKes(
+  provider: string,
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+): number {
+  // Groq is free
+  if (provider === "groq") return 0;
+
+  // Azure DeepSeek: ~$0.014/1M tokens (input + output)
+  if (model.includes("deepseek") || model.includes("oss")) {
+    return ((inputTokens + outputTokens) / 1_000_000) * 0.014 * 150;
+  }
+
+  // Azure GPT-4o: ~$0.005/1K input + $0.015/1K output
+  if (model.includes("gpt-4o")) {
+    return (inputTokens / 1000) * 0.005 * 150 + (outputTokens / 1000) * 0.015 * 150;
+  }
+
+  // Default: small estimate
+  return ((inputTokens + outputTokens) / 1_000_000) * 0.01 * 150;
+}
+
 async function completeViaBackend(payload: {
   messages: Array<{ role: string; content: any }>;
   intent?: IntentType;
   options?: CompletionOptions;
 }) {
   const endpoint = "/ai/complete";
+  const feature = payload.intent || "general";
+  const startTime = Date.now();
 
   const body = JSON.stringify({
     messages: payload.messages,
@@ -71,16 +136,28 @@ async function completeViaBackend(payload: {
     `[DEBUG ai] → POST ${API_BASE}${endpoint} | payload ${(body.length / 1024).toFixed(1)}KB`
   );
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    method: "POST",
-    headers: {
-      Authorization: await getAuthHeader(),
-      "Content-Type": "application/json",
-    },
-    body,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${endpoint}`, {
+      method: "POST",
+      headers: {
+        Authorization: await getAuthHeader(),
+        "Content-Type": "application/json",
+      },
+      body,
+    });
+  } catch (fetchErr: any) {
+    await logAIUsage({
+      feature,
+      latencyMs: Date.now() - startTime,
+      success: false,
+      errorMessage: fetchErr?.message || "Network error",
+    });
+    throw fetchErr;
+  }
 
   const rawText = await response.text();
+  const latencyMs = Date.now() - startTime;
   console.log(`[DEBUG ai] ← HTTP ${response.status} | body ${(rawText.length / 1024).toFixed(1)}KB`);
   console.log(
     rawText.length > 3000
@@ -94,13 +171,43 @@ async function completeViaBackend(payload: {
   } catch {
     result = {};
   }
+
   if (!response.ok || !result.success) {
     const err: any = new Error(result.message || result.error || "AI request failed");
-    err.rawBody = rawText; // keep the full backend body for on-screen debugging
+    err.rawBody = rawText;
+
+    await logAIUsage({
+      feature,
+      latencyMs,
+      success: false,
+      errorMessage: err.message,
+    });
+
     throw err;
   }
 
-  return result.response;
+  // Extract usage data from response
+  const aiResponse = result.response;
+  const usage = aiResponse?.usage;
+  const model = aiResponse?.model || aiResponse?.choices?.[0]?.model || "unknown";
+  const provider = model.includes("gpt-4o") ? "azure" : model.includes("deepseek") || model.includes("oss") ? "azure" : "groq";
+  const inputTokens = usage?.prompt_tokens || usage?.input_tokens || 0;
+  const outputTokens = usage?.completion_tokens || usage?.output_tokens || 0;
+  const totalTokens = usage?.total_tokens || (inputTokens + outputTokens);
+
+  await logAIUsage({
+    feature,
+    model,
+    provider,
+    inputTokens,
+    outputTokens,
+    totalTokens,
+    latencyMs,
+    success: true,
+    estimatedCostKes: estimateCostKes(provider, model, inputTokens, outputTokens),
+  });
+
+  return aiResponse;
 }
 
 export class SimpleFreeAI {

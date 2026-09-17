@@ -684,6 +684,13 @@ export default function SettingsScreen() {
                 <SectionLabel text="👑 SUPER ADMIN CONTROLS" />
                 <Card>
                   <SettingRow
+                    glyph="📊"
+                    label="AI Usage Dashboard"
+                    sub="Track AI costs, tokens, and usage patterns"
+                    onPress={() => router.push('/ai-usage-dashboard')}
+                    right={<Text style={s.arrow}>›</Text>}
+                  />
+                  <SettingRow
                     glyph="👑"
                     label="Manage Class Representatives"
                     sub="Add/remove class reps for any class"
