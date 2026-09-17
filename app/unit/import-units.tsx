@@ -141,7 +141,7 @@ export default function ImportUnitsScreen() {
           "Not Enrolled",
           "You must be enrolled in a class before creating units. Please join a class first using your class code.",
           [
-            { text: "Go Back", onPress: () => router.back(), style: "cancel" },
+            { text: "Go Back", onPress: () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }, style: "cancel" },
             {
               text: "Join Class",
               onPress: () => router.replace("/class-management/role-selection-screen"),
@@ -298,7 +298,7 @@ export default function ImportUnitsScreen() {
         style={styles.gradient}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }}>
             <Text style={styles.backButton}>← BACK</Text>
           </TouchableOpacity>
           <Text style={styles.title}>Import Units</Text>

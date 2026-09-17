@@ -113,12 +113,42 @@ export default function SettingsScreen() {
     if (user?.id) {
       loadClassEnrollment();
       loadAvatarUrl();
+      loadReferralInfo();
       // Load notification preference
       storage.getData(`NOTIF_PREF_${user.id}`).then((val) => {
         setNotificationsEnabled(val !== 'off');
       });
     }
   }, [user]);
+
+  const loadReferralInfo = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('referral_code, referral_count, referral_reward_paid')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (error || !data) return;
+
+      if (data.referral_code) {
+        setReferralCode(data.referral_code);
+      } else {
+        // Generate a referral code from user ID
+        const code = 'SEM-' + user.id.substring(0, 6).toUpperCase();
+        const { error: updateError } = await supabase
+          .from('users')
+          .update({ referral_code: code })
+          .eq('id', user.id);
+        if (!updateError) setReferralCode(code);
+      }
+
+      setReferralCount(data.referral_count || 0);
+      setReferralRewardPaid(data.referral_reward_paid || false);
+    } catch {
+      // Non-critical
+    }
+  };
 
 
   const loadAvatarUrl = async () => {
@@ -246,6 +276,11 @@ export default function SettingsScreen() {
   const [showClassMembers, setShowClassMembers] = useState(false);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [selectedUnitName, setSelectedUnitName] = useState<string>('');
+
+  // Referral state
+  const [referralCode, setReferralCode] = useState<string>('');
+  const [referralCount, setReferralCount] = useState<number>(0);
+  const [referralRewardPaid, setReferralRewardPaid] = useState<boolean>(false);
 
   // Selection Modal
   const [selectionVisible, setSelectionVisible] = useState(false);
@@ -660,6 +695,105 @@ export default function SettingsScreen() {
                     label="System Settings"
                     sub="Global app configuration"
                     onPress={() => Alert.alert('Coming Soon', 'System-wide configuration tools are under development.')}
+                    right={<Text style={s.arrow}>›</Text>}
+                    last
+                  />
+                </Card>
+              </View>
+            </FadeIn>
+          )}
+
+          {!isGuest && referralCode && (
+            <FadeIn delay={170}>
+              <View style={s.section}>
+                <SectionLabel text="🎁 SHARE & EARN" />
+                <Card>
+                  <View style={[s.row, s.rowBorder]}>
+                    <View style={s.rowGlyph}>
+                      <Text style={s.rowGlyphText}>💰</Text>
+                    </View>
+                    <View style={s.rowContent}>
+                      <Text style={s.rowLabel}>Share with 10 friends = 500 KES</Text>
+                      <Text style={s.rowSub}>
+                        {referralRewardPaid
+                          ? '🎉 Reward earned! We\'ll contact you shortly.'
+                          : `${referralCount}/10 referrals — ${10 - referralCount} more to earn 500 KES`}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Progress bar */}
+                  <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+                    <View style={{
+                      height: 6,
+                      borderRadius: 3,
+                      backgroundColor: '#1a1a1a',
+                      overflow: 'hidden',
+                    }}>
+                      <View style={{
+                        height: '100%',
+                        width: `${Math.min(referralCount / 10 * 100, 100)}%`,
+                        backgroundColor: referralRewardPaid ? '#10b981' : '#f59e0b',
+                        borderRadius: 3,
+                      }} />
+                    </View>
+                  </View>
+
+                  {/* Referral code */}
+                  <View style={[s.row, s.rowBorder]}>
+                    <View style={s.rowGlyph}>
+                      <Text style={s.rowGlyphText}>🎫</Text>
+                    </View>
+                    <View style={s.rowContent}>
+                      <Text style={s.rowLabel}>Your referral code</Text>
+                      <Text style={[s.courseCode, { fontSize: 16, color: '#10b981', fontWeight: '800', letterSpacing: 2, marginTop: 2 }]}>
+                        {referralCode}
+                      </Text>
+                    </View>
+                    <View style={s.rowRight}>
+                      <TouchableOpacity
+                        onPress={async () => {
+                          await Clipboard.setStringAsync(referralCode);
+                          Alert.alert('Copied!', 'Referral code copied to clipboard');
+                        }}
+                        style={{
+                          backgroundColor: 'rgba(16,185,129,0.1)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(16,185,129,0.3)',
+                          borderRadius: 8,
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                        }}
+                      >
+                        <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '700' }}>COPY</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Share button */}
+                  <SettingRow
+                    glyph="📤"
+                    label="Share the app"
+                    sub="Send the Play Store link with your code"
+                    onPress={async () => {
+                      const shareUrl = `https://play.google.com/store/apps/details?id=com.semestra.app&referrer=${referralCode}`;
+                      const shareText = `Hey! Check out Semestra — the smart study app for students. Use my referral code ${referralCode} to sign up. Download: ${shareUrl}`;
+                      try {
+                        const { default: Sharing } = await import('expo-sharing');
+                        if (await Sharing.isAvailableAsync()) {
+                          await Sharing.shareAsync(shareUrl, {
+                            dialogTitle: 'Share Semestra',
+                            mimeType: 'text/plain',
+                          });
+                        } else {
+                          await Clipboard.setStringAsync(shareText);
+                          Alert.alert('Link Copied', 'Share link with your code has been copied to clipboard.');
+                        }
+                      } catch {
+                        await Clipboard.setStringAsync(shareText);
+                        Alert.alert('Link Copied', 'Share link with your code has been copied to clipboard.');
+                      }
+                    }}
                     right={<Text style={s.arrow}>›</Text>}
                     last
                   />
