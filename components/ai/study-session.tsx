@@ -103,7 +103,7 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 
       const rawResponse = await simpleFreeAI.chatCompletion(messagesForAI, 'general', {
         temperature: 0.7,
-        maxTokens: 2000,
+        maxTokens: 4000,
       });
 
       // Handle response format — could be string or object with .content
