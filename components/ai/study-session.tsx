@@ -19,15 +19,11 @@ import {
   buildSessionSummary,
   SessionSummary,
 } from '@/lib/study-session';
-import {
-  buildGuidedLearningPrompt,
-  parseTutorResponse,
-  HINT_LEVELS,
-} from '@/lib/guided-learning-prompt';
-import { queryAI } from '@/lib/services/ai-service';
+import { buildGuidedLearningPrompt, parseTutorResponse } from '@/lib/guided-learning-prompt';
+import { simpleFreeAI } from '@/lib/simple-free-ai';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Animated,
@@ -102,23 +98,23 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
       // Build the guided learning prompt
       const systemPrompt = buildGuidedLearningPrompt(currentSession, unitContext, vaultContext);
 
-      // Convert session messages to chat format
-      const chatMessages = currentSession.messages.map((m) => ({
-        role: m.role === 'tutor' ? 'assistant' as const : 'user' as const,
-        content: m.content,
-      }));
-
-      // Prepend system prompt as first message
       const messagesForAI = [
-        { role: 'system' as const, content: systemPrompt },
-        ...chatMessages.slice(-6), // Keep last 6 messages for context
+        { role: 'system', content: systemPrompt },
+        ...currentSession.messages.slice(-6).map((m) => ({
+          role: m.role === 'tutor' ? 'assistant' : 'user',
+          content: m.content,
+        })),
       ];
 
-      const response = await queryAI(
-        '', // query is in the system prompt
-        messagesForAI,
-        undefined, // unitId
-      );
+      const rawResponse = await simpleFreeAI.chatCompletion(messagesForAI, 'general', {
+        temperature: 0.6,
+        maxTokens: 2000,
+      });
+
+      // Handle response format — could be string or object with .content
+      const response = typeof rawResponse === 'string'
+        ? rawResponse
+        : rawResponse?.choices?.[0]?.message?.content || rawResponse?.content || String(rawResponse);
 
       if (!response) {
         throw new Error('No response from tutor');
