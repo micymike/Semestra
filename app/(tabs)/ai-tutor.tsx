@@ -25,6 +25,9 @@ import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { StudySessionUI } from "@/components/ai/study-session";
 import { StudyTopic } from "@/lib/study-session";
+import { MathVisualization } from "@/components/ai/math-visualization";
+import { buildMathGPTPrompt, extractMathVisualPlan } from "@/lib/mathgpt-prompt";
+import { simpleFreeAI } from "@/lib/simple-free-ai";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface AITutorScreenProps {
@@ -38,6 +41,7 @@ type Message = {
   timestamp: Date;
   imageUri?: string;
   videos?: YouTubeVideo[];
+  visualizationId?: string;
 };
 
 type UploadedFile = {
@@ -105,7 +109,7 @@ function TypingDots() {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay' | 'guided';
+type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay' | 'guided' | 'mathgpt';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -218,6 +222,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       // Special handling for guided learning: show topic input
       setCurrentAIMode('guided');
       setShowTopicModal(true);
+    } else if (selectedTool === 'mathgpt') {
+      setCurrentAIMode('mathgpt');
+      setTimeout(() => inputRef.current?.focus(), 300);
     } else if (selectedTool) {
       setInput(selectedTool + ' ');
       setCurrentAIMode(selectedTool as AIMode);
@@ -766,11 +773,56 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           catch (e) { console.error("[AITutor] Base64 conversion failed:", e); }
         }
 
-        const [aiResponse, videos] = await Promise.all([
-          queryAI(userText, context, imageData),
-          suggestVideos(userText),
-        ]);
-        setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined }]);
+        let aiResponse: string;
+        let visualizationId: string | undefined;
+
+        if (currentAIMode === 'mathgpt') {
+          const mathSystemPrompt = buildMathGPTPrompt(context);
+          const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+          const mathMessages = [
+            { role: "system", content: mathSystemPrompt },
+            ...conversationHistory,
+            { role: "user", content: userText },
+          ];
+
+          const rawResponse = imageData
+            ? await simpleFreeAI.visionCompletion(userText, imageData, "image/jpeg", mathSystemPrompt, { maxTokens: 4096, temperature: 0.3 })
+            : await simpleFreeAI.chatCompletion(mathMessages, 'general', { temperature: 0.3, maxTokens: 4096 });
+
+          const rawText = typeof rawResponse === 'string'
+            ? rawResponse
+            : rawResponse?.choices?.[0]?.message?.content || rawResponse?.content || String(rawResponse);
+
+          const { plan: visualPlan, cleaned } = extractMathVisualPlan(rawText);
+
+          if (visualPlan) {
+            try {
+              const vizRes = await fetch(`${BACKEND_URL}/study/visualizations`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ visualPlan }),
+              });
+              if (vizRes.ok) {
+                const vizData = await vizRes.json();
+                visualizationId = vizData.id;
+              }
+            } catch { /* visualization failed — not critical */ }
+          }
+
+          aiResponse = cleaned
+            .replace(/\[ACTION:[^\]]*\]/gi, '')
+            .replace(/\[CONCEPT:[^\]]*\]/gi, '')
+            .trim();
+
+          const videos = await suggestVideos(userText);
+          setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined, visualizationId }]);
+        } else {
+          const [aiResponse, videos] = await Promise.all([
+            queryAI(userText, context, imageData),
+            suggestVideos(userText),
+          ]);
+          setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined }]);
+        }
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
@@ -1270,6 +1322,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         ))}
                       </View>
                     )}
+                    {msg.visualizationId && (
+                      <MathVisualization jobId={msg.visualizationId} />
+                    )}
                     <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
                       {formatTime(msg.timestamp)}
                     </Text>
@@ -1523,6 +1578,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     currentAIMode === 'agents' ? 'person.3.fill' :
                     currentAIMode === 'human' ? 'person.fill' :
                     currentAIMode === 'essay' ? 'doc.text.fill' :
+                    currentAIMode === 'mathgpt' ? 'function' :
                     'sparkles'
                   }
                   size={12}
@@ -1536,7 +1592,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                    currentAIMode === 'thinking' ? 'Deep' :
                    currentAIMode === 'guided' ? 'Study' :
                    currentAIMode === 'agents' ? 'Agents' :
-                   currentAIMode === 'essay' ? 'Essay' : 'Human'}
+                   currentAIMode === 'essay' ? 'Essay' :
+                   currentAIMode === 'mathgpt' ? 'Math' : 'Human'}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -1552,6 +1609,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={modePickerStyles.picker}>
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
+                    { key: 'mathgpt' as AIMode, label: 'MathGPT', desc: 'Step-by-step math solver' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
                     { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Socratic tutoring session' },
                     { key: 'agents' as AIMode, label: 'Multi-Agent', desc: 'Professional reports' },
