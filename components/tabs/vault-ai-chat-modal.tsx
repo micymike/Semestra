@@ -27,6 +27,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "@/components/web-view";
@@ -829,6 +830,12 @@ export function VaultAIChatModal({
                   multiline
                   maxLength={500}
                   editable={contextReady && !loading}
+                  onKeyPress={Platform.OS === 'web' ? (e: any) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.shiftKey) {
+                      e.preventDefault?.();
+                      if (canSend) handleSend();
+                    }
+                  } : undefined}
                 />
                 <TouchableOpacity
                   style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}

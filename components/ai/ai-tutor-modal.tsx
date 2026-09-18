@@ -20,6 +20,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { enhancedAIContext } from "../../lib/enhanced-ai-context.service";
@@ -538,6 +539,12 @@ export function AITutorModal({
                   }}
                   multiline
                   maxLength={1000}
+                  onKeyPress={Platform.OS === 'web' ? (e: any) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.shiftKey) {
+                      e.preventDefault?.();
+                      if (input.trim() && !isLoading) sendMessage();
+                    }
+                  } : undefined}
                 />
                 <TouchableOpacity
                   style={[

@@ -38,6 +38,7 @@ import {
   TextInput,
   TouchableOpacity,
   View,
+
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -431,6 +432,12 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
               multiline
               maxLength={2000}
               editable={!sending}
+              onKeyPress={Platform.OS === 'web' ? (e: any) => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.shiftKey) {
+                  e.preventDefault?.();
+                  if (input.trim() && !sending) handleSend();
+                }
+              } : undefined}
             />
 
             <TouchableOpacity

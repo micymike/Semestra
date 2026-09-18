@@ -1483,6 +1483,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 maxLength={1000}
                 returnKeyType="default"
                 blurOnSubmit={false}
+                onKeyPress={Platform.OS === 'web' ? (e: any) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.shiftKey) {
+                    e.preventDefault?.();
+                    if (canSend && !isLoading) sendMessage();
+                  }
+                } : undefined}
               />
               {input.length > 0 && (
                 <TouchableOpacity onPress={() => setInput("")} style={styles.inputClear}>
