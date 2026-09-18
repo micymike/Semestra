@@ -6,7 +6,7 @@ import { promisify } from 'util';
 import * as path from 'path';
 import * as fs from 'fs/promises';
 import { v4 as uuidv4 } from 'uuid';
-import { CreateVisualizationDto } from './dto/create-visualization.dto';
+
 import {
   VisualizationJob,
   VisualizationJobStatus,
@@ -30,14 +30,13 @@ export class VisualizationService {
   constructor(private readonly config: ConfigService) {
     this.renderScriptPath = path.join(process.cwd(), 'scripts', 'render', 'render_worker.py');
     this.validateScriptPath = path.join(process.cwd(), 'scripts', 'render', 'validate_math.py');
-    this.dockerImage = this.config.get<string>('VISUALIZATION_DOCKER_IMAGE', 'manimcommunity/manim:latest');
+    this.dockerImage = this.config.get<string>('VISUALIZATION_DOCKER_IMAGE', 'semestra-manim:latest');
     this.timeoutMs = this.config.get<number>('VISUALIZATION_TIMEOUT_MS', 120000);
     this.outputQuality = this.config.get<string>('VISUALIZATION_OUTPUT_QUALITY', 'ql');
     this.ttsVoice = this.config.get<string>('TTS_VOICE', 'en-US-JennyNeural');
   }
 
-  async createJob(dto: CreateVisualizationDto): Promise<VisualizationJob> {
-    const visualPlan = dto.visualPlan as unknown as VisualPlan;
+  async createJob(visualPlan: VisualPlan, sessionId?: string): Promise<VisualizationJob> {
     const planHash = this.hashPlan(visualPlan);
 
     const existing = this.findCachedJob(planHash);
@@ -49,7 +48,7 @@ export class VisualizationService {
     const job: VisualizationJob = {
       id: uuidv4(),
       userId: 'system',
-      sessionId: dto.sessionId,
+      sessionId,
       status: 'pending',
       visualPlan,
       createdAt: new Date().toISOString(),
@@ -98,31 +97,42 @@ export class VisualizationService {
 
   private async validateMath(plan: VisualPlan): Promise<ValidationResult> {
     const planJson = JSON.stringify(plan);
-    const tmpFile = path.join('/tmp', `plan_${Date.now()}.json`);
+    const workDir = path.join('/tmp/semestra-viz', `val_${Date.now()}`);
+    const planFile = path.join(workDir, 'plan.json');
 
     try {
-      await fs.writeFile(tmpFile, planJson);
+      await fs.mkdir(workDir, { recursive: true });
+      await fs.writeFile(planFile, planJson);
 
-      const cmd = `python3 "${this.validateScriptPath}" "${tmpFile}"`;
+      const cmd = [
+        'docker run --rm',
+        `-v "${workDir}:/work"`,
+        this.dockerImage,
+        'python3 /app/validate_math.py',
+        '/work/plan.json',
+      ].join(' ');
+
       const { stdout } = await execAsync(cmd, { timeout: 30000 });
-
       const result: ValidationResult = JSON.parse(stdout.trim());
       return result;
     } catch (error) {
       this.logger.warn(`Validation script failed, treating as warning: ${error.message}`);
       return { valid: true, issues: [] };
     } finally {
-      await fs.unlink(tmpFile).catch(() => {});
+      await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
     }
   }
 
   private async renderVideo(plan: VisualPlan, jobId: string): Promise<string> {
     const planJson = JSON.stringify(plan);
-    const workDir = path.join('/tmp', `viz_${jobId}`);
+    const workDir = path.join('/tmp/semestra-viz', `viz_${jobId}`);
     const planFile = path.join(workDir, 'plan.json');
     const outputFile = path.join(workDir, 'output.mp4');
+    const videosDir = path.join('/tmp/semestra-viz', 'videos');
+    const persistentFile = path.join(videosDir, `${jobId}.mp4`);
 
     await fs.mkdir(workDir, { recursive: true });
+    await fs.mkdir(videosDir, { recursive: true });
     await fs.writeFile(planFile, planJson);
 
     const dockerCmd = [
@@ -142,12 +152,25 @@ export class VisualizationService {
 
     try {
       await execAsync(dockerCmd, { timeout: this.timeoutMs });
-      const videoUrl = `/visualizations/${jobId}.mp4`;
+      await fs.copyFile(outputFile, persistentFile);
+      const videoUrl = `/study/visualizations/${jobId}/stream`;
       return videoUrl;
     } catch (error) {
       throw new Error(`Rendering failed: ${error.message}`);
     } finally {
       await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
+  async getVideoStream(jobId: string): Promise<{ stream: Buffer; size: number } | null> {
+    const videosDir = path.join('/tmp/semestra-viz', 'videos');
+    const filePath = path.join(videosDir, `${jobId}.mp4`);
+    try {
+      const stat = await fs.stat(filePath);
+      const data = await fs.readFile(filePath);
+      return { stream: data, size: stat.size };
+    } catch {
+      return null;
     }
   }
 

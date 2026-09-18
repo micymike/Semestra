@@ -7,10 +7,14 @@ services:
     container_name: semestra-backend
     network_mode: host
     env_file: .env
+    user: root
     restart: unless-stopped
     depends_on:
       redis:
         condition: service_healthy
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/semestra-viz:/tmp/semestra-viz
     healthcheck:
       test: ["CMD", "node", "dist/health-check.js"]
       interval: 30s

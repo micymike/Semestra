@@ -2,14 +2,16 @@ import {
   Controller,
   Post,
   Get,
-  Body,
   Param,
+  Req,
+  Res,
   Logger,
   HttpStatus,
   HttpCode,
+  Header,
 } from '@nestjs/common';
+import { Request, Response } from 'express';
 import { VisualizationService } from './visualization.service';
-import { CreateVisualizationDto } from './dto/create-visualization.dto';
 
 @Controller('study/visualizations')
 export class VisualizationController {
@@ -19,9 +21,14 @@ export class VisualizationController {
 
   @Post()
   @HttpCode(HttpStatus.ACCEPTED)
-  async createVisualization(@Body() dto: CreateVisualizationDto) {
-    this.logger.log(`Creating visualization for concept: ${dto.visualPlan.concept}`);
-    const job = await this.visualizationService.createJob(dto);
+  async createVisualization(@Req() req: Request) {
+    const body = req.body as any;
+    const visualPlan = body?.visualPlan ?? body;
+    if (!visualPlan || !visualPlan.scenes) {
+      return { error: 'Invalid visual plan: missing scenes' };
+    }
+    this.logger.log(`Creating visualization for concept: ${visualPlan.concept ?? 'unknown'}`);
+    const job = await this.visualizationService.createJob(visualPlan, body?.sessionId);
     return {
       id: job.id,
       status: job.status,
@@ -55,5 +62,18 @@ export class VisualizationController {
       available: true,
       videoUrl: job.videoUrl,
     };
+  }
+
+  @Get(':id/stream')
+  @Header('Content-Type', 'video/mp4')
+  async streamVideo(@Param('id') id: string, @Res() res: Response) {
+    const result = await this.visualizationService.getVideoStream(id);
+    if (!result) {
+      res.status(404).json({ error: 'Video not found' });
+      return;
+    }
+    res.setHeader('Content-Length', result.size);
+    res.setHeader('Content-Type', 'video/mp4');
+    res.send(result.stream);
   }
 }
