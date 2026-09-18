@@ -2071,7 +2071,7 @@ Separate each question with a blank line.`;
         pdfUrl={guestAIChatPdfUrl}
         pdfTitle={guestAIChatPdfTitle}
       />
-      <FloatingHelpButton screenKey="index" />
+      <FloatingHelpButton />
     </SafeAreaView>
   );
 }

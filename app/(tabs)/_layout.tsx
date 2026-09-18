@@ -1,10 +1,10 @@
 import { OfflineModal } from '@/components/offline-modal';
 import { AdBanner } from '@/components/ads/ad-banner';
-import { AITutorFab } from '@/components/ai/ai-tutor-fab';
+
 import { WhatsNewTour } from '@/components/ui/whats-new-tour';
 import { useAuth } from '@/contexts/auth-context';
 import { checkConnectivity, useNetwork } from '@/contexts/network-context';
-import { usePathname, useRouter, Tabs } from 'expo-router';
+import { useRouter, Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -34,10 +34,11 @@ type TabCfg = {
 };
 
 const TABS: TabCfg[] = [
-  { name: 'index',            label: 'Home',      icon: 'home',             flex: 1.15 },
-  { name: 'unit-dashboard',   label: 'Class Mgmt',icon: 'layers',           flex: 1    },
-  { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles',         flex: 1.15 },
-  { name: 'settings',         label: 'Account',    icon: 'settings-sharp',   flex: 1    },
+  { name: 'index',            label: 'Home',      icon: 'home',                       flex: 1    },
+  { name: 'unit-dashboard',   label: 'Class Mgmt',icon: 'layers',                     flex: 1    },
+  { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles',                   flex: 1    },
+  { name: 'ai-tutor',         label: 'AI Tutor',   icon: 'chatbubble-ellipses-sharp',  flex: 1.1  },
+  { name: 'settings',         label: 'Account',    icon: 'settings-sharp',             flex: 1    },
 ];
 
 
@@ -143,7 +144,7 @@ function TabBar({ state, navigation }: any) {
   const isGuest = !user;
   const activeRouteName = state.routes[state.index]?.name;
   const visibleTabs = isGuest
-    ? TABS.filter((tab) => ['index', 'ai-tools', 'settings'].includes(tab.name))
+    ? TABS.filter((tab) => ['index', 'ai-tools', 'ai-tutor', 'settings'].includes(tab.name))
     : TABS;
 
   // Lazy init — respects deep-link cold-start active index
@@ -182,9 +183,6 @@ function TabBar({ state, navigation }: any) {
     navigation.navigate(route.name);
   };
 
-  if (activeRouteName === 'ai-tutor') {
-    return null;
-  }
 
   return (
     <View style={[styles.wrapper, { paddingBottom: insets.bottom || 20 }]}>
@@ -238,7 +236,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const { isConnected } = useNetwork();
   const router = useRouter();
-  const pathname = usePathname();
+
   const [showOffline, setShowOffline] = useState(false);
 
   useEffect(() => {
@@ -312,13 +310,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       <AdBanner />
       {children}
       <WhatsNewTour />
-      {!pathname.includes("unit-dashboard") && !pathname.includes("ai-tutor") && (
-        <AITutorFab
-          isVisible
-          onPress={() => router.push('/(tabs)/ai-tutor')}
-          bottom={96}
-        />
-      )}
+
     </SafeAreaView>
   );
 }
@@ -340,7 +332,7 @@ export default function TabLayout() {
         <Tabs.Screen name="index" />
         <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
         <Tabs.Screen name="ai-tools" />
-        <Tabs.Screen name="ai-tutor" options={{ href: null, tabBarStyle: { display: 'none' } }} />
+        <Tabs.Screen name="ai-tutor" />
         <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
       </Tabs>
     </AuthGuard>

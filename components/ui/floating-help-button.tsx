@@ -1,173 +1,246 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
   Modal,
-  Animated,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { IconSymbol } from './icon-symbol';
 import { useRouter } from 'expo-router';
 
-interface HelpItem {
+interface HelpTopic {
   id: string;
   title: string;
   content: string;
 }
 
-const SCREEN_GUIDES: Record<string, HelpItem[]> = {
-  default: [
-    {
-      id: 'stats',
-      title: 'My Stats',
-      content: 'Your active units and study materials are counted from the units you\'re enrolled in. Pull down to refresh.',
-    },
-    {
-      id: 'activity',
-      title: 'Activity Feed',
-      content: 'Recent announcements and updates from your enrolled units appear here.',
-    },
-  ],
-  'index': [
-    {
-      id: 'home-stats',
-      title: 'Stats Explained',
-      content: 'Active Units = units you\'re enrolled in.\nStudy Materials = files uploaded to your units.\nDue Soon = assignments due in the next 7 days.',
-    },
-    {
-      id: 'refresh',
-      title: 'Refresh Data',
-      content: 'Pull down on the main screen to refresh your data. This updates your stats and activities.',
-    },
-    {
-      id: 'switch-course',
-      title: 'Switch Course',
-      content: 'Tap "SWITCH" on your course card to view or change your enrolled class.',
-    },
-  ],
-  'units': [
-    {
-      id: 'units-guide',
-      title: 'Units',
-      content: 'Units are individual courses within your class. Tap a unit to view materials, assignments, and announcements.',
-    },
-  ],
-  'vault': [
-    {
-      id: 'vault-guide',
-      title: 'Vault',
-      content: 'The Vault stores all your study materials in one place. Upload files to access them offline.',
-    },
-  ],
-  'bulletin': [
-    {
-      id: 'bulletin-guide',
-      title: 'Bulletin',
-      content: 'Bulletin is your class noticeboard. Check here for important announcements from your class rep.',
-    },
-  ],
-  'commons': [
-    {
-      id: 'commons-guide',
-      title: 'Commons',
-      content: 'Commons is a shared space for all classes in your course. Connect with students across years.',
-    },
-  ],
-};
-
-interface FloatingHelpButtonProps {
-  screenKey?: string;
+interface HelpSection {
+  id: string;
+  title: string;
+  icon: string;
+  topics: HelpTopic[];
 }
 
-export function FloatingHelpButton({ screenKey = 'default' }: FloatingHelpButtonProps) {
+const HELP_SECTIONS: HelpSection[] = [
+  {
+    id: 'getting-started',
+    title: 'Getting Started',
+    icon: '🚀',
+    topics: [
+      {
+        id: 'create-account',
+        title: 'Creating Your Account',
+        content:
+          '1. Open Semestra and tap "Sign Up" on the welcome screen.\n\n2. Enter your full name, email address, and a secure password.\n\n3. Choose your role:\n   • Student — Join classes, study with AI, track progress.\n   • Class Rep — Create and manage classes, upload materials, post announcements.\n\n4. Verify your email via the confirmation link sent to your inbox.\n\n5. Sign in with your email and password to enter the app.',
+      },
+      {
+        id: 'join-class',
+        title: 'Joining a Class',
+        content:
+          'As a student, you join a class using a Class Code from your class rep.\n\n1. Get the Class Code from your class rep (e.g. "CS101-XYZ").\n\n2. Open the app and go to Class Mgmt tab.\n\n3. Tap "Join Class" and enter the code.\n\n4. Once joined, you\'ll see all units, materials, announcements, and assignments for that class.\n\n5. You can join multiple classes if you\'re taking units across different courses.',
+      },
+      {
+        id: 'guest-mode',
+        title: 'Guest Mode',
+        content:
+          'You can explore Semestra without signing in using Guest Mode.\n\n• Browse the home screen and study tools.\n• Try the AI Tutor with limited features.\n• You cannot save progress, join classes, or upload materials in guest mode.\n\nTo access full features, tap "Sign in" in the green banner at the top and create an account or log in.',
+      },
+    ],
+  },
+  {
+    id: 'home',
+    title: 'Home Dashboard',
+    icon: '🏠',
+    topics: [
+      {
+        id: 'stats',
+        title: 'Understanding Your Stats',
+        content:
+          'The home screen shows three key stats:\n\n• Active Units — The number of units you\'re currently enrolled in.\n• Study Materials — Total files uploaded across all your units.\n• Due Soon — Assignments with deadlines in the next 7 days.\n\nPull down on the home screen to refresh these numbers and update your activity feed.',
+      },
+      {
+        id: 'activity-feed',
+        title: 'Activity Feed',
+        content:
+          'Below your stats, the Activity Feed shows recent updates from your classes:\n\n• New announcements from your class rep.\n• Newly uploaded materials or notes.\n• Assignment deadlines approaching.\n\nTap any activity item to jump directly to the relevant unit or announcement.',
+      },
+      {
+        id: 'quick-actions',
+        title: 'Quick Actions',
+        content:
+          'The home screen has shortcuts to common tasks:\n\n• Tap "Study" to jump to the Study Hub and start flashcards or quizzes.\n• Tap "AI Tutor" to open the AI chat tutor.\n• Tap any unit card to view its materials and details.\n\nUse the bottom tab bar to navigate between Home, Class Mgmt, Study Hub, AI Tutor, and Account.',
+      },
+    ],
+  },
+  {
+    id: 'class-mgmt',
+    title: 'Class Management',
+    icon: '📚',
+    topics: [
+      {
+        id: 'create-class',
+        title: 'Creating a Class (Class Reps)',
+        content:
+          'If you\'re a class rep, you can create and manage classes:\n\n1. Go to Class Mgmt tab and tap "Create Class".\n\n2. Search for your course (e.g. "Computer Science"). If it doesn\'t exist, you can create a custom course.\n\n3. Enter the class year/semester and a description.\n\n4. A unique Class Code is generated automatically (e.g. "CS101-A3X7").\n\n5. Share this code with your students so they can join.\n\n6. Once created, you can add units, upload materials, post announcements, and manage enrollments.',
+      },
+      {
+        id: 'manage-units',
+        title: 'Managing Units',
+        content:
+          'Units are individual subjects within a class (e.g. "Data Structures", "Calculus").\n\nAs a class rep:\n• Tap your class to view its units.\n• Tap "Add Unit" to create a new unit with a name and code.\n• Upload materials (PDFs, images, notes) to each unit.\n• Post announcements that all enrolled students will see.\n• Set assignment deadlines.\n\nAs a student:\n• Tap any unit to view its materials and download them.\n• Check announcements for important updates.',
+      },
+      {
+        id: 'import-units',
+        title: 'Importing Units from a Syllabus',
+        content:
+          'Class reps can bulk-import units from a syllabus or course outline:\n\n1. In your class, tap "Import Units".\n\n2. Take a clear photo or screenshot of your syllabus document.\n\n3. The AI will scan the image and extract unit names and codes.\n\n4. Review the detected units and edit any errors.\n\n5. Tap "Confirm" to add all units at once.\n\nTip: For PDFs, screenshot the relevant page first, then upload the image.',
+      },
+    ],
+  },
+  {
+    id: 'study-hub',
+    title: 'Study Hub',
+    icon: '✨',
+    topics: [
+      {
+        id: 'flashcards',
+        title: 'Flashcards',
+        content:
+          'Turn your notes into interactive flashcards:\n\n1. Go to Study Hub and tap "Flashcards".\n\n2. Select a unit or choose specific notes to study from.\n\n3. Choose how many cards (5–10) you want in the session.\n\n4. The AI generates flashcards from your materials — each card has a question and answer.\n\n5. Swipe or tap to flip cards. Mark each as "Known" or "Review".\n\n6. At the end, see your score and which cards need more practice.\n\nFlashcards support LaTeX formatting for math and science equations.',
+      },
+      {
+        id: 'quizzes',
+        title: 'Quizzes',
+        content:
+          'Test your knowledge with AI-generated quizzes:\n\n1. In Study Hub, tap "Quiz".\n\n2. Select a unit or topic to quiz yourself on.\n\n3. The AI creates multiple-choice and short-answer questions from your materials.\n\n4. Answer each question and get instant feedback with explanations.\n\n5. See your final score and review incorrect answers.\n\nQuizzes adapt to your materials — the more notes uploaded, the better the questions.',
+      },
+      {
+        id: 'study-timer',
+        title: 'Study Timer (Pomodoro)',
+        content:
+          'Use the built-in Pomodoro timer to stay focused:\n\n1. Tap the study timer icon on the home or unit dashboard.\n\n2. The default cycle is 25 minutes of study, 5 minute break, then repeat.\n\n3. After 4 study cycles, you get a longer 15-minute break.\n\n4. The timer tracks your total study time per session.\n\n5. Use it alongside flashcards or quizzes for structured study sessions.',
+      },
+    ],
+  },
+  {
+    id: 'ai-tutor',
+    title: 'AI Tutor',
+    icon: '🤖',
+    topics: [
+      {
+        id: 'chat-tutor',
+        title: 'Chatting with the AI Tutor',
+        content:
+          'The AI Tutor is your personal study assistant available 24/7:\n\n1. Tap the "AI Tutor" tab in the bottom bar.\n\n2. Type any question about your coursework, concepts, or homework.\n\n3. The AI responds with detailed explanations, examples, and step-by-step solutions.\n\n4. It uses your enrolled units and uploaded notes as context — so answers are specific to your courses.\n\n5. You can also take a photo of a problem and ask the AI to solve it (vision mode).\n\n6. Your chat history is saved automatically.',
+      },
+      {
+        id: 'guided-learning',
+        title: 'Guided Learning Mode',
+        content:
+          'Guided Learning is a structured Socratic tutoring mode:\n\n1. In the AI Tutor, tap "Guided Learning".\n\n2. Enter the topic you want to learn (e.g. "Binary Search Trees").\n\n3. The AI walks you through the topic in phases:\n   • Concept introduction\n   • Guided practice questions\n   • Evaluation of your answers\n   • Summary and next steps\n\n4. You must answer each question before moving forward.\n\n5. The AI adapts based on whether your answers are correct or need refinement.\n\nThis mode is ideal for learning new topics from scratch.',
+      },
+      {
+        id: 'ai-context',
+        title: 'How the AI Uses Your Materials',
+        content:
+          'The AI Tutor is most powerful when it has context about your courses:\n\n• It reads your uploaded notes and materials to give course-specific answers.\n• It knows which units you\'re enrolled in and tailors explanations accordingly.\n• For math and science, it renders LaTeX equations properly.\n• In guest mode, the AI gives general guidance without your personal context.\n\nTip: The more materials uploaded to your units, the better the AI\'s answers become.',
+      },
+    ],
+  },
+  {
+    id: 'materials',
+    title: 'Materials & Downloads',
+    icon: '📎',
+    topics: [
+      {
+        id: 'view-materials',
+        title: 'Viewing Unit Materials',
+        content:
+          'To access materials for a unit:\n\n1. Go to Class Mgmt and tap your class.\n\n2. Tap the unit you want to view.\n\n3. The Materials tab shows all files uploaded by your class rep.\n\n4. Tap any file to preview it within the app.\n\n5. Tap the download icon to save it to your device for offline access.\n\nMaterials include PDFs, images, documents, and notes.',
+      },
+      {
+        id: 'vault',
+        title: 'The Vault',
+        content:
+          'The Vault is your personal offline storage:\n\n• All downloaded materials are saved here for access without internet.\n• Upload your own files to the Vault to keep everything in one place.\n• Organize files by unit or topic.\n• Vault files are available even when you\'re offline.\n\nAccess the Vault from the home screen or Study Hub.',
+      },
+      {
+        id: 'offline',
+        title: 'Offline Mode',
+        content:
+          'Semestra works partially offline:\n\n• View previously downloaded materials and cached data.\n• Review flashcards and quizzes from cached sessions.\n• See your stats and activity feed (from last sync).\n\nWhat requires internet:\n• Joining classes and syncing new materials.\n• AI Tutor (needs server connection).\n• Uploading files or posting announcements.\n\nWhen offline, a yellow banner appears at the top. Pull down to refresh once you\'re back online.',
+      },
+    ],
+  },
+  {
+    id: 'progress',
+    title: 'Progress & Reminders',
+    icon: '📊',
+    topics: [
+      {
+        id: 'progress-dashboard',
+        title: 'Progress Dashboard',
+        content:
+          'Track your study habits over time:\n\n1. Open the Progress dashboard from the home screen.\n\n2. View your study streak — consecutive days you\'ve studied.\n\n3. See weekly activity — flashcards completed, quizzes taken, AI chats.\n\n4. Track deck mastery — how well you know each flashcard deck.\n\n5. Use these insights to identify weak areas and plan your study schedule.',
+      },
+      {
+        id: 'study-reminders',
+        title: 'Study Reminders',
+        content:
+          'Semestra sends daily reminders to keep you on track:\n\n• A friendly notification at 4 PM every day prompting you to study.\n• Each reminder has a fun, motivational message.\n• Tap the notification to open the app and start studying.\n\nTo manage notifications:\n• Go to Account → Notification Settings.\n• You can enable or disable study reminders.\n• Make sure notifications are allowed in your device settings.',
+      },
+    ],
+  },
+  {
+    id: 'account',
+    title: 'Account & Settings',
+    icon: '⚙️',
+    topics: [
+      {
+        id: 'edit-profile',
+        title: 'Editing Your Profile',
+        content:
+          'To update your personal information:\n\n1. Go to the Account tab.\n\n2. Tap your profile icon or "Edit Profile".\n\n3. Update your name, profile photo, and contact info.\n\n4. To change your photo, tap the avatar and choose from your gallery or take a new photo.\n\n5. Tap "Save" to apply changes.\n\nYour profile helps your class rep and classmates identify you.',
+      },
+      {
+        id: 'referrals',
+        title: 'Share & Earn (Referrals)',
+        content:
+          'Invite friends to Semestra and earn rewards:\n\n1. Go to Account → Share & Earn.\n\n2. Your unique referral code is displayed (e.g. "SEM-ABC123").\n\n3. Tap "Share" to send your code via WhatsApp, SMS, or social media.\n\n4. When someone signs up using your code, they appear in your referral list.\n\n5. Track your total referrals and any rewards earned.\n\n6. The progress bar shows your progress toward referral milestones.',
+      },
+      {
+        id: 'change-class',
+        title: 'Switching or Leaving a Class',
+        content:
+          'If you need to change your class or course:\n\n1. Go to Class Mgmt.\n\n2. Tap "Switch" on your current class card to view other enrolled classes.\n\n3. To join a new class, tap "Join Class" and enter the new Class Code.\n\n4. To leave a class, tap the class settings and select "Leave Class".\n\nNote: Leaving a class removes access to its materials and announcements. Your downloaded files in the Vault are not affected.',
+      },
+    ],
+  },
+];
+
+export function FloatingHelpButton() {
   const [isOpen, setIsOpen] = useState(false);
-  const [selectedHelp, setSelectedHelp] = useState<HelpItem | null>(null);
-  const scaleAnim = useRef(new Animated.Value(1)).current;
+  const [activeSection, setActiveSection] = useState<HelpSection | null>(null);
+  const [activeTopic, setActiveTopic] = useState<HelpTopic | null>(null);
   const router = useRouter();
-
-  const helpItems = SCREEN_GUIDES[screenKey] || SCREEN_GUIDES.default;
-
-  const handlePress = () => {
-    Animated.sequence([
-      Animated.timing(scaleAnim, {
-        toValue: 0.9,
-        duration: 80,
-        useNativeDriver: true,
-      }),
-      Animated.timing(scaleAnim, {
-        toValue: 1,
-        duration: 80,
-        useNativeDriver: true,
-      }),
-    ]).start();
-
-    setIsOpen(true);
-  };
-
-  const handleSelectHelp = (item: HelpItem) => {
-    setSelectedHelp(item);
-  };
 
   const handleClose = () => {
     setIsOpen(false);
-    setSelectedHelp(null);
+    setActiveSection(null);
+    setActiveTopic(null);
   };
-
-  const handleContactSupport = () => {
-    handleClose();
-    router.push('/settings');
-  };
-
-  const handleSelectSettingsGuide = (item: HelpItem) => {
-    setSelectedHelp(item);
-  };
-
-  const handleGoToSettings = () => {
-    handleClose();
-    router.push('/settings');
-  };
-
-  const settingsGuides = [
-    {
-      id: 'profile',
-      title: 'Update Profile',
-      content: 'Change your name, profile picture, and contact info in your user profile. Tap your profile icon at the top to edit.',
-    },
-    {
-      id: 'notifications',
-      title: 'Notification Settings',
-      content: 'Control how you receive alerts - push notifications, email, and in-app notices.',
-    },
-    {
-      id: 'course',
-      title: 'Change Course/Class',
-      content: 'Switch to a different class or course if you transferred or changed programs.',
-    },
-    {
-      id: 'theme',
-      title: 'Appearance',
-      content: 'Toggle between light and dark theme, customize the app look.',
-    },
-    {
-      id: 'about',
-      title: 'About & Help',
-      content: 'App version, terms of service, privacy policy, and contact information.',
-    },
-  ];
 
   return (
     <>
       <View style={styles.container}>
-        <Animated.View style={{ transform: [{ scale: scaleAnim }] }}>
-          <TouchableOpacity
-            style={styles.helpButton}
-            onPress={handlePress}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.helpIcon}>?</Text>
-          </TouchableOpacity>
-        </Animated.View>
+        <TouchableOpacity
+          style={styles.helpButton}
+          onPress={() => setIsOpen(true)}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.helpIcon}>?</Text>
+        </TouchableOpacity>
       </View>
 
       <Modal
@@ -176,107 +249,95 @@ export function FloatingHelpButton({ screenKey = 'default' }: FloatingHelpButton
         presentationStyle="overFullScreen"
         onRequestClose={handleClose}
       >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            {selectedHelp ? (
+        <View style={styles.modalRoot}>
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={handleClose} style={styles.closeHit}>
+              <Text style={styles.closeX}>✕</Text>
+            </TouchableOpacity>
+            <Text style={styles.modalTitle}>
+              {activeTopic ? activeTopic.title : activeSection ? activeSection.title : 'Semestra Guide'}
+            </Text>
+            <View style={styles.closeHit} />
+          </View>
+
+          <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent}>
+            {!activeSection && !activeTopic && (
               <>
-                <TouchableOpacity
-                  style={styles.backButton}
-                  onPress={() => setSelectedHelp(null)}
-                >
-                  <Text style={styles.backButtonText}>← Back</Text>
-                </TouchableOpacity>
-                <Text style={styles.helpTitle}>{selectedHelp.title}</Text>
-                <Text style={styles.helpContent}>{selectedHelp.content}</Text>
-              </>
-            ) : (
-              <>
-                <Text style={styles.modalTitle}>How can I help?</Text>
-                <Text style={styles.modalSubtitle}>
-                  Tap a topic below for quick guidance
+                <Text style={styles.intro}>
+                  Welcome to Semestra! This guide covers everything you need to know.
+                  Tap a category to explore its topics.
                 </Text>
-                
-                <View style={styles.helpList}>
-                  {helpItems.map((item) => (
-                    <TouchableOpacity
-                      key={item.id}
-                      style={styles.helpItem}
-                      onPress={() => handleSelectHelp(item)}
-                    >
-                      <Text style={styles.helpItemTitle}>{item.title}</Text>
-                      <Text style={styles.helpItemArrow}>→</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <TouchableOpacity
-                  style={styles.supportButton}
-                  onPress={() => setSelectedHelp({ id: 'settings', title: 'Settings Guide', content: '' } as HelpItem)}
-                >
-                  <Text style={styles.supportButtonText}>
-                    Settings Guide
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.supportButton}
-                  onPress={handleContactSupport}
-                >
-                  <Text style={styles.supportButtonText}>
-                    Go to Settings
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.closeButton}
-                  onPress={handleClose}
-                >
-                  <Text style={styles.closeButtonText}>Close</Text>
-                </TouchableOpacity>
+                {HELP_SECTIONS.map((section) => (
+                  <TouchableOpacity
+                    key={section.id}
+                    style={styles.sectionCard}
+                    onPress={() => setActiveSection(section)}
+                  >
+                    <Text style={styles.sectionIcon}>{section.icon}</Text>
+                    <View style={styles.sectionText}>
+                      <Text style={styles.sectionTitle}>{section.title}</Text>
+                      <Text style={styles.sectionCount}>
+                        {section.topics.length} topic{section.topics.length > 1 ? 's' : ''}
+                      </Text>
+                    </View>
+                    <Text style={styles.sectionArrow}>→</Text>
+                  </TouchableOpacity>
+                ))}
               </>
             )}
 
-            {/* Show settings guides if settings guide is selected */}
-            {selectedHelp?.id === 'settings' && (
+            {activeSection && !activeTopic && (
               <>
                 <TouchableOpacity
-                  style={styles.backButton}
-                  onPress={() => setSelectedHelp(null)}
+                  style={styles.backRow}
+                  onPress={() => setActiveSection(null)}
                 >
-                  <Text style={styles.backButtonText}>← Back to Help</Text>
+                  <Text style={styles.backText}>← All Categories</Text>
                 </TouchableOpacity>
-                <Text style={styles.helpTitle}>Settings Guide</Text>
-                <Text style={styles.helpContent}>
-                  Here's what you can find in Settings. Tap a topic to learn more or go directly to that setting.
-                </Text>
-                
-                <View style={styles.helpList}>
-                  {settingsGuides.map((item) => (
-                    <TouchableOpacity
-                      key={item.id}
-                      style={styles.helpItem}
-                      onPress={() => handleSelectSettingsGuide(item)}
-                    >
-                      <Text style={styles.helpItemTitle}>{item.title}</Text>
-                      <Text style={styles.helpItemArrow}>→</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <TouchableOpacity
-                  style={styles.closeButton}
-                  onPress={handleClose}
-                >
-                  <Text style={styles.closeButtonText}>Close</Text>
-                </TouchableOpacity>
+                {activeSection.topics.map((topic) => (
+                  <TouchableOpacity
+                    key={topic.id}
+                    style={styles.topicCard}
+                    onPress={() => setActiveTopic(topic)}
+                  >
+                    <Text style={styles.topicTitle}>{topic.title}</Text>
+                    <Text style={styles.topicArrow}>→</Text>
+                  </TouchableOpacity>
+                ))}
               </>
             )}
+
+            {activeTopic && (
+              <>
+                <TouchableOpacity
+                  style={styles.backRow}
+                  onPress={() => setActiveTopic(null)}
+                >
+                  <Text style={styles.backText}>← {activeSection?.title}</Text>
+                </TouchableOpacity>
+                <Text style={styles.topicContent}>{activeTopic.content}</Text>
+              </>
+            )}
+          </ScrollView>
+
+          <View style={styles.modalFooter}>
+            <TouchableOpacity
+              style={styles.footerBtn}
+              onPress={() => {
+                handleClose();
+                router.push('/(tabs)/settings');
+              }}
+            >
+              <Text style={styles.footerBtnText}>Go to Settings</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </Modal>
     </>
   );
 }
+
+const EM = '#10b981';
 
 const styles = StyleSheet.create({
   container: {
@@ -305,100 +366,135 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#ffffff',
   },
-  modalOverlay: {
+  modalRoot: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.85)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  modalContent: {
     backgroundColor: '#0a0a0a',
-    borderRadius: 4,
-    padding: 24,
-    margin: 20,
-    maxWidth: 400,
-    width: '100%',
-    borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 56,
+    paddingHorizontal: 20,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(16,185,129,0.15)',
+  },
+  closeHit: {
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeX: {
+    fontSize: 18,
+    color: '#6a6a6a',
+    fontWeight: '600',
   },
   modalTitle: {
-    fontSize: 20,
+    fontSize: 17,
     fontWeight: '800',
     color: '#ffffff',
-    marginBottom: 8,
+    flex: 1,
+    textAlign: 'center',
   },
-  modalSubtitle: {
-    fontSize: 13,
+  scrollArea: {
+    flex: 1,
+  },
+  scrollContent: {
+    padding: 20,
+    paddingBottom: 100,
+  },
+  intro: {
+    fontSize: 14,
+    color: '#8a8a8a',
+    lineHeight: 22,
+    marginBottom: 24,
+  },
+  sectionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#141414',
+    padding: 18,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
+    marginBottom: 10,
+  },
+  sectionIcon: {
+    fontSize: 24,
+    marginRight: 14,
+  },
+  sectionText: {
+    flex: 1,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#e0e0e0',
+  },
+  sectionCount: {
+    fontSize: 12,
     color: '#6a6a6a',
-    marginBottom: 24,
+    marginTop: 2,
   },
-  helpList: {
-    gap: 8,
-    marginBottom: 24,
+  sectionArrow: {
+    fontSize: 18,
+    color: EM,
   },
-  helpItem: {
+  backRow: {
+    marginBottom: 16,
+    paddingVertical: 4,
+  },
+  backText: {
+    fontSize: 14,
+    color: EM,
+    fontWeight: '600',
+  },
+  topicCard: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: '#141414',
     padding: 16,
-    borderRadius: 4,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: '#1e1e1e',
+    marginBottom: 8,
   },
-  helpItemTitle: {
+  topicTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#e0e0e0',
+    color: '#d0d0d0',
+    flex: 1,
   },
-  helpItemArrow: {
+  topicArrow: {
     fontSize: 16,
-    color: '#10b981',
+    color: EM,
   },
-  backButton: {
-    marginBottom: 16,
-  },
-  backButtonText: {
+  topicContent: {
     fontSize: 14,
-    color: '#10b981',
-    fontWeight: '600',
+    color: '#b0b0b0',
+    lineHeight: 24,
   },
-  helpTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#ffffff',
-    marginBottom: 16,
+  modalFooter: {
+    padding: 16,
+    paddingBottom: 32,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(16,185,129,0.1)',
   },
-  helpContent: {
-    fontSize: 14,
-    color: '#a0a0a0',
-    lineHeight: 22,
-    marginBottom: 24,
-  },
-  supportButton: {
-    backgroundColor: 'rgba(16, 185, 129, 0.1)',
+  footerBtn: {
+    backgroundColor: 'rgba(16, 185, 129, 0.12)',
     padding: 14,
-    borderRadius: 4,
+    borderRadius: 10,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: 'rgba(16, 185, 129, 0.3)',
-    marginBottom: 12,
   },
-  supportButtonText: {
+  footerBtnText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#10b981',
-  },
-  closeButton: {
-    backgroundColor: '#141414',
-    padding: 14,
-    borderRadius: 4,
-    alignItems: 'center',
-  },
-  closeButtonText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#6a6a6a',
+    color: EM,
   },
 });
 
