@@ -3,6 +3,7 @@ import { AuthProvider, useAuth } from '@/contexts/auth-context';
 import { NetworkProvider } from '@/contexts/network-context';
 import { useNotificationHandler } from '@/hooks/use-notification-handler';
 import { registerAndSavePushToken } from '@/lib/notification-service';
+import { scheduleDailyStudyReminder, scheduleTestReminder } from '@/lib/study-reminder-service';
 import { DarkTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import * as ExpoSplashScreen from 'expo-splash-screen';
@@ -60,11 +61,17 @@ function AppContent() {
     handleUpdates();
   }, []);
 
-  // 2. Register for push notifications on login
+  // 3. Register for push notifications on login + schedule daily study reminder
   useEffect(() => {
     if (user?.id) {
       registerAndSavePushToken().catch((error) => {
         console.warn('[Notifications] Push token registration skipped:', error);
+      });
+      scheduleDailyStudyReminder().catch((error) => {
+        console.warn('[Notifications] Study reminder scheduling skipped:', error);
+      });
+      scheduleTestReminder().catch((error) => {
+        console.warn('[Notifications] Test reminder skipped:', error);
       });
     }
   }, [user?.id]);

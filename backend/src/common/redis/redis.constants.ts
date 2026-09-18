@@ -5,6 +5,7 @@ export const REDIS_KEYS = {
   SEARCH_RESULT: 'srch',
   USER_SESSION: 'sess',
   RATE_LIMIT: 'rl',
+  AI_RESPONSE: 'ai-resp',
 } as const;
 
 export const REDIS_TTL = {
@@ -18,4 +19,8 @@ export const REDIS_TTL = {
   USER_SESSION: 60 * 60 * 24,
   // Rate limiting - short TTL
   RATE_LIMIT: 60,
+  // AI responses - different TTL per action type
+  AI_CHAT: 60 * 60,           // 1 hour for general chat
+  AI_QUIZ: 60 * 60 * 4,      // 4 hours for quiz generation (content is static)
+  AI_ESSAY: 0,                // no cache for streaming essay (not cached anyway)
 } as const;

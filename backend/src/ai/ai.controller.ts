@@ -2,6 +2,8 @@ import { Body, Controller, Get, Headers, Post, Query, Sse } from '@nestjs/common
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Observable, map } from 'rxjs';
 import { SupabaseService } from '../supabase/supabase.service';
+import { RedisService } from '../common/redis/redis.service';
+import { REDIS_KEYS } from '../common/redis/redis.constants';
 import { AiGatewayService } from './ai-gateway.service';
 import { YouTubeSearchService } from './youtube-search.service';
 import { AiCompleteDto } from './dto';
@@ -13,6 +15,7 @@ export class AiController {
     private readonly supabaseService: SupabaseService,
     private readonly aiGateway: AiGatewayService,
     private readonly youtubeSearch: YouTubeSearchService,
+    private readonly redis: RedisService,
   ) {}
 
   @Post('complete')
@@ -70,6 +73,14 @@ export class AiController {
         })
         .catch((err) => observer.error(err));
     });
+  }
+
+  @Post('clear-cache')
+  @ApiOperation({ summary: 'Clear AI response cache' })
+  async clearCache(@Headers('authorization') auth: string) {
+    await this.supabaseService.getCurrentUser(auth);
+    await this.redis.delPattern(REDIS_KEYS.AI_RESPONSE + ':*');
+    return { success: true, message: 'AI cache cleared' };
   }
 
   @Get('youtube-search')

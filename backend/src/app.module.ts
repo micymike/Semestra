@@ -8,6 +8,7 @@ import { FlashcardModule } from './flashcard/flashcard.module';
 import { SupabaseModule } from './supabase/supabase.module';
 import { StorageModule } from './storage/storage.module';
 import { AiModule } from './ai/ai.module';
+import { RedisModule } from './common/redis/redis.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { AiModule } from './ai/ai.module';
     FlashcardModule,
     EmbeddingModule,
     StorageModule,
+    RedisModule,
     AiModule,
   ],
   providers: [

@@ -1,7 +1,10 @@
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
+import { createHash } from 'crypto';
 import { Observable, Observer } from 'rxjs';
+import { RedisService } from '../common/redis/redis.service';
+import { REDIS_KEYS, REDIS_TTL } from '../common/redis/redis.constants';
 import { selectStudyDenseContent } from '../common/study-content';
 
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: unknown };
@@ -16,12 +19,19 @@ function containsImagePart(content: unknown): boolean {
   );
 }
 
+/** Hash messages to a stable cache key. */
+function messagesHash(messages: AiMessage[], action?: string): string {
+  const payload = JSON.stringify({ action, messages: messages.map((m) => ({ r: m.role, c: m.content })) });
+  return createHash('sha256').update(payload).digest('hex').slice(0, 32);
+}
+
 @Injectable()
 export class AiGatewayService {
   private readonly logger = new Logger(AiGatewayService.name);
 
   constructor(
     private readonly config: ConfigService,
+    private readonly redis: RedisService,
   ) {}
 
   async complete(input: {
@@ -45,12 +55,26 @@ export class AiGatewayService {
       });
     }
 
-    // Text requests go to Groq first (cheaper/faster); Azure is the fallback.
-    // Vision must use Azure — Groq's text models can't take image_url parts.
+    // --- Redis cache check (skip for vision requests) ---
     const hasImages = messages.some((m) => containsImagePart(m.content));
+    const action = input.action || 'ai_chat';
+    const cacheable = !hasImages && (action === 'ai_chat' || action === 'quiz_generator');
+
+    if (cacheable) {
+      const key = REDIS_KEYS.AI_RESPONSE + ':' + messagesHash(messages, action);
+      const cached = await this.redis.get<{ response: any }>(key);
+      if (cached) {
+        this.logger.debug(`Cache HIT for ${action} (${key})`);
+        return cached.response;
+      }
+    }
+
+    // Text requests go to Groq first (cheaper/faster); Azure is the fallback.
+    // Vision must use Azure - Groq's text models can't take image_url parts.
+    let result: any;
     if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
       try {
-        return await this.callGroq(messages, input.options);
+        result = await this.callGroq(messages, input.options);
       } catch (err: any) {
         this.logger.warn(
           `Groq call failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure`,
@@ -58,13 +82,26 @@ export class AiGatewayService {
       }
     }
 
-    return this.callAzure(messages, input.options);
+    if (!result) {
+      result = await this.callAzure(messages, input.options);
+    }
+
+    // --- Cache the response ---
+    if (cacheable) {
+      const key = REDIS_KEYS.AI_RESPONSE + ':' + messagesHash(messages, action);
+      const ttl = action === 'quiz_generator' ? REDIS_TTL.AI_QUIZ : REDIS_TTL.AI_CHAT;
+      await this.redis.set(key, { response: result }, ttl);
+      this.logger.debug(`Cached ${action} response (${key}, TTL ${ttl}s)`);
+    }
+
+    return result;
   }
 
   /**
-   * Streaming essay generation — returns an Observable that emits SSE-style
+   * Streaming essay generation - returns an Observable that emits SSE-style
    * chunks as the model generates text. Falls back to non-streaming if the
    * provider doesn't support streaming.
+   * NOTE: Streaming responses are never cached (tokens arrive incrementally).
    */
   completeEssay(input: {
     userId: string;
@@ -125,7 +162,7 @@ export class AiGatewayService {
 
     const response = await axios.post('https://api.groq.com/openai/v1/chat/completions', body, {
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      timeout: 180000, // 3 min for long essays
+      timeout: 180000,
       responseType: 'stream',
     });
 
@@ -135,9 +172,8 @@ export class AiGatewayService {
     return new Promise<void>((resolve, reject) => {
       stream.on('data', (chunk: Buffer) => {
         buffer += chunk.toString();
-        // Process complete SSE lines
         const lines = buffer.split('\n');
-        buffer = lines.pop() || ''; // Keep incomplete line in buffer
+        buffer = lines.pop() || '';
 
         for (const line of lines) {
           const trimmed = line.trim();
@@ -155,14 +191,11 @@ export class AiGatewayService {
             if (delta) {
               observer.next({ data: delta, done: false });
             }
-          } catch {
-            // Skip malformed JSON lines
-          }
+          } catch {}
         }
       });
 
       stream.on('end', () => {
-        // Process any remaining buffer
         if (buffer.trim()) {
           const lines = buffer.split('\n');
           for (const line of lines) {
@@ -206,9 +239,6 @@ export class AiGatewayService {
       messages,
       max_completion_tokens: Math.min(options?.maxTokens ?? 4096, 8192),
     };
-    // gpt-oss are reasoning models: they reject a custom temperature and, by
-    // default, spend most of the token budget on hidden reasoning (slow, and it
-    // eats the free tier's TPM). Keep reasoning minimal.
     if (isGptOss) {
       body.reasoning_effort = 'low';
     } else {
@@ -238,9 +268,6 @@ export class AiGatewayService {
       throw new InternalServerErrorException('Azure OpenAI configuration is incomplete');
     }
 
-    // Image requests must go to a multimodal deployment. A text-only model
-    // (e.g. DeepSeek-V3.2) can't see the image and would fabricate an answer
-    // from the prompt text alone, so fail loudly instead of returning garbage.
     const hasImages = messages.some((m) => containsImagePart(m.content));
     if (hasImages && !visionDeployment) {
       throw new InternalServerErrorException(
@@ -249,9 +276,6 @@ export class AiGatewayService {
     }
     const model = hasImages ? (visionDeployment as string) : deployment;
 
-    // GPT-5 / o-series models reject `max_tokens` and custom `temperature`
-    // (only the default is supported) — they require `max_completion_tokens`.
-    // Older models (DeepSeek, GPT-4o) are the opposite.
     const isNewModelFamily = /^gpt-5|^o[1-4]/i.test(model);
     const tokenLimitParam = isNewModelFamily ? 'max_completion_tokens' : 'max_tokens';
 
@@ -266,8 +290,6 @@ export class AiGatewayService {
 
     const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
 
-    // Azure throttles (429) and hiccups (5xx/network) — retry with backoff so
-    // a single rate-limit blip doesn't kill quiz/flashcard/chat generation.
     const MAX_ATTEMPTS = 4;
     let data: any;
     let lastError: any;
