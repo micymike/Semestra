@@ -41,6 +41,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [extractionProgress, setExtractionProgress] = useState('');
+  const [selectedNote, setSelectedNote] = useState<OrganizedNote | null>(null);
 
   const isCloud = true;
 
@@ -302,7 +303,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
           ) : (
             filteredNotes.map((note) => (
               <FadeIn key={note.id}>
-                <View style={styles.noteCard}>
+                <TouchableOpacity style={styles.noteCard} activeOpacity={0.7} onPress={() => setSelectedNote(note)}>
                 <View style={styles.noteTop}>
                   <View style={styles.noteFolder}>
                     <Text style={styles.noteFolderText}>{note.folder}</Text>
@@ -328,7 +329,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
                 <Text style={styles.noteMeta}>
                   {note.label} • {new Date(note.uploadedAt).toLocaleDateString()}
                 </Text>
-              </View>
+              </TouchableOpacity>
             </FadeIn>
           ))
         )}
@@ -356,6 +357,61 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
                 <Text style={styles.saveBtnText}>{uploading ? 'Uploading...' : 'Pick File'}</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Note Detail Modal */}
+      <Modal transparent visible={!!selectedNote} animationType="slide" onRequestClose={() => setSelectedNote(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.detailCard}>
+            <View style={styles.modalHandle} />
+            {selectedNote && (
+              <>
+                <View style={styles.detailHeader}>
+                  <View style={{ flex: 1 }}>
+                    <View style={styles.detailFolderRow}>
+                      <Text style={styles.noteFolderText}>{selectedNote.folder}</Text>
+                      <View style={[styles.sourceDot, { backgroundColor: selectedNote.source === 'cloud' ? '#10b981' : '#6b7280' }]} />
+                      <Text style={styles.detailMeta}>{selectedNote.uploadType.toUpperCase()}</Text>
+                    </View>
+                    <Text style={styles.detailTitle}>{selectedNote.title}</Text>
+                  </View>
+                  <TouchableOpacity onPress={() => setSelectedNote(null)} style={styles.detailCloseBtn}>
+                    <Text style={styles.detailCloseText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {selectedNote.tags.length > 0 && (
+                  <View style={styles.noteTags}>
+                    {selectedNote.tags.map((tag) => (
+                      <View key={tag} style={styles.tag}>
+                        <Text style={styles.tagText}>{tag}</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
+                  <Text style={styles.detailBody}>{selectedNote.body}</Text>
+                </ScrollView>
+
+                <View style={styles.detailFooter}>
+                  <Text style={styles.noteMeta}>
+                    {selectedNote.label} • {new Date(selectedNote.uploadedAt).toLocaleDateString()}
+                  </Text>
+                  <TouchableOpacity
+                    style={styles.detailDeleteBtn}
+                    onPress={() => {
+                      handleDeleteNote(selectedNote.id);
+                      setSelectedNote(null);
+                    }}
+                  >
+                    <Text style={styles.detailDeleteText}>Delete</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
           </View>
         </View>
       </Modal>
@@ -437,4 +493,16 @@ const styles = StyleSheet.create({
   cancelBtnText: { color: '#7a7a7a', fontSize: 13, fontWeight: '700' },
   saveBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
   saveBtnText: { color: '#04130d', fontSize: 13, fontWeight: '900' },
+  detailCard: { backgroundColor: '#0a0a0a', borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', borderBottomWidth: 0, padding: 24, paddingBottom: 32, maxHeight: '90%' },
+  detailHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
+  detailFolderRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
+  detailMeta: { color: '#4a4a4a', fontSize: 10, fontWeight: '600' },
+  detailTitle: { color: '#ffffff', fontSize: 18, fontWeight: '800' },
+  detailCloseBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#141414', alignItems: 'center', justifyContent: 'center' },
+  detailCloseText: { color: '#6a6a6a', fontSize: 14 },
+  detailScroll: { flex: 1, marginBottom: 16 },
+  detailBody: { color: '#c0c0c0', fontSize: 14, lineHeight: 22 },
+  detailFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#1a1a1a' },
+  detailDeleteBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
+  detailDeleteText: { color: '#ef4444', fontSize: 12, fontWeight: '700' },
 });

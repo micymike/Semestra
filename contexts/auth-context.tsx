@@ -189,6 +189,8 @@ interface AuthContextType {
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>;
   signUp: (email: string, password: string, fullName?: string) => Promise<{ success: boolean; error?: string }>;
   signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
+  resetPasswordForEmail: (email: string) => Promise<{ success: boolean; error?: string }>;
+  updatePassword: (newPassword: string) => Promise<{ success: boolean; error?: string }>;
   requestNotificationPermission: () => Promise<boolean>;
   forceNotificationPermissionInline: () => Promise<void>;
   role: 'student' | 'lecturer' | 'class_rep' | 'admin' | 'super_admin';
@@ -657,6 +659,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  const resetPasswordForEmail = async (email: string) => {
+    try {
+      const redirectTo = Platform.OS === 'web'
+        ? `${window.location.origin}/auth/reset-password`
+        : 'semestra://auth/reset-password';
+
+      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
+      if (error) throw error;
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message || 'Failed to send reset email' };
+    }
+  };
+
+  const updatePassword = async (newPassword: string) => {
+    try {
+      const { error } = await supabase.auth.updateUser({ password: newPassword });
+      if (error) throw error;
+      return { success: true };
+    } catch (error: any) {
+      return { success: false, error: error.message || 'Failed to update password' };
+    }
+  };
+
   const signOut = async () => {
     try {
       safeSetState(setLoading, true);
@@ -672,6 +698,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setLoading, false);
     }
   };
+
 
   const requestNotificationPermission = async (): Promise<boolean> => {
     try {
@@ -816,6 +843,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signIn,
       signUp,
       signInWithGoogle,
+      resetPasswordForEmail,
+      updatePassword,
       requestNotificationPermission,
       forceNotificationPermissionInline,
       role: role as 'student' | 'lecturer' | 'class_rep' | 'admin',

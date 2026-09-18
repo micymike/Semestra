@@ -319,6 +319,16 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
                 placeholder="Min. 6 characters"
               />
 
+              {!isSignUp && (
+                <TouchableOpacity
+                  style={s.forgotLink}
+                  onPress={() => router.push('/auth/forgot-password')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={s.forgotLinkText}>Forgot password?</Text>
+                </TouchableOpacity>
+              )}
+
               {isSignUp && (
                 <PasswordField
                   label="◈ CONFIRM PASSWORD"
@@ -637,5 +647,15 @@ const s = StyleSheet.create({
     textDecorationLine: 'underline',
     textAlign: 'center', lineHeight: 16,
     letterSpacing: 0.2,
+  },
+  forgotLink: {
+    alignSelf: 'flex-end',
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  forgotLinkText: {
+    fontSize: 12,
+    color: '#10b981',
+    fontWeight: '600',
   },
 });
