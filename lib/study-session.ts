@@ -9,6 +9,7 @@
  */
 
 import { storage } from '@/lib/storage';
+import { VisualizationJobStatus } from '@/lib/visual-plan';
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
@@ -25,6 +26,7 @@ export type TutorAction =
   | 'CHALLENGE'
   | 'REFLECT'
   | 'RETRIEVE'
+  | 'VISUALIZE'
   | 'PHASE_DONE'
   | 'DONE';
 
@@ -43,6 +45,8 @@ export interface StudyMessage {
   phase?: SessionPhase;
   hintLevel?: number;
   concept?: string;
+  visualizationId?: string;
+  visualizationStatus?: VisualizationJobStatus;
   timestamp: Date;
 }
 

@@ -22,7 +22,10 @@ import {
 import { buildGuidedLearningPrompt } from '@/lib/guided-learning-prompt';
 import { simpleFreeAI } from '@/lib/simple-free-ai';
 import { MCQBlock, parseMCQ } from '@/components/ai/mcq-block';
+import { MathVisualization } from '@/components/ai/math-visualization';
 import { renderLatex } from '@/lib/latex-renderer';
+import { BACKEND_URL } from '@/lib/api-config';
+import { VisualPlan } from '@/lib/visual-plan';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
@@ -116,8 +119,31 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
         throw new Error('No response from tutor');
       }
 
+      // Extract Visual Plan if the tutor emitted a VISUALIZE action
+      const { plan: visualPlan, cleaned: withoutPlan } = extractVisualPlan(response);
+
+      let visualizationId: string | undefined;
+      if (visualPlan) {
+        try {
+          const vizRes = await fetch(`${BACKEND_URL}/study/visualizations`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              visualPlan,
+              sessionId: currentSession.id,
+            }),
+          });
+          if (vizRes.ok) {
+            const vizData = await vizRes.json();
+            visualizationId = vizData.id;
+          }
+        } catch {
+          // Visualization failed to submit — not critical, continue without it
+        }
+      }
+
       // Clean up any stray markers the model might still emit
-      const cleanResponse = response
+      const cleanResponse = withoutPlan
         .replace(/\[ACTION:[^\]]*\]/gi, '')
         .replace(/\[CONCEPT:[^\]]*\]/gi, '')
         .trim();
@@ -128,6 +154,8 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
         content: stripMarkdown(cleanResponse),
         phase: currentSession.phase,
         timestamp: new Date(),
+        visualizationId,
+        visualizationStatus: visualizationId ? 'pending' : undefined,
       };
 
       const updated = {
@@ -499,6 +527,10 @@ function MessageBubble({ message, onMCQAnswer }: { message: StudyMessage; onMCQA
             {isTutor ? renderLatex(message.content) : message.content}
           </Text>
         )}
+
+        {message.visualizationId && (
+          <MathVisualization jobId={message.visualizationId} />
+        )}
       </View>
     </View>
   );
@@ -620,6 +652,42 @@ function stripMarkdown(text: string): string {
     .replace(/\[CONCEPT:[^\]]*\]/gi, '')  // strip concept markers
     .replace(/\n{3,}/g, '\n\n')           // collapse triple newlines
     .trim();
+}
+
+function extractVisualPlan(raw: string): { plan: VisualPlan | null; cleaned: string } {
+  const markerPattern = /\[ACTION:\s*VISUALIZE\]/i;
+  const match = raw.match(markerPattern);
+  if (!match) return { plan: null, cleaned: raw };
+
+  const matchIndex = match.index ?? 0;
+  const afterMarker = raw.slice(matchIndex + match[0].length);
+  const jsonStart = afterMarker.indexOf('{');
+  if (jsonStart === -1) return { plan: null, cleaned: raw };
+
+  let depth = 0;
+  let jsonEnd = -1;
+  for (let i = jsonStart; i < afterMarker.length; i++) {
+    if (afterMarker[i] === '{') depth++;
+    else if (afterMarker[i] === '}') {
+      depth--;
+      if (depth === 0) { jsonEnd = i + 1; break; }
+    }
+  }
+  if (jsonEnd === -1) return { plan: null, cleaned: raw };
+
+  const jsonStr = afterMarker.slice(jsonStart, jsonEnd);
+  try {
+    const plan = JSON.parse(jsonStr) as VisualPlan;
+    if (!plan.scenes || !Array.isArray(plan.scenes) || plan.scenes.length === 0) {
+      return { plan: null, cleaned: raw };
+    }
+    const before = raw.slice(0, matchIndex);
+    const after = afterMarker.slice(jsonEnd);
+    const cleaned = (before + after).trim();
+    return { plan, cleaned };
+  } catch {
+    return { plan: null, cleaned: raw };
+  }
 }
 
 /** Parse numbered list items from a study plan response */

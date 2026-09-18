@@ -44,6 +44,7 @@
     "@nestjs/swagger": "^7.0.0",
     "@nestjs/throttler": "^6.5.0",
     "@supabase/supabase-js": "^2.38.0",
+    "@types/uuid": "^10.0.0",
     "axios": "^1.14.0",
     "cache-manager": "^7.2.8",
     "cache-manager-redis-store": "^3.0.1",
@@ -59,7 +60,8 @@
     "pdfjs-dist": "^6.3.289",
     "redis": "^5.11.0",
     "reflect-metadata": "^0.1.13",
-    "rxjs": "^7.8.0"
+    "rxjs": "^7.8.0",
+    "uuid": "^14.0.2"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.0.0",
