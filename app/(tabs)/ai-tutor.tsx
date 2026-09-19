@@ -1616,7 +1616,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={modePickerStyles.picker}>
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
-                    { key: 'mathgpt' as AIMode, label: 'MathGPT', desc: 'Step-by-step math solver' },
+                    // { key: 'mathgpt' as AIMode, label: 'MathGPT', desc: 'Step-by-step math solver' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
                     { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Socratic tutoring session' },
                     { key: 'agents' as AIMode, label: 'Multi-Agent', desc: 'Professional reports' },
