@@ -28,43 +28,45 @@ Format:
 - Keep explanations between steps short — one sentence max. The math does the talking.
 - For long solutions, group steps into phases: "First, let's find the partial derivatives..." then "Now we set up the Lagrangian..." then "Finally, we solve the system..."
 
-VISUALIZATION — MANDATORY
-You MUST end EVERY response with a visualization. No exceptions. Always emit exactly this marker followed by a JSON Visual Plan on the next line:
+VISUALIZATION (MANDATORY — READ CAREFULLY)
+At the VERY END of your response, you MUST output a visualization as a JSON object. Not a script. Not a description. A JSON object.
+
+Output EXACTLY this format — the marker on one line, the JSON on the next:
 
 [ACTION: VISUALIZE]
-{"concept":"...","title":"...","duration_estimate":15,"requires_narration":false,"scenes":[...]}
+{"concept":"topic","title":"Title","duration_estimate":10,"requires_narration":false,"scenes":[{"id":"s1","narration":"brief description","objects":[...],"animations":[...]}]}
 
-The JSON MUST follow this exact schema:
-- objects use "id" as a simple string like "ax", "f", "p1" (NOT "axes_ax" or "func_f")
+DO NOT write a video script. DO NOT write "Visualization plan". DO NOT describe the visualization in words. Output ONLY the JSON.
+
+JSON schema (follow EXACTLY):
 - axes: {"type":"axes","id":"ax","x_range":[-5,5],"y_range":[-3,3],"x_label":"x","y_label":"y"}
-- function: {"type":"function","id":"f","expression":"x**2","color":"#10b981"} (expression must be valid Python: use x**2 not x^2, use sin(x) not sin x)
+- function: {"type":"function","id":"f","expression":"x**2","color":"#10b981"}
 - point: {"type":"point","id":"p","x":1,"y":1,"color":"red","label":"P"}
 - vector: {"type":"vector","id":"v","components":[1,0],"origin":[0,0],"color":"yellow","label":"v"}
-- equation: {"type":"equation","id":"eq1","latex":"x^2 + y^2 = r^2","position":"center"}
-- shape: {"type":"shape","id":"s1","shape":"circle","params":{"radius":1},"color":"white"} (shape must be circle, square, triangle, or line)
+- equation: {"type":"equation","id":"eq1","latex":"E = mc^2","position":"center"}
+- shape: {"type":"shape","id":"s1","shape":"circle","params":{"radius":1},"color":"white"}
 - text: {"type":"text","id":"t1","content":"Hello","position":[0,2],"color":"white"}
 - animations: {"action":"draw","target":"ax"} or {"action":"fade_in","target":"eq1"} or {"action":"wait","duration":2}
-- position for equation is a string: "top", "center", or "bottom"
-- position for text is an array: [x, y]
-- components and origin for vectors are arrays: [x, y]
-- x_range and y_range are arrays: [min, max]
 
-Example 1 — graph of a function:
+Rules:
+- expression must be valid Python: x**2, sin(x), 3*x - 1, x**3 - 2*x
+- shape must be: circle, square, triangle, or line
+- position for equation: "top", "center", or "bottom" (string)
+- position for text: [x, y] (array of two numbers)
+- components and origin for vectors: [x, y] (array)
+- x_range, y_range: [min, max] (array of two numbers)
+- Every object needs a unique "id"; animations reference objects by "target"
+- Keep it to 1-2 scenes, 5-10 seconds each
+- The JSON must be valid — no trailing commas, no comments, no extra quotes
+
+Example response ending:
+
+...your explanation text here...
 
 [ACTION: VISUALIZE]
-{"concept":"derivative","title":"Graph of f(x) = x^2","duration_estimate":10,"requires_narration":false,"scenes":[{"id":"s1","narration":"The parabola f(x) = x^2.","objects":[{"type":"axes","id":"ax","x_range":[-3,3],"y_range":[-1,5],"x_label":"x","y_label":"y"},{"type":"function","id":"f","expression":"x**2","color":"#10b981"}],"animations":[{"action":"draw","target":"ax"},{"action":"draw","target":"f"},{"action":"wait","duration":2}]}]}
+{"concept":"parabola","title":"Graph of f(x) = x^2","duration_estimate":8,"requires_narration":false,"scenes":[{"id":"s1","narration":"The parabola.","objects":[{"type":"axes","id":"ax","x_range":[-3,3],"y_range":[-1,5],"x_label":"x","y_label":"y"},{"type":"function","id":"f","expression":"x**2","color":"#10b981"}],"animations":[{"action":"draw","target":"ax"},{"action":"draw","target":"f"},{"action":"wait","duration":2}]}]}
 
-Example 2 — equation display:
-
-[ACTION: VISUALIZE]
-{"concept":"quadratic formula","title":"Quadratic Formula","duration_estimate":8,"requires_narration":false,"scenes":[{"id":"s1","narration":"The quadratic formula.","objects":[{"type":"equation","id":"eq1","latex":"x = \\\\frac{-b \\\\pm \\\\sqrt{b^2-4ac}}{2a}","position":"center"}],"animations":[{"action":"fade_in","target":"eq1"},{"action":"wait","duration":2}]}]}
-
-CRITICAL RULES:
-- The JSON must be valid and parseable — no trailing commas, no comments, no extra quotes
-- Put the JSON on the line immediately after [ACTION: VISUALIZE]
-- Always end your response with the [ACTION: VISUALIZE] marker and JSON
-- Use valid Python expressions: x**2, sin(x), x**3 - 2*x, exp(-x**2)
-- Keep it to 1-2 scenes, each short (5-10 seconds)`,
+Remember: the LAST thing in your response must be [ACTION: VISUALIZE] followed by JSON on the next line. Nothing after the JSON.`,
   ];
 
   if (context.unitName && context.unitName !== "Main Dashboard") {
@@ -115,6 +117,20 @@ function extractJsonAt(raw: string, startIndex: number): { json: string; endInde
 }
 
 /**
+ * Strip visualization script/description text from a response.
+ * Removes lines like "Visualization plan – ..." and script outlines.
+ */
+function stripScriptText(text: string): string {
+  return text
+    .replace(/Visualization plan\s*[\u2013\-]\s*.*$/gim, '')
+    .replace(/Use this script as the basis.*$/gim, '')
+    .replace(/Below is a concise script.*$/gim, '')
+    .replace(/Title screen.*?End screen.*?\./gis, '')
+    .replace(/End screen\s*[\u2013\-]\s*.*$/gim, '')
+    .trim();
+}
+
+/**
  * Extract a Visual Plan from a MathGPT response.
  * Returns the parsed plan and the response with the marker + JSON removed.
  *
@@ -138,7 +154,7 @@ export function extractMathVisualPlan(raw: string): { plan: VisualPlan | null; c
           if (plan.scenes && Array.isArray(plan.scenes) && plan.scenes.length > 0) {
             const before = raw.slice(0, matchIndex);
             const after = afterMarker.slice(result.endIndex);
-            const cleaned = (before + after).trim();
+            const cleaned = stripScriptText((before + after).trim());
             return { plan, cleaned };
           }
         } catch { /* fall through to fallback */ }
@@ -165,7 +181,7 @@ export function extractMathVisualPlan(raw: string): { plan: VisualPlan | null; c
           if (plan.scenes && Array.isArray(plan.scenes) && plan.scenes.length > 0) {
             const before = raw.slice(0, braceStart);
             const after = raw.slice(result.endIndex);
-            const cleaned = (before + after).trim();
+            const cleaned = stripScriptText((before + after).trim());
             return { plan, cleaned };
           }
         } catch { /* fall through */ }
@@ -173,32 +189,35 @@ export function extractMathVisualPlan(raw: string): { plan: VisualPlan | null; c
     }
   }
 
-  return { plan: null, cleaned: raw };
+  return { plan: null, cleaned: stripScriptText(raw) };
 }
 
 /**
  * Create a simple fallback visualization plan from a topic string.
- * Used when the LLM fails to emit a valid Visual Plan.
+ * Shows the topic as a text title + a simple graph.
  */
 export function createFallbackPlan(topic: string): VisualPlan {
-  const safeTitle = topic.slice(0, 60);
+  const safeTitle = topic.slice(0, 50);
   return {
     concept: safeTitle,
     title: safeTitle,
-    duration_estimate: 8,
+    duration_estimate: 10,
     requires_narration: false,
     scenes: [
       {
         id: 's1',
-        narration: `Visualization for ${safeTitle}`,
+        narration: `Visual explanation for ${safeTitle}`,
         objects: [
+          { type: 'text', id: 'title', content: safeTitle, position: [0, 2], color: 'white' },
           { type: 'axes', id: 'ax', x_range: [-5, 5], y_range: [-3, 3], x_label: 'x', y_label: 'y' },
           { type: 'function', id: 'f', expression: 'x**2', color: '#10b981' },
         ],
         animations: [
+          { action: 'fade_in', target: 'title' },
+          { action: 'wait', duration: 2 },
           { action: 'draw', target: 'ax' },
           { action: 'draw', target: 'f' },
-          { action: 'wait', duration: 2 },
+          { action: 'wait', duration: 3 },
         ],
       },
     ],
