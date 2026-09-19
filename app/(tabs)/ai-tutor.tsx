@@ -795,6 +795,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
           const { plan: visualPlan, cleaned } = extractMathVisualPlan(rawText);
 
+          aiResponse = cleaned
+            .replace(/\[ACTION:[^\]]*\]/gi, '')
+            .replace(/\[CONCEPT:[^\]]*\]/gi, '')
+            .trim();
+
+          const tempTimestamp = new Date();
+          setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: tempTimestamp }]);
+
+          const videos = await suggestVideos(userText);
+
           if (visualPlan) {
             try {
               const vizRes = await fetch(`${BACKEND_URL}/study/visualizations`, {
@@ -809,13 +819,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             } catch { /* visualization failed — not critical */ }
           }
 
-          aiResponse = cleaned
-            .replace(/\[ACTION:[^\]]*\]/gi, '')
-            .replace(/\[CONCEPT:[^\]]*\]/gi, '')
-            .trim();
-
-          const videos = await suggestVideos(userText);
-          setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined, visualizationId }]);
+          setMessages(prev => prev.map(m =>
+            m.timestamp === tempTimestamp
+              ? { ...m, videos: videos.length > 0 ? videos : undefined, visualizationId }
+              : m
+          ));
         } else {
           const [aiResponse, videos] = await Promise.all([
             queryAI(userText, context, imageData),

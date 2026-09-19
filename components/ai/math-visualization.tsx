@@ -74,7 +74,7 @@ export function MathVisualization({ jobId, onComplete, onFail }: MathVisualizati
       <View style={styles.container}>
         <View style={styles.loadingBox}>
           <ActivityIndicator size="large" color="#10b981" />
-          <Text style={styles.loadingTitle}>Generating visualization…</Text>
+          <Text style={styles.loadingTitle}>Generating video explanation…</Text>
           <Text style={styles.loadingStatus}>{statusLabel(status)}</Text>
         </View>
       </View>

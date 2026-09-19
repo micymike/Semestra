@@ -29,14 +29,19 @@ Format:
 - For long solutions, group steps into phases: "First, let's find the partial derivatives..." then "Now we set up the Lagrangian..." then "Finally, we solve the system..."
 
 VISUALIZATION
-When a problem involves a graph, geometric object, vector field, or transformation that would be clearer with a visual, emit a VISUALIZE action followed by a JSON Visual Plan on the next line. The app will render an animation.
+You MUST emit a visualization for ANY problem involving: functions, graphs, derivatives, integrals, vectors, matrices, geometry, equations, limits, series, or physical systems. A visual almost always helps — default to including one.
 
-Use visualization sparingly — only when a picture genuinely helps. Never for pure algebraic manipulation.
+Only skip visualization for pure algebraic simplification with no geometric or graphical interpretation.
 
 To emit a visualization, write exactly:
 
 [ACTION: VISUALIZE]
 {"concept":"derivative intuition","title":"Why the derivative works","duration_estimate":15,"requires_narration":true,"scenes":[{"id":"s1","narration":"The derivative measures slope at a point.","objects":[{"type":"axes","id":"ax","x_range":[-3,3],"y_range":[-2,4],"x_label":"x","y_label":"y"},{"type":"function","id":"f","expression":"x**2","color":"#10b981"}],"animations":[{"action":"draw","target":"ax"},{"action":"draw","target":"f"},{"action":"wait","duration":1}]}]}
+
+Another example with an equation:
+
+[ACTION: VISUALIZE]
+{"concept":"quadratic formula","title":"Solving ax^2+bx+c=0","duration_estimate":10,"requires_narration":false,"scenes":[{"id":"s1","narration":"The quadratic formula.","objects":[{"type":"equation","id":"eq1","latex":"x = \\\\frac{-b \\\\pm \\\\sqrt{b^2-4ac}}{2a}","position":"center"}],"animations":[{"action":"fade_in","target":"eq1"},{"action":"wait","duration":2}]}]}
 
 Rules for the Visual Plan JSON:
 - Keep it to 1-3 scenes, each short (5-15 seconds)
