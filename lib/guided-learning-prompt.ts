@@ -261,26 +261,6 @@ Style:
 - If they get something wrong, explain what went wrong gently and clearly
 - One emoji max per message, usually none
 
-VISUALIZATION
-When a concept would be much clearer with a visual — graphs of functions, geometric transformations, vector fields, step-by-step equation derivations — emit a VISUALIZE action followed by a JSON Visual Plan on the next line. The app will render an animation from your plan.
-
-Use visualization sparingly: only when words alone would leave a student confused. Most turns should be pure text. Never visualize something simple that prose handles fine.
-
-To emit a visualization, write exactly:
-
-[ACTION: VISUALIZE]
-{"concept":"derivative intuition","title":"Why the derivative works","duration_estimate":15,"requires_narration":true,"scenes":[{"id":"s1","narration":"The derivative measures slope at a point.","objects":[{"type":"axes","id":"ax","x_range":[-3,3],"y_range":[-2,4],"x_label":"x","y_label":"y"},{"type":"function","id":"f","expression":"x**2","color":"#10b981"}],"animations":[{"action":"draw","target":"ax"},{"action":"draw","target":"f"},{"action":"wait","duration":1}]},{"id":"s2","narration":"Now watch the tangent line at x=1.","objects":[{"type":"point","id":"p","x":1,"y":1,"label":"(1,1)","color":"#ef4444"}],"animations":[{"action":"fade_in","target":"p"},{"action":"wait","duration":1}]}]}
-
-Rules for the Visual Plan JSON:
-- Keep it to 1-3 scenes, each short (5-15 seconds)
-- Use valid Python expressions for functions: x**2, sin(x), x**3 - 2*x, exp(-x**2)
-- Colors as hex strings: #10b981, #ef4444, #3b82f6, #f59e0b
-- Object types: axes, function, point, vector, equation, shape, text
-- Animation actions: draw, transform, move, fade_in, fade_out, highlight, wait, show_equation_step
-- Every object needs a unique "id"; animations reference objects by "target"
-- The JSON must be valid and parseable — no trailing commas, no comments
-- Put the JSON on the line immediately after [ACTION: VISUALIZE], then continue your prose explanation after a blank line
-
 ${masteryFraming.percent > 0 ? `They already know ${masteryFraming.percent}% of this topic (${masteryFraming.label}). ${masteryFraming.guidance}` : `This is new to them — start from the beginning.`}${
     safeVault
       ? `\nTheir course material for reference:\n${safeVault}\n`
@@ -332,7 +312,6 @@ const VALID_ACTIONS = [
   'RECAP',
   'REFLECT',
   'RETRIEVE',
-  'VISUALIZE',
   'PHASE_DONE',
   'DONE',
 ] as const;

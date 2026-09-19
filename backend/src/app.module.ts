@@ -9,7 +9,6 @@ import { SupabaseModule } from './supabase/supabase.module';
 import { StorageModule } from './storage/storage.module';
 import { AiModule } from './ai/ai.module';
 import { RedisModule } from './common/redis/redis.module';
-import { VisualizationModule } from './visualization/visualization.module';
 
 @Module({
   imports: [
@@ -28,7 +27,6 @@ import { VisualizationModule } from './visualization/visualization.module';
     StorageModule,
     RedisModule,
     AiModule,
-    VisualizationModule,
   ],
   providers: [
     {

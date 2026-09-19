@@ -42,6 +42,7 @@ const MAPPING = {
   'folder': 'folder',
   'questionmark.circle': 'help-outline',
   'checkmark.circle.fill': 'check-circle',
+  'function': 'functions',
 } as IconMapping;
 
 /**

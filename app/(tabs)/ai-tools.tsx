@@ -85,11 +85,13 @@ export default function StudyHubScreen() {
             <Text style={styles.toolLabel}>AI TUTOR</Text>
             <Text style={styles.toolHint}>Ask, revise, understand</Text>
           </TouchableOpacity>
-          {/* <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: 'mathgpt' } })} activeOpacity={0.8}>
+          {/* MathGPT — disabled until video mode is production-ready
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: 'mathgpt' } })} activeOpacity={0.8}>
             <Text style={styles.toolGlyph}>ƒ</Text>
             <Text style={styles.toolLabel}>MATHGPT</Text>
-            <Text style={styles.toolHint}>Step-by-step math solver</Text>
-          </TouchableOpacity> */}
+            <Text style={styles.toolHint}>Step-by-step math solver with video</Text>
+          </TouchableOpacity>
+          */}
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
             <Text style={styles.toolGlyph}>🎓</Text>
             <Text style={styles.toolLabel}>GUIDED LEARNING</Text>
