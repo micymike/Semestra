@@ -26,7 +26,7 @@ import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { StudySessionUI } from "@/components/ai/study-session";
 import { StudyTopic } from "@/lib/study-session";
 import { MathVisualization } from "@/components/ai/math-visualization";
-import { buildMathGPTPrompt, extractMathVisualPlan } from "@/lib/mathgpt-prompt";
+import { buildMathGPTPrompt, extractMathVisualPlan, createFallbackPlan } from "@/lib/mathgpt-prompt";
 import { simpleFreeAI } from "@/lib/simple-free-ai";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -805,19 +805,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
           const videos = await suggestVideos(userText);
 
-          if (visualPlan) {
-            try {
-              const vizRes = await fetch(`${BACKEND_URL}/study/visualizations`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ visualPlan }),
-              });
-              if (vizRes.ok) {
-                const vizData = await vizRes.json();
-                visualizationId = vizData.id;
-              }
-            } catch { /* visualization failed — not critical */ }
-          }
+          const planToUse = visualPlan || createFallbackPlan(userText);
+          try {
+            const vizRes = await fetch(`${BACKEND_URL}/study/visualizations`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ visualPlan: planToUse }),
+            });
+            if (vizRes.ok) {
+              const vizData = await vizRes.json();
+              visualizationId = vizData.id;
+            }
+          } catch { /* visualization failed — not critical */ }
 
           setMessages(prev => prev.map(m =>
             m.timestamp === tempTimestamp
