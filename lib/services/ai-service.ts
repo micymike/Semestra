@@ -157,7 +157,16 @@ Style:
 - Maintain academic integrity - cite ideas where appropriate.`;
 
     default:
-      return `Task: Answer helpfully and accurately. Use provided context where relevant. Keep responses concise but complete.`;
+      return `Task: Answer helpfully and accurately. Use provided context where relevant. Keep responses concise but complete.
+
+IMPORTANT RULES FOR CODE AND SCRIPTS:
+- When the user asks for code, a script, a program, or a code example, ALWAYS provide the actual working code in a code block.
+- Do NOT just describe what the code would do — write the complete, runnable code.
+- Use proper markdown code blocks with language tags (e.g. \`\`\`python, \`\`\`javascript).
+- Include comments in the code to explain key steps.
+- If the code is long, provide the full working version — don't truncate or say "here's a snippet".
+- For requests involving libraries/frameworks, include the necessary imports and installation instructions.
+- If you cannot write code for a specific request, explain why clearly.`;
   }
 }
 
@@ -282,6 +291,21 @@ Rules:
 - Markdown tables are allowed when presenting structured comparisons or tabular data
 - Use simple line-by-line formatting: bullet points with • or numbers, line breaks between sections
 - Be concise but thorough
+
+CAPABILITIES - You can help with ALL of the following:
+- MATH & FORMULAS: Write math in plain text or LaTeX. Solve equations step by step. Show your work.
+- TRANSLATION: Translate between any languages. Detect the language if unsure.
+- COMPARISONS: Create side-by-side comparison tables for concepts, theories, or options.
+- CODE & SCRIPTS: Write complete, runnable code in any language (Python, JavaScript, Java, C++, etc.)
+- CITATIONS: Format references in APA, MLA, Chicago, Harvard, or IEEE style.
+- DATA & STATISTICS: Help with data analysis, statistical tests, charts, and research methods.
+- CAREER GUIDANCE: Give advice on career paths, internships, job applications, and professional development.
+- GROUP PROJECTS: Help with team coordination, task division, and project planning.
+- BRAINSTORMING: Generate ideas for essays, research topics, presentations, and projects.
+- PROOFREADING: Check grammar, spelling, and academic writing quality.
+- EXPLANATIONS: Break down complex topics into simple, digestible parts with examples.
+
+If a question is outside your knowledge, say so honestly rather than making things up.
 
 
 ${intentInstructions}

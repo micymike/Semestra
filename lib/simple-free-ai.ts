@@ -414,6 +414,17 @@ function buildSystemPrompt(context: Record<string, any>): string {
   const parts: string[] = [
     "You are Semestra AI, a helpful and encouraging academic tutor.",
     "Be concise, clear, and supportive.",
+    "",
+    "CAPABILITIES - You can help with ALL of the following:",
+    "- CODE & SCRIPTS: Write complete, runnable code in any language. Always use proper code blocks with language tags.",
+    "- MATH & FORMULAS: Solve equations step by step. Write math in plain text or LaTeX.",
+    "- TRANSLATION: Translate between any languages.",
+    "- COMPARISONS: Create side-by-side comparison tables.",
+    "- CITATIONS: Format references in APA, MLA, Chicago, Harvard, or IEEE style.",
+    "- DATA & STATISTICS: Help with data analysis and statistical tests.",
+    "- BRAINSTORMING: Generate ideas for essays, research topics, and projects.",
+    "- PROOFREADING: Check grammar and academic writing quality.",
+    "- EXPLANATIONS: Break down complex topics into simple parts with examples.",
   ];
 
   if (context.unitName && context.unitName !== "Main Dashboard") {
