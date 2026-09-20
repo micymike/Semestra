@@ -163,7 +163,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const unitName = (params.unitName as string) || props.unitName;
   const unitId = (params.unitId as string) || props.unitId;
 
-  const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -662,8 +661,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const context = {
           currentUnit: unitId || "main_dashboard",
-          unitName: unitName || selectedCourse?.name || "Main Dashboard",
-          courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
+          unitName: unitName || tutorContext.academicContext?.courseName || "Main Dashboard",
+          courseName: tutorContext.academicContext?.courseName,
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
           vaultContext: tutorContext.vaultContext,
@@ -748,8 +747,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const context = {
           currentUnit: unitId || "main_dashboard",
-          unitName: unitName || selectedCourse?.name || "Main Dashboard",
-          courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
+          unitName: unitName || tutorContext.academicContext?.courseName || "Main Dashboard",
+          courseName: tutorContext.academicContext?.courseName,
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
           vaultContext: tutorContext.vaultContext,
@@ -778,7 +777,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
-      setMessages(prev => [...prev, { role: "ai", content: "Sorry, I encountered an error. Please try again.", timestamp: new Date() }]);
+      const errorMsg = "Sorry, I encountered an error. Please try again.";
+      setMessages(prev => {
+        // If the last message is an empty placeholder from essay streaming, replace it
+        if (prev.length > 0 && prev[prev.length - 1].role === 'ai' && prev[prev.length - 1].content === '') {
+          const updated = [...prev];
+          updated[updated.length - 1] = { ...updated[updated.length - 1], content: errorMsg };
+          return updated;
+        }
+        return [...prev, { role: "ai", content: errorMsg, timestamp: new Date() }];
+      });
     } finally {
       setIsLoading(false);
       setIsEssayStreaming(false);

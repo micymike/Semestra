@@ -455,11 +455,12 @@ function detectIntent(content: string): IntentType {
   if (/\b(deadline|due|submit|submission|hand.?in|turn.?in)\b/.test(q)) return "deadline";
   if (/\b(summaris|summariz|key points|overview|recap|notes)\b/.test(q)) return "summarise";
   if (/\b(explain|what is|define|meaning|concept|how does|why does)\b/.test(q)) return "explain";
-  if (/\b(stressed|overwhelm|anxious|worried|help me|struggling)\b/.test(q)) return "encouragement";
+  if (/\b(stressed|overwhelm|anxious|worried|struggling|panic|scared)\b/.test(q)) return "encouragement";
   if (/\b(quiz|test me|question|practice|flashcard|exam question)\b/.test(q)) return "quiz";
   if (/\b(study plan|schedule|revision plan|timetable)\b/.test(q)) return "study_plan";
-  if (/\b(missed|catch up|behind|latest|recent|updates?)\b/.test(q)) return "missed_content";
+  if (/\b(missed class|what did i miss|catch up|absent|behind)\b/.test(q)) return "missed_content";
   if (/\b(exam tip|strategy|how to pass|score high|ace)\b/.test(q)) return "exam_tips";
   if (/@\w/.test(q) || /\b(vault|my notes|my file|search)\b/.test(q)) return "vault_search";
+  if (/\b(essay|write an essay|write me|composition|academic writing|long form|thesis)\b/.test(q)) return "essay";
   return "general";
 }

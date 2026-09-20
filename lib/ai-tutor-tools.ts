@@ -1,4 +1,5 @@
 import { supabase } from './supabase-client';
+import { simpleFreeAI } from './simple-free-ai';
 
 export interface ToolExecution {
   id: string;
@@ -93,46 +94,38 @@ export class AITutorTools {
     const startTime = Date.now();
     
     try {
-      // Multi-step reasoning process
-      const thinkingSteps = [
-        '🔍 Analyzing request and identifying key components...',
-        '📊 Breaking down problem into manageable steps...',
-        '🧮 Processing each step with logical reasoning...',
-        '🔗 Connecting concepts and identifying patterns...',
-        '✨ Synthesizing comprehensive solution...'
+      const cleanPrompt = prompt.replace(/^\/thinking\s*/i, '').trim();
+      const systemPrompt = `You are a deep analysis tutor. The student wants a thorough, step-by-step analysis of their question.
+
+Break down the problem systematically:
+1. Identify key components and assumptions
+2. Analyze each part step by step with reasoning
+3. Connect concepts and identify patterns
+4. Provide a comprehensive solution with verification
+5. Highlight key insights and takeaways
+
+Be thorough and show your reasoning clearly. Use structured formatting with numbered steps.`;
+
+      const messages = [
+        { role: 'system', content: systemPrompt },
+        ...(context?.conversationHistory || []),
+        { role: 'user', content: cleanPrompt },
       ];
 
-      let result = '🧠 **Deep Analysis Mode**\n\n';
-      
-      // Show thinking process
-      thinkingSteps.forEach((step, index) => {
-        result += `**Step ${index + 1}:** ${step}\n`;
+      const response = await simpleFreeAI.chatCompletion(messages, 'general', {
+        temperature: 0.4,
+        maxTokens: 4000,
       });
 
-      result += '\n---\n\n';
-      result += '**🎯 Analysis:**\n\n';
-      
-      // Perform actual deep analysis based on prompt type
-      if (this.isMathProblem(prompt)) {
-        result += await this.solveMathProblem(prompt);
-      } else if (this.isConceptExplanation(prompt)) {
-        result += await this.explainConcept(prompt);
-      } else if (this.isCaseStudy(prompt)) {
-        result += await this.analyzeCase(prompt);
-      } else {
-        result += await this.generalAnalysis(prompt);
-      }
-
-      result += '\n\n---\n\n';
-      result += '**💡 Key Insights:**\n\n';
-      result += await this.generateInsights(prompt);
+      const result = response?.choices?.[0]?.message?.content || 'I could not generate an analysis for that question.';
 
       const duration = Date.now() - startTime;
       this.logExecution('/thinking', prompt, result, duration);
       
       return result;
     } catch (error) {
-      return '❌ Error in thinking mode: ' + error.message;
+      const msg = error instanceof Error ? error.message : String(error);
+      return '❌ Error in thinking mode: ' + msg;
     }
   }
 
@@ -140,30 +133,37 @@ export class AITutorTools {
     const startTime = Date.now();
     
     try {
-      // Detect domain and select appropriate agent
-      const domain = this.detectDomain(prompt);
+      const cleanPrompt = prompt.replace(/^\/agents\s*/i, '').trim();
+      const domain = this.detectDomain(cleanPrompt);
       const agent = this.selectAgent(domain);
       
-      let result = `🤖 **${agent.name} Agent Activated**\n\n`;
-      result += `**Domain:** ${domain}\n`;
-      result += `**Specialization:** ${agent.specialization}\n\n`;
-      result += '---\n\n';
+      const systemPrompt = `You are ${agent.name}, a specialized ${agent.specialization} expert. Generate a professional, structured report on the student's topic.
 
-      // Generate structured professional report
-      result += await this.generateProfessionalReport(prompt, agent);
+Structure your response with these sections:
+${agent.sections.map((s, i) => `${i + 1}. ${s}`).join('\n')}
 
-      result += '\n\n---\n\n';
-      result += '📋 **Report Sections:**\n\n';
-      agent.sections.forEach((section, index) => {
-        result += `${index + 1}. ${section}\n`;
+Be thorough, professional, and provide actionable insights. Use clear headings and structured formatting.`;
+
+      const messages = [
+        { role: 'system', content: systemPrompt },
+        ...(context?.conversationHistory || []),
+        { role: 'user', content: cleanPrompt },
+      ];
+
+      const response = await simpleFreeAI.chatCompletion(messages, 'general', {
+        temperature: 0.5,
+        maxTokens: 5000,
       });
+
+      const result = response?.choices?.[0]?.message?.content || 'I could not generate a report for that topic.';
 
       const duration = Date.now() - startTime;
       this.logExecution('/agents', prompt, result, duration);
       
       return result;
     } catch (error) {
-      return '❌ Error in agents mode: ' + error.message;
+      const msg = error instanceof Error ? error.message : String(error);
+      return '❌ Error in agents mode: ' + msg;
     }
   }
 
@@ -171,33 +171,31 @@ export class AITutorTools {
     const startTime = Date.now();
     
     try {
-      // Natural, empathetic conversation
-      let result = '👤 **Human Conversation Mode**\n\n';
-      
-      // Analyze emotional context
-      const emotionalTone = this.analyzeEmotionalContext(prompt);
-      result += `**Tone:** ${emotionalTone}\n\n`;
-      
-      // Generate human-like response
-      if (this.isGreeting(prompt)) {
-        result += this.generateGreeting();
-      } else if (this.isQuestion(prompt)) {
-        result += await this.generateHelpfulResponse(prompt);
-      } else if (this.isEmotional(prompt)) {
-        result += this.generateEmpatheticResponse(prompt);
-      } else {
-        result += await this.generateNaturalResponse(prompt);
-      }
+      const cleanPrompt = prompt.replace(/^\/human\s*/i, '').trim();
+      const systemPrompt = `You are a warm, empathetic friend and study buddy. Talk naturally like a real person — not robotic, not overly formal. 
 
-      result += '\n\n---\n\n';
-      result += '💬 **Conversation Style:** Natural, empathetic, context-aware';
+Respond to whatever the student says with genuine empathy and helpfulness. Be conversational, use casual language, and sound like someone who genuinely cares. If they're stressed, be supportive. If they have a question, answer it warmly. Just be human.`;
+
+      const messages = [
+        { role: 'system', content: systemPrompt },
+        ...(context?.conversationHistory || []),
+        { role: 'user', content: cleanPrompt },
+      ];
+
+      const response = await simpleFreeAI.chatCompletion(messages, 'general', {
+        temperature: 0.8,
+        maxTokens: 2000,
+      });
+
+      const result = response?.choices?.[0]?.message?.content || 'Hey! I\'m here to help. What\'s on your mind?';
 
       const duration = Date.now() - startTime;
       this.logExecution('/human', prompt, result, duration);
       
       return result;
     } catch (error) {
-      return '❌ Error in human mode: ' + error.message;
+      const msg = error instanceof Error ? error.message : String(error);
+      return '❌ Error in human mode: ' + msg;
     }
   }
 

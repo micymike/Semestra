@@ -26,7 +26,7 @@ function classifyIntent(query: string): QueryIntent {
   )
     return "deadline";
   if (
-    /\b(summaris|summariz|tldr|too long|key points|overview|brief|recap|notes)\b/.test(
+    /\b(summaris|summariz|tldr|too long|key points|overview|brief|recap)\b/.test(
       q,
     )
   )
@@ -38,29 +38,29 @@ function classifyIntent(query: string): QueryIntent {
   )
     return "explain";
   if (
-    /\b(stressed|overwhelm|anxious|worried|can't|cannot|help me|struggling|fail|scared|nervous|panic)\b/.test(
+    /\b(stressed|overwhelm|anxious|worried|can't cope|struggling to cope|fail.*exam|scared|nervous|panic)\b/.test(
       q,
     )
   )
     return "encouragement";
   if (
-    /\b(quiz|test me|question|practice|flashcard|drill|exam question)\b/.test(q)
+    /\b(quiz|test me|practice|flashcard|drill|exam question)\b/.test(q)
   )
     return "quiz";
   if (
-    /\b(study plan|schedule|how to study|prepare|revision plan|timetable|week plan)\b/.test(
+    /\b(study plan|schedule|how to study|revision plan|timetable|week plan)\b/.test(
       q,
     )
   )
     return "study_plan";
   if (
-    /\b(missed|what did i miss|catch up|absent|behind|last lecture|last class|latest|recent|recently|new|posted|updates?)\b/.test(
+    /\b(missed class|what did i miss|catch up|absent|behind|last lecture|last class)\b/.test(
       q,
     )
   )
     return "missed_content";
   if (
-    /\b(exam tip|trick|strategy|how to pass|score high|ace|prepare for exam|revision)\b/.test(
+    /\b(exam tip|trick|how to pass|score high|ace|prepare for exam)\b/.test(
       q,
     )
   )
@@ -68,7 +68,7 @@ function classifyIntent(query: string): QueryIntent {
   if (/@\w/.test(q) || /\b(vault|my notes|my file|find in|search)\b/.test(q))
     return "vault_search";
   if (
-    /\b(essay|write an essay|write me|composition|paper|academic writing|long form|dissertation|thesis)\b/.test(
+    /\b(essay|write an essay|write me|composition|academic writing|long form|dissertation|thesis)\b/.test(
       q,
     )
   )
@@ -179,9 +179,9 @@ function estimateTokens(text: string): number {
 function trimContext(context: any): any {
   const trimmed = { ...context };
 
-  // Keep only last 4 messages of history
-  if (trimmed.conversationHistory && trimmed.conversationHistory.length > 4) {
-    trimmed.conversationHistory = trimmed.conversationHistory.slice(-4);
+  // Keep only last 6 messages of history for balance between context and tokens
+  if (trimmed.conversationHistory && trimmed.conversationHistory.length > 6) {
+    trimmed.conversationHistory = trimmed.conversationHistory.slice(-6);
   }
 
   // Truncate vault context if too long

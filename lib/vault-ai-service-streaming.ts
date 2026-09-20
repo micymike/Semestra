@@ -289,9 +289,9 @@ function clampContext(text: string): string {
   return `${text.slice(0, MAX_CONTEXT_CHARS)}\n\n[Document truncated at ${MAX_CONTEXT_CHARS} characters.]`;
 }
 
-// Rebuild at most once per file per session, so repeatedly opening the same note
-// never triggers repeated downloads/extractions.
-const rebuiltFiles = new Set<string>();
+// Rebuild tracking: allow retries after 5 minutes in case of transient failures
+const rebuiltFiles = new Map<string, number>(); // fileId -> timestamp of last attempt
+const REBUILD_COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes
 
 /**
  * Rebuild a document's text through the backend, which downloads the file,
@@ -306,8 +306,9 @@ async function rebuildDocumentText(file: {
   fileType?: string;
   unitId?: string;
 }): Promise<string> {
-  if (rebuiltFiles.has(file.id)) return "";
-  rebuiltFiles.add(file.id);
+  const lastAttempt = rebuiltFiles.get(file.id);
+  if (lastAttempt && (Date.now() - lastAttempt) < REBUILD_COOLDOWN_MS) return "";
+  rebuiltFiles.set(file.id, Date.now());
 
   if (!file.fileUrl) {
     console.warn("[VaultAI] Cannot rebuild text for", file.id, "- no file URL on record");
