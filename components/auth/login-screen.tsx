@@ -408,14 +408,14 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
                   By continuing you agree to Semestra's{' '}
                 </Text>
                 <TouchableOpacity 
-                  onPress={() => Linking.openURL('https://semestra.onrender.com/terms')}
+                  onPress={() => Linking.openURL('https://semestra.co.ke/terms')}
                   activeOpacity={0.7}
                 >
                   <Text style={s.footnoteLink}>Terms of Service</Text>
                 </TouchableOpacity>
                 <Text style={s.footnote}> and </Text>
                 <TouchableOpacity 
-                  onPress={() => Linking.openURL('https://semestra.onrender.com/privacy')}
+                  onPress={() => Linking.openURL('https://semestra.co.ke/privacy')}
                   activeOpacity={0.7}
                 >
                   <Text style={s.footnoteLink}>Privacy Policy</Text>
