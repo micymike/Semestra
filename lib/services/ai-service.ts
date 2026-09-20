@@ -385,19 +385,55 @@ export async function queryAI(query: string, context: any, imageData?: string): 
   };
 
   try {
-    // Use the new visionQueryAI function that supports vision
-    const response = await visionQueryAI(
-      query,
-      safeContext,
-      imageData
-    );
+    // Build the messages array with the rich system prompt
+    const messages: any[] = [
+      { role: "system", content: systemPrompt },
+      ...(safeContext.conversationHistory || []).map((m: any) => ({
+        role: m.role === "user" ? "user" : "assistant",
+        content: m.content,
+      })),
+    ];
 
-    if (!response) {
+    // Add user message with image if provided
+    if (imageData) {
+      messages.push({
+        role: "user",
+        content: [
+          { type: "text", text: query },
+          { type: "image_url", image_url: { url: imageData } }
+        ]
+      });
+    } else {
+      messages.push({ role: "user", content: query });
+    }
+
+    // Use simpleFreeAI directly with our rich prompt
+    const intent = classifyIntent(query);
+    let response;
+    if (imageData) {
+      // Extract MIME type from data URL if available
+      const mimeMatch = imageData.match(/^data:([^;]+);/);
+      const mimeType = mimeMatch ? mimeMatch[1] : "image/jpeg";
+      response = await simpleFreeAI.visionCompletion(query, imageData, mimeType, systemPrompt, {
+        maxTokens: maxTokensMap[intent],
+        temperature: temperatureMap[intent],
+      });
+    } else {
+      response = await simpleFreeAI.chatCompletion(
+        messages,
+        intent,
+        { maxTokens: maxTokensMap[intent], temperature: temperatureMap[intent] },
+      );
+    }
+
+    const text = response?.choices?.[0]?.message?.content?.trim() ?? "";
+
+    if (!text) {
       console.warn("[AI Service] Empty response from model");
       return "I received an empty response 🤔. Could you try rephrasing your question? Sometimes a slightly different wording helps me give a better answer!";
     }
 
-    return stripMarkdown(response.trim());
+    return text;
   } catch (error) {
     console.error("[AI Service] queryAI error:", error);
 

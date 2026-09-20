@@ -321,7 +321,7 @@ export class SimpleFreeAI {
       xhr.setRequestHeader("Authorization", token);
       xhr.setRequestHeader("Content-Type", "application/json");
       xhr.setRequestHeader("Accept", "text/event-stream");
-      xhr.timeout = 180000; // 3 min for long essays
+      xhr.timeout = 600000; // 10 min for long essays
 
       xhr.onprogress = () => {
         const raw = xhr.responseText || "";
