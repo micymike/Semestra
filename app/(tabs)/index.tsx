@@ -998,6 +998,10 @@ export default function HomeScreen() {
   const [guestAIChatPdfUrl, setGuestAIChatPdfUrl] = useState<string>('');
   const [guestAIChatPdfTitle, setGuestAIChatPdfTitle] = useState<string>('');
   const [showGuestAIChat, setShowGuestAIChat] = useState(false);
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerFileId, setViewerFileId] = useState<string>('');
+  const [viewerPdfUrl, setViewerPdfUrl] = useState<string>('');
+  const [viewerPdfTitle, setViewerPdfTitle] = useState<string>('');
   const [guestSearchQuery, setGuestSearchQuery] = useState('');
   const [guestLikedIds, setGuestLikedIds] = useState<Set<string>>(new Set());
   const [selectedGuestNote, setSelectedGuestNote] = useState<any | null>(null);
@@ -1929,6 +1933,20 @@ Separate each question with a blank line.`;
                         onPress={() => {
                           setShowGuestNoteDetail(false);
                           setSelectedGuestNote(null);
+                          setViewerFileId(selectedGuestNote.id);
+                          setViewerPdfUrl(selectedGuestNote.downloadUrl);
+                          setViewerPdfTitle(selectedGuestNote.title);
+                          setViewerVisible(true);
+                        }}
+                      >
+                        <Text style={{ fontSize: 14 }}>📄</Text>
+                        <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Open Notes</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
+                        onPress={() => {
+                          setShowGuestNoteDetail(false);
+                          setSelectedGuestNote(null);
                           setGuestAIChatFileId(selectedGuestNote.id);
                           setGuestAIChatPdfUrl(selectedGuestNote.downloadUrl);
                           setGuestAIChatPdfTitle(selectedGuestNote.title);
@@ -2071,6 +2089,15 @@ Separate each question with a blank line.`;
         pdfUrl={guestAIChatPdfUrl}
         pdfTitle={guestAIChatPdfTitle}
       />
+      <VaultAIChatModal
+        visible={viewerVisible}
+        onClose={() => setViewerVisible(false)}
+        fileId={viewerFileId}
+        pdfUrl={viewerPdfUrl}
+        pdfTitle={viewerPdfTitle}
+        viewerOnly
+      />
+
       <FloatingHelpButton />
     </SafeAreaView>
   );

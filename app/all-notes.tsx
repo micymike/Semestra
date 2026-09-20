@@ -58,6 +58,10 @@ export default function AllNotesScreen() {
   const [aiChatFileId, setAiChatFileId] = useState('');
   const [aiChatPdfUrl, setAiChatPdfUrl] = useState('');
   const [aiChatPdfTitle, setAiChatPdfTitle] = useState('');
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerFileId, setViewerFileId] = useState('');
+  const [viewerPdfUrl, setViewerPdfUrl] = useState('');
+  const [viewerPdfTitle, setViewerPdfTitle] = useState('');
   const loadingRef = useRef(false);
 
   useEffect(() => {
@@ -358,6 +362,16 @@ export default function AllNotesScreen() {
                         <Text style={{ fontSize: 16 }}>✍️</Text>
                         <Text style={styles.detailActionText}>Quiz</Text>
                       </TouchableOpacity>
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => {
+                        setShowDetail(false);
+                        setViewerFileId(selectedNote.id);
+                        setViewerPdfUrl(selectedNote.downloadUrl);
+                        setViewerPdfTitle(selectedNote.title);
+                        setViewerVisible(true);
+                      }}>
+                        <Text style={{ fontSize: 16 }}>📄</Text>
+                        <Text style={styles.detailActionText}>Open Notes</Text>
+                      </TouchableOpacity>
                     </View>
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => {
@@ -459,6 +473,14 @@ export default function AllNotesScreen() {
         fileId={aiChatFileId}
         pdfUrl={aiChatPdfUrl}
         pdfTitle={aiChatPdfTitle}
+      />
+      <VaultAIChatModal
+        visible={viewerVisible}
+        onClose={() => setViewerVisible(false)}
+        fileId={viewerFileId}
+        pdfUrl={viewerPdfUrl}
+        pdfTitle={viewerPdfTitle}
+        viewerOnly
       />
     </View>
   );

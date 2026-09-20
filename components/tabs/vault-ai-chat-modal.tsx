@@ -41,6 +41,7 @@ interface VaultAIChatModalProps {
   fileId?: string;
   pdfUrl?: string;
   pdfTitle?: string;
+  viewerOnly?: boolean;
   resources?: Array<{
     id: string;
     title: string;
@@ -424,6 +425,7 @@ export function VaultAIChatModal({
   fileId,
   pdfUrl,
   pdfTitle,
+  viewerOnly = false,
   resources = [],
 }: VaultAIChatModalProps) {
   const { user } = useAuth();
@@ -440,7 +442,7 @@ export function VaultAIChatModal({
   // regardless of whether extraction succeeded.
   const [contextReady, setContextReady] = useState(false);
   const [extracting, setExtracting] = useState(false);
-  const [chatVisible, setChatVisible] = useState(true);
+  const [chatVisible, setChatVisible] = useState(!viewerOnly);
   const [pendingImage, setPendingImage] = useState<string | null>(null);
   const inputRef = useRef<TextInput>(null);
 
@@ -448,12 +450,18 @@ export function VaultAIChatModal({
     if (!visible) return;
 
     // Reset when modal re-opens
-    setChatVisible(true);
+    setChatVisible(!viewerOnly);
     setContextReady(false);
     setDocumentContext(null);
     setMessages([]);
     setInput("");
     setPendingImage(null);
+
+    // In viewer-only mode, skip AI document extraction
+    if (viewerOnly) {
+      setContextReady(true);
+      return;
+    }
 
     if (!fileId || !pdfTitle) {
       // No file to extract — allow chatting in generic mode
@@ -615,20 +623,22 @@ export function VaultAIChatModal({
             </TouchableOpacity>
             <View style={styles.headerCenter}>
               <Text style={styles.headerTitle} numberOfLines={1}>
-                {pdfTitle || "Vault AI Assistant"}
+                {pdfTitle || (viewerOnly ? "Document Viewer" : "Vault AI Assistant")}
               </Text>
               <Text style={styles.headerSubtitle}>
-                Chat with AI about your document
+                {viewerOnly ? "Document Preview" : "Chat with AI about your document"}
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={() => {
-                setMessages([]);
-                setInput("");
-              }}
-            >
-              <IconSymbol name="trash" size={18} color="#374151" />
-            </TouchableOpacity>
+            {!viewerOnly && (
+              <TouchableOpacity
+                onPress={() => {
+                  setMessages([]);
+                  setInput("");
+                }}
+              >
+                <IconSymbol name="trash" size={18} color="#374151" />
+              </TouchableOpacity>
+            )}
           </View>
 
           {/* Extraction status banner */}
@@ -852,7 +862,7 @@ export function VaultAIChatModal({
             </View>
             )}
 
-            {!chatVisible && (
+            {!chatVisible && !viewerOnly && (
               <TouchableOpacity
                 style={styles.floatingChatBtn}
                 onPress={() => setChatVisible(true)}
