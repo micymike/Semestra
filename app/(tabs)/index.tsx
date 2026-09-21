@@ -14,6 +14,7 @@ import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
+import { FeatureAnnouncementBanner } from '@/components/ui/feature-announcement-banner';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { extractDocumentContext, queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import { getMemoryContext } from '@/lib/ai-memory-import';
@@ -1507,6 +1508,11 @@ Separate each question with a blank line.`;
             </Text>
             <View style={styles.greetingLine} />
             <Text style={styles.subtitle}>Your academic journey continues</Text>
+          </FadeInView>
+
+          {/* Feature Announcement Banner */}
+          <FadeInView delay={60}>
+            <FeatureAnnouncementBanner />
           </FadeInView>
 
           {/* Course Card */}

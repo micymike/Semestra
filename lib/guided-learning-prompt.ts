@@ -184,6 +184,11 @@ export interface BuildPromptOptions {
   /** Curriculum / unit description. Treated as untrusted data. */
   unitContext?: string;
   /**
+   * A note or document the student uploaded for you to follow as reference
+   * while teaching. Treated as untrusted data and capped before interpolation.
+   */
+  referenceMaterial?: string;
+  /**
    * Set by the app when the student explicitly requests a hint, from a
    * per-problem counter the frontend owns. Omit (or 0) for no hint.
    */
@@ -197,11 +202,12 @@ export function buildGuidedLearningPrompt(
   options: BuildPromptOptions = {},
 ): string {
   const { phase, topicName, unitCode, unitName, mastery } = session;
-  const { vaultContext, unitContext, requestedHintLevel, studentName } = options;
+  const { vaultContext, unitContext, referenceMaterial, requestedHintLevel, studentName } = options;
 
   const masteryFraming = frameMastery(mastery.mastery);
   const safeVault = sanitizeContext(vaultContext);
   const safeUnit = sanitizeContext(unitContext);
+  const safeRef = sanitizeContext(referenceMaterial);
 
   const hintLevel =
     requestedHintLevel && requestedHintLevel >= 1
@@ -268,6 +274,10 @@ ${masteryFraming.percent > 0 ? `They already know ${masteryFraming.percent}% of 
   }${
     safeUnit
       ? `\nUnit context:\n${safeUnit}\n`
+      : ''
+  }${
+    safeRef
+      ? `\nThe student uploaded this note/document. Use it as your primary reference while teaching — follow its structure, examples, and terminology. If it contains problems, work through them. If it has gaps, fill them in:\n${safeRef}\n`
       : ''
   }
 Student's message: `;

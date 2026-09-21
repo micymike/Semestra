@@ -61,7 +61,7 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
       ]
     );
   };
-
+// to be fixed 
   const handleShareCode = async (code: string) => {
     const message = `Become a Class Representative on Semestra!\n\nInvite Code: ${code}\n\nDownload Semestra and use this code to join automatically as a class representative.`;
     

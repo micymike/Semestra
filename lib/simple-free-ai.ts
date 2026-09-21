@@ -13,6 +13,8 @@ type IntentType =
   | "vault_search"
   | "vision"
   | "essay"
+  | "guided_learning"
+  | "deep_thinking"
   | "general";
 
 type CompletionOptions = {

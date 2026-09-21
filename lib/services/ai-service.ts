@@ -3,7 +3,7 @@ import { stripMarkdown } from "../markdown-stripper";
 import { IntentType, simpleFreeAI, EssayOptions, EssayChunk, queryAI as visionQueryAI } from "../simple-free-ai";
 
 // ─── Intent classifier ────────────────────────────────────────────────────────
-type QueryIntent =
+export type QueryIntent =
   | "deadline"
   | "summarise"
   | "explain"
@@ -14,6 +14,8 @@ type QueryIntent =
   | "exam_tips"
   | "vault_search"
   | "essay"
+  | "guided_learning"
+  | "deep_thinking"
   | "general";
 
 function classifyIntent(query: string): QueryIntent {
@@ -75,6 +77,90 @@ function classifyIntent(query: string): QueryIntent {
     return "essay";
 
   return "general";
+}
+
+// ─── LLM-based intent classifier ──────────────────────────────────────────────
+/**
+ * Uses the LLM as the brain to determine intent instead of regex.
+ * Sends a short, low-token prompt and parses the single-word response.
+ * Falls back to regex-based classifyIntent on any error.
+ */
+export async function classifyIntentWithLLM(
+  query: string,
+  conversationHistory?: Array<{ role: string; content: string }>,
+): Promise<QueryIntent> {
+  try {
+    const classificationPrompt = `You are an intent classifier for a university AI tutor app. Classify the student's message into exactly ONE of these intents:
+
+- guided_learning: student wants to be TAUGHT, learn, study, or be tutored on a topic (e.g. "teach me X", "help me learn", "I want to study", "guide me through", "can you tutor me on")
+- essay: student wants an ESSAY or long-form written piece (e.g. "write an essay", "write me a paper", "composition", "dissertation")
+- deep_thinking: student wants deep step-by-step ANALYSIS or reasoning (e.g. "analyze", "break this down", "step by step", "reason through")
+- deadline: student asks about deadlines, due dates, or submissions
+- summarise: student wants a summary or key points
+- explain: student wants a concept explained
+- encouragement: student is stressed, anxious, or needs motivation
+- quiz: student wants practice questions, a quiz, or flashcards
+- study_plan: student wants a study schedule or revision plan
+- missed_content: student missed class and wants to catch up
+- exam_tips: student wants exam strategies or tips
+- vault_search: student wants to search their notes or uploaded files
+- general: general question or conversation
+
+Rules:
+- If the student wants to LEARN or BE TAUGHT, choose guided_learning (not explain).
+- If the student wants something WRITTEN for them, choose essay.
+- Respond with ONLY the intent name, nothing else — no punctuation, no explanation.
+
+Student message: "${query.replace(/"/g, '\\"').slice(0, 500)}"`;
+
+    const messages: Array<{ role: string; content: any }> = [
+      { role: "system", content: classificationPrompt },
+      { role: "user", content: query.slice(0, 500) },
+    ];
+
+    const response = await simpleFreeAI.chatCompletion(messages, "general", {
+      temperature: 0,
+      maxTokens: 20,
+    });
+
+    const raw = response?.choices?.[0]?.message?.content?.trim().toLowerCase() || "";
+    const validIntents: QueryIntent[] = [
+      "deadline", "summarise", "explain", "encouragement", "quiz",
+      "study_plan", "missed_content", "exam_tips", "vault_search",
+      "essay", "guided_learning", "deep_thinking", "general",
+    ];
+
+    const matched = validIntents.find((intent) => raw.includes(intent));
+    if (matched) {
+      console.log(`[AI Service] LLM intent: ${matched} (raw: "${raw}")`);
+      return matched;
+    }
+
+    console.warn(`[AI Service] LLM intent unparseable: "${raw}", falling back to regex`);
+    return classifyIntent(query);
+  } catch (error) {
+    console.warn("[AI Service] LLM intent classification failed, using regex:", error);
+    return classifyIntent(query);
+  }
+}
+
+// ─── Intent → AI Mode routing ──────────────────────────────────────────────────
+/**
+ * Maps an intent to an AI tutor mode. Only returns a non-null value
+ * when the intent warrants switching modes; otherwise returns null
+ * to signal "stay in the current mode".
+ */
+export function intentToAIMode(intent: QueryIntent): string | null {
+  switch (intent) {
+    case "guided_learning":
+      return "guided";
+    case "essay":
+      return "essay";
+    case "deep_thinking":
+      return "thinking";
+    default:
+      return null;
+  }
 }
 
 // ─── Extract @ tagged notes from query ────────────────────────────────────────
@@ -368,6 +454,8 @@ export async function queryAI(query: string, context: any, imageData?: string): 
     exam_tips: 0.5,
     vault_search: 0.2,
     essay: 0.65,
+    guided_learning: 0.7,
+    deep_thinking: 0.4,
     general: 0.6,
   };
   const maxTokensMap: Record<QueryIntent, number> = {
@@ -381,6 +469,8 @@ export async function queryAI(query: string, context: any, imageData?: string): 
     exam_tips: 2500,
     vault_search: 2500,
     essay: 16000,
+    guided_learning: 4000,
+    deep_thinking: 4000,
     general: 2500,
   };
 
