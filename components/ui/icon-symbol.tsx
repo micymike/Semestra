@@ -50,6 +50,7 @@ const MAPPING = {
   'thumb.down': 'thumb-down-off-alt',
   'thumb.down.fill': 'thumb-down',
   'arrow.clockwise': 'refresh',
+  'gearshape': 'settings',
 } as unknown as IconMapping;
 
 /**

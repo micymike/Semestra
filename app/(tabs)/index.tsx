@@ -16,6 +16,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { extractDocumentContext, queryVaultAI } from '@/lib/vault-ai-service-streaming';
+import { getMemoryContext } from '@/lib/ai-memory-import';
 import { MarkdownText } from '@/components/markdown-text';
 import { renderLatex } from '@/lib/latex-renderer';
 
@@ -1415,7 +1416,11 @@ D) [option]
 Correct: [letter A/B/C/D]
 
 Separate each question with a blank line.`;
-      const response = await queryVaultAI(prompt, ctx, [], selectedGuestNote.id);
+      const memCtxHome = await getMemoryContext();
+      const response = await queryVaultAI(prompt, ctx, [], selectedGuestNote.id, {
+        persona: memCtxHome.persona,
+        memory: memCtxHome.memory,
+      });
       if (mode === 'flashcards') {
         const qaRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*(?:A|Answer)\s*\d*\s*:\s*([\s\S]*?)(?=\s*(?:-{2,}\s*)?(?:Q|Question)\s*\d*\s*:|$)/gi;
         const cards = Array.from(response.matchAll(qaRegex))

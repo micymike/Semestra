@@ -24,6 +24,7 @@ export function IconSymbol({
     'thumb.down': 'hand.thumbsdown',
     'thumb.down.fill': 'hand.thumbsdown.fill',
     'arrow.clockwise': 'arrow.clockwise',
+    'gearshape': 'gearshape',
   };
 
   const sfName = (SF_MAP[name] ?? name) as SymbolViewProps['name'];

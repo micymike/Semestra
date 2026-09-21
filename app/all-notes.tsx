@@ -14,6 +14,7 @@ import {
 import { useRouter } from 'expo-router';
 import { supabase } from '@/lib/supabase-client';
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
+import { getMemoryContext } from '@/lib/ai-memory-import';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
@@ -194,7 +195,11 @@ export default function AllNotesScreen() {
         ? `Generate 5 flashcards from this note. Format each flashcard as:\nQ: [question]\nA: [answer]\n\nSeparate each flashcard with a blank line. Keep questions clear and answers concise.`
         : `Generate 5 multiple-choice quiz questions from this note. Format each as:\nQ: [question]\nA) [option]\nB) [option]\nC) [option]\nD) [option]\nCorrect: [letter A/B/C/D]\n\nSeparate each question with a blank line.`;
       const ctx = { title: selectedNote.title, content: selectedNote.description || 'No content available.', type: 'document' as 'document' };
-      const response = await queryVaultAI(prompt, ctx, [], selectedNote.id);
+      const memCtx = await getMemoryContext();
+      const response = await queryVaultAI(prompt, ctx, [], selectedNote.id, {
+        persona: memCtx.persona,
+        memory: memCtx.memory,
+      });
       if (mode === 'flashcards') {
         const qaRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*(?:A|Answer)\s*\d*\s*:\s*([\s\S]*?)(?=\s*(?:-{2,}\s*)?(?:Q|Question)\s*\d*\s*:|$)/gi;
         const cards = Array.from(response.matchAll(qaRegex))

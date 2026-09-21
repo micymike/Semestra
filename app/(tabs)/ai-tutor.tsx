@@ -25,6 +25,8 @@ import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { StudySessionUI } from "@/components/ai/study-session";
 import { StudyTopic } from "@/lib/study-session";
+import { AISettingsModal } from "@/components/ai/ai-settings-modal";
+import { getMemoryContext } from "@/lib/ai-memory-import";
 
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -207,6 +209,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [topicInput, setTopicInput] = useState('');
   const essayConfirmedRef = useRef(false);
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const [showAISettings, setShowAISettings] = useState(false);
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -662,6 +665,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }
 
         const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        
+        // Load AI memory/persona for context
+        const memoryCtxEssay = await getMemoryContext();
+        const customInstructionsEssay = [memoryCtxEssay.persona, memoryCtxEssay.memory].filter(Boolean).join('\n\n');
+        
         const context = {
           currentUnit: unitId || "main_dashboard",
           unitName: unitName || tutorContext.academicContext?.courseName || "Main Dashboard",
@@ -675,6 +683,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           notifications: tutorContext.notifications,
           query: userText,
           essayPages,
+          customInstructions: customInstructionsEssay || undefined,
           ...extraContext,
         };
 
@@ -748,6 +757,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }
 
         const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        
+        // Load AI memory/persona for context
+        const memoryCtx = await getMemoryContext();
+        const customInstructions = [memoryCtx.persona, memoryCtx.memory].filter(Boolean).join('\n\n');
+        
         const context = {
           currentUnit: unitId || "main_dashboard",
           unitName: unitName || tutorContext.academicContext?.courseName || "Main Dashboard",
@@ -760,6 +774,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           announcements: tutorContext.announcements,
           notifications: tutorContext.notifications,
           query: userText,
+          customInstructions: customInstructions || undefined,
           ...extraContext,
         };
 
@@ -1054,6 +1069,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
       </Modal>
 
+      <AISettingsModal
+        isVisible={showAISettings}
+        onClose={() => setShowAISettings(false)}
+      />
+
       <LinearGradient colors={["#000000", "#030a05"]} style={styles.gradient}>
         {/* ── Web split: Notes + AI side-by-side ────────────────────────── */}
         <View style={isWeb && showNotesPanel ? styles.webSplitContainer : {flex: 1}}>
@@ -1231,6 +1251,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             >
               <IconSymbol name="trash" size={13} color="#6b7280" />
               {isWeb && <Text style={styles.iconTooltip}>Clear</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.clearBtn}
+              onPress={() => setShowAISettings(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="AI Settings"
+            >
+              <IconSymbol name="gearshape" size={13} color="#6b7280" />
+              {isWeb && <Text style={styles.iconTooltip}>Settings</Text>}
             </TouchableOpacity>
           </View>
         </View>

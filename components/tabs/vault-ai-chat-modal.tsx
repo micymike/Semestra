@@ -14,6 +14,7 @@ import {
     queryVaultAI
 } from "@/lib/vault-ai-service-streaming";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
+import { getMemoryContext } from "@/lib/ai-memory-import";
 import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
@@ -571,9 +572,14 @@ export function VaultAIChatModal({
       };
 
       const [aiResponse, videos] = await Promise.all([
-        queryVaultAI(userMessage, ctx, conversationHistory, fileId, {
-          imageDataUrl: imageDataUrl ?? undefined,
-        }),
+        (async () => {
+          const memCtx = await getMemoryContext();
+          return queryVaultAI(userMessage, ctx, conversationHistory, fileId, {
+            imageDataUrl: imageDataUrl ?? undefined,
+            persona: memCtx.persona,
+            memory: memCtx.memory,
+          });
+        })(),
         suggestVideos(userMessage),
       ]);
 
