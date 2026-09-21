@@ -70,6 +70,7 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
         message,
         title: `Join ${unitName} on Semestra`,
       });
+      
     } catch (error) {
       // Fallback to clipboard
       Clipboard.setString(code);

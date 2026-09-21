@@ -1470,6 +1470,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               const serviceRoleClient = createClient(
                 process.env.EXPO_PUBLIC_SUPABASE_URL!,
                 process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+                { auth: { persistSession: false, autoRefreshToken: false } },
               );
               const { error: dbError } = await serviceRoleClient
                 .from("files")
@@ -1522,6 +1523,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               const serviceRoleClient = createClient(
                 process.env.EXPO_PUBLIC_SUPABASE_URL!,
                 process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+                { auth: { persistSession: false, autoRefreshToken: false } },
               );
               const { error } = await serviceRoleClient
                 .from("files")
@@ -1666,6 +1668,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       const serviceRoleClient = createClient(
         process.env.EXPO_PUBLIC_SUPABASE_URL!,
         process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } },
       );
 
       // Try to update with star_type first, fall back to just starred if column doesn't exist
@@ -1747,6 +1750,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       const serviceRoleClient = createClient(
         process.env.EXPO_PUBLIC_SUPABASE_URL!,
         process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } },
       );
 
       // Note: is_pinned column will be added via migration, use correct column name

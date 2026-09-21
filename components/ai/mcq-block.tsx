@@ -35,6 +35,8 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
   const [submitted, setSubmitted] = useState(false);
   const [showCorrect, setShowCorrect] = useState(false);
 
+  const hasKnownAnswers = questions.some(q => q.correctIndex !== null);
+
   const handleSelect = (qIndex: number, optionIndex: number) => {
     if (submitted) return;
     const next = [...answers];
@@ -47,7 +49,7 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
   const handleSubmit = () => {
     if (!allAnswered || submitted) return;
     setSubmitted(true);
-    setShowCorrect(true);
+    if (hasKnownAnswers) setShowCorrect(true);
 
     // Format answers for the tutor
     const formatted = questions.map((q, i) => {
@@ -66,8 +68,8 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
             <Text style={mcqStyles.questionText}>{renderLatex(q.question)}</Text>
             {q.options.map((opt, oi) => {
               const isSelected = selected === oi;
-              const isCorrect = showCorrect && oi === q.correctIndex;
-              const isWrong = showCorrect && isSelected && oi !== q.correctIndex;
+              const isCorrect = hasKnownAnswers && showCorrect && oi === q.correctIndex;
+              const isWrong = hasKnownAnswers && showCorrect && isSelected && oi !== q.correctIndex;
 
               let optionStyle: ViewStyle = mcqStyles.option;
               let textStyle: TextStyle = mcqStyles.optionText;
@@ -113,14 +115,16 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
 
       {!submitted && allAnswered && (
         <TouchableOpacity style={mcqStyles.submitBtn} onPress={handleSubmit} activeOpacity={0.7}>
-          <Text style={mcqStyles.submitText}>Check Answers</Text>
+          <Text style={mcqStyles.submitText}>{hasKnownAnswers ? 'Check Answers' : 'Submit Answers'}</Text>
         </TouchableOpacity>
       )}
 
       {submitted && (
         <View style={mcqStyles.resultBar}>
           <Text style={mcqStyles.resultText}>
-            {questions.filter((q, i) => answers[i] === q.correctIndex).length} / {questions.length} correct
+            {hasKnownAnswers
+              ? `${questions.filter((q, i) => answers[i] === q.correctIndex).length} / ${questions.length} correct`
+              : 'Answers submitted ✓'}
           </Text>
         </View>
       )}

@@ -27,6 +27,7 @@ import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession } from "@/lib/study-session";
 import { buildGuidedLearningPrompt } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI } from "@/lib/simple-free-ai";
+import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
 
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -1320,13 +1321,43 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     {msg.imageUri && (
                       <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
                     )}
-                    <MarkdownText
-                      text={renderLatex(msg.content)}
-                      fontSize={13.5}
-                      color={msg.role === "user" ? "#000000" : "#d1fae5"}
-                      lineHeight={21}
-                      fontWeight={msg.role === "user" ? "500" : "400"}
-                    />
+                    {(() => {
+                      const mcqQuestions = msg.role === "ai" ? parseMCQ(msg.content) : null;
+                      if (mcqQuestions && mcqQuestions.length > 0) {
+                        const firstMatch = msg.content.match(/Q\d+:/i);
+                        const splitIdx = firstMatch ? firstMatch.index : 0;
+                        const preText = splitIdx && splitIdx > 0 ? msg.content.slice(0, splitIdx).trim() : '';
+                        return (
+                          <View>
+                            {preText && (
+                              <MarkdownText
+                                text={renderLatex(preText)}
+                                fontSize={13.5}
+                                color="#d1fae5"
+                                lineHeight={21}
+                                fontWeight="400"
+                              />
+                            )}
+                            <MCQBlock
+                              questions={mcqQuestions}
+                              onAllAnswered={(answers) => {
+                                const answerText = `My answers:\n${answers.join('\n')}`;
+                                sendMessage(answerText);
+                              }}
+                            />
+                          </View>
+                        );
+                      }
+                      return (
+                        <MarkdownText
+                          text={renderLatex(msg.content)}
+                          fontSize={13.5}
+                          color={msg.role === "user" ? "#000000" : "#d1fae5"}
+                          lineHeight={21}
+                          fontWeight={msg.role === "user" ? "500" : "400"}
+                        />
+                      );
+                    })()}
                     {msg.videos && msg.videos.length > 0 && (
                       <View style={styles.videoSuggestions}>
                         <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>

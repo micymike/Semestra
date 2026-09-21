@@ -557,7 +557,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         const daysSinceCreation = Math.floor(
           (Date.now() - createdAt.getTime()) / (1000 * 60 * 60 * 24),
         );
-        const daysLeft = Math.max(0, 5 - daysSinceCreation);
+        const daysLeft = Math.max(0, 10 - daysSinceCreation);
 
         if (mounted) {
           setEnrollmentWarning({
@@ -1073,7 +1073,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                   }}>
                     {enrollmentWarning.daysLeft > 0
                       ? `No students yet \u2014 ${enrollmentWarning.daysLeft} day${enrollmentWarning.daysLeft !== 1 ? 's' : ''} until auto-close`
-                      : 'This class has no students and is past the 5-day mark'}
+                      : 'This class has no students and is past the 10-day mark'}
                   </Text>
                   <Text style={{
                     color: '#9ca3af',
@@ -1081,7 +1081,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                     lineHeight: 17,
                   }}>
                     {enrollmentWarning.daysLeft > 0
-                      ? `Share your class code with classmates so they can join. Classes without any students after 5 days will be automatically closed to keep things tidy.`
+                      ? `Share your class code with classmates so they can join. Classes without any students after 10 days will be automatically closed to keep things tidy.`
                       : `Share your class code urgently. This class may be closed soon if no students join.`}
                   </Text>
                   {enrollmentWarning.classCode && (
