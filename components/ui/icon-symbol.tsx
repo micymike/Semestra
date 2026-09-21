@@ -1,11 +1,11 @@
 // Fallback for using MaterialIcons on Android and web.
 
 import MaterialIcons from '@expo/vector-icons/MaterialIcons';
-import { SymbolViewProps, SymbolWeight } from 'expo-symbols';
+import { SymbolWeight } from 'expo-symbols';
 import { ComponentProps } from 'react';
 import { OpaqueColorValue, type StyleProp, type TextStyle } from 'react-native';
 
-type IconMapping = Record<SymbolViewProps['name'], ComponentProps<typeof MaterialIcons>['name']>;
+type IconMapping = Record<string, ComponentProps<typeof MaterialIcons>['name']>;
 type IconSymbolName = keyof typeof MAPPING;
 
 /**
@@ -43,7 +43,14 @@ const MAPPING = {
   'questionmark.circle': 'help-outline',
   'checkmark.circle.fill': 'check-circle',
   'function': 'functions',
-} as IconMapping;
+  'copy': 'content-copy',
+  'check': 'check',
+  'thumb.up': 'thumb-up-off-alt',
+  'thumb.up.fill': 'thumb-up',
+  'thumb.down': 'thumb-down-off-alt',
+  'thumb.down.fill': 'thumb-down',
+  'arrow.clockwise': 'refresh',
+} as unknown as IconMapping;
 
 /**
  * An icon component that uses native SF Symbols on iOS, and Material Icons on Android and web.

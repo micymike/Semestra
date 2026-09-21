@@ -39,6 +39,8 @@ type Message = {
   timestamp: Date;
   imageUri?: string;
   videos?: YouTubeVideo[];
+  feedback?: "up" | "down" | null;
+  isRetry?: boolean;
 };
 
 type UploadedFile = {
@@ -204,6 +206,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [showTopicModal, setShowTopicModal] = useState(false);
   const [topicInput, setTopicInput] = useState('');
   const essayConfirmedRef = useRef(false);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -794,6 +797,47 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
+  // ── Copy to clipboard ──────────────────────────────────────────────────
+  const handleCopy = async (text: string, idx: number) => {
+    try {
+      if (Platform.OS === 'web') {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const Clipboard = require('expo-clipboard');
+        await Clipboard.setStringAsync(text);
+      }
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1500);
+    } catch {
+      // Silent fail
+    }
+  };
+
+  // ── Feedback ───────────────────────────────────────────────────────────
+  const handleFeedback = (idx: number, value: "up" | "down") => {
+    setMessages(prev => prev.map((m, i) =>
+      i === idx ? { ...m, feedback: m.feedback === value ? null : value } : m
+    ));
+  };
+
+  // ── Retry last AI message ──────────────────────────────────────────────
+  const handleRetry = () => {
+    // Find the last user message before the last AI message
+    const lastAIIdx = [...messages].reverse().findIndex(m => m.role === 'ai');
+    if (lastAIIdx === -1) return;
+    const absoluteAIIdx = messages.length - 1 - lastAIIdx;
+    const lastUserIdx = absoluteAIIdx - 1;
+    if (lastUserIdx < 0 || messages[lastUserIdx].role !== 'user') return;
+
+    // Remove the last AI message and resend the user's question
+    setMessages(prev => prev.slice(0, absoluteAIIdx));
+    const userText = messages[lastUserIdx].content;
+    setInput(userText);
+    setTimeout(() => {
+      sendMessage();
+    }, 100);
+  };
+
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
 
@@ -1249,7 +1293,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     />
                     {msg.videos && msg.videos.length > 0 && (
                       <View style={styles.videoSuggestions}>
-                        <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+                        <Text style={styles.videoSuggestLabel}>Suggested videos</Text>
                         {msg.videos.map((video, vi) => (
                           <TouchableOpacity
                             key={vi}
@@ -1285,6 +1329,59 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
                       {formatTime(msg.timestamp)}
                     </Text>
+                    {/* Action buttons */}
+                    <View style={styles.msgActions}>
+                      {/* Copy button */}
+                      <TouchableOpacity
+                        style={[styles.msgActionBtn, copiedIdx === i && styles.msgActionBtnActive]}
+                        onPress={() => handleCopy(msg.content, i)}
+                      >
+                        <IconSymbol
+                          name={copiedIdx === i ? "check" : "copy"}
+                          size={12}
+                          color={copiedIdx === i ? "#10b981" : "#6b7280"}
+                        />
+                      </TouchableOpacity>
+
+                      {/* AI message specific actions */}
+                      {msg.role === "ai" && msg.content && !isLoading && (
+                        <>
+                          {/* Thumbs up */}
+                          <TouchableOpacity
+                            style={[styles.msgActionBtn, msg.feedback === "up" && styles.msgActionBtnUp]}
+                            onPress={() => handleFeedback(i, "up")}
+                          >
+                            <IconSymbol
+                              name={msg.feedback === "up" ? "thumb.up.fill" : "thumb.up"}
+                              size={12}
+                              color={msg.feedback === "up" ? "#10b981" : "#6b7280"}
+                            />
+                          </TouchableOpacity>
+
+                          {/* Thumbs down */}
+                          <TouchableOpacity
+                            style={[styles.msgActionBtn, msg.feedback === "down" && styles.msgActionBtnDown]}
+                            onPress={() => handleFeedback(i, "down")}
+                          >
+                            <IconSymbol
+                              name={msg.feedback === "down" ? "thumb.down.fill" : "thumb.down"}
+                              size={12}
+                              color={msg.feedback === "down" ? "#ef4444" : "#6b7280"}
+                            />
+                          </TouchableOpacity>
+
+                          {/* Retry - only on last AI message */}
+                          {i === messages.length - 1 && (
+                            <TouchableOpacity
+                              style={styles.msgActionBtn}
+                              onPress={handleRetry}
+                            >
+                              <IconSymbol name="arrow.clockwise" size={12} color="#6b7280" />
+                            </TouchableOpacity>
+                          )}
+                        </>
+                      )}
+                    </View>
                   </View>
                 </View>
               </View>
@@ -1783,6 +1880,15 @@ const styles = StyleSheet.create({
   msgTextUser: { color: "#000000", fontWeight: "500" },
   msgTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
   msgTimeUser: { color: "rgba(0,0,0,0.3)" },
+  msgActions: { flexDirection: "row", alignItems: "center", gap: 4, marginTop: 6 },
+  msgActionBtn: {
+    width: 26, height: 26, borderRadius: 13,
+    alignItems: "center", justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.06)",
+  },
+  msgActionBtnActive: { backgroundColor: "rgba(16,185,129,0.15)" },
+  msgActionBtnUp: { backgroundColor: "rgba(16,185,129,0.15)" },
+  msgActionBtnDown: { backgroundColor: "rgba(239,68,68,0.12)" },
   msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
   videoSuggestions: { marginTop: 12, gap: 8 },
   videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },
