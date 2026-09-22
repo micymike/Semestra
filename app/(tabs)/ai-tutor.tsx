@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode } from "../../lib/services/ai-service";
+import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
@@ -639,14 +639,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     let activeMode = currentAIMode;
 
     // ── Normal mode self-routing via LLM intent detection ──────────────────
+    let classifiedIntent: QueryIntent | undefined;
     if (currentAIMode === 'normal' && textContent && !isGuest) {
       try {
         const history = messages.slice(-5).map(m => ({
           role: m.role === "user" ? "user" : "assistant",
           content: m.content,
         }));
-        const intent = await classifyIntentWithLLM(textContent, history);
-        const routedMode = intentToAIMode(intent);
+        classifiedIntent = await classifyIntentWithLLM(textContent, history);
+        const routedMode = intentToAIMode(classifiedIntent);
         if (routedMode === 'guided') {
           activeMode = 'guided';
           setCurrentAIMode('guided');
@@ -991,7 +992,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             });
             setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
           }
-        }, imageData);
+        }, imageData, classifiedIntent as any);
 
         // Add videos to the final message
         const videos = await videosPromise;

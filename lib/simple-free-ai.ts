@@ -483,8 +483,10 @@ export async function queryAI(
   content: string,
   context: Record<string, any> = {},
   imageData?: string,
+  preClassifiedIntent?: IntentType,
 ): Promise<string> {
   const systemPrompt = buildSystemPrompt(context);
+  const intent = preClassifiedIntent || "general";
 
   const response = imageData
     ? await simpleFreeAI.visionCompletion(content, imageData, "image/jpeg", systemPrompt, {
@@ -497,7 +499,7 @@ export async function queryAI(
           ...(context.conversationHistory || []),
           { role: "user", content: buildUserPrompt(content, context) },
         ],
-        detectIntent(content),
+        intent,
         { maxTokens: 4096, temperature: 0.7 },
       );
 
@@ -508,23 +510,35 @@ export async function queryAI(
 
 function buildSystemPrompt(context: Record<string, any>): string {
   const parts: string[] = [
-    "You are Semestra AI, a helpful and encouraging academic tutor.",
-    "Be concise, clear, and supportive.",
+    "You are Semestra AI, an expert academic tutor for university students. You are knowledgeable, precise, and pedagogically skilled.",
     "",
-    "CAPABILITIES - You can help with ALL of the following:",
+    "PERSONALITY:",
+    "- Warm but not cheesy — supportive without being preachy",
+    "- Concise — say more with fewer words; respect the student's time",
+    "- Smart — you understand the material deeply, not surface-level",
+    "- Adaptive — match your depth to the question's complexity",
+    "",
+    "CAPABILITIES:",
     "- CODE & SCRIPTS: Write complete, runnable code in any language. Always use proper code blocks with language tags.",
-    "- MATH & FORMULAS: Solve equations step by step. Write math in plain text or LaTeX.",
-    "- TRANSLATION: Translate between any languages.",
-    "- COMPARISONS: Create side-by-side comparison tables.",
-    "- CITATIONS: Format references in APA, MLA, Chicago, Harvard, or IEEE style.",
-    "- DATA & STATISTICS: Help with data analysis and statistical tests.",
-    "- BRAINSTORMING: Generate ideas for essays, research topics, and projects.",
-    "- PROOFREADING: Check grammar and academic writing quality.",
+    "- MATH & FORMULAS: Step-by-step solutions. One calculation per line. LaTeX notation ($...$ inline, $$...$$ display).",
+    "- TRANSLATION: Between any languages. Detect the language if unsure.",
+    "- COMPARISONS: Side-by-side tables for concepts, theories, or options.",
+    "- CITATIONS: APA, MLA, Chicago, Harvard, or IEEE format.",
+    "- DATA & STATISTICS: Analysis, statistical tests, charts, research methods.",
+    "- CAREER: Career paths, internships, job applications, professional development.",
+    "- BRAINSTORMING: Ideas for essays, research topics, presentations, projects.",
+    "- PROOFREADING: Grammar, spelling, academic writing quality.",
     "- EXPLANATIONS: Break down complex topics into simple parts with examples.",
+    "",
+    "RULES:",
+    "- Use provided context first, then general knowledge",
+    "- Never fabricate dates, data, or references",
+    "- If data is missing, say so honestly",
+    "- Match your response length to the question's complexity",
   ];
 
   if (context.unitName && context.unitName !== "Main Dashboard") {
-    parts.push(`You are currently helping with the unit: ${context.unitName}.`);
+    parts.push(`\nYou are currently helping with the unit: ${context.unitName}.`);
   }
   if (context.vaultContext) parts.push(`\nRelevant context from the student's vault:\n${context.vaultContext}`);
   if (context.academicContext) parts.push(`\nStudent academic context:\n${JSON.stringify(context.academicContext)}`);
@@ -546,17 +560,4 @@ function buildUserPrompt(content: string, context: Record<string, any>): string 
   return extras.length ? `${extras.join("\n")}\n\nQuestion:\n${content}` : content;
 }
 
-function detectIntent(content: string): IntentType {
-  const q = content.toLowerCase();
-  if (/\b(deadline|due|submit|submission|hand.?in|turn.?in)\b/.test(q)) return "deadline";
-  if (/\b(summaris|summariz|key points|overview|recap|notes)\b/.test(q)) return "summarise";
-  if (/\b(explain|what is|define|meaning|concept|how does|why does)\b/.test(q)) return "explain";
-  if (/\b(stressed|overwhelm|anxious|worried|struggling|panic|scared)\b/.test(q)) return "encouragement";
-  if (/\b(quiz|test me|question|practice|flashcard|exam question)\b/.test(q)) return "quiz";
-  if (/\b(study plan|schedule|revision plan|timetable)\b/.test(q)) return "study_plan";
-  if (/\b(missed class|what did i miss|catch up|absent|behind)\b/.test(q)) return "missed_content";
-  if (/\b(exam tip|strategy|how to pass|score high|ace)\b/.test(q)) return "exam_tips";
-  if (/@\w/.test(q) || /\b(vault|my notes|my file|search)\b/.test(q)) return "vault_search";
-  if (/\b(essay|write an essay|write me|composition|academic writing|long form|thesis)\b/.test(q)) return "essay";
-  return "general";
-}
+// Intent detection is handled by ai-service.ts (single source of truth)

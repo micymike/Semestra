@@ -1,16 +1,4 @@
-import { simpleFreeAI } from './simple-free-ai';
-
-type IntentType =
-  | 'deadline'
-  | 'summarise'
-  | 'explain'
-  | 'encouragement'
-  | 'quiz'
-  | 'study_plan'
-  | 'missed_content'
-  | 'exam_tips'
-  | 'vault_search'
-  | 'general';
+import { simpleFreeAI, IntentType } from './simple-free-ai';
 
 export class FreeAIProviders {
   async chatCompletion(
