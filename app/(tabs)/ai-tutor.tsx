@@ -28,6 +28,7 @@ import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, ge
 import { buildGuidedLearningPrompt } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
+import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -237,6 +238,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [completedEssayTopic, setCompletedEssayTopic] = useState('');
   const [isExporting, setIsExporting] = useState(false);
   const [showModePicker, setShowModePicker] = useState(false);
+  const [showAISettings, setShowAISettings] = useState(false);
 
 
   // ── Inline Guided Learning state ──────────────────────────────────────────
@@ -1095,6 +1097,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </Modal>
       )}
 
+      {/* AI Settings Modal */}
+      <AISettingsModal isVisible={showAISettings} onClose={() => setShowAISettings(false)} />
+
       {/* Essay Page Count Modal */}
       <Modal
         transparent
@@ -1351,6 +1356,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 {isWeb && <Text style={styles.iconTooltip}>File</Text>}
               </TouchableOpacity>
             )}
+            <TouchableOpacity
+              style={styles.attachBtn}
+              onPress={() => setShowAISettings(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="AI settings"
+            >
+              <IconSymbol name="gearshape" size={14} color="#6b7280" />
+              {isWeb && <Text style={styles.iconTooltip}>AI Settings</Text>}
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.clearBtn}
               onPress={clearHistory}
