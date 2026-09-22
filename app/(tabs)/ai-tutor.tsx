@@ -1363,7 +1363,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               accessibilityLabel="AI settings"
             >
               <IconSymbol name="gearshape" size={14} color="#6b7280" />
-              {isWeb && <Text style={styles.iconTooltip}>AI Settings</Text>}
+              {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.clearBtn}

@@ -29,6 +29,8 @@ export interface UnitItem {
 export interface QueryContext {
   query?: string;
   unitName?: string;
+  unitId?: string;
+  currentUnit?: string;
   courseName?: string;
   vaultContext?: string;
   retrievedContext?: string;
@@ -39,6 +41,9 @@ export interface QueryContext {
   customInstructions?: string;
   conversationHistory?: ConversationTurn[];
   essayPages?: number;
+  searchScope?: string[];
+  selectedNoteTitle?: string;
+  currentScreen?: string;
 }
 
 // Minimal shape we rely on from the model response — kept loose since
