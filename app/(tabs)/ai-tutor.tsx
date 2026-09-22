@@ -24,8 +24,8 @@ import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
-import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession } from "@/lib/study-session";
-import { buildGuidedLearningPrompt } from "@/lib/guided-learning-prompt";
+import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase } from "@/lib/study-session";
+import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
 import { AISettingsModal } from "@/components/ai/ai-settings-modal";
@@ -247,6 +247,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [guidedHintLevel, setGuidedHintLevel] = useState(0);
 
   const essayConfirmedRef = useRef(false);
+  const pendingEssayQueryRef = useRef<string>("");
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -673,6 +674,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           setCurrentAIMode('guided');
         } else if (routedMode === 'essay') {
           // Essay mode: show modal, keep user message visible
+          pendingEssayQueryRef.current = userText;
           setCurrentAIMode('essay');
           setShowEssayModal(true);
           setEssayPageInput(String(essayPages));
@@ -903,7 +905,38 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           ...updatedSession,
           messages: [...updatedSession.messages, tutorMsg],
         };
-        setGuidedSession(sessionWithReply);
+
+        // Parse the raw AI response for phase transitions, evaluations, and concepts
+        const parsed = parseTutorResponse(guidedText || '', {
+          phase: updatedSession.phase,
+          authorizedHintLevel: guidedHintLevel,
+        });
+
+        // Advance phase if the model signaled completion
+        let finalSession = sessionWithReply;
+        if (parsed.phaseDone && updatedSession.phase !== 'summary') {
+          const nextPhase = getNextPhase(sessionWithReply);
+          if (nextPhase !== updatedSession.phase) {
+            finalSession = { ...sessionWithReply, phase: nextPhase };
+          }
+        }
+
+        // Update mastery if evaluation result is available
+
+        if (parsed.correct !== undefined && parsed.concept && user?.id) {
+          try {
+            const updatedMastery = await updateTopicMastery(
+              user.id,
+              finalSession.topicId,
+              finalSession.topicName,
+              parsed.correct,
+              guidedHintLevel,
+            );
+            finalSession = { ...finalSession, mastery: updatedMastery };
+          } catch { /* mastery update is non-critical */ }
+        }
+
+        setGuidedSession(finalSession);
 
         // Reset hint level after each turn
         setGuidedHintLevel(0);
@@ -920,7 +953,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Save session periodically
         if (user?.id) {
-          try { await saveSession(user.id, sessionWithReply); } catch { }
+          try { await saveSession(user.id, finalSession); } catch { }
         }
       } else {
         // Normal (non-essay) flow
@@ -1031,8 +1064,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setEssayPages(parsed);
     setShowEssayModal(false);
     essayConfirmedRef.current = true;
-    // Now send the message
-    setTimeout(() => sendMessage(), 100);
+    const savedQuery = pendingEssayQueryRef.current;
+    setTimeout(() => sendMessage(savedQuery || undefined), 100);
   };
 
   // ── Export Essay ──────────────────────────────────────────────────────────
@@ -1407,6 +1440,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <Text style={styles.emptySub}>
                   Ask about your courses, deadlines, or notes.{"\n"}Use @ to reference files.
                 </Text>
+
               </View>
             )}
 
@@ -1572,6 +1606,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 </View>
               </View>
             )}
+
           </ScrollView>
 
           {/* Quick prompts */}
@@ -1865,6 +1900,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 </View>
               </View>
             )}
+
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3, paddingTop: 4, opacity: 0.35 }}>
+              <Text style={{ color: "#9ca3af", fontSize: 9, fontStyle: "italic" }}>
+                AI-generated content — it may be inaccurate
+              </Text>
+            </View>
           </View>
         </KeyboardAvoidingView>
           </View>

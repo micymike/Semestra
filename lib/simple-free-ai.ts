@@ -316,6 +316,8 @@ export class SimpleFreeAI {
     return new Promise<string>((resolve, reject) => {
       let fullText = "";
       let buffer = "";
+      let lineBuffer = "";
+      let settled = false;
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint, true);
@@ -325,18 +327,22 @@ export class SimpleFreeAI {
       xhr.timeout = 120000;
 
       xhr.onprogress = () => {
+        if (settled) return;
         const raw = xhr.responseText || "";
         if (raw.length <= buffer.length) return;
-        const newData = raw.slice(buffer.length);
+        lineBuffer += raw.slice(buffer.length);
         buffer = raw;
 
-        const lines = newData.split("\n");
+        const lines = lineBuffer.split("\n");
+        lineBuffer = lines.pop() || "";
+
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed || !trimmed.startsWith("data: ")) continue;
 
           const dataStr = trimmed.slice(6);
           if (dataStr === "[DONE]") {
+            settled = true;
             onChunk({ data: "", done: true });
             resolve(fullText);
             return;
@@ -347,6 +353,7 @@ export class SimpleFreeAI {
               fullText += parsed.data;
               onChunk({ data: parsed.data, done: false });
             } else if (parsed.done) {
+              settled = true;
               onChunk({ data: "", done: true });
               resolve(fullText);
               return;
@@ -358,7 +365,9 @@ export class SimpleFreeAI {
       };
 
       xhr.onload = () => {
-        if (fullText) {
+        if (settled) return;
+        settled = true;
+        if (fullText && xhr.status >= 200 && xhr.status < 300) {
           onChunk({ data: "", done: true });
           resolve(fullText);
         } else if (xhr.status >= 200 && xhr.status < 300) {
@@ -369,10 +378,16 @@ export class SimpleFreeAI {
       };
 
       xhr.onerror = () => {
+        if (settled) return;
+        settled = true;
+        xhr.abort();
         reject(new Error("Chat stream network error"));
       };
 
       xhr.ontimeout = () => {
+        if (settled) return;
+        settled = true;
+        xhr.abort();
         reject(new Error("Chat stream timed out"));
       };
 
@@ -411,6 +426,8 @@ export class SimpleFreeAI {
     return new Promise<string>((resolve, reject) => {
       let fullText = "";
       let buffer = "";
+      let lineBuffer = "";
+      let settled = false;
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint, true);
@@ -420,19 +437,22 @@ export class SimpleFreeAI {
       xhr.timeout = 600000; // 10 min for long essays
 
       xhr.onprogress = () => {
+        if (settled) return;
         const raw = xhr.responseText || "";
-        // Only process new data
         if (raw.length <= buffer.length) return;
-        const newData = raw.slice(buffer.length);
+        lineBuffer += raw.slice(buffer.length);
         buffer = raw;
 
-        const lines = newData.split("\n");
+        const lines = lineBuffer.split("\n");
+        lineBuffer = lines.pop() || "";
+
         for (const line of lines) {
           const trimmed = line.trim();
           if (!trimmed || !trimmed.startsWith("data: ")) continue;
 
           const dataStr = trimmed.slice(6);
           if (dataStr === "[DONE]") {
+            settled = true;
             onChunk({ data: "", done: true });
             resolve(fullText);
             return;
@@ -443,6 +463,7 @@ export class SimpleFreeAI {
               fullText += parsed.data;
               onChunk({ data: parsed.data, done: false });
             } else if (parsed.done) {
+              settled = true;
               onChunk({ data: "", done: true });
               resolve(fullText);
               return;
@@ -454,8 +475,9 @@ export class SimpleFreeAI {
       };
 
       xhr.onload = () => {
-        // Process any remaining data
-        if (fullText) {
+        if (settled) return;
+        settled = true;
+        if (fullText && xhr.status >= 200 && xhr.status < 300) {
           onChunk({ data: "", done: true });
           resolve(fullText);
         } else {
@@ -464,10 +486,16 @@ export class SimpleFreeAI {
       };
 
       xhr.onerror = () => {
+        if (settled) return;
+        settled = true;
+        xhr.abort();
         reject(new Error("Essay stream network error"));
       };
 
       xhr.ontimeout = () => {
+        if (settled) return;
+        settled = true;
+        xhr.abort();
         reject(new Error("Essay stream timed out"));
       };
 

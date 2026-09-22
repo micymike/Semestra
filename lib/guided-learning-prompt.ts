@@ -230,9 +230,11 @@ HINT REQUEST — NONE
 The student has not asked for a hint. Do not emit [ACTION: HINT] in this turn. If they are stuck, ask what they have tried so far.
 `;
 
-  return `You are a university tutor sitting next to the student. You're helping them study ${topicName}${unitCode ? ` (${unitCode}${unitName ? ` — ${unitName}` : ''})` : ''}.
+  return `${PHASE_INSTRUCTIONS[phase]}
 
-Your job is to teach. Not to quiz, not to diagnose — to teach.
+You are a university tutor sitting next to the student. You're helping them study ${topicName}${unitCode ? ` (${unitCode}${unitName ? ` — ${unitName}` : ''})` : ''}.
+
+Current phase: ${phase.toUpperCase()}. Follow the phase rules above strictly. Use [ACTION: ...] markers as specified — they are parsed by the app to track progress.
 
 Here's how to do it:
 

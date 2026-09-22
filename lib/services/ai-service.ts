@@ -83,10 +83,10 @@ function classifyIntent(query: string): QueryIntent {
   // padding avoids false positives like "24/7" or "page 3-4", which have no
   // surrounding whitespace around the operator).
   if (
-    /\b(solve|calculate|compute|simplify|expand|factor|derivative|integrate|integral|limit|equation|evaluate|prove|find the value|find x)\b/.test(q) ||
+    /\b(solve|calculate|compute|simplify|expand|factor|derivative|integrate|integral|limit|equation|find the value|find x)\b/.test(q) ||
     /\\(frac|sqrt|int|sum|prod|lim)/.test(q) ||
-    /\d+\s+[+\-*/^=]\s+[\dxa-z]/.test(q) ||
-    /=\s*[\dxa-z]/.test(q)
+    /\d+\s+[+\-*/^=]\s+[\dx]/.test(q) ||
+    /[\dxa-z]+\s*=\s*[\dxa-z]+/.test(q)
   ) return "math";
   if (/\b(explain|what is|what are|define|meaning|concept|how does|why does|describe)\b/.test(q)) return "explain";
   if (/\b(stressed|overwhelm|anxious|worried|can't cope|struggling to cope|fail.*exam|scared|nervous|panic)\b/.test(q)) return "encouragement";

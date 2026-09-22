@@ -116,29 +116,39 @@ export class AiGatewayService {
       void (async () => {
         try {
           const hasImages = input.messages.some((m) => containsImagePart(m.content));
+          let chunksEmitted = false;
+          const trackingObserver: Observer<{ data: string; done: boolean }> = {
+            next: (val) => { if (val.data) chunksEmitted = true; observer.next(val); },
+            error: (err) => observer.error(err),
+            complete: () => observer.complete(),
+          };
 
           // Groq is the primary LLM — stream first
           if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
             try {
-              await this.streamGroq(input.messages, input.options, observer);
+              await this.streamGroq(input.messages, input.options, trackingObserver);
               return;
             } catch (err: any) {
               this.logger.warn(
                 `Groq streaming failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure`,
               );
+              // If Groq already emitted partial data, don't fallback — emit error to avoid garbled output
+              if (chunksEmitted) {
+                observer.next({ data: '\n\n[Connection interrupted. Please try again.]', done: true });
+                observer.complete();
+                return;
+              }
             }
           }
 
-          // Azure fallback — try streaming first, then non-streaming as a single chunk
-          if (hasImages || !this.config.get<string>('GROQ_API_KEY')) {
-            try {
-              await this.streamAzure(input.messages, input.options, observer);
-              return;
-            } catch (err: any) {
-              this.logger.warn(
-                `Azure streaming failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to non-streaming`,
-              );
-            }
+          // Azure fallback — try streaming first
+          try {
+            await this.streamAzure(input.messages, input.options, observer);
+            return;
+          } catch (err: any) {
+            this.logger.warn(
+              `Azure streaming failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to non-streaming`,
+            );
           }
 
           // Last resort: Azure non-streaming emitted as a single chunk
@@ -267,16 +277,27 @@ export class AiGatewayService {
       void (async () => {
         try {
           const hasImages = input.messages.some((m) => containsImagePart(m.content));
+          let chunksEmitted = false;
+          const trackingObserver: Observer<{ data: string; done: boolean }> = {
+            next: (val) => { if (val.data) chunksEmitted = true; observer.next(val); },
+            error: (err) => observer.error(err),
+            complete: () => observer.complete(),
+          };
 
         // Try streaming with Groq first (supports streaming natively)
         if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
           try {
-            await this.streamGroq(input.messages, input.options, observer);
+            await this.streamGroq(input.messages, input.options, trackingObserver);
             return;
           } catch (err: any) {
             this.logger.warn(
               `Groq streaming failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure`,
             );
+            if (chunksEmitted) {
+              observer.next({ data: '\n\n[Connection interrupted. Please try again.]', done: true });
+              observer.complete();
+              return;
+            }
           }
         }
 
@@ -301,14 +322,16 @@ export class AiGatewayService {
     const model = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
 
     const isGptOss = /^openai\/gpt-oss/i.test(model);
+    const tokenLimitParam = isGptOss ? 'max_completion_tokens' : 'max_tokens';
     const body: Record<string, unknown> = {
       model,
       messages,
-      max_completion_tokens: Math.min(options?.maxTokens ?? 16000, 16000),
+      [tokenLimitParam]: Math.min(options?.maxTokens ?? 16000, 16000),
       stream: true,
     };
     if (isGptOss) {
-      body.reasoning_effort = 'low';
+      body.reasoning_effort = options?.temperature !== undefined && options.temperature <= 0.2 ? 'low' : 'medium';
+      body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.65, 2));
     } else {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.65, 2));
     }
@@ -387,13 +410,15 @@ export class AiGatewayService {
     const model = modelOverride || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
 
     const isGptOss = /^openai\/gpt-oss/i.test(model);
+    const tokenLimitParam = isGptOss ? 'max_completion_tokens' : 'max_tokens';
     const body: Record<string, unknown> = {
       model,
       messages,
-      max_completion_tokens: Math.min(options?.maxTokens ?? 4096, 8192),
+      [tokenLimitParam]: Math.min(options?.maxTokens ?? 4096, 8192),
     };
     if (isGptOss) {
-      body.reasoning_effort = 'low';
+      body.reasoning_effort = options?.temperature !== undefined && options.temperature <= 0.2 ? 'low' : 'medium';
+      body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
     } else {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
     }
