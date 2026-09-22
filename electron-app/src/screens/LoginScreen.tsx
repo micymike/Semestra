@@ -220,9 +220,9 @@ export default function LoginScreen() {
               {/* ── Footer ── */}
               <div style={styles.footer}>
                 <span style={styles.footnote}>By continuing you agree to Semestra's </span>
-                <a style={styles.footnoteLink} href="https://semestra.onrender.com/terms" target="_blank">Terms of Service</a>
+                <a style={styles.footnoteLink} href="https://semestra.co.ke/terms" target="_blank">Terms of Service</a>
                 <span style={styles.footnote}> and </span>
-                <a style={styles.footnoteLink} href="https://semestra.onrender.com/privacy" target="_blank">Privacy Policy</a>
+                <a style={styles.footnoteLink} href="https://semestra.co.ke/privacy" target="_blank">Privacy Policy</a>
                 <span style={styles.footnote}>.</span>
               </div>
             </div>

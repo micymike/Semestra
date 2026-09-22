@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="%LANG_ISO_CODE%">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <!--
+      Expo's default SPA template (see @expo/cli static/template/index.html),
+      copied here so the PWA surface can be declared. Expo substitutes the
+      language and title tokens below at export time, then appends the app
+      bundle plus theme-color/description/favicon tags.
+
+      viewport-fit=cover is added so the safe-area insets the app already uses
+      can reach the notch on installed/standalone launches.
+    -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"
+    />
+    <title>%WEB_TITLE%</title>
+
+    <!-- SEO: Meta description (Expo also appends one from app.config, but we
+         set it here so the raw template is self-documenting). -->
+    <meta name="description" content="Semestra — smart academic management for university students. AI tutor, notes, flashcards, timetables, and real-time class updates." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://app.semestra.co.ke/" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://app.semestra.co.ke/" />
+    <meta property="og:title" content="Semestra - Smart Academic Management" />
+    <meta property="og:description" content="AI tutor, notes organizer, flashcards, timetable extraction, and real-time class updates — all in one app for university students." />
+    <meta property="og:image" content="https://app.semestra.co.ke/icons/icon-512.png" />
+    <meta property="og:site_name" content="Semestra" />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Semestra - Smart Academic Management" />
+    <meta name="twitter:description" content="AI tutor, notes organizer, flashcards, timetable extraction, and real-time class updates for university students." />
+    <meta name="twitter:image" content="https://app.semestra.co.ke/icons/icon-512.png" />
+
+    <!-- Structured Data: SoftwareApplication -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Semestra",
+      "applicationCategory": "EducationApplication",
+      "operatingSystem": "Android, iOS, Web",
+      "description": "Smart academic management for university students and class reps.",
+      "url": "https://app.semestra.co.ke",
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "KES"
+      }
+    }
+    </script>
+
+    <link rel="manifest" href="/manifest.json" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Semestra" />
+
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <style id="expo-reset">
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+    </style>
+
+    <script>
+      /*
+       * Register the service worker after load so it never competes with the
+       * first paint, and skip it on localhost where a cached shell would mask
+       * dev-server changes.
+       */
+      (function () {
+        if (!('serviceWorker' in navigator)) return;
+        var host = location.hostname;
+        if (host === 'localhost' || host === '127.0.0.1' || host === '') return;
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/sw.js').catch(function (error) {
+            console.warn('[Semestra] Service worker registration failed:', error);
+          });
+        });
+      })();
+    </script>
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript>
+      You need to enable JavaScript to run this app.
+    </noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+  </body>
+</html>

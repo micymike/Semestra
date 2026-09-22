@@ -1,5 +1,6 @@
 import { ArrowRight, Rocket } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useSEO } from '../hooks/useSEO'
 
 const TEAM = {
   founder: {
@@ -35,12 +36,17 @@ const TEAM = {
 }
 
 const MISSION_STEPS = [
-  { number: '01', title: 'Unified Academic Platform', description: 'Bring announcements and materials into one structured platform.' },
-  { number: '02', title: 'AI-Enhanced Learning', description: 'Interact with course materials through integrated AI tools.' },
-  { number: '03', title: 'Secure Infrastructure', description: 'Enterprise-grade management for academic resources.' },
+  { number: '01', title: 'One Place For Everything', description: 'Announcements, notes, deadlines, and study tools — no more jumping between five apps and a group chat.' },
+  { number: '02', title: 'AI That Reads Your Stuff', description: 'Ask questions and get answers grounded in your actual course materials, not just the internet.' },
+  { number: '03', title: 'Built For Real Students', description: 'Made by students who got tired of the chaos. Simple to use, works offline, free to start.' },
 ]
 
 export default function About() {
+  useSEO({
+    title: 'About Semestra - Our Team & Mission',
+    description: 'Meet the team behind Semestra — a smart academic management platform built to enhance the university experience with AI-powered study tools.',
+    path: '/about',
+  })
   return (
     <div className="min-h-screen bg-[#030303] text-white selection:bg-emerald-500/30 selection:text-emerald-400">
       
@@ -58,11 +64,11 @@ export default function About() {
             <span className="text-[10px] font-bold tracking-[0.2em] text-emerald-500 uppercase">Mission Statement</span>
           </div>
           <h1 className="text-6xl md:text-8xl font-black tracking-tighter mb-8 leading-[0.85]" style={{ fontFamily: "'DM Serif Display', serif" }}>
-            The future of <br />
-            <span className="text-emerald-500 italic">academia.</span>
+            Built by students,<br />
+            <span className="text-emerald-500 italic">for students.</span>
           </h1>
           <p className="text-gray-400 text-lg md:text-xl max-w-2xl mx-auto leading-relaxed font-light">
-            Semestra is an intelligent ecosystem designed to bridge the gap between static learning materials and the fast-paced needs of modern students.
+            Semestra started as a way to stop losing track of assignments and lecture notes. It grew into a full academic toolkit — AI tutor, flashcards, document vault, and more.
           </p>
         </div>
       </section>
@@ -96,7 +102,7 @@ export default function About() {
           <div className="lg:col-span-4 bg-emerald-500 rounded-3xl p-8 flex flex-col justify-center text-black">
             <Rocket className="w-10 h-10 mb-6" />
             <h3 className="text-2xl font-bold mb-4 tracking-tight">Our Goal</h3>
-            <p className="font-medium leading-snug">To empower 1 million students with AI tools that make learning intuitive, not exhausting.</p>
+            <p className="font-medium leading-snug">Build the academic tool we wish we had in school — and make it accessible to every student who needs it.</p>
             <div className="mt-8 pt-8 border-t border-black/10">
                 <Link to="/" className="flex items-center gap-2 font-bold text-sm uppercase tracking-widest">
                     Live Demo <ArrowRight className="w-4 h-4" />
@@ -151,11 +157,14 @@ export default function About() {
       <section className="py-40 relative overflow-hidden text-center px-6">
         <div className="max-w-3xl mx-auto">
             <h2 className="text-5xl md:text-7xl font-bold mb-10 tracking-tighter" style={{ fontFamily: "'DM Serif Display', serif" }}>
-                Begin your <span className="text-emerald-500">evolution.</span>
+                Give it a <span className="text-emerald-500">try.</span>
             </h2>
-            <button className="bg-white text-black px-12 py-5 rounded-full font-bold text-sm uppercase tracking-widest hover:bg-emerald-500 hover:text-white transition-all duration-300 transform hover:-translate-y-1">
+            <a href="https://app.semestra.co.ke"
+               target="_blank"
+               rel="noopener noreferrer"
+               className="inline-block bg-white text-black px-12 py-5 rounded-full font-bold text-sm uppercase tracking-widest hover:bg-emerald-500 hover:text-white transition-all duration-300 transform hover:-translate-y-1">
                 Get Started Now
-            </button>
+            </a>
         </div>
       </section>
     </div>

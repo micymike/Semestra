@@ -192,22 +192,24 @@ export class InviteCodeService {
     course_name: string;
   } | null> {
     try {
-      const { data: enrollment, error: enrollmentError } = await supabase
+      const { data: enrollments, error: enrollmentError } = await supabase
         .from('class_enrollments')
-        .select('class_id')
+        .select('class_id, joined_at')
         .eq('user_id', userId)
         .eq('is_active', true)
-        .maybeSingle();
+        .order('joined_at', { ascending: false });
 
       if (enrollmentError) {
         console.error('[InviteCodeService] Error fetching enrollment:', enrollmentError);
         return null;
       }
 
-      if (!enrollment) {
+      if (!enrollments || enrollments.length === 0) {
         console.warn('[InviteCodeService] No active enrollment found for user:', userId);
         return null;
       }
+
+      const enrollment = enrollments[0];
 
       const { data: classData, error: classError } = await supabase
         .from('classes')

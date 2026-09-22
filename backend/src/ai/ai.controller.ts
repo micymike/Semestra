@@ -1,7 +1,11 @@
-import { Body, Controller, Headers, Post } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Post, Query, Sse } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Observable, map } from 'rxjs';
 import { SupabaseService } from '../supabase/supabase.service';
+import { RedisService } from '../common/redis/redis.service';
+import { REDIS_KEYS } from '../common/redis/redis.constants';
 import { AiGatewayService } from './ai-gateway.service';
+import { YouTubeSearchService } from './youtube-search.service';
 import { AiCompleteDto } from './dto';
 
 @ApiTags('ai')
@@ -10,6 +14,8 @@ export class AiController {
   constructor(
     private readonly supabaseService: SupabaseService,
     private readonly aiGateway: AiGatewayService,
+    private readonly youtubeSearch: YouTubeSearchService,
+    private readonly redis: RedisService,
   ) {}
 
   @Post('complete')
@@ -21,6 +27,7 @@ export class AiController {
       messages: dto.messages,
       action: 'ai_chat',
       options: dto.options,
+      model: dto.model,
     });
 
     return { success: true, response };
@@ -38,5 +45,83 @@ export class AiController {
     });
 
     return { success: true, response };
+  }
+
+  @Post('complete-stream')
+  @ApiOperation({ summary: 'Streaming AI chat completion (SSE) — Groq primary, Azure fallback' })
+  @Sse('complete-stream')
+  chatStream(@Body() dto: AiCompleteDto, @Headers('authorization') auth: string): Observable<{ data: string }> {
+    return new Observable((observer) => {
+      this.supabaseService.getCurrentUser(auth)
+        .then((user) => {
+          const stream$ = this.aiGateway.completeStream({
+            userId: user.id,
+            messages: dto.messages,
+            options: {
+              temperature: dto.options?.temperature,
+              maxTokens: dto.options?.maxTokens,
+            },
+          });
+
+          stream$.subscribe({
+            next: (chunk) => observer.next({ data: JSON.stringify(chunk) }),
+            error: (err) => observer.error(err),
+            complete: () => observer.complete(),
+          });
+        })
+        .catch((err) => observer.error(err));
+    });
+  }
+
+  @Post('essay')
+  @ApiOperation({ summary: 'Streaming essay generation (SSE)' })
+  @Sse('essay')
+  essayStream(@Body() dto: AiCompleteDto, @Headers('authorization') auth: string): Observable<{ data: string }> {
+    return new Observable((observer) => {
+      this.supabaseService.getCurrentUser(auth)
+        .then((user) => {
+          const essayPages = dto.essayOptions?.pages ?? 5;
+          const maxTokens = Math.min(essayPages * 2000, 16000);
+
+          const stream$ = this.aiGateway.completeEssay({
+            userId: user.id,
+            messages: dto.messages,
+            options: {
+              temperature: dto.options?.temperature ?? 0.65,
+              maxTokens,
+            },
+          });
+
+          stream$.subscribe({
+            next: (chunk) => observer.next({ data: JSON.stringify(chunk) }),
+            error: (err) => observer.error(err),
+            complete: () => observer.complete(),
+          });
+        })
+        .catch((err) => observer.error(err));
+    });
+  }
+
+  @Post('clear-cache')
+  @ApiOperation({ summary: 'Clear AI response cache' })
+  async clearCache(@Headers('authorization') auth: string) {
+    await this.supabaseService.getCurrentUser(auth);
+    await this.redis.delPattern(REDIS_KEYS.AI_RESPONSE + ':*');
+    return { success: true, message: 'AI cache cleared' };
+  }
+
+  @Get('youtube-search')
+  @ApiOperation({ summary: 'Search YouTube for educational videos' })
+  async searchYouTube(@Query('q') query: string, @Query('max') max?: string) {
+    const maxResults = Math.min(parseInt(max || '5') || 5, 10);
+    const result = await this.youtubeSearch.search(query, maxResults);
+    return { success: true, ...result };
+  }
+
+  @Post('suggest-videos')
+  @ApiOperation({ summary: 'LLM judges if videos are needed and searches YouTube' })
+  async suggestVideos(@Body('question') question: string) {
+    const videos = await this.youtubeSearch.judgeAndSearch(question || '');
+    return { success: true, videos };
   }
 }

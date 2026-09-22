@@ -1,21 +1,10 @@
 import { useAuth } from '@/contexts/auth-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-    Alert,
-    Animated,
-    Dimensions,
-    KeyboardAvoidingView,
-    Linking,
-    Platform,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
-} from 'react-native';
+import { Animated, Dimensions, KeyboardAvoidingView, Linking, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { router } from 'expo-router';
 
 const { width } = Dimensions.get('window');
 
@@ -245,6 +234,15 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
 
   return (
     <SafeAreaView style={s.container}>
+      {/* Back button — essential for PWA where there's no browser back */}
+      <TouchableOpacity
+        style={s.backBtn}
+        onPress={() => router.back()}
+        hitSlop={12}
+      >
+        <Text style={s.backBtnText}>‹</Text>
+      </TouchableOpacity>
+
       {/* Grid */}
       <View style={s.grid} pointerEvents="none">
         {Array.from({ length: 8 }).map((_, i) => (
@@ -320,6 +318,16 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
                 onChangeText={setPassword}
                 placeholder="Min. 6 characters"
               />
+
+              {!isSignUp && (
+                <TouchableOpacity
+                  style={s.forgotLink}
+                  onPress={() => router.push('/auth/forgot-password')}
+                  activeOpacity={0.7}
+                >
+                  <Text style={s.forgotLinkText}>Forgot password?</Text>
+                </TouchableOpacity>
+              )}
 
               {isSignUp && (
                 <PasswordField
@@ -400,14 +408,14 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
                   By continuing you agree to Semestra's{' '}
                 </Text>
                 <TouchableOpacity 
-                  onPress={() => Linking.openURL('https://semestra.onrender.com/terms')}
+                  onPress={() => Linking.openURL('https://semestra.co.ke/terms')}
                   activeOpacity={0.7}
                 >
                   <Text style={s.footnoteLink}>Terms of Service</Text>
                 </TouchableOpacity>
                 <Text style={s.footnote}> and </Text>
                 <TouchableOpacity 
-                  onPress={() => Linking.openURL('https://semestra.onrender.com/privacy')}
+                  onPress={() => Linking.openURL('https://semestra.co.ke/privacy')}
                   activeOpacity={0.7}
                 >
                   <Text style={s.footnoteLink}>Privacy Policy</Text>
@@ -428,6 +436,21 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
 const s = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000000' },
   gradient:  { flex: 1, backgroundColor: '#000000' },
+  backBtn: {
+    position: 'absolute',
+    top: 16,
+    left: 16,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  backBtnText: { fontSize: 24, color: '#10b981', fontWeight: '300', marginTop: -4 },
 
   // Background
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
@@ -624,5 +647,15 @@ const s = StyleSheet.create({
     textDecorationLine: 'underline',
     textAlign: 'center', lineHeight: 16,
     letterSpacing: 0.2,
+  },
+  forgotLink: {
+    alignSelf: 'flex-end',
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  forgotLinkText: {
+    fontSize: 12,
+    color: '#10b981',
+    fontWeight: '600',
   },
 });

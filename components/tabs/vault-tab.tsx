@@ -12,24 +12,11 @@ import { createClient } from "@supabase/supabase-js";
 import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-    ActivityIndicator,
-    Alert,
-    FlatList,
-    KeyboardAvoidingView,
-    Linking,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    Share,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
-} from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert } from '@/lib/alert';
+import { Share } from '@/lib/share';
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
+import { WebView } from "@/components/web-view";
 import { vaultAIContext } from "../../lib/vault-ai-context.service";
 import { VaultAIChatModal } from "./vault-ai-chat-modal";
 
@@ -51,6 +38,8 @@ interface ResourceItem {
   pinned: boolean;
   pin_type?: "everyone" | "me";
   downloadUrl?: string;
+  fileUrl?: string;
+  unitId: string;
   uploaderName: string;
   processingStatus?: string;
   public_id?: string;
@@ -1037,6 +1026,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           starred: f.is_starred || false,
           cached: false,
           downloadUrl: f.file_url,
+          fileUrl: f.file_url,
+          unitId,
           uploaderName: uploaderName(f) || 'Class Rep',
           processingStatus: f.processing_status,
           public_id: f.public_id,
@@ -1307,6 +1298,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             pin_type: "everyone" as "everyone" | "me",
             cached: false,
             downloadUrl: downloadUrl || uploadResult.publicUrl || uploadResult.fileUrl,
+            fileUrl: downloadUrl || uploadResult.publicUrl || uploadResult.fileUrl,
+            unitId: options.unitId,
             uploaderName: "You",
             public_id: uploadResult.key,
             processingStatus: undefined,
@@ -1477,6 +1470,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               const serviceRoleClient = createClient(
                 process.env.EXPO_PUBLIC_SUPABASE_URL!,
                 process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+                { auth: { persistSession: false, autoRefreshToken: false } },
               );
               const { error: dbError } = await serviceRoleClient
                 .from("files")
@@ -1529,6 +1523,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               const serviceRoleClient = createClient(
                 process.env.EXPO_PUBLIC_SUPABASE_URL!,
                 process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+                { auth: { persistSession: false, autoRefreshToken: false } },
               );
               const { error } = await serviceRoleClient
                 .from("files")
@@ -1673,6 +1668,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       const serviceRoleClient = createClient(
         process.env.EXPO_PUBLIC_SUPABASE_URL!,
         process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } },
       );
 
       // Try to update with star_type first, fall back to just starred if column doesn't exist
@@ -1754,6 +1750,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       const serviceRoleClient = createClient(
         process.env.EXPO_PUBLIC_SUPABASE_URL!,
         process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } },
       );
 
       // Note: is_pinned column will be added via migration, use correct column name

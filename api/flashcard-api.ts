@@ -1,4 +1,5 @@
 import { BACKEND_URL } from '@/lib/api-config';
+import { appendFileToFormData } from '@/lib/form-data-file';
 import { supabase } from '@/lib/supabase-client';
 
 const API_BASE = BACKEND_URL;
@@ -43,7 +44,7 @@ export const FlashcardApi = {
     if (!token) throw new Error('Not authenticated');
 
     const formData = new FormData();
-    formData.append('file', { uri: fileUri, name: fileName, type: mimeType } as any);
+    await appendFileToFormData(formData, 'file', fileUri, fileName, mimeType);
     formData.append('numQuestions', String(numQuestions));
 
     const response = await fetch(`${API_BASE}/flashcards/generate-from-file`, {

@@ -12,17 +12,8 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Dimensions,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View
-} from "react-native";
+import { ActivityIndicator, Animated, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get("window");
@@ -104,6 +95,7 @@ function useUserUnits(viewingPeriodId: string | null = null) {
   const [academicInfo, setAcademicInfo] = useState<AcademicInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
 
   useEffect(() => {
     if (!user) return;
@@ -491,7 +483,6 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const router = useRouter();
   const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
-  const [showAITutor, setShowAITutor] = useState(false);
   const [archiveMode, setArchiveMode] = useState<ArchiveMode | null>(null);
   const viewingPeriodId = archiveMode?.periodId || null;
   const { units, academicInfo, loading, error, refresh } = useUserUnits(viewingPeriodId);
@@ -516,6 +507,74 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   };
 
   const { isClassRep } = useIsClassRep(academicInfo?.courseId);
+
+  const [enrollmentWarning, setEnrollmentWarning] = useState<{
+    daysLeft: number;
+    studentCount: number;
+    classCode?: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!academicInfo?.courseId || viewingPeriodId || !isClassRep) {
+      setEnrollmentWarning(null);
+      return;
+    }
+
+    let mounted = true;
+
+    (async () => {
+      try {
+        const { data: classData, error: classError } = await supabase
+          .from("classes")
+          .select("created_at, code")
+          .eq("id", academicInfo.courseId)
+          .single();
+
+        if (classError || !classData) {
+          if (mounted) setEnrollmentWarning(null);
+          return;
+        }
+
+        const { count, error: countError } = await supabase
+          .from("class_enrollments")
+          .select("user_id", { count: "exact", head: true })
+          .eq("class_id", academicInfo.courseId)
+          .eq("role", "student")
+          .eq("is_active", true);
+
+        if (countError) {
+          if (mounted) setEnrollmentWarning(null);
+          return;
+        }
+
+        const studentCount = count ?? 0;
+        if (studentCount > 0) {
+          if (mounted) setEnrollmentWarning(null);
+          return;
+        }
+
+        const createdAt = new Date(classData.created_at);
+        const daysSinceCreation = Math.floor(
+          (Date.now() - createdAt.getTime()) / (1000 * 60 * 60 * 24),
+        );
+        const daysLeft = Math.max(0, 10 - daysSinceCreation);
+
+        if (mounted) {
+          setEnrollmentWarning({
+            daysLeft,
+            studentCount,
+            classCode: classData.code || undefined,
+          });
+        }
+      } catch {
+        if (mounted) setEnrollmentWarning(null);
+      }
+    })();
+
+    return () => {
+      mounted = false;
+    };
+  }, [academicInfo?.courseId, viewingPeriodId, isClassRep]);
 
   const [, setShowAddModal] = useState(false);
   const [, setShowPeriodModal] = useState(false);
@@ -658,7 +717,9 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         .from("academic_periods")
         .select("id, name")
         .or(`class_id.eq.${classId},course_id.eq.${courseId}`)
-        .eq("name", periodName);
+        .eq("name", periodName)
+        .eq("is_active", true)
+        .eq("is_archived", false);
 
       const { data: existingPeriod, error: findError } = await periodQuery.maybeSingle();
 
@@ -672,6 +733,21 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       if (existingPeriod) {
         periodIdToUse = existingPeriod.id;
       } else {
+        // Archive any other active periods for this class before creating a new one
+        const { error: archiveError } = await supabase
+          .from("academic_periods")
+          .update({
+            is_active: false,
+            is_archived: true,
+            end_date: new Date().toISOString().slice(0, 10),
+          })
+          .eq("class_id", classId)
+          .eq("is_active", true);
+
+        if (archiveError) {
+          console.warn("[UnitDashboard] Failed to archive existing active periods:", archiveError.message);
+        }
+
         const { data: newPeriod, error: createPeriodError } = await supabase
           .from("academic_periods")
           .insert({
@@ -943,23 +1019,14 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 </Text>
               </View>
 
-              <View style={styles.headerActions}>
+              {viewingPeriodId && (
                 <TouchableOpacity
-                  style={styles.aiTutorHeaderBtn}
-                  onPress={() => setShowAITutor(true)}
-                  activeOpacity={0.8}
+                  style={styles.archiveBadge}
+                  onPress={exitArchiveMode}
                 >
-                  <Text style={styles.aiTutorHeaderText}>AI TUTOR</Text>
+                  <Text style={styles.archiveBadgeText}>EXIT ARCHIVE X</Text>
                 </TouchableOpacity>
-                {viewingPeriodId && (
-                  <TouchableOpacity
-                    style={styles.archiveBadge}
-                    onPress={exitArchiveMode}
-                  >
-                    <Text style={styles.archiveBadgeText}>EXIT ARCHIVE X</Text>
-                  </TouchableOpacity>
-                )}
-              </View>
+              )}
             </View>
 
             {/* Gradient divider */}
@@ -975,6 +1042,70 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 : `${units.length} UNIT${units.length !== 1 ? "S" : ""} THIS PERIOD`}
             </Text>
           </FadeIn>
+
+          {/* Enrollment warning banner */}
+          {enrollmentWarning && !viewingPeriodId && (
+            <FadeIn delay={200}>
+              <View style={{
+                marginHorizontal: 20,
+                marginTop: 12,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: enrollmentWarning.daysLeft > 0
+                  ? 'rgba(245,158,11,0.3)'
+                  : 'rgba(239,68,68,0.3)',
+                backgroundColor: enrollmentWarning.daysLeft > 0
+                  ? 'rgba(245,158,11,0.06)'
+                  : 'rgba(239,68,68,0.06)',
+                padding: 14,
+                flexDirection: 'row',
+                gap: 10,
+                alignItems: 'flex-start',
+              }}>
+                <Text style={{ fontSize: 18 }}>
+                  {enrollmentWarning.daysLeft > 0 ? '⏳' : '⚠️'}
+                </Text>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={{
+                    color: enrollmentWarning.daysLeft > 0 ? '#f59e0b' : '#ef4444',
+                    fontSize: 13,
+                    fontWeight: '700',
+                  }}>
+                    {enrollmentWarning.daysLeft > 0
+                      ? `No students yet \u2014 ${enrollmentWarning.daysLeft} day${enrollmentWarning.daysLeft !== 1 ? 's' : ''} until auto-close`
+                      : 'This class has no students and is past the 10-day mark'}
+                  </Text>
+                  <Text style={{
+                    color: '#9ca3af',
+                    fontSize: 12,
+                    lineHeight: 17,
+                  }}>
+                    {enrollmentWarning.daysLeft > 0
+                      ? `Share your class code with classmates so they can join. Classes without any students after 10 days will be automatically closed to keep things tidy.`
+                      : `Share your class code urgently. This class may be closed soon if no students join.`}
+                  </Text>
+                  {enrollmentWarning.classCode && (
+                    <View style={{
+                      flexDirection: 'row',
+                      gap: 6,
+                      marginTop: 6,
+                      alignItems: 'center',
+                    }}>
+                      <Text style={{ color: '#6b7280', fontSize: 11 }}>Class code:</Text>
+                      <Text style={{
+                        color: '#10b981',
+                        fontSize: 13,
+                        fontWeight: '700',
+                        letterSpacing: 1,
+                      }}>
+                        {enrollmentWarning.classCode}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+            </FadeIn>
+          )}
 
           {/* ── States ── */}
           {loading ? (
@@ -1090,12 +1221,6 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           <Text style={styles.fabIcon}>+</Text>
         </TouchableOpacity>
       )}
-      <AITutorModal
-        isVisible={showAITutor}
-        onClose={() => setShowAITutor(false)}
-        unitName={academicInfo?.courseName || "Class Management"}
-        unitId={selectedUnit || undefined}
-      />
     </SafeAreaView>
   );
 }
@@ -1195,9 +1320,8 @@ const styles = StyleSheet.create({
   gridLine: { position: "absolute", top: 0, bottom: 0, width: 1, backgroundColor: "#ffffff" },
 
   // ── Header
-  header: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 4 },
+  header: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 10 },
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  headerActions: { alignItems: "flex-end", gap: 8 },
   aiTutorHeaderBtn: {
     borderWidth: 0.5,
     borderColor: "rgba(16,185,129,0.35)",
@@ -1236,14 +1360,14 @@ const styles = StyleSheet.create({
   periodChipText: { fontSize: 10, fontWeight: "700", color: "#10b981", letterSpacing: 1.8 },
 
   // Course title
-  title: { fontSize: 22, fontWeight: "700", color: "#ffffff", letterSpacing: -0.3, lineHeight: 28 },
+  title: { fontSize: 28, fontWeight: "800", color: "#ffffff", letterSpacing: -0.6, lineHeight: 34 },
 
   // Gradient divider
   gradientDivider: {
     height: 0.5,
     backgroundColor: "rgba(16,185,129,0.35)",
-    marginTop: 14,
-    marginBottom: 10,
+    marginTop: 20,
+    marginBottom: 12,
   },
 
   subtitle: { fontSize: 11, color: "#4a4a4a", letterSpacing: 0.8, fontWeight: "600" },

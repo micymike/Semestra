@@ -62,12 +62,34 @@ export class SemesterArchiveService {
 
   static async getSemesterStatus(classId: string): Promise<SemesterStatus> {
     try {
+      // Look up the course_id for this class so we can find periods linked by either
+      const { data: classData } = await supabase
+        .from("classes")
+        .select("course_name")
+        .eq("id", classId)
+        .maybeSingle();
+
+      let courseId: string | null = null;
+      if (classData?.course_name) {
+        const { data: courseData } = await supabase
+          .from("courses")
+          .select("id")
+          .eq("name", classData.course_name)
+          .maybeSingle();
+        courseId = courseData?.id || null;
+      }
+
+      // Build filter: match by class_id OR course_id (for legacy periods)
+      const periodFilter = courseId
+        ? `class_id.eq.${classId},course_id.eq.${courseId}`
+        : `class_id.eq.${classId}`;
+
       const [{ data: activePeriod, error: activeError }, { data: archivedPeriods, error: archivedError }] =
         await Promise.all([
           supabase
             .from("academic_periods")
             .select("id, name, sequence, joining_year, current_year, semester")
-            .or(`class_id.eq.${classId},course_id.eq.${classId}`)
+            .or(periodFilter)
             .eq("is_active", true)
             .eq("is_archived", false)
             .order("sequence", { ascending: false })
@@ -76,7 +98,7 @@ export class SemesterArchiveService {
           supabase
             .from("academic_periods")
             .select("id, name, updated_at, sequence")
-            .or(`class_id.eq.${classId},course_id.eq.${classId}`)
+            .or(periodFilter)
             .eq("is_archived", true)
             .order("updated_at", { ascending: false }),
         ]);
@@ -300,6 +322,22 @@ export class SemesterArchiveService {
       }
 
       const courseId = courseData.id;
+
+      // SAFEGUARD: Also force-archive any active periods linked only by course_id (legacy periods without class_id)
+      const { error: forceArchiveCourseError } = await forceArchiveClient
+        .from("academic_periods")
+        .update({
+          is_active: false,
+          is_archived: true,
+          end_date: forceArchiveNow.slice(0, 10),
+          updated_at: forceArchiveNow,
+        })
+        .eq("course_id", courseId)
+        .eq("is_active", true);
+
+      if (forceArchiveCourseError) {
+        console.warn("[createNextSemester] Force-archive by course_id warning:", forceArchiveCourseError.message);
+      }
 
       // Fetch ALL periods for this class/course to determine the semester system
       const { data: allPeriods, error: previousError } = await supabase

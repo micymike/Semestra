@@ -9,24 +9,18 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Animated,
-  Dimensions,
-  Modal,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
-} from 'react-native';
+import { ActivityIndicator, Animated, Dimensions, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
+import { FeatureAnnouncementBanner } from '@/components/ui/feature-announcement-banner';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { extractDocumentContext, queryVaultAI } from '@/lib/vault-ai-service-streaming';
+import { getMemoryContext } from '@/lib/ai-memory-import';
+import { MarkdownText } from '@/components/markdown-text';
+import { renderLatex } from '@/lib/latex-renderer';
+
 
 const { width } = Dimensions.get('window');
 
@@ -312,103 +306,6 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingBottom: 8,
   },
-  dropdownStack: {
-    gap: 10,
-    marginTop: 4,
-    marginBottom: 8,
-  },
-  dropdownField: {
-    minHeight: 56,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#1e1e1e',
-    backgroundColor: '#0a0a0a',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  dropdownFieldTextWrap: {
-    flex: 1,
-    paddingRight: 12,
-  },
-  dropdownLabel: {
-    fontSize: 9,
-    color: '#10b981',
-    fontWeight: '800',
-    letterSpacing: 1.6,
-    textTransform: 'uppercase',
-    marginBottom: 2,
-  },
-  dropdownValue: {
-    fontSize: 14,
-    color: '#ffffff',
-    fontWeight: '700',
-  },
-  dropdownChevron: {
-    fontSize: 18,
-    color: '#6a6a6a',
-    fontWeight: '700',
-    marginTop: -2,
-  },
-  dropdownModalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  dropdownModalCard: {
-    backgroundColor: '#0a0a0a',
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#1b1b1b',
-    padding: 18,
-  },
-  dropdownModalTitle: {
-    color: '#ffffff',
-    fontSize: 16,
-    fontWeight: '800',
-    marginBottom: 14,
-  },
-  searchInput: {
-    backgroundColor: '#080808',
-    borderWidth: 1,
-    borderColor: '#1e1e1e',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 14,
-    color: '#ffffff',
-    marginBottom: 12,
-  },
-  dropdownOption: {
-    minHeight: 48,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#1e1e1e',
-    backgroundColor: '#080808',
-    paddingHorizontal: 14,
-    justifyContent: 'center',
-  },
-  dropdownOptionActive: {
-    borderColor: 'rgba(16,185,129,0.35)',
-    backgroundColor: 'rgba(16,185,129,0.1)',
-  },
-  dropdownOptionText: {
-    fontSize: 14,
-    color: '#cfcfcf',
-    fontWeight: '600',
-  },
-  dropdownOptionTextActive: {
-    color: '#10b981',
-  },
-  dropdownOptionCount: {
-    color: '#4a4a4a',
-    fontSize: 11,
-    fontWeight: '600',
-    marginTop: 2,
-  },
   filterChip: {
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -429,52 +326,6 @@ const styles = StyleSheet.create({
   filterChipTextActive: {
     color: '#10b981',
   },
-  publicNotesList: {
-    gap: 10,
-    marginBottom: 12,
-  },
-  publicNoteCard: {
-    backgroundColor: '#080808',
-    borderRadius: 2,
-    borderWidth: 1,
-    borderColor: '#141414',
-    padding: 14,
-    gap: 4,
-  },
-  publicNoteCourse: {
-    color: '#10b981',
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-  },
-  publicNoteTitle: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  publicNoteMeta: {
-    color: '#6a6a6a',
-    fontSize: 11,
-  },
-  publicNoteDescription: {
-    color: '#c0c0c0',
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 6,
-  },
-  publicNoteAIBtn: {
-    marginTop: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    alignSelf: 'flex-start',
-  },
-  publicNoteAIBtnText: {
-    color: '#10b981',
-    fontSize: 11,
-    fontWeight: '700',
-  },
   guestSearchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -492,34 +343,63 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     fontSize: 13,
   },
-  sortRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 12,
-  },
-  sortChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+  categoryTabsRow: { marginBottom: 12 },
+  categoryTabsContent: { paddingHorizontal: 20, gap: 8 },
+  categoryTab: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
     borderRadius: 20,
+    backgroundColor: '#0a0a0a',
     borderWidth: 1,
     borderColor: '#1e1e1e',
-    backgroundColor: '#0a0a0a',
   },
-  sortChipActive: {
+  categoryTabActive: {
     backgroundColor: 'rgba(16,185,129,0.12)',
     borderColor: 'rgba(16,185,129,0.35)',
   },
-  sortChipText: {
-    color: '#7a7a7a',
-    fontSize: 11,
-    fontWeight: '700',
+  categoryTabText: { color: '#6a6a6a', fontSize: 12, fontWeight: '600' },
+  categoryTabTextActive: { color: '#10b981' },
+  noteCarousel: { marginBottom: 16 },
+  noteCarouselContent: { paddingHorizontal: 20, gap: 12 },
+  notePreviewCard: {
+    width: 160,
+    backgroundColor: '#080808',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    overflow: 'hidden',
   },
-  sortChipTextActive: {
-    color: '#10b981',
+  noteAccentBar: { height: 3, width: '100%' },
+  notePreviewBody: { padding: 12, minHeight: 140, justifyContent: 'space-between' },
+  notePreviewUnitCode: { color: '#4a4a4a', fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginBottom: 6 },
+  notePreviewTitle: { color: '#ffffff', fontSize: 13, fontWeight: '700', lineHeight: 18 },
+  notePreviewFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
+  notePreviewBadge: { borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  notePreviewBadgeText: { fontSize: 9, fontWeight: '700' },
+  notePreviewHeart: { fontSize: 16, color: '#4a4a4a' },
+  notePreviewHeartActive: { color: '#ef4444' },
+  noteEmptyCard: {
+    backgroundColor: '#080808',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    padding: 24,
+    marginHorizontal: 20,
+    alignItems: 'center',
   },
+  noteEmptyTitle: { color: '#ffffff', fontSize: 14, fontWeight: '700', marginBottom: 4 },
+  noteEmptyMeta: { color: '#6a6a6a', fontSize: 12, textAlign: 'center' },
+  loadMoreBtn: {
+    alignSelf: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 20,
+    backgroundColor: '#0a0a0a',
+    borderWidth: 1,
+    borderColor: '#1e1e1e',
+    marginBottom: 16,
+  },
+  loadMoreBtnText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
   likeBtn: {
     width: 32,
     height: 32,
@@ -739,6 +619,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  endStudyBtn: {
+    marginTop: 10,
+    paddingVertical: 9,
+    borderRadius: 8,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  endStudyBtnText: {
+    color: '#9ca3af',
+    fontSize: 12,
+    fontWeight: '600',
+  },
   holidayCard: {
     backgroundColor: '#080808',
     borderRadius: 2,
@@ -820,35 +714,6 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 1,
     backgroundColor: 'rgba(16,185,129,0.12)',
-  },
-  featureGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 16,
-  },
-  featureCard: {
-    width: '48%',
-    backgroundColor: '#080808',
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: '#181818',
-    padding: 16,
-    gap: 6,
-  },
-  featureIcon: {
-    fontSize: 20,
-    marginBottom: 4,
-  },
-  featureTitle: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  featureDesc: {
-    color: '#6a6a6a',
-    fontSize: 11,
-    lineHeight: 16,
   },
   featureCtaPill: {
     backgroundColor: 'rgba(16,185,129,0.1)',
@@ -1122,22 +987,24 @@ export default function HomeScreen() {
   const [guestNotesPage, setGuestNotesPage] = useState(1);
   const [guestNotesHasMore, setGuestNotesHasMore] = useState(true);
   const [guestNotesLoading, setGuestNotesLoading] = useState(false);
-  const [guestCourseOptions, setGuestCourseOptions] = useState<string[]>([]);
-  const [guestCourseFilter, setGuestCourseFilter] = useState('all');
-  const [guestYearFilter, setGuestYearFilter] = useState('all');
-  const [guestPeriodFilter, setGuestPeriodFilter] = useState('all');
-  const [guestUnitFilter, setGuestUnitFilter] = useState('all');
-  const [guestTagFilter, setGuestTagFilter] = useState('all');
   const [guestCategoryFilter, setGuestCategoryFilter] = useState('all');
-  const guestCategoryOptions = ['NOTES', 'CATS', 'ASSIGNMENTS', 'PAST_PAPERS', 'REFERENCES'];
-  const [activeGuestFilter, setActiveGuestFilter] = useState<null | 'course' | 'year' | 'period' | 'unit' | 'tag' | 'category'>(null);
-  const [courseSearchText, setCourseSearchText] = useState('');
+  const CATEGORY_COLORS: Record<string, string> = {
+    NOTES: '#10b981',
+    CATS: '#f59e0b',
+    PAST_PAPERS: '#3b82f6',
+    ASSIGNMENTS: '#8b5cf6',
+    REFERENCES: '#6b7280',
+  };
+  const CATEGORY_TABS = ['All', 'Notes', 'CATs', 'Past Papers', 'Assignments'];
   const [guestAIChatFileId, setGuestAIChatFileId] = useState<string>('');
   const [guestAIChatPdfUrl, setGuestAIChatPdfUrl] = useState<string>('');
   const [guestAIChatPdfTitle, setGuestAIChatPdfTitle] = useState<string>('');
   const [showGuestAIChat, setShowGuestAIChat] = useState(false);
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerFileId, setViewerFileId] = useState<string>('');
+  const [viewerPdfUrl, setViewerPdfUrl] = useState<string>('');
+  const [viewerPdfTitle, setViewerPdfTitle] = useState<string>('');
   const [guestSearchQuery, setGuestSearchQuery] = useState('');
-  const [guestSortOrder, setGuestSortOrder] = useState<'recent' | 'trending'>('recent');
   const [guestLikedIds, setGuestLikedIds] = useState<Set<string>>(new Set());
   const [selectedGuestNote, setSelectedGuestNote] = useState<any | null>(null);
   const [showGuestNoteDetail, setShowGuestNoteDetail] = useState(false);
@@ -1150,6 +1017,8 @@ export default function HomeScreen() {
   const [guestQuizScore, setGuestQuizScore] = useState(0);
   const [guestQuizAnswered, setGuestQuizAnswered] = useState(false);
   const [guestStudySelectedAnswer, setGuestStudySelectedAnswer] = useState(-1);
+  const [guestStudyCount, setGuestStudyCount] = useState(5);
+  const [guestStudyPicking, setGuestStudyPicking] = useState<'flashcards' | 'quiz' | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   // Load guest liked IDs from local storage
@@ -1170,23 +1039,6 @@ export default function HomeScreen() {
   useEffect(() => {
     // Guests stay on the home feed now; auth is only required for private actions.
   }, [authLoading, user, isEnrolled, role]);
-
-  useEffect(() => {
-    const loadCourseOptions = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('courses')
-          .select('name')
-          .order('name', { ascending: true });
-        if (error) throw error;
-        const uniqueCourses = Array.from(new Set((data || []).map((course: any) => course.name).filter(Boolean)));
-        setGuestCourseOptions(uniqueCourses);
-      } catch (error) {
-        console.error('[Home] Course options load failed:', error);
-      }
-    };
-    loadCourseOptions();
-  }, []);
 
   useEffect(() => {
     const loadNotes = async () => {
@@ -1399,39 +1251,14 @@ export default function HomeScreen() {
     setSelectedCourse(course);
     setShowCourseSwitcher(false);
   };
-  const guestYears = Array.from(new Set(guestNotes.map((note) => note.year))).filter(Boolean);
-  const guestPeriods = Array.from(new Set(guestNotes.map((note) => note.period))).filter(Boolean);
-  const guestUnits = Array.from(new Set(guestNotes.map((note) => note.unitName))).filter(Boolean);
-  const guestTags = Array.from(new Set(guestNotes.flatMap((note) => note.tags))).filter(Boolean).sort();
-  const guestCourseStatsVal = useMemo(() => {
-    const counts: Record<string, number> = {};
-    guestNotes.forEach((n) => {
-      const name = n.courseName || 'General Studies';
-      counts[name] = (counts[name] || 0) + 1;
-    });
-    return counts;
-  }, [guestNotes]);
   const filteredGuestNotes = guestNotes
     .filter((note) =>
-      (guestCourseFilter === 'all' || note.courseName === guestCourseFilter) &&
-      (guestYearFilter === 'all' || note.year === guestYearFilter) &&
-      (guestPeriodFilter === 'all' || note.period === guestPeriodFilter) &&
-      (guestUnitFilter === 'all' || note.unitName === guestUnitFilter) &&
-      (guestTagFilter === 'all' || (note.tags || []).includes(guestTagFilter)) &&
       (guestCategoryFilter === 'all' || note.category === guestCategoryFilter) &&
       (!guestSearchQuery.trim() ||
         note.title.toLowerCase().includes(guestSearchQuery.toLowerCase()) ||
         note.description.toLowerCase().includes(guestSearchQuery.toLowerCase()))
-    )
-    .sort((a, b) => {
-      if (guestSortOrder === 'trending') {
-        const aLikes = guestLikedIds.has(a.id) ? 1 : 0;
-        const bLikes = guestLikedIds.has(b.id) ? 1 : 0;
-        return bLikes - aLikes;
-      }
-      return 0;
-    });
-  const guestNotesPreview = filteredGuestNotes.slice(0, 6);
+    );
+  const guestNotesPreview = filteredGuestNotes.slice(0, 12);
   const tierFeatures = useMemo(() => {
     const base = [
       {
@@ -1560,6 +1387,7 @@ export default function HomeScreen() {
     if (!requireAuth("Using study tools", router, isGuest)) return;
     if (!selectedGuestNote) return;
     setGuestStudyMode(mode);
+    setGuestStudyPicking(null);
     setGuestStudyLoading(true);
     setGuestStudyError('');
     setGuestStudyData([]);
@@ -1573,13 +1401,14 @@ export default function HomeScreen() {
         content: selectedGuestNote.description || 'No content available.',
         type: 'document' as const,
       };
+      const count = guestStudyCount;
       const prompt = mode === 'flashcards'
-        ? `Generate 5 flashcards from this note. Format each flashcard as:
+        ? `Generate ${count} flashcards from this note. Format each flashcard as:
 Q: [question]
 A: [answer]
 
 Separate each flashcard with a blank line. Keep questions clear and answers concise.`
-        : `Generate 5 multiple-choice quiz questions from this note. Format each as:
+        : `Generate ${count} multiple-choice quiz questions from this note. Format each as:
 Q: [question]
 A) [option]
 B) [option]
@@ -1588,29 +1417,27 @@ D) [option]
 Correct: [letter A/B/C/D]
 
 Separate each question with a blank line.`;
-      const response = await queryVaultAI(prompt, ctx, [], selectedGuestNote.id);
+      const memCtxHome = await getMemoryContext();
+      const response = await queryVaultAI(prompt, ctx, [], selectedGuestNote.id, {
+        persona: memCtxHome.persona,
+        memory: memCtxHome.memory,
+      });
       if (mode === 'flashcards') {
-        const cards: any[] = [];
-        const blocks = response.split(/\n\n+/);
-        for (const block of blocks) {
-          const qMatch = block.match(/Q:\s*(.+)/i);
-          const aMatch = block.match(/A:\s*(.+)/i);
-          if (qMatch && aMatch) cards.push({ q: qMatch[1].trim(), a: aMatch[1].trim() });
-        }
+        const qaRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*(?:A|Answer)\s*\d*\s*:\s*([\s\S]*?)(?=\s*(?:-{2,}\s*)?(?:Q|Question)\s*\d*\s*:|$)/gi;
+        const cards = Array.from(response.matchAll(qaRegex))
+          .map((m) => ({ q: m[1].trim(), a: m[2].trim() }))
+          .filter((c) => c.q && c.a);
         if (cards.length === 0) throw new Error('Could not parse flashcards from response');
         setGuestStudyData(cards);
       } else {
-        const questions: any[] = [];
-        const blocks = response.split(/\n\n+/);
-        for (const block of blocks) {
-          const qMatch = block.match(/Q:\s*(.+)/i);
-          const options = Array.from(block.matchAll(/[A-D]\)\s*(.+)/g)).map(m => m[1].trim());
-          const correctMatch = block.match(/Correct:\s*([A-D])/i);
-          if (qMatch && options.length === 4 && correctMatch) {
-            const correctIdx = 'ABCD'.indexOf(correctMatch[1].toUpperCase());
-            if (correctIdx >= 0) questions.push({ q: qMatch[1].trim(), options, correct: correctIdx });
-          }
-        }
+        const quizRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*A\)\s*([\s\S]*?)\s*B\)\s*([\s\S]*?)\s*C\)\s*([\s\S]*?)\s*D\)\s*([\s\S]*?)\s*Correct\s*:\s*([A-D])/gi;
+        const questions = Array.from(response.matchAll(quizRegex))
+          .map((m) => ({
+            q: m[1].trim(),
+            options: [m[2], m[3], m[4], m[5]].map((o) => o.trim()),
+            correct: 'ABCD'.indexOf(m[6].toUpperCase()),
+          }))
+          .filter((question) => question.q && question.options.every(Boolean) && question.correct >= 0);
         if (questions.length === 0) throw new Error('Could not parse quiz from response');
         setGuestStudyData(questions);
       }
@@ -1676,9 +1503,16 @@ Separate each question with a blank line.`;
                 {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
               </Text>
             </View>
-            <Text style={styles.greeting}>Welcome{'\n'}back.</Text>
+            <Text style={styles.greeting}>
+              {`Hello, ${user?.user_metadata?.full_name?.split(' ')[0] || 'there'}!\nWelcome back.`}
+            </Text>
             <View style={styles.greetingLine} />
             <Text style={styles.subtitle}>Your academic journey continues</Text>
+          </FadeInView>
+
+          {/* Feature Announcement Banner */}
+          <FadeInView delay={60}>
+            <FeatureAnnouncementBanner />
           </FadeInView>
 
           {/* Course Card */}
@@ -1788,178 +1622,71 @@ Separate each question with a blank line.`;
                 />
               </View>
 
-              {/* Sort toggle */}
-              <View style={styles.sortRow}>
-                <TouchableOpacity
-                  style={[styles.sortChip, guestSortOrder === 'recent' && styles.sortChipActive]}
-                  onPress={() => setGuestSortOrder('recent')}
-                >
-                  <Text style={[styles.sortChipText, guestSortOrder === 'recent' && styles.sortChipTextActive]}>Recent</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.sortChip, guestSortOrder === 'trending' && styles.sortChipActive]}
-                  onPress={() => setGuestSortOrder('trending')}
-                >
-                  <Text style={[styles.sortChipText, guestSortOrder === 'trending' && styles.sortChipTextActive]}>♥ Liked</Text>
-                </TouchableOpacity>
-              </View>
+              {/* Category tabs */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryTabsRow} contentContainerStyle={styles.categoryTabsContent}>
+                {CATEGORY_TABS.map(tab => {
+                  const key = tab === 'All' ? 'all' : tab.toUpperCase().replace(' ', '_');
+                  const active = guestCategoryFilter === key;
+                  return (
+                    <TouchableOpacity key={tab} style={[styles.categoryTab, active && styles.categoryTabActive]} onPress={() => setGuestCategoryFilter(key)}>
+                      <Text style={[styles.categoryTabText, active && styles.categoryTabTextActive]}>{tab}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
 
-              <View style={styles.dropdownStack}>
-                <TouchableOpacity style={styles.dropdownField} onPress={() => setActiveGuestFilter('course')}>
-                  <View style={styles.dropdownFieldTextWrap}>
-                    <Text style={styles.dropdownLabel}>Course</Text>
-                    <Text style={styles.dropdownValue}>{guestCourseFilter === 'all' ? 'All courses' : guestCourseFilter}</Text>
-                  </View>
-                  <Text style={styles.dropdownChevron}>⌄</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.dropdownField} onPress={() => setActiveGuestFilter('category')}>
-                  <View style={styles.dropdownFieldTextWrap}>
-                    <Text style={styles.dropdownLabel}>Type</Text>
-                    <Text style={styles.dropdownValue}>{guestCategoryFilter === 'all' ? 'All types' : guestCategoryFilter}</Text>
-                  </View>
-                  <Text style={styles.dropdownChevron}>⌄</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.dropdownField} onPress={() => setActiveGuestFilter('year')}>
-                  <View style={styles.dropdownFieldTextWrap}>
-                    <Text style={styles.dropdownLabel}>Year</Text>
-                    <Text style={styles.dropdownValue}>{guestYearFilter === 'all' ? 'All years' : guestYearFilter}</Text>
-                  </View>
-                  <Text style={styles.dropdownChevron}>⌄</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.dropdownField} onPress={() => setActiveGuestFilter('period')}>
-                  <View style={styles.dropdownFieldTextWrap}>
-                    <Text style={styles.dropdownLabel}>Period</Text>
-                    <Text style={styles.dropdownValue}>{guestPeriodFilter === 'all' ? 'All periods' : guestPeriodFilter}</Text>
-                  </View>
-                  <Text style={styles.dropdownChevron}>⌄</Text>
-                </TouchableOpacity>
-                {guestTags.length > 0 && (
-                  <TouchableOpacity style={styles.dropdownField} onPress={() => setActiveGuestFilter('tag')}>
-                    <View style={styles.dropdownFieldTextWrap}>
-                      <Text style={styles.dropdownLabel}>Tag</Text>
-                      <Text style={styles.dropdownValue}>{guestTagFilter === 'all' ? 'All tags' : guestTagFilter}</Text>
-                    </View>
-                    <Text style={styles.dropdownChevron}>⌄</Text>
-                  </TouchableOpacity>
-                )}
-                <TouchableOpacity style={styles.dropdownField} onPress={() => setActiveGuestFilter('unit')}>
-                  <View style={styles.dropdownFieldTextWrap}>
-                    <Text style={styles.dropdownLabel}>Unit</Text>
-                    <Text style={styles.dropdownValue}>{guestUnitFilter === 'all' ? 'All units' : guestUnitFilter}</Text>
-                  </View>
-                  <Text style={styles.dropdownChevron}>⌄</Text>
-                </TouchableOpacity>
-              </View>
-              <View style={styles.publicNotesList}>
-                {guestNotesPreview.length > 0 ? (
-                  guestNotesPreview.map((note, idx) => (
+              {/* Horizontal note carousel */}
+              {guestNotesPreview.length > 0 ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.noteCarousel} contentContainerStyle={styles.noteCarouselContent}>
+                  {guestNotesPreview.map((note, idx) => (
                     <TouchableOpacity
                       key={`${note.id}_${idx}`}
-                      style={styles.publicNoteCard}
+                      style={styles.notePreviewCard}
                       activeOpacity={0.7}
                       onPress={() => { setSelectedGuestNote(note); setShowGuestNoteDetail(true); }}
                     >
-                      <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
-                        <View style={{ flex: 1 }}>
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                            <Text style={styles.publicNoteCourse}>{note.courseName}</Text>
-                            <View style={{ backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: 3, paddingHorizontal: 5, paddingVertical: 1 }}>
-                              <Text style={{ color: '#10b981', fontSize: 8, fontWeight: '700', letterSpacing: 0.5 }}>{note.category}</Text>
-                            </View>
+                      <View style={[styles.noteAccentBar, { backgroundColor: CATEGORY_COLORS[note.category] || '#10b981' }]} />
+                      <View style={styles.notePreviewBody}>
+                        <Text style={styles.notePreviewUnitCode}>{note.unitCode || note.unitName}</Text>
+                        <Text style={styles.notePreviewTitle} numberOfLines={3}>{note.title}</Text>
+                        <View style={styles.notePreviewFooter}>
+                          <View style={[styles.notePreviewBadge, { backgroundColor: (CATEGORY_COLORS[note.category] || '#10b981') + '18' }]}>
+                            <Text style={[styles.notePreviewBadgeText, { color: CATEGORY_COLORS[note.category] || '#10b981' }]}>{note.category}</Text>
                           </View>
-                          <Text style={styles.publicNoteTitle}>{note.title}</Text>
-                          <Text style={styles.publicNoteMeta}>{note.unitName} • {note.year} • {note.period}</Text>
-                          {note.description ? (
-                            <Text style={styles.publicNoteDescription} numberOfLines={2}>{note.description}</Text>
-                          ) : null}
-                          {note.tags && note.tags.length > 0 && (
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
-                              {note.tags.slice(0, 3).map((tag: string) => (
-                                <View key={tag} style={{ backgroundColor: 'rgba(16,185,129,0.1)', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 }}>
-                                  <Text style={{ color: '#10b981', fontSize: 9, fontWeight: '600' }}>{tag}</Text>
-                                </View>
-                              ))}
-                              {note.tags.length > 3 && (
-                                <Text style={{ color: '#4a4a4a', fontSize: 9 }}>+{note.tags.length - 3}</Text>
-                              )}
-                            </View>
-                          )}
-                        </View>
-                        <TouchableOpacity
-                          style={[styles.likeBtn, guestLikedIds.has(note.id) && styles.likeBtnActive]}
-                          onPress={async (e) => {
+                          <TouchableOpacity onPress={async (e) => {
                             e.stopPropagation();
                             const next = new Set(guestLikedIds);
                             if (next.has(note.id)) next.delete(note.id);
                             else next.add(note.id);
                             setGuestLikedIds(next);
                             await AsyncStorage.setItem('@guest_liked_notes', JSON.stringify([...next]));
-                          }}
-                        >
-                          <Text style={[styles.likeBtnText, guestLikedIds.has(note.id) && styles.likeBtnTextActive]}>
-                            {guestLikedIds.has(note.id) ? '♥' : '♡'}
-                          </Text>
-                        </TouchableOpacity>
+                          }}>
+                            <Text style={[styles.notePreviewHeart, guestLikedIds.has(note.id) && styles.notePreviewHeartActive]}>
+                              {guestLikedIds.has(note.id) ? '♥' : '♡'}
+                            </Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
-                      <TouchableOpacity
-                        style={styles.publicNoteAIBtn}
-                        onPress={(e) => {
-                          e.stopPropagation();
-                          setGuestAIChatFileId(note.id);
-                          setGuestAIChatPdfUrl(note.downloadUrl);
-                          setGuestAIChatPdfTitle(note.title);
-                          setShowGuestAIChat(true);
-                        }}
-                      >
-                        <Text style={styles.publicNoteAIBtnText}>✦ Chat with AI</Text>
-                      </TouchableOpacity>
                     </TouchableOpacity>
-                  ))
-                ) : (
-                  <View style={styles.publicNoteCard}>
-                    <Text style={styles.publicNoteTitle}>No public notes yet</Text>
-                    <Text style={styles.publicNoteMeta}>
-                      {guestSearchQuery.trim()
-                        ? 'No notes match your search. Try different keywords.'
-                        : 'Public notes only appear when a file is marked community-visible in the files table.'}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              {guestNotesLoading && <Text style={styles.noCourseSubtitle}>Loading more notes...</Text>}
-              {guestNotesHasMore && (
-                <TouchableOpacity style={styles.changeButton} onPress={() => setGuestNotesPage(p => p + 1)}>
-                  <Text style={styles.changeButtonText}>Load more notes</Text>
-                </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              ) : (
+                <View style={styles.noteEmptyCard}>
+                  <Text style={styles.noteEmptyTitle}>No public notes yet</Text>
+                  <Text style={styles.noteEmptyMeta}>
+                    {guestSearchQuery.trim()
+                      ? 'No notes match your search.'
+                      : 'Public notes appear when files are marked community-visible.'}
+                  </Text>
+                </View>
               )}
 
-              {/* Quick Actions */}
-              <View style={styles.sectionHeader}>
-                <Text style={styles.sectionLabel}>⚡ QUICK ACTIONS</Text>
-                <View style={styles.sectionLine} />
-              </View>
-              <View style={styles.featureGrid}>
-                <TouchableOpacity style={styles.featureCard} onPress={() => setActiveGuestFilter('course')}>
-                  <Text style={styles.featureIcon}>🔍</Text>
-                  <Text style={styles.featureTitle}>Filter by course</Text>
-                  <Text style={styles.featureDesc}>{guestCourseFilter === 'all' ? 'Tap to pick a course' : guestCourseFilter}</Text>
+              {guestNotesLoading && <Text style={styles.noCourseSubtitle}>Loading more notes...</Text>}
+              {guestNotesHasMore && guestNotesPreview.length > 0 && (
+                <TouchableOpacity style={styles.loadMoreBtn} onPress={() => router.push('/all-notes')}>
+                  <Text style={styles.loadMoreBtnText}>View all notes →</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.featureCard} onPress={() => guestTags.length > 0 && setActiveGuestFilter('tag')}>
-                  <Text style={styles.featureIcon}>🏷️</Text>
-                  <Text style={styles.featureTitle}>Filter by tag</Text>
-                  <Text style={styles.featureDesc}>{guestTagFilter === 'all' ? `${guestTags.length || 0} available` : guestTagFilter}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.featureCard} onPress={() => { setGuestSearchQuery(''); }}>
-                  <Text style={styles.featureIcon}>📝</Text>
-                  <Text style={styles.featureTitle}>Clear search</Text>
-                  <Text style={styles.featureDesc}>{guestSearchQuery ? `"${guestSearchQuery}"` : 'No active search'}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.featureCard} onPress={() => { setGuestLikedIds(new Set()); AsyncStorage.setItem('@guest_liked_notes', '[]'); }}>
-                  <Text style={styles.featureIcon}>♥</Text>
-                  <Text style={styles.featureTitle}>Liked notes</Text>
-                  <Text style={styles.featureDesc}>{guestLikedIds.size} saved</Text>
-                </TouchableOpacity>
-              </View>
+              )}
             </FadeInView>
 
           {archiveMode && (
@@ -2046,80 +1773,6 @@ Separate each question with a blank line.`;
         </ScrollView>
       </LinearGradient>
 
-      <Modal
-        transparent
-        visible={activeGuestFilter !== null}
-        animationType="fade"
-        onRequestClose={() => { setActiveGuestFilter(null); setCourseSearchText('') }}
-      >
-        <TouchableOpacity style={styles.dropdownModalOverlay} activeOpacity={1} onPress={() => { setActiveGuestFilter(null); setCourseSearchText('') }}>
-          <TouchableOpacity style={styles.dropdownModalCard} activeOpacity={1} onPress={() => {}}>
-            <Text style={styles.dropdownModalTitle}>
-              {activeGuestFilter === 'course' ? 'Select course' : activeGuestFilter === 'category' ? 'Select type' : activeGuestFilter === 'year' ? 'Select year' : activeGuestFilter === 'period' ? 'Select period' : activeGuestFilter === 'tag' ? 'Select tag' : 'Select unit'}
-            </Text>
-            {activeGuestFilter === 'course' && (
-              <TextInput
-                style={styles.searchInput}
-                placeholder="Type a course name..."
-                placeholderTextColor="#4a4a4a"
-                value={courseSearchText}
-                onChangeText={setCourseSearchText}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            )}
-            <ScrollView style={{ maxHeight: 320 }} contentContainerStyle={{ gap: 8 }}>
-                {[
-                  { key: 'all', label: activeGuestFilter === 'course' ? 'All courses' : activeGuestFilter === 'category' ? 'All types' : activeGuestFilter === 'year' ? 'All years' : activeGuestFilter === 'period' ? 'All periods' : activeGuestFilter === 'tag' ? 'All tags' : 'All units' },
-                  ...(activeGuestFilter === 'course'
-                    ? guestCourseOptions
-                        .filter((item) => item.toLowerCase().includes(courseSearchText.toLowerCase()))
-                        .map((item) => ({ key: item, label: item, count: guestCourseStatsVal[item] || 0 }))
-                    : activeGuestFilter === 'category'
-                      ? guestCategoryOptions.map((item) => ({ key: item, label: item }))
-                      : activeGuestFilter === 'year'
-                      ? guestYears.map((item) => ({ key: item, label: item }))
-                      : activeGuestFilter === 'period'
-                      ? guestPeriods.map((item) => ({ key: item, label: item }))
-                      : activeGuestFilter === 'tag'
-                      ? guestTags.map((item) => ({ key: item, label: item }))
-                      : guestUnits.map((item) => ({ key: item, label: item })))
-              ].map((option) => {
-                const isSelected =
-                  (activeGuestFilter === 'course' && guestCourseFilter === option.key) ||
-                  (activeGuestFilter === 'category' && guestCategoryFilter === option.key) ||
-                  (activeGuestFilter === 'year' && guestYearFilter === option.key) ||
-                  (activeGuestFilter === 'period' && guestPeriodFilter === option.key) ||
-                  (activeGuestFilter === 'unit' && guestUnitFilter === option.key) ||
-                  (activeGuestFilter === 'tag' && guestTagFilter === option.key)
-
-                return (
-                  <TouchableOpacity
-                    key={option.key}
-                    style={[styles.dropdownOption, isSelected && styles.dropdownOptionActive]}
-                    onPress={() => {
-                      if (activeGuestFilter === 'course') setGuestCourseFilter(option.key)
-                      if (activeGuestFilter === 'category') setGuestCategoryFilter(option.key)
-                      if (activeGuestFilter === 'year') setGuestYearFilter(option.key)
-                      if (activeGuestFilter === 'period') setGuestPeriodFilter(option.key)
-                      if (activeGuestFilter === 'unit') setGuestUnitFilter(option.key)
-                      if (activeGuestFilter === 'tag') setGuestTagFilter(option.key)
-                      setActiveGuestFilter(null)
-                      setCourseSearchText('')
-                    }}
-                  >
-                    <Text style={[styles.dropdownOptionText, isSelected && styles.dropdownOptionTextActive]}>{option.label}</Text>
-                    {(activeGuestFilter === 'course' && option.key !== 'all') && (
-                      <Text style={styles.dropdownOptionCount}>{option.count || 0} note{(option.count || 0) !== 1 ? 's' : ''}</Text>
-                    )}
-                  </TouchableOpacity>
-                )
-              })}
-            </ScrollView>
-          </TouchableOpacity>
-        </TouchableOpacity>
-      </Modal>
-
       {/* Course Switcher Modal */}
       <Modal
         visible={showCourseSwitcher}
@@ -2205,22 +1858,64 @@ Separate each question with a blank line.`;
 
                 {!guestStudyMode ? (
                   <>
-                    <View style={styles.studyBtnRow}>
-                      <TouchableOpacity
-                        style={[styles.studyBtn, styles.studyBtnFlashcards]}
-                        onPress={() => handleGenerateStudy('flashcards')}
-                      >
-                        <Text style={{ fontSize: 16 }}>🃏</Text>
-                        <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Flashcards</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.studyBtn, styles.studyBtnQuiz]}
-                        onPress={() => handleGenerateStudy('quiz')}
-                      >
-                        <Text style={{ fontSize: 16 }}>✍️</Text>
-                        <Text style={[styles.studyBtnText, { color: '#3b82f6' }]}>Quiz</Text>
-                      </TouchableOpacity>
-                    </View>
+                    {guestStudyPicking ? (
+                      <View style={{ paddingVertical: 8 }}>
+                        <Text style={{ color: '#9ca3af', fontSize: 12, fontWeight: '600', marginBottom: 10, textAlign: 'center' }}>
+                          How many questions?
+                        </Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginBottom: 14 }}>
+                          {[5, 6, 7, 8, 9, 10].map(n => (
+                            <TouchableOpacity
+                              key={n}
+                              onPress={() => setGuestStudyCount(n)}
+                              style={{
+                                width: 44, height: 44, borderRadius: 10,
+                                alignItems: 'center', justifyContent: 'center',
+                                backgroundColor: guestStudyCount === n ? 'rgba(16,185,129,0.12)' : '#0c0c0c',
+                                borderWidth: 1,
+                                borderColor: guestStudyCount === n ? '#10b981' : '#1c1c1c',
+                              }}
+                            >
+                              <Text style={{
+                                fontSize: 16, fontWeight: '700',
+                                color: guestStudyCount === n ? '#10b981' : '#6b7280',
+                              }}>{n}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <TouchableOpacity
+                            style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.08)' }]}
+                            onPress={() => setGuestStudyPicking(null)}
+                          >
+                            <Text style={[styles.studyBtnText, { color: '#9ca3af' }]}>Cancel</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.3)' }]}
+                            onPress={() => handleGenerateStudy(guestStudyPicking === 'flashcards' ? 'flashcards' : 'quiz')}
+                          >
+                            <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Start</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : (
+                      <>
+                        <View style={styles.studyBtnRow}>
+                          <TouchableOpacity
+                            style={[styles.studyBtn, styles.studyBtnFlashcards]}
+                            onPress={() => { setGuestStudyPicking('flashcards' as any); setGuestStudyCount(5); }}
+                          >
+                            <Text style={{ fontSize: 16 }}>🃏</Text>
+                            <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Flashcards</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.studyBtn, styles.studyBtnQuiz]}
+                            onPress={() => { setGuestStudyPicking('quiz' as any); setGuestStudyCount(5); }}
+                          >
+                            <Text style={{ fontSize: 16 }}>✍️</Text>
+                            <Text style={[styles.studyBtnText, { color: '#3b82f6' }]}>Quiz</Text>
+                          </TouchableOpacity>
+                        </View>
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
                       {!isGuest && (
                         <TouchableOpacity
@@ -2249,6 +1944,20 @@ Separate each question with a blank line.`;
                         onPress={() => {
                           setShowGuestNoteDetail(false);
                           setSelectedGuestNote(null);
+                          setViewerFileId(selectedGuestNote.id);
+                          setViewerPdfUrl(selectedGuestNote.downloadUrl);
+                          setViewerPdfTitle(selectedGuestNote.title);
+                          setViewerVisible(true);
+                        }}
+                      >
+                        <Text style={{ fontSize: 14 }}>📄</Text>
+                        <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Open Notes</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
+                        onPress={() => {
+                          setShowGuestNoteDetail(false);
+                          setSelectedGuestNote(null);
                           setGuestAIChatFileId(selectedGuestNote.id);
                           setGuestAIChatPdfUrl(selectedGuestNote.downloadUrl);
                           setGuestAIChatPdfTitle(selectedGuestNote.title);
@@ -2259,6 +1968,8 @@ Separate each question with a blank line.`;
                         <Text style={[styles.studyBtnText, { color: '#10b981' }]}>AI Chat</Text>
                       </TouchableOpacity>
                     </View>
+                  </>
+                    )}
                   </>
                 ) : guestStudyLoading ? (
                   <View style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>
@@ -2277,9 +1988,11 @@ Separate each question with a blank line.`;
                     <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length}</Text>
                     <ScrollView style={{ maxHeight: 280 }}>
                       <View style={styles.studyCard}>
-                        <Text style={styles.studyCardQuestion}>{guestStudyData[guestStudyCurrent]?.q}</Text>
+                        <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#ffffff" />
                         {guestStudyRevealed && (
-                          <Text style={styles.studyCardAnswer}>{guestStudyData[guestStudyCurrent]?.a}</Text>
+                          <View style={{ paddingTop: 14, borderTopWidth: 1, borderTopColor: '#1e1e1e' }}>
+                            <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.a || '')} fontSize={14} color="#d1fae5" />
+                          </View>
                         )}
                       </View>
                     </ScrollView>
@@ -2299,12 +2012,15 @@ Separate each question with a blank line.`;
                             <Text style={styles.studyNavBtnText}>Next →</Text>
                           </TouchableOpacity>
                         ) : (
-                          <TouchableOpacity style={styles.studyCloseBtn} onPress={() => setGuestStudyMode(null)}>
-                            <Text style={styles.studyCloseBtnText}>Done</Text>
+                          <TouchableOpacity style={[styles.studyCloseBtn, { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.4)' }]} onPress={() => setGuestStudyMode(null)}>
+                            <Text style={[styles.studyCloseBtnText, { color: '#10b981', fontSize: 13, fontWeight: '700' }]}>Done</Text>
                           </TouchableOpacity>
                         )}
                       </View>
                     )}
+                    <TouchableOpacity style={styles.endStudyBtn} onPress={() => setGuestStudyMode(null)}>
+                      <Text style={styles.endStudyBtnText}>End Session</Text>
+                    </TouchableOpacity>
                   </>
                 ) : guestStudyMode === 'quiz' && guestStudyData.length > 0 ? (
                   <>
@@ -2312,11 +2028,11 @@ Separate each question with a blank line.`;
                     <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length}</Text>
                     <ScrollView style={{ maxHeight: 300 }}>
                       <View style={styles.studyCard}>
-                        <Text style={styles.studyCardQuestion}>{guestStudyData[guestStudyCurrent]?.q}</Text>
+                        <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#ffffff" />
                         {guestStudyData[guestStudyCurrent]?.options.map((opt: string, oi: number) => {
                           const correct = guestStudyData[guestStudyCurrent]?.correct;
-                          let optStyle = styles.studyOption;
-                          let textStyle = styles.studyOptionText;
+                          let optStyle: StyleProp<ViewStyle> = styles.studyOption;
+                          let textStyle: StyleProp<TextStyle> = styles.studyOptionText;
                           if (guestQuizAnswered) {
                             if (oi === correct) {
                               optStyle = styles.studyOptionCorrect;
@@ -2335,7 +2051,7 @@ Separate each question with a blank line.`;
                               disabled={guestQuizAnswered}
                               onPress={() => setGuestStudySelectedAnswer(oi)}
                             >
-                              <Text style={textStyle}>{String.fromCharCode(65 + oi)}) {opt}</Text>
+                              <Text style={textStyle}>{String.fromCharCode(65 + oi)}) {renderLatex(opt)}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -2360,12 +2076,15 @@ Separate each question with a blank line.`;
                             <Text style={styles.studyNavBtnText}>Next →</Text>
                           </TouchableOpacity>
                         ) : (
-                          <TouchableOpacity style={styles.studyCloseBtn} onPress={() => setGuestStudyMode(null)}>
-                            <Text style={styles.studyCloseBtnText}>Done</Text>
+                          <TouchableOpacity style={[styles.studyCloseBtn, { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.4)' }]} onPress={() => setGuestStudyMode(null)}>
+                            <Text style={[styles.studyCloseBtnText, { color: '#10b981', fontSize: 13, fontWeight: '700' }]}>Done</Text>
                           </TouchableOpacity>
                         )}
                       </View>
                     )}
+                    <TouchableOpacity style={styles.endStudyBtn} onPress={() => setGuestStudyMode(null)}>
+                      <Text style={styles.endStudyBtnText}>End Session</Text>
+                    </TouchableOpacity>
                   </>
                 ) : null}
               </>
@@ -2381,7 +2100,16 @@ Separate each question with a blank line.`;
         pdfUrl={guestAIChatPdfUrl}
         pdfTitle={guestAIChatPdfTitle}
       />
-      <FloatingHelpButton screenKey="index" />
+      <VaultAIChatModal
+        visible={viewerVisible}
+        onClose={() => setViewerVisible(false)}
+        fileId={viewerFileId}
+        pdfUrl={viewerPdfUrl}
+        pdfTitle={viewerPdfTitle}
+        viewerOnly
+      />
+
+      <FloatingHelpButton />
     </SafeAreaView>
   );
 }

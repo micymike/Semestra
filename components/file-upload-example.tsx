@@ -2,7 +2,8 @@
 // Shows how to upload through the backend storage API
 
 import React, { useState } from 'react';
-import { Alert, Button, Text, View, ActivityIndicator } from 'react-native';
+import { Button, Text, View, ActivityIndicator } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { r2FileUploadService, R2UploadOptions } from '../lib/r2-file-upload';
 
 interface FileUploadExampleProps {

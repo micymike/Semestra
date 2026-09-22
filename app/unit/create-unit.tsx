@@ -1,17 +1,7 @@
 import { useRouter } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import {
-  StyleSheet,
-  View,
-  Text,
-  TouchableOpacity,
-  TextInput,
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  KeyboardAvoidingView,
-  Platform,
-} from 'react-native';
+import { StyleSheet, View, Text, TouchableOpacity, TextInput, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
@@ -114,16 +104,27 @@ export default function CreateUnitScreen() {
       }
     } else {
       // Regular user: get class_id from class_enrollments
-      const { data: enrollmentData } = await supabase
+      const { data: enrollmentData, error: enrollmentError } = await supabase
         .from('class_enrollments')
         .select('class_id')
         .eq('user_id', user.id)
         .eq('is_active', true)
         .limit(1)
-        .single();
+        .maybeSingle();
 
-      if (!enrollmentData?.class_id) {
-        throw new Error('You must be enrolled in a class to create units');
+      if (enrollmentError || !enrollmentData?.class_id) {
+        Alert.alert(
+          'Not Enrolled',
+          'You must be enrolled in a class before creating units. Please join a class first using your class code.',
+          [
+            { text: 'Go Back', onPress: () => router.back(), style: 'cancel' },
+            {
+              text: 'Join Class',
+              onPress: () => router.replace('/class-management/role-selection-screen'),
+            },
+          ]
+        );
+        return;
       }
       classId = enrollmentData.class_id;
     }

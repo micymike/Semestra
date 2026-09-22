@@ -3,17 +3,9 @@ import { useAuth } from '@/contexts/auth-context';
 import { InviteCode, InviteCodeService } from '@/lib/invite-code-service';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Clipboard,
-  Modal,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View
-} from 'react-native';
+import { Clipboard, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
+import { Share } from '@/lib/share';
 
 interface InviteCodesDisplayProps {
   visible: boolean;

@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /_expo/
+Disallow: /assets/
+Disallow: /icons/
+Disallow: /sw.js
+Disallow: /manifest.json
+
+Sitemap: https://app.semestra.co.ke/sitemap.xml

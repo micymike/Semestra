@@ -1,22 +1,13 @@
 import { useAuth } from '@/contexts/auth-context';
 import { AdminService } from '@/lib/admin-service';
 import { InviteCodeService } from '@/lib/invite-code-service';
+import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import { useState } from 'react';
-import {
-  Alert,
-  Dimensions,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Dimensions, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Circle } from 'react-native-svg';
 import AdminContact from '@/components/admin-contact';
@@ -131,10 +122,6 @@ export default function RoleSelectionScreen() {
   };
 
   const handleJoinAsClassRep = async () => {
-    if (!inviteCode.trim()) {
-      Alert.alert('Error', 'Please enter a class representative invite code');
-      return;
-    }
     if (!user?.id) {
       Alert.alert('Error', 'Please sign in first');
       return;
@@ -142,36 +129,31 @@ export default function RoleSelectionScreen() {
 
     setLoading(true);
     try {
-      const processedCode = inviteCode.trim().toUpperCase();
-      console.log('[RoleSelection] Processing class rep code:', processedCode);
-      
-      const result = await AdminService.joinWithCode(processedCode);
-      
-      console.log('[RoleSelection] AdminService result:', result);
+      const { error: roleError } = await supabase
+        .from('users')
+        .update({ role: 'class_rep' })
+        .eq('id', user.id);
 
-      if (!result.success) {
-        console.log('[RoleSelection] AdminService failed - throwing error:', result.error);
-        throw new Error(result.error || 'Failed to redeem class rep invite code');
-      }
+      if (roleError) throw roleError;
 
       Alert.alert(
-        'Success',
-        result.message || 'You are now a Class Representative.',
+        'Welcome, Class Rep!',
+        'You can now create and manage your class space. Let\u2019s get your class set up.',
         [
           {
-            text: 'Continue',
+            text: 'Create my class',
             onPress: async () => {
               await refreshUser();
               setTimeout(() => {
-                router.replace('/(tabs)/unit-dashboard');
+                router.replace('/class-management/class-creation-screen');
               }, 500);
             },
           },
         ]
       );
     } catch (error) {
-      console.error('Class rep join error:', error);
-      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to redeem invite code. Please try again.');
+      console.error('Class rep registration error:', error);
+      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to register as class representative. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -186,7 +168,7 @@ export default function RoleSelectionScreen() {
   };
 
   const isStudent = selectedRole === 'student';
-  const canSubmit = inviteCode.trim().length > 0 && !loading;
+  const canSubmit = (!isStudent || inviteCode.trim().length > 0) && !loading;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -204,6 +186,9 @@ export default function RoleSelectionScreen() {
 
             {/* Header */}
             <View style={styles.header}>
+              <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={12}>
+                <Text style={styles.backBtnText}>‹</Text>
+              </TouchableOpacity>
               <Text style={styles.eyebrow}>SEMESTRA</Text>
               <Text style={styles.title}>Class access</Text>
               <Text style={styles.subtitle}>Use this path only if your account is tied to a class or you manage one</Text>
@@ -266,38 +251,38 @@ export default function RoleSelectionScreen() {
 
             </View>
 
-            {/* Invite Code Input */}
+            {/* Invite Code Input — only for students */}
+            {isStudent && (
             <View style={styles.inputSection}>
-              <Text style={styles.inputLabel}>INVITE CODE</Text>
+              <Text style={styles.inputLabel}>CLASS CODE</Text>
               <TextInput
                 style={styles.input}
                 value={inviteCode}
                 onChangeText={setInviteCode}
-                placeholder={isStudent ? 'e.g. 2024SE11' : 'e.g. A3X7K9'}
+                placeholder="e.g. 2024SE11"
                 placeholderTextColor="#3a3a3a"
                 autoCapitalize="characters"
                 autoFocus
               />
               <Text style={styles.inputHint}>
-                {isStudent
-                  ? 'Enter a class code if your class uses one.'
-                  : 'Contact your administrator only if you need class rep access'}
+                Enter the class code provided by your class representative.
               </Text>
-              {!isStudent && (
-                <TouchableOpacity 
-                  style={styles.whatsappButton}
-                  onPress={() => {
-                    const message = encodeURIComponent(`Hi Semestra Admin, I need a class representative invite code. My email is ${user?.email || 'N/A'}. Can you please provide me with a code?`);
-                    const whatsappUrl = `https://wa.me/254703222614?text=${message}`;
-                    Linking.openURL(whatsappUrl).catch(err => 
-                      console.error('Failed to open WhatsApp:', err)
-                    );
-                  }}
-                >
-                  <Text style={styles.whatsappButtonText}>📱 Request Code via WhatsApp</Text>
-                </TouchableOpacity>
-              )}
             </View>
+            )}
+
+            {/* Class Rep info — no code needed */}
+            {!isStudent && (
+              <View style={styles.inputSection}>
+                <View style={{ backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)', borderRadius: 10, padding: 14, gap: 6 }}>
+                  <Text style={{ color: '#10b981', fontSize: 13, fontWeight: '600' }}>
+                    No invite code needed
+                  </Text>
+                  <Text style={{ color: '#6b7280', fontSize: 12, lineHeight: 17 }}>
+                    You can register as a class representative and create your class space right away. We trust you \u2014 just make sure you\u2019re actually a class rep for your course.
+                  </Text>
+                </View>
+              </View>
+            )}
 
             {/* Submit Button */}
             <TouchableOpacity
@@ -330,8 +315,8 @@ export default function RoleSelectionScreen() {
                   </View>
                   <Text style={styles.stepText}>
                     {isStudent
-                      ? 'Use a student code if your class provides one, otherwise continue and explore'
-                      : 'Class rep access is optional and only needed for managing class spaces'}
+                      ? 'Get the class code from your class representative'
+                      : 'Pick your course and set up your class space \u2014 no code needed'}
                   </Text>
                 </View>
                 <View style={styles.step}>
@@ -339,7 +324,9 @@ export default function RoleSelectionScreen() {
                     <Text style={styles.stepNum}>2</Text>
                   </View>
                   <Text style={styles.stepText}>
-                    Enter your code in the field above and tap join
+                    {isStudent
+                      ? 'Enter the code above and tap join'
+                      : 'Share the generated class code with your classmates so they can join'}
                   </Text>
                 </View>
               </View>
@@ -383,6 +370,18 @@ const styles = StyleSheet.create({
   header: {
     gap: 6,
   },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 16,
+  },
+  backBtnText: { fontSize: 24, color: '#10b981', fontWeight: '300', marginTop: -4 },
   eyebrow: {
     fontSize: 11,
     color: '#10b981',

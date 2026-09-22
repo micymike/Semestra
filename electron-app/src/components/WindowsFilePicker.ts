@@ -6,7 +6,7 @@ export interface PickedFile {
 }
 
 export async function pickDocument(): Promise<PickedFile[] | null> {
-  const api = (window as any).electronAPI
+  const api = (window as any).semastra
   if (api?.openFileDialog) {
     const paths = await api.openFileDialog()
     if (!paths) return null

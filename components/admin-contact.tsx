@@ -1,13 +1,6 @@
 import React from 'react';
-import { 
-  View, 
-  Text, 
-  TouchableOpacity, 
-  StyleSheet, 
-  Alert,
-  Linking,
-  Clipboard 
-} from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Linking, Clipboard } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { LinearGradient } from 'expo-linear-gradient';
 
 interface AdminContactProps {

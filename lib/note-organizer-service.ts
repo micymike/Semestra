@@ -41,6 +41,12 @@ export const NoteOrganizerService = {
     return next;
   },
 
+  /** Replace the whole local note list in one write (used by desktop sync). */
+  async replaceLocalNotes(notes: OrganizedNote[]): Promise<OrganizedNote[]> {
+    await storage.saveRawData(LOCAL_NOTES_KEY, notes);
+    return notes;
+  },
+
   organizeFromText(input: {
     title: string;
     body: string;

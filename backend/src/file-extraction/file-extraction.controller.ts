@@ -1,9 +1,11 @@
-import { Controller, Post, Body, Get, Param, Query, HttpException, HttpStatus, UseInterceptors, UploadedFile, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Body, Get, Param, Query, HttpException, HttpStatus, UseInterceptors, UploadedFile, UploadedFiles, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiBody, ApiConsumes, ApiQuery } from '@nestjs/swagger';
 import { FileExtractionService } from './file-extraction.service';
 import { EmbeddingCronService } from './embedding-cron.service';
+import { TextExtractionService } from './text-extraction.service';
+import { AiGatewayService } from '../ai/ai-gateway.service';
 import { IsString, IsNotEmpty, IsUrl, IsOptional } from 'class-validator';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 
 class ProcessFileDto {
   @IsString()
@@ -47,6 +49,8 @@ export class FileExtractionController {
   constructor(
     private readonly fileExtractionService: FileExtractionService,
     private readonly embeddingCronService: EmbeddingCronService,
+    private readonly textExtractionService: TextExtractionService,
+    private readonly aiGatewayService: AiGatewayService,
   ) {}
 
   @Post('process')

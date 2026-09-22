@@ -8,6 +8,7 @@ interface AuthContextType {
   loading: boolean
   isClassRep: boolean
   isAdmin: boolean
+  hasClass: boolean
   signIn: (email: string, password: string) => Promise<{ success: boolean; error?: string }>
   signUp: (email: string, password: string, fullName: string) => Promise<{ success: boolean; error?: string }>
   signInWithGoogle: () => Promise<{ success: boolean; error?: string }>
@@ -31,6 +32,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
   const [userRole, setUserRole] = useState<string | null>(null)
+  const [hasClass, setHasClass] = useState(false)
 
   const isClassRep = userRole === 'class_rep'
   const isAdmin = userRole === 'admin'
@@ -39,6 +41,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data } = await supabase.from('users').select('role').eq('id', userId).maybeSingle()
       if (data) setUserRole(data.role)
+      // Check class enrollment
+      const { data: enrollment } = await supabase.from('class_enrollments').select('id').eq('user_id', userId).limit(1)
+      setHasClass(!!enrollment?.length)
     } catch { /* ignore */ }
   }, [])
 
@@ -78,7 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signInWithGoogle = async () => {
     try {
-      const redirectTo = window.electronAPI?.isElectron ? 'semestra://auth/callback' : `${window.location.origin}/auth/callback`
+      const redirectTo = window.semastra?.isElectron ? 'semestra://auth/callback' : `${window.location.origin}/auth/callback`
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: { redirectTo, skipBrowserRedirect: true },
@@ -87,9 +92,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!data?.url) return { success: false, error: 'No OAuth URL' }
       window.open(data.url, '_blank')
 
-      if (window.electronAPI?.onOAuthUrl) {
+      if (window.semastra?.onDeepLink) {
         return new Promise<{ success: boolean; error?: string }>((resolve) => {
-          window.electronAPI!.onOAuthUrl!((url: string) => {
+          window.semastra!.onDeepLink!((url: string) => {
             const params = new URLSearchParams(url.split('#')[1])
             const accessToken = params.get('access_token')
             const refreshToken = params.get('refresh_token')
@@ -133,6 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null)
     setSession(null)
     setUserRole(null)
+    setHasClass(false)
   }
 
   const refreshSession = async () => {
@@ -143,7 +149,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, isClassRep, isAdmin, signIn, signUp, signInWithGoogle, sendOTP, verifyOTP, updateRole, signOut, refreshSession }}>
+    <AuthContext.Provider value={{ user, session, loading, isClassRep, isAdmin, hasClass, signIn, signUp, signInWithGoogle, sendOTP, verifyOTP, updateRole, signOut, refreshSession }}>
       {children}
     </AuthContext.Provider>
   )

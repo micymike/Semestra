@@ -1,18 +1,23 @@
 import * as Linking from 'expo-linking';
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 import { registerAndSavePureExpoToken } from './pure-expo-push';
 import { supabase } from './supabase-client';
 
-// Configure how the app behaves when a notification is received while the app is open
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowAlert: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+// Configure how the app behaves when a notification is received while the app is
+// open. expo-notifications has no handler support on web and would only log its
+// "not yet fully supported" warning on every load, so skip it there.
+if (Platform.OS !== 'web') {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: true,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
 
 /**
  * High-level wrapper to register and save the Expo token.

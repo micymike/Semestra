@@ -2,16 +2,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { InviteCodeService } from '@/lib/invite-code-service';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
-import {
-  Alert,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 
 interface StudentJoinModalProps {
   visible: boolean;

@@ -4,6 +4,7 @@
  */
 
 import { BACKEND_URL } from './api-config';
+import { authorizedFetch } from './backend-auth';
 import { fileExtractionService } from './file-extraction-service';
 
 export interface EmbeddingRequest {
@@ -84,11 +85,8 @@ export class EmbeddingClient {
    */
   async generateEmbedding(request: EmbeddingRequest): Promise<EmbeddingResponse> {
     try {
-      const response = await fetch(`${BACKEND_URL}/embeddings/generate`, {
+      const response = await authorizedFetch(`${BACKEND_URL}/embeddings/generate`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
           text: request.text,
           provider: request.provider || 'huggingface',
@@ -122,11 +120,8 @@ export class EmbeddingClient {
    */
   async generateBatchEmbeddings(request: BatchEmbeddingRequest): Promise<BatchEmbeddingResponse> {
     try {
-      const response = await fetch(`${BACKEND_URL}/embeddings/generate-batch`, {
+      const response = await authorizedFetch(`${BACKEND_URL}/embeddings/generate-batch`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
         body: JSON.stringify({
           texts: request.texts,
           provider: request.provider || 'huggingface',

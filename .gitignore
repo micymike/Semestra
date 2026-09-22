@@ -75,9 +75,6 @@ database/migrations/fix-exams-rls-policy.sql
 lib/exam-prep-service.ts
 windows
 backfill_partnerships.cjs
+.pnpm-store
 google-services.json
-branch_structure.json
-temp_auto_push.bat
-temp_interactive_push.bat
-electron-app/out/
-electron-app/release/
+google-service.json

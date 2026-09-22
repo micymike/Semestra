@@ -6,25 +6,35 @@
 // handles the "no content" case gracefully.
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
+import { MarkdownText } from "@/components/markdown-text";
 import { useAuth } from "@/contexts/auth-context";
+import { renderLatex } from "@/lib/latex-renderer";
 import {
     extractDocumentContext,
     queryVaultAI
 } from "@/lib/vault-ai-service-streaming";
+import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
+import { getMemoryContext } from "@/lib/ai-memory-import";
 import { useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator,
+    Image,
     KeyboardAvoidingView,
     Modal,
+    Platform,
     ScrollView,
     StyleSheet,
     Text,
     TextInput,
     TouchableOpacity,
     View,
+
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
+import { WebView } from "@/components/web-view";
+import * as DocumentPicker from "expo-document-picker";
+
+const isWeb = Platform.OS === "web";
 
 interface VaultAIChatModalProps {
   visible: boolean;
@@ -32,6 +42,7 @@ interface VaultAIChatModalProps {
   fileId?: string;
   pdfUrl?: string;
   pdfTitle?: string;
+  viewerOnly?: boolean;
   resources?: Array<{
     id: string;
     title: string;
@@ -44,6 +55,23 @@ interface VaultAIChatModalProps {
 interface ChatMessage {
   sender: "user" | "ai";
   text: string;
+  imageDataUrl?: string;
+  videos?: YouTubeVideo[];
+}
+
+/** Reads a file URI into a base64 data URL (e.g. "data:image/jpeg;base64,..."). */
+async function uriToBase64DataUrl(uri: string): Promise<string> {
+  const response = await fetch(uri);
+  const blob = await response.blob();
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("FileReader did not return a string"));
+    };
+    reader.onerror = () => reject(new Error("FileReader error"));
+    reader.readAsDataURL(blob);
+  });
 }
 
 const styles = StyleSheet.create({
@@ -78,11 +106,22 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: "column",
   },
+  // Web: side-by-side — document on the left, chat on the right.
+  splitContainerWeb: {
+    flexDirection: "row",
+  },
   pdfContainer: {
     flex: 0.4,
     backgroundColor: "#020704",
     borderBottomWidth: 1,
     borderBottomColor: "#1c2e27",
+  },
+  // Web: document panel takes the left half, divider on the right edge.
+  pdfContainerWeb: {
+    flex: 1,
+    borderBottomWidth: 0,
+    borderRightWidth: 1,
+    borderRightColor: "#1c2e27",
   },
   pdfHeader: {
     paddingHorizontal: 16,
@@ -113,6 +152,11 @@ const styles = StyleSheet.create({
     flex: 0.6,
     backgroundColor: "#020704",
     flexDirection: "column",
+  },
+  // Web: chat panel on the right, fixed width so it stays readable on wide screens.
+  chatContainerWeb: {
+    flex: 1,
+    maxWidth: 520,
   },
   chatHeader: {
     flexDirection: "row",
@@ -200,6 +244,45 @@ const styles = StyleSheet.create({
     borderRadius: 3,
     backgroundColor: "#10b981",
   },
+  videoSuggestions: {
+    marginTop: 12,
+    gap: 8,
+  },
+  videoSuggestLabel: {
+    color: "#10b981",
+    fontSize: 12,
+    fontWeight: "600",
+    marginBottom: 2,
+  },
+  videoCard: {
+    flexDirection: "row",
+    gap: 10,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  videoThumb: {
+    width: 80,
+    height: 50,
+    borderRadius: 4,
+    backgroundColor: "#111",
+  },
+  videoInfo: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  videoTitle: {
+    color: "#e5e5e5",
+    fontSize: 12,
+    fontWeight: "500",
+    marginBottom: 2,
+  },
+  videoChannel: {
+    color: "#777",
+    fontSize: 10,
+  },
   inputRow: {
     flexDirection: "row",
     alignItems: "flex-end",
@@ -233,6 +316,61 @@ const styles = StyleSheet.create({
   sendBtnDisabled: {
     opacity: 0.5,
   },
+  attachBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: "#0a0a0a",
+    borderWidth: 1,
+    borderColor: "#1a1a1a",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  imagePreviewBar: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 4,
+    backgroundColor: "#080808",
+    gap: 8,
+  },
+  imagePreviewThumb: {
+    width: 48,
+    height: 48,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: "#1c2e27",
+  },
+  imagePreviewInfo: {
+    flex: 1,
+  },
+  imagePreviewLabel: {
+    color: "#10b981",
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  imagePreviewHint: {
+    color: "#374151",
+    fontSize: 10,
+    marginTop: 2,
+  },
+  imageRemoveBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#0a0a0a",
+    borderWidth: 1,
+    borderColor: "#1a1a1a",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  messageImage: {
+    width: 200,
+    height: 200,
+    borderRadius: 12,
+    marginBottom: 4,
+  },
   extractingBanner: {
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -250,6 +388,7 @@ const styles = StyleSheet.create({
   pdfContainerFull: {
     flex: 1,
     borderBottomWidth: 0,
+    borderRightWidth: 0,
   },
   chatCloseBtn: {
     width: 32,
@@ -287,6 +426,7 @@ export function VaultAIChatModal({
   fileId,
   pdfUrl,
   pdfTitle,
+  viewerOnly = false,
   resources = [],
 }: VaultAIChatModalProps) {
   const { user } = useAuth();
@@ -303,17 +443,26 @@ export function VaultAIChatModal({
   // regardless of whether extraction succeeded.
   const [contextReady, setContextReady] = useState(false);
   const [extracting, setExtracting] = useState(false);
-  const [chatVisible, setChatVisible] = useState(true);
+  const [chatVisible, setChatVisible] = useState(!viewerOnly);
+  const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const inputRef = useRef<TextInput>(null);
 
   useEffect(() => {
     if (!visible) return;
 
     // Reset when modal re-opens
-    setChatVisible(true);
+    setChatVisible(!viewerOnly);
     setContextReady(false);
     setDocumentContext(null);
     setMessages([]);
     setInput("");
+    setPendingImage(null);
+
+    // In viewer-only mode, skip AI document extraction
+    if (viewerOnly) {
+      setContextReady(true);
+      return;
+    }
 
     if (!fileId || !pdfTitle) {
       // No file to extract — allow chatting in generic mode
@@ -351,14 +500,63 @@ export function VaultAIChatModal({
     initializeDocument();
   }, [visible, fileId, pdfUrl, pdfTitle]);
 
-  const handleSend = async () => {
-    if (!input.trim() || loading || !contextReady) return;
+  // --- Image attachment ---
 
-    const userMessage = input.trim();
+  const pickImage = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ["image/*"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return;
+      const asset = result.assets[0];
+      const dataUrl = await uriToBase64DataUrl(asset.uri);
+      setPendingImage(dataUrl);
+      setTimeout(() => inputRef.current?.focus(), 200);
+    } catch (err) {
+      console.error("[VaultAIChatModal] Image pick failed:", err);
+    }
+  };
+
+  // Web: intercept pasted images from the clipboard.
+  useEffect(() => {
+    if (!isWeb || !visible) return;
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith("image/")) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            if (typeof reader.result === "string") {
+              setPendingImage(reader.result);
+              setTimeout(() => inputRef.current?.focus(), 200);
+            }
+          };
+          reader.readAsDataURL(file);
+          e.preventDefault();
+          break;
+        }
+      }
+    };
+    document.addEventListener("paste", handlePaste);
+    return () => document.removeEventListener("paste", handlePaste);
+  }, [visible]);
+
+  const handleSend = async () => {
+    if ((!input.trim() && !pendingImage) || loading || !contextReady) return;
+
+    const userMessage = input.trim() || "What's in this image?";
+    const imageDataUrl = pendingImage;
     setInput("");
+    setPendingImage(null);
     setLoading(true);
 
-    setMessages((prev) => [...prev, { sender: "user", text: userMessage }]);
+    setMessages((prev) => [...prev, { sender: "user", text: userMessage, imageDataUrl }]);
 
     try {
       const conversationHistory = messages.map((m) => ({
@@ -373,12 +571,21 @@ export function VaultAIChatModal({
         type: "document",
       };
 
-      const aiResponse = await queryVaultAI(userMessage, ctx, conversationHistory, fileId);
-      
-      console.log("[VaultAI] AI Response:", aiResponse);
-      console.log("[VaultAI] Full conversation history:", [...conversationHistory, { role: "user", content: userMessage }, { role: "assistant", content: aiResponse }]);
+      const [aiResponse, videos] = await Promise.all([
+        (async () => {
+          const memCtx = await getMemoryContext();
+          return queryVaultAI(userMessage, ctx, conversationHistory, fileId, {
+            imageDataUrl: imageDataUrl ?? undefined,
+            persona: memCtx.persona,
+            memory: memCtx.memory,
+          });
+        })(),
+        suggestVideos(userMessage),
+      ]);
 
-      setMessages((prev) => [...prev, { sender: "ai", text: aiResponse }]);
+      console.log("[VaultAI] AI Response:", aiResponse);
+
+      setMessages((prev) => [...prev, { sender: "ai", text: aiResponse, videos: videos.length > 0 ? videos : undefined }]);
     } catch (err) {
       console.error("[VaultAIChatModal] Error:", err);
       setMessages((prev) => [
@@ -393,13 +600,14 @@ export function VaultAIChatModal({
   const handleClose = () => {
     setMessages([]);
     setInput("");
+    setPendingImage(null);
     setDocumentContext(null);
     setContextReady(false);
     onClose();
   };
 
   // Whether the send button should be active
-  const canSend = input.trim().length > 0 && !loading && contextReady;
+  const canSend = (input.trim().length > 0 || !!pendingImage) && !loading && contextReady;
 
   return (
     <Modal
@@ -410,7 +618,7 @@ export function VaultAIChatModal({
     >
       <SafeAreaView style={styles.container}>
         <KeyboardAvoidingView
-          behavior="padding"
+          behavior={isWeb ? undefined : "padding"}
           style={{ flex: 1 }}
           keyboardVerticalOffset={0}
         >
@@ -421,20 +629,22 @@ export function VaultAIChatModal({
             </TouchableOpacity>
             <View style={styles.headerCenter}>
               <Text style={styles.headerTitle} numberOfLines={1}>
-                {pdfTitle || "Vault AI Assistant"}
+                {pdfTitle || (viewerOnly ? "Document Viewer" : "Vault AI Assistant")}
               </Text>
               <Text style={styles.headerSubtitle}>
-                Chat with AI about your document
+                {viewerOnly ? "Document Preview" : "Chat with AI about your document"}
               </Text>
             </View>
-            <TouchableOpacity
-              onPress={() => {
-                setMessages([]);
-                setInput("");
-              }}
-            >
-              <IconSymbol name="trash" size={18} color="#374151" />
-            </TouchableOpacity>
+            {!viewerOnly && (
+              <TouchableOpacity
+                onPress={() => {
+                  setMessages([]);
+                  setInput("");
+                }}
+              >
+                <IconSymbol name="trash" size={18} color="#374151" />
+              </TouchableOpacity>
+            )}
           </View>
 
           {/* Extraction status banner */}
@@ -446,9 +656,9 @@ export function VaultAIChatModal({
           )}
 
           {/* Split View Container */}
-          <View style={styles.splitContainer}>
+          <View style={[styles.splitContainer, isWeb && styles.splitContainerWeb]}>
             {/* PDF Viewer (flex: 1 when chat hidden, 0.4 when visible) */}
-            <View style={[styles.pdfContainer, !chatVisible && styles.pdfContainerFull]}>
+            <View style={[styles.pdfContainer, isWeb && styles.pdfContainerWeb, !chatVisible && styles.pdfContainerFull]}>
               <View style={styles.pdfHeader}>
                 <Text style={styles.pdfHeaderText}>📄 Document Preview</Text>
               </View>
@@ -473,9 +683,9 @@ export function VaultAIChatModal({
               )}
             </View>
 
-            {/* Chat Interface (Bottom 60%) */}
+            {/* Chat Interface (Bottom 60% on native, right panel on web) */}
             {chatVisible && (
-            <View style={styles.chatContainer}>
+            <View style={[styles.chatContainer, isWeb && styles.chatContainerWeb]}>
               <View style={styles.chatHeader}>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.chatHeaderTitle}>💬 AI Assistant</Text>
@@ -508,6 +718,11 @@ export function VaultAIChatModal({
                         ? "Get summaries, explanations, or study help"
                         : "Loading document…"}
                     </Text>
+                    {contextReady && (
+                      <Text style={[styles.emptySubtext, { marginTop: 4 }]}>
+                        You can also attach or paste an image
+                      </Text>
+                    )}
                   </View>
                 )}
 
@@ -525,14 +740,49 @@ export function VaultAIChatModal({
                         msg.sender === "user" ? styles.bubbleUser : styles.bubbleAI,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.bubbleText,
-                          msg.sender === "user" && styles.bubbleTextUser,
-                        ]}
-                      >
-                        {msg.text}
-                      </Text>
+                      {msg.imageDataUrl && (
+                        <Image
+                          source={{ uri: msg.imageDataUrl }}
+                          style={styles.messageImage}
+                          resizeMode="cover"
+                        />
+                      )}
+                      <MarkdownText
+                        text={renderLatex(msg.text)}
+                        fontSize={12}
+                        color={msg.sender === "user" ? "#000000" : "#d1fae5"}
+                        lineHeight={18}
+                        fontWeight={msg.sender === "user" ? "500" : "400"}
+                      />
+                      {msg.videos && msg.videos.length > 0 && (
+                        <View style={styles.videoSuggestions}>
+                          <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+                          {msg.videos.map((video, vi) => (
+                            <TouchableOpacity
+                              key={vi}
+                              style={styles.videoCard}
+                              onPress={() => {
+                                if (isWeb) {
+                                  window.open(video.url, "_blank");
+                                } else {
+                                  const { Linking } = require("react-native");
+                                  Linking.openURL(video.url);
+                                }
+                              }}
+                            >
+                              <Image
+                                source={{ uri: video.thumbnail }}
+                                style={styles.videoThumb}
+                                resizeMode="cover"
+                              />
+                              <View style={styles.videoInfo}>
+                                <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
+                                <Text style={styles.videoChannel}>{video.channel} · {video.duration}</Text>
+                              </View>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      )}
                     </View>
                   </View>
                 ))}
@@ -550,9 +800,40 @@ export function VaultAIChatModal({
                 )}
               </ScrollView>
 
+              {/* Image preview bar */}
+              {pendingImage && (
+                <View style={styles.imagePreviewBar}>
+                  <Image
+                    source={{ uri: pendingImage }}
+                    style={styles.imagePreviewThumb}
+                    resizeMode="cover"
+                  />
+                  <View style={styles.imagePreviewInfo}>
+                    <Text style={styles.imagePreviewLabel}>Image attached</Text>
+                    <Text style={styles.imagePreviewHint}>
+                      {isWeb ? "Paste or pick another to replace" : "Tap send to ask about it"}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    style={styles.imageRemoveBtn}
+                    onPress={() => setPendingImage(null)}
+                  >
+                    <IconSymbol name="xmark" size={14} color="#6b7280" />
+                  </TouchableOpacity>
+                </View>
+              )}
+
               {/* Input Area */}
               <View style={styles.inputRow}>
+                <TouchableOpacity
+                  style={styles.attachBtn}
+                  onPress={pickImage}
+                  disabled={loading || !contextReady}
+                >
+                  <IconSymbol name="photo" size={18} color="#10b981" />
+                </TouchableOpacity>
                 <TextInput
+                  ref={inputRef}
                   style={styles.input}
                   placeholder={
                     contextReady
@@ -564,7 +845,13 @@ export function VaultAIChatModal({
                   onChangeText={setInput}
                   multiline
                   maxLength={500}
-                  editable={contextReady && !loading}  // FIX: no longer requires documentContext
+                  editable={contextReady && !loading}
+                  onKeyPress={Platform.OS === 'web' ? (e: any) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.shiftKey) {
+                      e.preventDefault?.();
+                      if (canSend) handleSend();
+                    }
+                  } : undefined}
                 />
                 <TouchableOpacity
                   style={[styles.sendBtn, !canSend && styles.sendBtnDisabled]}
@@ -581,7 +868,7 @@ export function VaultAIChatModal({
             </View>
             )}
 
-            {!chatVisible && (
+            {!chatVisible && !viewerOnly && (
               <TouchableOpacity
                 style={styles.floatingChatBtn}
                 onPress={() => setChatVisible(true)}

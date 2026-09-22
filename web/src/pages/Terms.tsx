@@ -1,5 +1,6 @@
 import { AlertCircle, ChevronRight, FileText, Lock, Shield, Users } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useSEO } from '../hooks/useSEO'
 
 const SECTIONS = [
   {
@@ -25,6 +26,11 @@ const SECTIONS = [
 ]
 
 export default function Terms() {
+  useSEO({
+    title: 'Terms of Service | Semestra',
+    description: 'Read the terms of service for Semestra — the smart academic management platform for university students and class reps.',
+    path: '/terms',
+  })
   return (
     <div className="min-h-screen bg-black text-white overflow-x-hidden" style={{ fontFamily: "'DM Mono', 'Courier New', monospace" }}>
       

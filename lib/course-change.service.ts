@@ -16,14 +16,6 @@
 import { withConcurrencyLock } from './concurrency-utils';
 import { supabase } from './supabase-client';
 
-// Type declarations for concurrency utils
-declare function withConcurrencyLock<T>(
-  type: 'course_change' | 'role_update' | 'academic_update',
-  userId: string,
-  operation: (lockId: string) => Promise<T>,
-  timeout?: number
-): Promise<{ success: boolean; result?: T; error?: string }> | 'class_rep' | 'lecturer' | 'admin'
-
 export type CourseChangeRole = 'student' | 'class_rep' | 'lecturer' | 'admin'
 
 export interface CourseChangeValidation {
@@ -141,7 +133,7 @@ export class CourseChangeService {
     newCourseId: string,
     newJoiningYear: number
   ): Promise<{ success: boolean; error?: string | undefined }> {
-    return withConcurrencyLock('course_change', userId, async (lockId) => {
+    const lockResult = await withConcurrencyLock('course_change', userId, async (lockId) => {
       try {
         // Fetch required data before touching anything
         const { data: currentEnrollment } = await supabase
@@ -237,6 +229,9 @@ export class CourseChangeService {
         return { success: false, error: error?.message || 'Course change failed.' }
       }
     })
+    return lockResult.success
+      ? lockResult.result || { success: true }
+      : { success: false, error: lockResult.error }
   }
 
   /**
@@ -249,7 +244,7 @@ export class CourseChangeService {
     newCourseId: string,
     newJoiningYear: number
   ): Promise<{ success: boolean; error?: string | undefined }> {
-    return withConcurrencyLock('course_change', userId, async (lockId) => {
+    const lockResult = await withConcurrencyLock('course_change', userId, async (lockId) => {
       // Run the same base flow
       const result = await this.executeStudentCourseChange(userId, newCourseId, newJoiningYear)
       if (!result.success) return result
@@ -282,6 +277,9 @@ export class CourseChangeService {
         }
       }
     })
+    return lockResult.success
+      ? lockResult.result || { success: true }
+      : { success: false, error: lockResult.error }
   }
 
   // ── Internals ────────────────────────────────────────────────────────────

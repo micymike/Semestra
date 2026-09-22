@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
+import { Platform } from "react-native";
 
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
 export const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
@@ -9,7 +10,12 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
     storage: AsyncStorage,
     autoRefreshToken: true,
     persistSession: true,
-    detectSessionInUrl: false, // important for React Native
+    // On web the provider redirects back to an https:// route, so Supabase has
+    // to read the session/code out of the URL itself. Native gets the
+    // semestra:// deep link instead and handles it in auth-context.
+    // Use both Platform.OS and window check for robust web detection.
+    detectSessionInUrl: Platform.OS === 'web' ||
+      (typeof window !== 'undefined' && !!window.location?.origin),
   },
 });
 

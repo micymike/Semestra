@@ -1,12 +1,16 @@
 import { queryAI } from "@/lib/services/ai-service";
+import { MarkdownText } from "@/components/markdown-text";
+import { renderLatex } from "@/lib/latex-renderer";
 import { supabase } from "@/lib/supabase-client";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { vaultAIContext } from "@/lib/vault-ai-context.service";
+import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
 import {
     Animated,
     Dimensions,
+    Image,
     KeyboardAvoidingView,
     Modal,
     Platform,
@@ -16,6 +20,7 @@ import {
     TextInput,
     TouchableOpacity,
     View,
+
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { enhancedAIContext } from "../../lib/enhanced-ai-context.service";
@@ -30,7 +35,7 @@ interface AITutorModalProps {
   lastSync?: Date | null;
 }
 
-type Message = { role: "user" | "ai"; content: string; timestamp: Date };
+type Message = { role: "user" | "ai"; content: string; timestamp: Date; videos?: YouTubeVideo[] };
 
 function buildGuestTutorResponse(content: string) {
   const question = content.toLowerCase();
@@ -290,22 +295,25 @@ export function AITutorModal({
         }
       }
 
-      const response = await queryAI(content, {
-        currentUnit: unitId || unitName,
-        unitName: unitName,
-        courseName: tutorContext.academicContext?.courseName,
-        searchScope: ["notifications", "notes", "pdfs", "assignments"],
-        vaultContext: tutorContext.vaultContext,
-        academicContext: tutorContext.academicContext,
-        units: tutorContext.units,
-        announcements: tutorContext.announcements,
-        notifications: tutorContext.notifications,
-        ...extraContext,
-      });
-      
+      const [response, videos] = await Promise.all([
+        queryAI(content, {
+          currentUnit: unitId || "main",
+          unitName: unitName || "AI Tutor",
+          courseName: tutorContext.academicContext?.courseName,
+          searchScope: ["notifications", "notes", "pdfs", "assignments"],
+          vaultContext: tutorContext.vaultContext,
+          academicContext: tutorContext.academicContext,
+          units: tutorContext.units,
+          announcements: tutorContext.announcements,
+          notifications: tutorContext.notifications,
+          ...extraContext,
+        }),
+        suggestVideos(content),
+      ]);
+
       setMessages((prev) => [
         ...prev,
-        { role: "ai", content: response, timestamp: new Date() },
+        { role: "ai", content: response, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined },
       ]);
       if (onRequest) await onRequest(content);
     } catch (error) {
@@ -424,14 +432,38 @@ export function AITutorModal({
                           : styles.bubbleAI,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.bubbleText,
-                          msg.role === "user" && styles.bubbleTextUser,
-                        ]}
-                      >
-                        {msg.content}
-                      </Text>
+                      <MarkdownText
+                        text={renderLatex(msg.content)}
+                        fontSize={13}
+                        color={msg.role === "user" ? "#000000" : "#e0e0e0"}
+                        lineHeight={19}
+                        fontWeight={msg.role === "user" ? "500" : "400"}
+                      />
+                      {msg.videos && msg.videos.length > 0 && (
+                        <View style={styles.videoSuggestions}>
+                          <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+                          {msg.videos.map((video, vi) => (
+                            <TouchableOpacity
+                              key={vi}
+                              style={styles.videoCard}
+                              onPress={() => {
+                                const { Linking } = require("react-native");
+                                Linking.openURL(video.url);
+                              }}
+                            >
+                              <Image
+                                source={{ uri: video.thumbnail }}
+                                style={styles.videoThumb}
+                                resizeMode="cover"
+                              />
+                              <View style={styles.videoInfo}>
+                                <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
+                                <Text style={styles.videoChannel}>{video.channel} · {video.duration}</Text>
+                              </View>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                      )}
                       <Text style={styles.bubbleTime}>
                         {msg.timestamp.toLocaleTimeString("en-US", {
                           hour: "2-digit",
@@ -507,6 +539,12 @@ export function AITutorModal({
                   }}
                   multiline
                   maxLength={1000}
+                  onKeyPress={Platform.OS === 'web' ? (e: any) => {
+                    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.shiftKey) {
+                      e.preventDefault?.();
+                      if (input.trim() && !isLoading) sendMessage();
+                    }
+                  } : undefined}
                 />
                 <TouchableOpacity
                   style={[
@@ -729,6 +767,45 @@ const styles = StyleSheet.create({
     marginTop: 6,
     textAlign: "right",
     letterSpacing: 0.5,
+  },
+  videoSuggestions: {
+    marginTop: 12,
+    gap: 8,
+  },
+  videoSuggestLabel: {
+    color: "#10b981",
+    fontSize: 12,
+    fontWeight: "600",
+    marginBottom: 2,
+  },
+  videoCard: {
+    flexDirection: "row",
+    gap: 10,
+    padding: 8,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.06)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.08)",
+  },
+  videoThumb: {
+    width: 80,
+    height: 50,
+    borderRadius: 4,
+    backgroundColor: "#111",
+  },
+  videoInfo: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  videoTitle: {
+    color: "#e5e5e5",
+    fontSize: 12,
+    fontWeight: "500",
+    marginBottom: 2,
+  },
+  videoChannel: {
+    color: "#777",
+    fontSize: 10,
   },
   quickScroll: { marginBottom: 8 },
   quickContent: { gap: 4, paddingRight: 0 },

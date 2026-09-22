@@ -2,22 +2,13 @@ import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  KeyboardAvoidingView,
-  Modal,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert } from '@/lib/alert';
 
 interface AcademicInfo {
   courseId: string;
   courseName: string;
+  classId?: string;
   periodId?: string | null;
   periodName?: string | null;
 }
@@ -136,8 +127,8 @@ export function CreateUnitModal({
         .insert({
           name: newUnitName,
           code: newUnitCode.toUpperCase(),
-          class_id: academicInfo.courseId,
-          course_id: academicInfo.courseId, // Keep both for consistency and backwards compatibility
+          class_id: academicInfo.classId || academicInfo.courseId,
+          course_id: academicInfo.courseId,
           period_id: periodIdToUse,
           created_by: user?.id,
         })
@@ -193,16 +184,36 @@ export function CreateUnitModal({
 
       console.log("[CreateUnit] Creating period:", periodName);
 
+      // Archive any existing active periods for this class/course before creating a new one
+      const archiveFilter = academicInfo.classId
+        ? supabase.from("academic_periods").update({
+            is_active: false,
+            is_archived: true,
+            end_date: new Date().toISOString().slice(0, 10),
+          }).eq("class_id", academicInfo.classId).eq("is_active", true)
+        : supabase.from("academic_periods").update({
+            is_active: false,
+            is_archived: true,
+            end_date: new Date().toISOString().slice(0, 10),
+          }).eq("course_id", academicInfo.courseId).eq("is_active", true);
+
+      const { error: archiveError } = await archiveFilter;
+      if (archiveError) {
+        console.warn("[CreateUnit] Failed to archive existing periods:", archiveError.message);
+      }
+
       const { data: newPeriod, error: periodError } = await supabase
         .from("academic_periods")
         .insert({
           name: periodName,
+          class_id: academicInfo.classId || null,
           course_id: academicInfo.courseId,
           intake_year: intakeYear,
           intake_month: intakeMonth,
           current_year: currentYear,
-          semester: periodName, // Store full name
+          semester: periodName,
           is_active: true,
+          is_archived: false,
         })
         .select()
         .single();

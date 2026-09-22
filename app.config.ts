@@ -3,11 +3,30 @@ import { existsSync } from 'fs';
 
 declare const process: { env: Record<string, string | undefined> };
 
+// Fail fast if a production build is about to bake a LAN/loopback backend URL
+// (e.g. http://192.168.1.5:3001 from a local .env override) into the app bundle.
+const privateHostPattern = /^(localhost$|127\.|0\.0\.0\.0$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
+if (process.env.EAS_BUILD_PROFILE === 'production' && process.env.EXPO_PUBLIC_BACKEND_URL) {
+  let host = '';
+  try {
+    host = new URL(process.env.EXPO_PUBLIC_BACKEND_URL).hostname;
+  } catch {
+    throw new Error(
+      `Invalid EXPO_PUBLIC_BACKEND_URL for production: ${process.env.EXPO_PUBLIC_BACKEND_URL}`,
+    );
+  }
+  if (privateHostPattern.test(host)) {
+    throw new Error(
+      `Refusing to build production: EXPO_PUBLIC_BACKEND_URL is a private address (${process.env.EXPO_PUBLIC_BACKEND_URL}). Set it to https://api.semestra.co.ke.`,
+    );
+  }
+}
+
 export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.2',
+    version: '1.0.4',
     scheme: 'semestra',
     icon: './assets/images/new_icon.png',
     splash: {
@@ -66,7 +85,24 @@ export default {
     },
     ios: {
       bundleIdentifier: 'com.micymike.semestra',
-      buildNumber: '1.0.0'
+      buildNumber: '1.0.4'
+    },
+    web: {
+      bundler: 'metro',
+      // SPA: the app reads window/localStorage at runtime and calls Dimensions.get()
+      // at module scope, so prerendering would break. Client-side routing only.
+      output: 'single',
+      favicon: './assets/images/new_icon.png',
+      name: 'Semestra',
+      shortName: 'Semestra',
+      description: 'Smart academic management for students and class reps.',
+      lang: 'en',
+      themeColor: '#000000',
+      backgroundColor: '#000000',
+      display: 'standalone',
+      orientation: 'any',
+      scope: '/',
+      startUrl: '/'
     },
     androidStatusBar: {
       backgroundColor: '#000000',
@@ -76,7 +112,7 @@ export default {
     updates: {
       url: 'https://u.expo.dev/6bf7392a-75b1-45ea-a5bc-11c11b59038b',
       checkAutomatically: 'ON_LOAD',
-      fallbackToCacheTimeout: 0,
+      fallbackToCacheTimeout: 5,
     },
     runtimeVersion: {
       policy: 'appVersion'

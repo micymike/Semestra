@@ -9,16 +9,8 @@ import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import {
-  ActivityIndicator,
-  Alert,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert } from '@/lib/alert';
 import { SafeAreaView } from "react-native-safe-area-context";
 
 type Step = "capture" | "review" | "done";
@@ -33,7 +25,7 @@ export default function ImportUnitsScreen() {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Pick an image using document picker (supports images on all platforms)
+  // Pick an image using document picker
   const pickImage = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
@@ -136,16 +128,27 @@ export default function ImportUnitsScreen() {
     setCreating(true);
     try {
       // Get class enrollment
-      const { data: enrollmentData } = await supabase
+      const { data: enrollmentData, error: enrollmentError } = await supabase
         .from("class_enrollments")
         .select("class_id")
         .eq("user_id", user.id)
         .eq("is_active", true)
         .limit(1)
-        .single();
+        .maybeSingle();
 
-      if (!enrollmentData?.class_id) {
-        throw new Error("You must be enrolled in a class to create units.");
+      if (enrollmentError || !enrollmentData?.class_id) {
+        Alert.alert(
+          "Not Enrolled",
+          "You must be enrolled in a class before creating units. Please join a class first using your class code.",
+          [
+            { text: "Go Back", onPress: () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }, style: "cancel" },
+            {
+              text: "Join Class",
+              onPress: () => router.replace("/class-management/role-selection-screen"),
+            },
+          ]
+        );
+        return;
       }
 
       const classId = enrollmentData.class_id;
@@ -172,7 +175,7 @@ export default function ImportUnitsScreen() {
       // Get active period
       const { data: activePeriod } = await supabase
         .from("academic_periods")
-        .select("id")
+        .select("id, name")
         .eq("class_id", classId)
         .eq("is_active", true)
         .eq("is_archived", false)
@@ -186,11 +189,64 @@ export default function ImportUnitsScreen() {
         );
       }
 
+      // Check if the active period already has units
+      const { data: existingUnits } = await supabase
+        .from("units")
+        .select("code")
+        .eq("period_id", activePeriod.id)
+        .eq("is_active", true);
+
+      const existingCodes = new Set(
+        (existingUnits || []).map((u: any) => u.code.toUpperCase())
+      );
+
+      // Check how many of the new units are duplicates
+      const newUnits = validUnits.filter(
+        (u) => !existingCodes.has(u.code.trim().toUpperCase())
+      );
+      const duplicateCount = validUnits.length - newUnits.length;
+
+      // If the period already has units and some new ones are duplicates, warn the user
+      if (existingCodes.size > 0 && duplicateCount > 0) {
+        const shouldContinue = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            "Duplicate Units Detected",
+            `${duplicateCount} unit(s) already exist in "${activePeriod.name}". Only ${newUnits.length} new unit(s) will be added. Continue?`,
+            [
+              { text: "Cancel", onPress: () => resolve(false), style: "cancel" },
+              { text: "Continue", onPress: () => resolve(true) },
+            ]
+          );
+        });
+
+        if (!shouldContinue) {
+          return;
+        }
+      } else if (existingCodes.size > 0) {
+        // Period already has units but none are duplicates — still warn
+        const shouldContinue = await new Promise<boolean>((resolve) => {
+          Alert.alert(
+            "Semester Already Has Units",
+            `"${activePeriod.name}" already has ${existingCodes.size} unit(s). You are about to add ${newUnits.length} more. Is this correct?`,
+            [
+              { text: "Cancel", onPress: () => resolve(false), style: "cancel" },
+              { text: "Add Units", onPress: () => resolve(true) },
+            ]
+          );
+        });
+
+        if (!shouldContinue) {
+          return;
+        }
+      }
+
+      const unitsToCreate = newUnits.length > 0 ? newUnits : validUnits;
+
       // Batch insert units
       let created = 0;
       let skipped = 0;
 
-      for (const unit of validUnits) {
+      for (const unit of unitsToCreate) {
         const { error } = await supabase.from("units").insert({
           name: unit.name.trim(),
           code: unit.code.trim().toUpperCase(),
@@ -242,7 +298,7 @@ export default function ImportUnitsScreen() {
         style={styles.gradient}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()}>
+          <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }}>
             <Text style={styles.backButton}>← BACK</Text>
           </TouchableOpacity>
           <Text style={styles.title}>Import Units</Text>
@@ -250,12 +306,17 @@ export default function ImportUnitsScreen() {
         </View>
 
         {step === "capture" && (
-          <View style={styles.captureContainer}>
+          <ScrollView
+            style={{ flex: 1 }}
+            contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 24, justifyContent: "center", paddingVertical: 20 }}
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+          >
             {processing ? (
               <View style={styles.processingContainer}>
                 <ActivityIndicator color="#10b981" size="large" />
                 <Text style={styles.processingText}>
-                  Analyzing your timetable...
+                  Analyzing your document...
                 </Text>
                 <Text style={styles.processingSubtext}>
                   Reading the units and codes
@@ -272,8 +333,10 @@ export default function ImportUnitsScreen() {
 
                 <Text style={styles.captureTitle}>Import units</Text>
                 <Text style={styles.captureDesc}>
-                  Choose a photo of your class timetable and the units on it
-                  will be listed for you to confirm before anything is created.
+                  Upload a screenshot or photo of your class timetable. If your
+                  timetable is a PDF or Word doc, take a screenshot of it first.
+                  The units will be listed for you to confirm before anything is
+                  created.
                 </Text>
 
                 {error && (
@@ -312,7 +375,7 @@ export default function ImportUnitsScreen() {
                 </TouchableOpacity>
               </>
             )}
-          </View>
+          </ScrollView>
         )}
 
         {step === "review" && (
@@ -408,7 +471,7 @@ export default function ImportUnitsScreen() {
                 setError(null);
               }}
             >
-              <Text style={styles.retryButtonText}>Try a different photo</Text>
+              <Text style={styles.retryButtonText}>Try a different document</Text>
             </TouchableOpacity>
           </ScrollView>
         )}

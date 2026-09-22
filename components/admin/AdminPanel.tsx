@@ -1,13 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  ScrollView,
-  Modal,
-} from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView, Modal } from 'react-native';
+import { Alert } from '@/lib/alert';
 import { AdminService, UnitMember } from '@/lib/admin-service';
 import { LinearGradient } from 'expo-linear-gradient';
 

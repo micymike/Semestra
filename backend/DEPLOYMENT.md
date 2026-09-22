@@ -45,7 +45,7 @@ sudo systemctl start deploy-pull.service
 cd /home/ubuntu/semestra-backend/backend
 
 # Pull latest code
-git pull origin main
+git pull origin prod
 
 # Rebuild and restart
 docker compose build --no-cache

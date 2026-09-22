@@ -1,5 +1,7 @@
 
 import { BACKEND_URL } from "@/lib/api-config";
+import { MarkdownText } from "@/components/markdown-text";
+import { renderLatex } from "@/lib/latex-renderer";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
 import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
@@ -13,26 +15,21 @@ import { useAuth } from "@/contexts/auth-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
-import * as FileSystem from "expo-file-system/legacy";
 import { useEffect, useRef, useState } from "react";
-import {
-  Alert,
-  Animated,
-  Image,
-  Keyboard,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queryAI } from "../../lib/services/ai-service";
-import { vaultAIContext } from "../../lib/vault-ai-context.service";
+import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent } from "../../lib/services/ai-service";
+import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
+import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
+import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
+
+import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession } from "@/lib/study-session";
+import { buildGuidedLearningPrompt } from "@/lib/guided-learning-prompt";
+import { simpleFreeAI } from "@/lib/simple-free-ai";
+import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
+import { AISettingsModal } from "@/components/ai/ai-settings-modal";
+
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 interface AITutorScreenProps {
@@ -45,6 +42,7 @@ type Message = {
   content: string;
   timestamp: Date;
   imageUri?: string;
+  videos?: YouTubeVideo[];
 };
 
 type UploadedFile = {
@@ -112,7 +110,7 @@ function TypingDots() {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'agents' | 'human';
+type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay' | 'guided';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -161,9 +159,47 @@ async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string
   });
 }
 
+/**
+ * Compress and resize an image before sending to the AI vision endpoint.
+ * On web: uses canvas to cap at 1024px and JPEG quality 0.8 (50-100x smaller).
+ * On native: falls back to raw base64 (install expo-image-manipulator for native compression).
+ */
+async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality = 0.8): Promise<string> {
+  if (Platform.OS === 'web') {
+    return new Promise((resolve, reject) => {
+      const img: any = document.createElement('img');
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        let width: number = img.naturalWidth || img.width;
+        let height: number = img.naturalHeight || img.height;
+        if (width > maxDimension || height > maxDimension) {
+          const ratio = Math.min(maxDimension / width, maxDimension / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas: any = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { reject(new Error('Canvas context not available')); return; }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('Failed to load image for compression'));
+      img.src = uri;
+    });
+  }
+  return uriToBase64DataUrl(uri, 'image/jpeg');
+}
+
 // ── Component ─────────────────────────────────────────────────────────────────
-export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) {
+export default function AITutorScreen(props: AITutorScreenProps) {
   const { user } = useAuth();
+  const router = useRouter();
+  const params = useLocalSearchParams();
+  const unitName = (params.unitName as string) || props.unitName;
+  const unitId = (params.unitId as string) || props.unitId;
+
   const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -178,43 +214,74 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   const [extractionProgress, setExtractionProgress] = useState<string>("");
   const [inputFocused, setInputFocused] = useState(false);
   const [currentAIMode, setCurrentAIMode] = useState<AIMode>('normal');
-    const [availableTools, setAvailableTools] = useState<AITool[]>([]);
+  const [availableTools, setAvailableTools] = useState<AITool[]>([]);
   const [toolHistory, setToolHistory] = useState<ToolExecution[]>([]);
 
   // Flashcard state
   const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
 
+  // Web notes panel state
+  const [vaultNotesList, setVaultNotesList] = useState<VaultNote[]>([]);
+  const [noteSearchQuery, setNoteSearchQuery] = useState("");
+  const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [notePanelWidth, setNotePanelWidth] = useState(340);
+  const [showNotesPanel, setShowNotesPanel] = useState(false);
+  const isWeb = Platform.OS === 'web';
+
+  // Essay mode state
+  const [essayPages, setEssayPages] = useState(5);
+  const [showEssayModal, setShowEssayModal] = useState(false);
+  const [essayPageInput, setEssayPageInput] = useState('5');
+  const [isEssayStreaming, setIsEssayStreaming] = useState(false);
+  const [streamingEssayText, setStreamingEssayText] = useState('');
+  const [completedEssayText, setCompletedEssayText] = useState('');
+  const [completedEssayTopic, setCompletedEssayTopic] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
+  const [showModePicker, setShowModePicker] = useState(false);
+  const [showAISettings, setShowAISettings] = useState(false);
+
+
+  // ── Inline Guided Learning state ──────────────────────────────────────────
+  const [guidedSession, setGuidedSession] = useState<StudySession | null>(null);
+  const [guidedReferenceMaterial, setGuidedReferenceMaterial] = useState<string | null>(null);
+  const [guidedHintLevel, setGuidedHintLevel] = useState(0);
+
+  const essayConfirmedRef = useRef(false);
+
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
   const insets = useSafeAreaInsets();
-  const router = useRouter();
-  const params = useLocalSearchParams();
   const isGuest = !user;
 
   // Handle selected tool from AI tools page
   useEffect(() => {
     const selectedTool = params.selectedTool as string;
-    console.log('[AITutor] Search params:', params);
-    console.log('[AITutor] Selected tool from params:', selectedTool);
     
-    if (selectedTool) {
-      console.log('[AITutor] Setting tool command:', selectedTool + ' ');
+    if (selectedTool === '/guided') {
+      setCurrentAIMode('guided');
+    } else if (selectedTool) {
       setInput(selectedTool + ' ');
       setCurrentAIMode(selectedTool as AIMode);
-      // Focus the input
       setTimeout(() => inputRef.current?.focus(), 300);
     }
   }, [params.selectedTool]);
+
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
   // ── Keyboard ──────────────────────────────────────────────────────────────
   useEffect(() => {
     const show = Keyboard.addListener(
       Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
-      () => setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100),
+      () => {
+        setIsKeyboardVisible(true);
+        setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+      },
     );
     const hide = Keyboard.addListener(
       Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
-      () => {},
+      () => {
+        setIsKeyboardVisible(false);
+      },
     );
     return () => { show.remove(); hide.remove(); };
   }, []);
@@ -282,8 +349,14 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
       if (files)
         setUserFiles(files.map((f: any) => ({ id: f.id, label: `@${f.title}`, type: "file" })));
       try {
-        await vaultAIContext.syncWithVault(unitId);
-        await enhancedAIContext.syncEnhancedContext(unitId);
+      await vaultAIContext.syncWithVault(unitId);
+      await enhancedAIContext.syncEnhancedContext(unitId);
+      
+      // Load vault notes for web sidebar
+      if (isWeb) {
+        const allNotes = vaultAIContext.getAllNotes();
+        setVaultNotesList(allNotes);
+      }
       } catch (e) {
         console.error("[AITutor] Vault sync error:", e);
       }
@@ -324,6 +397,13 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     setPendingFile(null);
     setInput("");
     setFlashcardSession(null);
+    setCompletedEssayText("");
+    setCompletedEssayTopic("");
+    setIsEssayStreaming(false);
+    setStreamingEssayText("");
+    setShowModePicker(false);
+    setCurrentAIMode("normal");
+    essayConfirmedRef.current = false;
   };
 
   // ── Pick image ────────────────────────────────────────────────────────────
@@ -386,9 +466,6 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         return;
       }
 
-      setExtractionProgress("Reading file...");
-      const base64 = await FileSystem.readAsStringAsync(file.uri, { encoding: "base64" });
-
       setExtractionProgress("standby as we process the document...");
 
       const backendUrl = BACKEND_URL;
@@ -403,11 +480,18 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
 
       // Create FormData for multipart upload (handles larger files better than JSON)
       const formData = new FormData();
-      formData.append("file", {
-        uri: file.uri,
-        name: file.name || (isDocx ? "document.docx" : "document.pdf"),
-        type: fileType,
-      } as any);
+      const fileName = file.name || (isDocx ? "document.docx" : "document.pdf");
+      // Browsers require a real File/Blob; React Native uses the {uri,name,type}
+      // shape. expo-document-picker exposes the File on web as `asset.file`.
+      if (file?.file) {
+        formData.append("file", file.file, fileName);
+      } else {
+        formData.append("file", {
+          uri: file.uri,
+          name: fileName,
+          type: fileType,
+        } as any);
+      }
 
       const response = await fetch(extractUrl, {
         method: "POST",
@@ -554,7 +638,20 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     if (!textContent && !hasImage) return;
     if (isLoading) return;
 
-    
+    let activeMode = currentAIMode;
+
+    // ── Normal mode: fire LLM classification in parallel, don't block ────────
+    let classifiedIntent: QueryIntent | undefined;
+    let intentPromise: Promise<QueryIntent> | null = null;
+    if (currentAIMode === 'normal' && textContent && !isGuest) {
+      const history = messages.slice(-5).map(m => ({
+        role: m.role === "user" ? "user" : "assistant",
+        content: m.content,
+      }));
+      intentPromise = classifyIntentWithLLM(textContent, history);
+    }
+
+    // ── Show user message + typing indicator IMMEDIATELY ──────────────────────
     const userText = textContent || "Please analyze this image and describe what you see.";
     const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
     setMessages(prev => [...prev, userMsg]);
@@ -566,6 +663,29 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
     setIsLoading(true);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
+    // ── Wait for intent classification (non-blocking for most cases) ──────────
+    if (intentPromise) {
+      try {
+        classifiedIntent = await intentPromise;
+        const routedMode = intentToAIMode(classifiedIntent);
+        if (routedMode === 'guided') {
+          activeMode = 'guided';
+          setCurrentAIMode('guided');
+        } else if (routedMode === 'essay') {
+          // Essay mode: show modal, keep user message visible
+          setCurrentAIMode('essay');
+          setShowEssayModal(true);
+          setEssayPageInput(String(essayPages));
+          setIsLoading(false);
+          // Remove the empty AI placeholder that was about to be added
+          return;
+        } else if (routedMode === 'thinking') {
+          activeMode = 'thinking';
+          setCurrentAIMode('thinking');
+        }
+      } catch { /* fall back to normal mode */ }
+    }
+
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -573,63 +693,327 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         return;
       }
 
-      let extraContext: Record<string, any> = {};
-      const tutorContext = await buildAITutorContext(user.id, userText, unitId);
+      // Handle essay mode with streaming
+      if (activeMode === 'essay') {
+        setIsEssayStreaming(true);
+        setStreamingEssayText('');
 
-      const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
-      if (mentionedFiles.length > 0) {
-        const fileContents: string[] = [];
-        for (const file of mentionedFiles) {
-          try {
-            const { data: fileData } = await supabase.from("files")
-              .select("title, description, file_url, file_type, category").eq("id", file.id).single();
-            if (fileData) {
-              const processResult = await enhancedAIContext.processFileForAI(
-                file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
-              );
-              let fileContent = processResult.success && processResult.extractedText
-                ? processResult.extractedText
-                : await vaultAIContext.getEmbeddedContent(file.id);
-              let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
-              if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
-              else if (fileData.description) fc += `Description: ${fileData.description}\n`;
-              else fc += `Link: ${fileData.file_url || "N/A"}\n`;
-              fileContents.push(fc);
-            }
-          } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
+        let extraContext: Record<string, any> = {};
+        const tutorContext = await buildAITutorContext(user.id, userText, unitId);
+
+        // Handle @ mentions for document context
+        const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
+        if (mentionedFiles.length > 0) {
+          const fileContents: string[] = [];
+          for (const file of mentionedFiles) {
+            try {
+              const { data: fileData } = await supabase.from("files")
+                .select("title, description, file_url, file_type, category").eq("id", file.id).single();
+              if (fileData) {
+                const processResult = await enhancedAIContext.processFileForAI(
+                  file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
+                );
+                let fileContent = processResult.success && processResult.extractedText
+                  ? processResult.extractedText
+                  : await vaultAIContext.getEmbeddedContent(file.id);
+                let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
+                if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
+                else if (fileData.description) fc += `Description: ${fileData.description}\n`;
+                else fc += `Link: ${fileData.file_url || "N/A"}\n`;
+                fileContents.push(fc);
+              }
+            } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
+          }
+          if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
         }
-        if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
+
+        const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const context = {
+          currentUnit: unitId || "main_dashboard",
+          unitName: unitName || selectedCourse?.name || "Main Dashboard",
+          courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
+          searchScope: ["notifications", "notes", "pdfs", "assignments"],
+          conversationHistory,
+          vaultContext: tutorContext.vaultContext,
+          academicContext: tutorContext.academicContext,
+          units: tutorContext.units,
+          announcements: tutorContext.announcements,
+          notifications: tutorContext.notifications,
+          query: userText,
+          essayPages,
+          ...extraContext,
+        };
+
+        // Add a streaming message placeholder
+        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
+
+        // Start video suggestion in parallel with streaming
+        const videosPromise = suggestVideos(userText);
+
+        // Stream the essay
+        let fullEssayText = '';
+        await queryEssayStream(userText, context, essayPages, (chunk) => {
+          if (!chunk.done && chunk.data) {
+            fullEssayText += chunk.data;
+            setStreamingEssayText(fullEssayText);
+            // Update the last message with streaming content
+            setMessages(prev => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText };
+              }
+              return updated;
+            });
+          }
+        });
+
+        setIsEssayStreaming(false);
+        setStreamingEssayText('');
+
+        const videos = await videosPromise;
+        setMessages(prev => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+            updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined };
+          }
+          return updated;
+        });
+
+        setCompletedEssayText(fullEssayText);
+        setCompletedEssayTopic(userText);
+      } else if (activeMode === 'guided') {
+        // ── Inline Guided Learning flow ────────────────────────────────────
+        let session = guidedSession;
+
+        if (!session) {
+          // First message in guided mode — create the session from the user's message
+          const topicName = userText.length > 80
+            ? userText.slice(0, 77) + '…'
+            : userText;
+          const topicId = topicName.toLowerCase().replace(/\s+/g, '-').slice(0, 60);
+          const studyTopicObj: StudyTopic = {
+            id: topicId,
+            name: topicName,
+            unitCode: unitName || undefined,
+            unitName: unitName || undefined,
+          };
+
+          const existingMastery = user?.id ? await getTopicMastery(user.id, topicId) : null;
+          session = createSession(studyTopicObj, existingMastery);
+          setGuidedSession(session);
+
+          // Capture uploaded note as reference material
+          if (extractedPDFText) {
+            setGuidedReferenceMaterial(extractedPDFText);
+            setExtractedPDFText(null);
+            setPendingFile(null);
+            setShowPDFOptions(false);
+          }
+        }
+
+        // Add student message to the session
+        const studentMsg: StudyMessage = {
+          id: `msg_${Date.now()}`,
+          role: 'student',
+          content: userText,
+          phase: session.phase,
+          timestamp: new Date(),
+        };
+
+        const updatedSession: StudySession = {
+          ...session,
+          messages: [...session.messages, studentMsg],
+          questionsAsked: session.questionsAsked + 1,
+        };
+        setGuidedSession(updatedSession);
+
+        // Build the guided learning system prompt
+        const guidedSystemPrompt = buildGuidedLearningPrompt(updatedSession, {
+          unitContext: unitName,
+          vaultContext: undefined,
+          referenceMaterial: guidedReferenceMaterial || extractedPDFText || undefined,
+          requestedHintLevel: guidedHintLevel > 0 ? guidedHintLevel : undefined,
+          studentName: user?.user_metadata?.full_name,
+        });
+
+        const guidedMessages = [
+          { role: 'system', content: guidedSystemPrompt },
+          ...updatedSession.messages.slice(-8).map((m) => ({
+            role: m.role === 'tutor' ? 'assistant' : 'user',
+            content: m.content,
+          })),
+        ];
+
+        // Add placeholder AI message for streaming
+        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
+
+        // Stream the guided learning response with progressive text display
+        let guidedText = "";
+        try {
+          await simpleFreeAI.chatStream(guidedMessages, 'general', {
+            temperature: 0.7,
+            maxTokens: 4000,
+          }, (chunk) => {
+            if (!chunk.done && chunk.data) {
+              guidedText += chunk.data;
+              const cleanStream = guidedText
+                .replace(/\[ACTION:[^\]]*\]/gi, '')
+                .replace(/\[CONCEPT:[^\]]*\]/gi, '')
+                .trim();
+              setMessages(prev => {
+                const updated = [...prev];
+                const lastIdx = updated.length - 1;
+                if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                  updated[lastIdx] = { ...updated[lastIdx], content: cleanStream };
+                }
+                return updated;
+              });
+              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+            }
+          });
+        } catch (streamErr) {
+          console.error("[AITutor] Guided stream failed, falling back to non-streaming:", streamErr);
+          const fallbackResp = await simpleFreeAI.chatCompletion(guidedMessages, 'general', {
+            temperature: 0.7,
+            maxTokens: 4000,
+          });
+          guidedText = typeof fallbackResp === 'string'
+            ? fallbackResp
+            : fallbackResp?.choices?.[0]?.message?.content || fallbackResp?.content || String(fallbackResp);
+        }
+
+        // Strip action markers and concept tags for display
+        const cleanGuidedText = (guidedText || '')
+          .replace(/\[ACTION:[^\]]*\]/gi, '')
+          .replace(/\[CONCEPT:[^\]]*\]/gi, '')
+          .trim();
+
+        // Add tutor message to session
+        const tutorMsg: StudyMessage = {
+          id: `msg_${Date.now()}`,
+          role: 'tutor',
+          content: cleanGuidedText || "I'm here — what would you like to explore?",
+          phase: updatedSession.phase,
+          timestamp: new Date(),
+        };
+
+        const sessionWithReply: StudySession = {
+          ...updatedSession,
+          messages: [...updatedSession.messages, tutorMsg],
+        };
+        setGuidedSession(sessionWithReply);
+
+        // Reset hint level after each turn
+        setGuidedHintLevel(0);
+
+        // Update the final message content
+        setMessages(prev => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+            updated[lastIdx] = { ...updated[lastIdx], content: cleanGuidedText || "I'm here — what would you like to explore?" };
+          }
+          return updated;
+        });
+
+        // Save session periodically
+        if (user?.id) {
+          try { await saveSession(user.id, sessionWithReply); } catch { }
+        }
+      } else {
+        // Normal (non-essay) flow
+        let extraContext: Record<string, any> = {};
+        const tutorContext = await buildAITutorContext(user.id, userText, unitId);
+
+        const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
+        if (mentionedFiles.length > 0) {
+          const fileContents: string[] = [];
+          for (const file of mentionedFiles) {
+            try {
+              const { data: fileData } = await supabase.from("files")
+                .select("title, description, file_url, file_type, category").eq("id", file.id).single();
+              if (fileData) {
+                const processResult = await enhancedAIContext.processFileForAI(
+                  file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
+                );
+                let fileContent = processResult.success && processResult.extractedText
+                  ? processResult.extractedText
+                  : await vaultAIContext.getEmbeddedContent(file.id);
+                let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
+                if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
+                else if (fileData.description) fc += `Description: ${fileData.description}\n`;
+                else fc += `Link: ${fileData.file_url || "N/A"}\n`;
+                fileContents.push(fc);
+              }
+            } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
+          }
+          if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
+        }
+
+        const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const context = {
+          currentUnit: unitId || "main_dashboard",
+          unitName: unitName || selectedCourse?.name || "Main Dashboard",
+          courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
+          searchScope: ["notifications", "notes", "pdfs", "assignments"],
+          conversationHistory,
+          vaultContext: tutorContext.vaultContext,
+          academicContext: tutorContext.academicContext,
+          units: tutorContext.units,
+          announcements: tutorContext.announcements,
+          notifications: tutorContext.notifications,
+          query: userText,
+          ...extraContext,
+        };
+
+        let imageData: string | undefined;
+        if (imageSnapshot) {
+          try { imageData = await compressImageToDataUrl(imageSnapshot.uri); }
+          catch (e) { console.error("[AITutor] Image compression failed:", e); }
+        }
+
+        // Add placeholder AI message for streaming
+        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
+
+        // Start video suggestions in parallel (non-blocking)
+        const videosPromise = suggestVideos(userText).catch(() => [] as YouTubeVideo[]);
+
+        // Stream the AI response with progressive text display
+        let streamedText = "";
+        const aiResponse = await queryAIStream(userText, context, (chunk) => {
+          if (!chunk.done && chunk.data) {
+            streamedText += chunk.data;
+            setMessages(prev => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                updated[lastIdx] = { ...updated[lastIdx], content: streamedText };
+              }
+              return updated;
+            });
+            setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+          }
+        }, imageData, classifiedIntent as any);
+
+        // Add videos to the final message
+        const videos = await videosPromise;
+        setMessages(prev => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+            updated[lastIdx] = { ...updated[lastIdx], content: aiResponse, videos: videos.length > 0 ? videos : undefined };
+          }
+          return updated;
+        });
       }
-
-      const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
-      const context = {
-        currentUnit: unitId || "main_dashboard",
-        unitName: unitName || selectedCourse?.name || "Main Dashboard",
-        courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
-        searchScope: ["notifications", "notes", "pdfs", "assignments"],
-        conversationHistory,
-        vaultContext: tutorContext.vaultContext,
-        academicContext: tutorContext.academicContext,
-        units: tutorContext.units,
-        announcements: tutorContext.announcements,
-        notifications: tutorContext.notifications,
-        query: userText,
-        ...extraContext,
-      };
-
-      let imageData: string | undefined;
-      if (imageSnapshot) {
-        try { imageData = await uriToBase64DataUrl(imageSnapshot.uri, imageSnapshot.mimeType); }
-        catch (e) { console.error("[AITutor] Base64 conversion failed:", e); }
-      }
-
-      const aiResponse = await queryAI(userText, context, imageData);
-      setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date() }]);
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
       setMessages(prev => [...prev, { role: "ai", content: "Sorry, I encountered an error. Please try again.", timestamp: new Date() }]);
     } finally {
       setIsLoading(false);
+      setIsEssayStreaming(false);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
     }
   };
@@ -637,9 +1021,72 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
 
+  // ── Confirm Essay Page Count ───────────────────────────────────────────────
+  const confirmEssay = () => {
+    const parsed = parseInt(essayPageInput, 10);
+    if (isNaN(parsed) || parsed < 1 || parsed > 12) {
+      Alert.alert('Invalid Pages', 'Please enter a number between 1 and 12.');
+      return;
+    }
+    setEssayPages(parsed);
+    setShowEssayModal(false);
+    essayConfirmedRef.current = true;
+    // Now send the message
+    setTimeout(() => sendMessage(), 100);
+  };
+
+  // ── Export Essay ──────────────────────────────────────────────────────────
+  const handleExportEssay = async (format: 'pdf' | 'docx') => {
+    if (!completedEssayText) return;
+    setIsExporting(true);
+    try {
+      const title = completedEssayTopic || 'Semestra Essay';
+      if (format === 'pdf') {
+        await exportEssayPdf(title, completedEssayText, essayPages);
+      } else {
+        await exportEssayDocx(title, completedEssayText, essayPages);
+      }
+    } catch (error) {
+      console.error('[AITutor] Export failed:', error);
+      Alert.alert('Export Failed', 'Could not export the essay. Please try again.');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
   // ── Render ────────────────────────────────────────────────────────────────
+  // ── Render ────────────────────────────────────────────────────────────────
+
   return (
     <View style={styles.root}>
+      {/* Guided Learning Phase Indicator */}
+      {currentAIMode === 'guided' && guidedSession && (
+        <View style={guidedPhaseStyles.banner}>
+          <Text style={guidedPhaseStyles.phaseLabel}>
+            {guidedSession.phase.toUpperCase()}
+          </Text>
+          <View style={guidedPhaseStyles.progressDots}>
+            {(['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
+              .map((p) => (
+                <View
+                  key={p}
+                  style={[
+                    guidedPhaseStyles.dot,
+                    guidedSession.phase === p && guidedPhaseStyles.dotActive,
+                    (['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
+                      .indexOf(guidedSession.phase) >
+                      (['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
+                      .indexOf(p) && guidedPhaseStyles.dotDone,
+                  ]}
+                />
+              ))}
+          </View>
+          {guidedReferenceMaterial && (
+            <Text style={guidedPhaseStyles.refLabel}>📎 Reference note attached</Text>
+          )}
+        </View>
+      )}
+
       {/* Flashcard Modal */}
       {flashcardSession && (
         <Modal transparent animationType="slide" visible statusBarTranslucent>
@@ -651,9 +1098,210 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         </Modal>
       )}
 
-      <LinearGradient colors={["#000000", "#030a05"]} style={styles.gradient}>
+      {/* AI Settings Modal */}
+      <AISettingsModal isVisible={showAISettings} onClose={() => setShowAISettings(false)} />
 
-        {/* ── Header ──────────────────────────────────────────────────────── */}
+      {/* Essay Page Count Modal */}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={showEssayModal}
+        onRequestClose={() => setShowEssayModal(false)}
+      >
+        <View style={essayModalStyles.overlay}>
+          <View style={essayModalStyles.modal}>
+            <View style={essayModalStyles.header}>
+              <Text style={essayModalStyles.title}>Essay Length</Text>
+              <Text style={essayModalStyles.subtitle}>How many pages do you need?</Text>
+            </View>
+
+            <View style={essayModalStyles.inputRow}>
+              <TouchableOpacity
+                style={[essayModalStyles.pageBtn, parseInt(essayPageInput) <= 1 && essayModalStyles.pageBtnDisabled]}
+                onPress={() => {
+                  const v = Math.max(1, parseInt(essayPageInput || '5', 10) - 1);
+                  setEssayPageInput(String(v));
+                }}
+              >
+                <Text style={essayModalStyles.pageBtnText}>-</Text>
+              </TouchableOpacity>
+              <TextInput
+                style={essayModalStyles.input}
+                value={essayPageInput}
+                onChangeText={setEssayPageInput}
+                keyboardType="numeric"
+                maxLength={2}
+                selectTextOnFocus
+              />
+              <TouchableOpacity
+                style={[essayModalStyles.pageBtn, parseInt(essayPageInput) >= 12 && essayModalStyles.pageBtnDisabled]}
+                onPress={() => {
+                  const v = Math.min(12, parseInt(essayPageInput || '5', 10) + 1);
+                  setEssayPageInput(String(v));
+                }}
+              >
+                <Text style={essayModalStyles.pageBtnText}>+</Text>
+              </TouchableOpacity>
+            </View>
+
+            <Text style={essayModalStyles.hint}>
+              ~{parseInt(essayPageInput || '5', 10) * 400} words estimated
+            </Text>
+
+            <View style={essayModalStyles.presets}>
+              {[1, 2, 3, 5, 8, 10, 12].map((p) => (
+                <TouchableOpacity
+                  key={p}
+                  style={[
+                    essayModalStyles.presetBtn,
+                    parseInt(essayPageInput) === p && essayModalStyles.presetBtnActive,
+                  ]}
+                  onPress={() => setEssayPageInput(String(p))}
+                >
+                  <Text
+                    style={[
+                      essayModalStyles.presetText,
+                      parseInt(essayPageInput) === p && essayModalStyles.presetTextActive,
+                    ]}
+                  >
+                    {p}p
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={essayModalStyles.actions}>
+              <TouchableOpacity
+                style={essayModalStyles.cancelBtn}
+                onPress={() => setShowEssayModal(false)}
+              >
+                <Text style={essayModalStyles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={essayModalStyles.confirmBtn}
+                onPress={confirmEssay}
+              >
+                <Text style={essayModalStyles.confirmText}>Generate Essay</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <LinearGradient colors={["#000000", "#030a05"]} style={styles.gradient}>
+        {/* ── Web split: Notes + AI side-by-side ────────────────────────── */}
+        <View style={isWeb && showNotesPanel ? styles.webSplitContainer : {flex: 1}}>
+          {isWeb && showNotesPanel && (
+            <>
+            {/* ── Notes Panel (Left) ──────────────────────────────────────── */}
+            <View style={styles.notesPanel}>
+              <View style={styles.notesPanelHeader}>
+                <View style={styles.notesPanelTitleRow}>
+                  <IconSymbol name="doc.text" size={14} color="#10b981" />
+                  <Text style={styles.notesPanelTitle}>My Notes</Text>
+                  <Text style={styles.notesPanelCount}>{vaultNotesList.length}</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setShowNotesPanel(false)}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <IconSymbol name="xmark" size={14} color="#6b7280" />
+                </TouchableOpacity>
+              </View>
+
+              {/* Search */}
+              <View style={styles.notesSearchRow}>
+                <IconSymbol name="magnifyingglass" size={13} color="#374151" />
+                <TextInput
+                  style={styles.notesSearchInput}
+                  placeholder="Search notes..."
+                  placeholderTextColor="#2a3744"
+                  value={noteSearchQuery}
+                  onChangeText={setNoteSearchQuery}
+                />
+                {noteSearchQuery.length > 0 && (
+                  <TouchableOpacity onPress={() => setNoteSearchQuery('')}>
+                    <IconSymbol name="xmark.circle" size={13} color="#374151" />
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {/* Notes list */}
+              <ScrollView
+                style={styles.notesList}
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.notesListContent}
+              >
+                {vaultNotesList
+                  .filter(n => {
+                    if (!noteSearchQuery.trim()) return true;
+                    const q = noteSearchQuery.toLowerCase();
+                    return (
+                      n.title.toLowerCase().includes(q) ||
+                      n.description?.toLowerCase().includes(q) ||
+                      n.category.toLowerCase().includes(q) ||
+                      n.tags?.some(t => t.toLowerCase().includes(q))
+                    );
+                  })
+                  .map((note) => (
+                    <TouchableOpacity
+                      key={note.id}
+                      style={[
+                        styles.noteItem,
+                        selectedNoteId === note.id && styles.noteItemActive,
+                      ]}
+                      onPress={() => setSelectedNoteId(selectedNoteId === note.id ? null : note.id)}
+                      activeOpacity={0.7}
+                    >
+                      <View style={styles.noteItemTop}>
+                        <View style={styles.noteItemCatBadge}>
+                          <Text style={styles.noteItemCatText}>{note.category}</Text>
+                        </View>
+                        {note.starred && (
+                          <IconSymbol name="star.fill" size={10} color="#f59e0b" />
+                        )}
+                        {note.pinned && (
+                          <IconSymbol name="pin.fill" size={10} color="#6b7280" />
+                        )}
+                      </View>
+                      <Text style={styles.noteItemTitle} numberOfLines={1}>{note.title}</Text>
+                      {note.description ? (
+                        <Text style={styles.noteItemDesc} numberOfLines={2}>{note.description}</Text>
+                      ) : null}
+                      {selectedNoteId === note.id && note.content ? (
+                        <View style={styles.noteItemExpanded}>
+                          <Text style={styles.noteItemContent} numberOfLines={8}>{note.content}</Text>
+                        </View>
+                      ) : null}
+                      <View style={styles.noteItemFooter}>
+                        <Text style={styles.noteItemDate}>\u2022 {new Date(note.uploadDate).toLocaleDateString()}</Text>
+                        {note.tags && note.tags.length > 0 && (
+                          <View style={styles.noteItemTags}>
+                            {note.tags.slice(0, 2).map(tag => (
+                              <Text key={tag} style={styles.noteItemTag}>{tag}</Text>
+                            ))}
+                          </View>
+                        )}
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                {vaultNotesList.length === 0 && (
+                  <View style={styles.notesEmpty}>
+                    <IconSymbol name="doc.text" size={28} color="#1a1a1a" />
+                    <Text style={styles.notesEmptyTitle}>No vault notes yet</Text>
+                    <Text style={styles.notesEmptySub}>Upload files to your vault to see them here</Text>
+                  </View>
+                )}
+              </ScrollView>
+            </View>
+
+            {/* ── Divider ──────────────────────────────────────────────────── */}
+            <View style={styles.webSplitDivider} />
+            </>
+          )}
+
+          {/* ── AI Chat ─────────────────────────────────────────────────── */}
+          <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
         <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <TouchableOpacity
             style={styles.backBtn}
@@ -676,13 +1324,26 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
           </View>
 
           <View style={styles.headerActions}>
+            {isWeb && (
+              <TouchableOpacity
+                style={[styles.attachBtn, showNotesPanel && styles.attachBtnActive]}
+                onPress={() => setShowNotesPanel(!showNotesPanel)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Toggle notes panel"
+              >
+                <IconSymbol name="doc.text" size={14} color={showNotesPanel ? '#10b981' : '#6b7280'} />
+                {isWeb && <Text style={styles.iconTooltip}>Notes</Text>}
+              </TouchableOpacity>
+            )}
             {!pendingImage && !pendingFile && (
               <TouchableOpacity
                 style={styles.attachBtn}
                 onPress={pickImage}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Attach image"
               >
                 <IconSymbol name="photo" size={14} color="#6b7280" />
+                {isWeb && <Text style={styles.iconTooltip}>Image</Text>}
               </TouchableOpacity>
             )}
             {!pendingImage && !pendingFile && (
@@ -690,16 +1351,29 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
                 style={styles.attachBtn}
                 onPress={pickDocument}
                 hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Attach document"
               >
                 <IconSymbol name="doc" size={14} color="#6b7280" />
+                {isWeb && <Text style={styles.iconTooltip}>File</Text>}
               </TouchableOpacity>
             )}
+            <TouchableOpacity
+              style={styles.attachBtn}
+              onPress={() => setShowAISettings(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="AI settings"
+            >
+              <IconSymbol name="gearshape" size={14} color="#6b7280" />
+              {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.clearBtn}
               onPress={clearHistory}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Clear chat history"
             >
               <IconSymbol name="trash" size={13} color="#6b7280" />
+              {isWeb && <Text style={styles.iconTooltip}>Clear</Text>}
             </TouchableOpacity>
           </View>
         </View>
@@ -710,7 +1384,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
         <KeyboardAvoidingView
           style={styles.kav}
           behavior="padding"
-          keyboardVerticalOffset={Platform.OS === "ios" ? 0 : 24}
+          keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
         >
           {/* Chat scroll */}
           <ScrollView
@@ -753,9 +1427,78 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
                     {msg.imageUri && (
                       <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
                     )}
-                    <Text style={[styles.msgText, msg.role === "user" && styles.msgTextUser]}>
-                      {msg.content}
-                    </Text>
+                    {(() => {
+                      const mcqQuestions = msg.role === "ai" ? parseMCQ(msg.content) : null;
+                      if (mcqQuestions && mcqQuestions.length > 0) {
+                        const firstMatch = msg.content.match(/Q\d+:/i);
+                        const splitIdx = firstMatch ? firstMatch.index : 0;
+                        const preText = splitIdx && splitIdx > 0 ? msg.content.slice(0, splitIdx).trim() : '';
+                        return (
+                          <View>
+                            {preText && (
+                              <MarkdownText
+                                text={renderLatex(preText)}
+                                fontSize={13.5}
+                                color="#d1fae5"
+                                lineHeight={21}
+                                fontWeight="400"
+                              />
+                            )}
+                            <MCQBlock
+                              questions={mcqQuestions}
+                              onAllAnswered={(answers) => {
+                                const answerText = `My answers:\n${answers.join('\n')}`;
+                                sendMessage(answerText);
+                              }}
+                            />
+                          </View>
+                        );
+                      }
+                      return (
+                        <MarkdownText
+                          text={renderLatex(msg.content)}
+                          fontSize={13.5}
+                          color={msg.role === "user" ? "#000000" : "#d1fae5"}
+                          lineHeight={21}
+                          fontWeight={msg.role === "user" ? "500" : "400"}
+                        />
+                      );
+                    })()}
+                    {msg.videos && msg.videos.length > 0 && (
+                      <View style={styles.videoSuggestions}>
+                        <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+                        {msg.videos.map((video, vi) => (
+                          <TouchableOpacity
+                            key={vi}
+                            style={styles.videoCard}
+                            onPress={() => {
+                              if (Platform.OS === "web") {
+                                window.open(video.url, "_blank");
+                              } else {
+                                const { Linking } = require("react-native");
+                                Linking.openURL(video.url);
+                              }
+                            }}
+                          >
+                            {video.thumbnail ? (
+                              <Image
+                                source={{ uri: video.thumbnail }}
+                                style={styles.videoThumb}
+                                resizeMode="cover"
+                              />
+                            ) : (
+                              <View style={[styles.videoThumb, { alignItems: "center", justifyContent: "center" }]}>
+                                <IconSymbol name="play.rectangle" size={20} color="#10b981" />
+                              </View>
+                            )}
+                            <View style={styles.videoInfo}>
+                              <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
+                              <Text style={styles.videoChannel}>{video.channel}{video.duration ? ` · ${video.duration}` : ""}</Text>
+                            </View>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
                     <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
                       {formatTime(msg.timestamp)}
                     </Text>
@@ -764,7 +1507,7 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
               </View>
             ))}
 
-            {isLoading && (
+            {isLoading && !isEssayStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
@@ -774,6 +1517,58 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
                   <View style={styles.msgContent}>
                     <TypingDots />
                   </View>
+                </View>
+              </View>
+            )}
+
+            {/* Essay streaming progress */}
+            {isEssayStreaming && (
+              <View style={[styles.msgRow, styles.msgRowAI]}>
+                <View style={styles.msgAvatar}>
+                  <IconSymbol name="sparkles" size={10} color="#10b981" />
+                </View>
+                <View style={[styles.msgCard, styles.msgCardAI]}>
+                  <View style={styles.msgAccent} />
+                  <View style={styles.msgContent}>
+                    <View style={essayStreamStyles.progressRow}>
+                      <View style={essayStreamStyles.progressDot} />
+                      <Text style={essayStreamStyles.progressText}>
+                        Writing essay ({essayPages} pages)...
+                      </Text>
+                    </View>
+                    <Text style={essayStreamStyles.wordCount}>
+                      {streamingEssayText ? `~${Math.round(streamingEssayText.split(/\s+/).length)} words` : 'Starting...'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {/* Download bar after essay completes */}
+            {!isLoading && !isEssayStreaming && completedEssayText && (
+              <View style={essayStreamStyles.downloadBar}>
+                <Text style={essayStreamStyles.downloadLabel}>Essay ready</Text>
+                <View style={essayStreamStyles.downloadBtns}>
+                  <TouchableOpacity
+                    style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
+                    onPress={() => handleExportEssay('pdf')}
+                    disabled={isExporting}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={essayStreamStyles.downloadBtnText}>
+                      {isExporting ? '...' : 'PDF'}
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
+                    onPress={() => handleExportEssay('docx')}
+                    disabled={isExporting}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={essayStreamStyles.downloadBtnText}>
+                      {isExporting ? '...' : 'DOC'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             )}
@@ -861,48 +1656,106 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
               </View>
 
               <View style={styles.pdfPanelActions}>
-                <TouchableOpacity
-                  style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
-                  onPress={generateFlashcards}
-                  disabled={!extractedPDFText || isExtracting}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.pdfActionEmoji}>🃏</Text>
-                  <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Flashcards</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
-                  onPress={generateSummary}
-                  disabled={!extractedPDFText || isExtracting}
-                  activeOpacity={0.8}
-                >
-                  <Text style={styles.pdfActionEmoji}>📝</Text>
-                  <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Summary</Text>
-                </TouchableOpacity>
+                {currentAIMode === 'guided' ? (
+                  <TouchableOpacity
+                    style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
+                    onPress={() => {
+                      setGuidedReferenceMaterial(extractedPDFText);
+                      setShowPDFOptions(false);
+                      setTimeout(() => inputRef.current?.focus(), 200);
+                    }}
+                    disabled={!extractedPDFText || isExtracting}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.pdfActionEmoji}>📎</Text>
+                    <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Use as Reference</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
+                      onPress={generateFlashcards}
+                      disabled={!extractedPDFText || isExtracting}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.pdfActionEmoji}>🃏</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Flashcards</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
+                      onPress={generateSummary}
+                      disabled={!extractedPDFText || isExtracting}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.pdfActionEmoji}>📝</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Summary</Text>
+                    </TouchableOpacity>
+                  </>
+                )}
               </View>
             </View>
           )}
 
           {/* ── Input bar ─────────────────────────────────────────────────── */}
-          <View style={[styles.inputBar, { paddingBottom: insets.bottom > 0 ? insets.bottom : 16 }]}>
+          <View
+            style={[
+              styles.inputBar,
+              {
+                paddingBottom: isKeyboardVisible
+                  ? 8
+                  : insets.bottom > 0
+                  ? insets.bottom
+                  : 14,
+              },
+            ]}
+          >
             <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
+              {currentAIMode === 'guided' && guidedSession && (
+                <TouchableOpacity
+                  style={styles.hintBtn}
+                  onPress={() => {
+                    setGuidedHintLevel((prev) => Math.min(prev + 1, 5));
+                    setInput("Can you give me a hint? I'm stuck.");
+                    setTimeout(() => sendMessage("Can you give me a hint? I'm stuck."), 50);
+                  }}
+                  disabled={isLoading}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <IconSymbol name="lightbulb" size={16} color={guidedHintLevel > 0 ? "#f59e0b" : "#6b7280"} />
+                </TouchableOpacity>
+              )}
               <TextInput
                 ref={inputRef}
                 style={styles.textInput}
                 placeholder={
                   pendingImage ? "Ask about this image…"
+                  : currentAIMode === 'guided' && !guidedSession
+                    ? (guidedReferenceMaterial || extractedPDFText
+                      ? "Tell me what you want to learn from this note, or just ask a question…"
+                      : "Tell me what you want to learn — a topic, a question, or attach a note…")
+                  : currentAIMode === 'guided' && guidedSession
+                    ? "Your response…"
                   : unitName ? `Ask about ${unitName}…`
                   : "Ask anything…"
                 }
                 placeholderTextColor="#2a3744"
                 value={input}
                 onChangeText={text => { setInput(text); updateSuggestions(text); }}
-                onFocus={() => setInputFocused(true)}
+                onFocus={() => {
+                  setInputFocused(true);
+                  setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
+                }}
                 onBlur={() => setInputFocused(false)}
                 multiline
-                maxLength={1000}
+                maxLength={currentAIMode === 'guided' ? 4000 : 1000}
                 returnKeyType="default"
                 blurOnSubmit={false}
+                onKeyPress={Platform.OS === 'web' ? (e: any) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.shiftKey) {
+                    e.preventDefault?.();
+                    if (canSend && !isLoading) sendMessage();
+                  }
+                } : undefined}
               />
               {input.length > 0 && (
                 <TouchableOpacity onPress={() => setInput("")} style={styles.inputClear}>
@@ -926,27 +1779,96 @@ export default function AITutorScreen({ unitName, unitId }: AITutorScreenProps) 
             <View style={styles.inputFooter}>
               <Text style={styles.inputHint}>@ to mention a file</Text>
               <TouchableOpacity
-                onPress={() => router.push('/(tabs)/ai-tools')}
+                onPress={() => setShowModePicker(!showModePicker)}
                 style={styles.modeBtn}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
-                <Text style={styles.modeBtnEmoji}>
-                  {currentAIMode === 'normal' ? '✨' : 
-                   currentAIMode === 'thinking' ? '🧠' :
-                   currentAIMode === 'agents' ? '🤖' : '👤'}
-                </Text>
+                <IconSymbol
+                  name={
+                    currentAIMode === 'thinking' ? 'brain.head.profile' :
+                    currentAIMode === 'guided' ? 'book.fill' :
+                    currentAIMode === 'agents' ? 'person.3.fill' :
+                    currentAIMode === 'human' ? 'person.fill' :
+                    currentAIMode === 'essay' ? 'doc.text.fill' :
+                    'sparkles'
+                  }
+                  size={12}
+                  color={currentAIMode !== 'normal' ? '#ffffff' : '#10b981'}
+                />
                 <Text style={[
                   styles.modeBtnText,
                   currentAIMode !== 'normal' && styles.modeBtnTextActive
                 ]}>
-                  {currentAIMode === 'normal' ? 'Tools' : 
+                  {currentAIMode === 'normal' ? 'Mode' : 
                    currentAIMode === 'thinking' ? 'Deep' :
-                   currentAIMode === 'agents' ? 'Agents' : 'Human'}
+                   currentAIMode === 'guided' ? 'Study' :
+                   currentAIMode === 'agents' ? 'Agents' :
+                   currentAIMode === 'essay' ? 'Essay' : 'Human'}
                 </Text>
               </TouchableOpacity>
             </View>
+
+            {/* Mode Picker Overlay */}
+            {showModePicker && (
+              <View style={modePickerStyles.overlay}>
+                <TouchableOpacity
+                  style={modePickerStyles.backdrop}
+                  activeOpacity={1}
+                  onPress={() => setShowModePicker(false)}
+                />
+                <View style={modePickerStyles.picker}>
+                  {([
+                    { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
+                    { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
+                    { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Teach me — type a topic or attach a note' },
+                    { key: 'agents' as AIMode, label: 'Multi-Agent', desc: 'Professional reports' },
+                    { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' },
+                    { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' },
+                  ]).map((mode) => (
+                    <TouchableOpacity
+                      key={mode.key}
+                      style={[
+                        modePickerStyles.option,
+                        currentAIMode === mode.key && modePickerStyles.optionActive,
+                      ]}
+                      onPress={() => {
+                        if (mode.key === 'guided') {
+                          setCurrentAIMode('guided');
+                          setShowModePicker(false);
+                          setGuidedSession(null);
+                          setGuidedReferenceMaterial(null);
+                          setGuidedHintLevel(0);
+                          setTimeout(() => inputRef.current?.focus(), 200);
+                        } else {
+                          setCurrentAIMode(mode.key);
+                          setShowModePicker(false);
+                          setGuidedSession(null);
+                        }
+                      }}
+                      activeOpacity={0.7}
+                    >
+                      <View style={[
+                        modePickerStyles.optionRadio,
+                        currentAIMode === mode.key && modePickerStyles.optionRadioActive,
+                      ]}>
+                        {currentAIMode === mode.key && <View style={modePickerStyles.optionRadioDot} />}
+                      </View>
+                      <View style={modePickerStyles.optionTextWrap}>
+                        <Text style={[
+                          modePickerStyles.optionLabel,
+                          currentAIMode === mode.key && modePickerStyles.optionLabelActive,
+                        ]}>{mode.label}</Text>
+                        <Text style={modePickerStyles.optionDesc}>{mode.desc}</Text>
+                      </View>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
           </View>
         </KeyboardAvoidingView>
+          </View>
+        </View>
       </LinearGradient>
     </View>
   );
@@ -986,10 +1908,22 @@ const styles = StyleSheet.create({
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center",
   },
+  attachBtnActive: {
+    backgroundColor: "rgba(16,185,129,0.12)",
+    borderColor: "rgba(16,185,129,0.3)",
+  },
   clearBtn: {
     width: 34, height: 34, borderRadius: 10,
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center",
+  },
+  iconTooltip: {
+    position: "absolute",
+    bottom: -14,
+    fontSize: 8,
+    color: "#4b5563",
+    fontWeight: "500",
+    letterSpacing: 0.3,
   },
   headerDivider: { height: 1, backgroundColor: "#0e0e0e", marginHorizontal: 16 },
 
@@ -997,6 +1931,70 @@ const styles = StyleSheet.create({
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
   chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14 },
+
+  // ── Web Split Layout ──────────────────────────────────────────────────────
+  webSplitContainer: { flex: 1, flexDirection: "row" },
+  webSplitDivider: { width: 1, backgroundColor: "#161616" },
+  chatPanel: { flex: 1 },
+
+  // ── Notes Panel ───────────────────────────────────────────────────────────
+  notesPanel: {
+    width: 340, backgroundColor: "#050505",
+    borderRightWidth: 1, borderRightColor: "#161616",
+    flexDirection: "column",
+  },
+  notesPanelHeader: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 16, paddingVertical: 14,
+    borderBottomWidth: 1, borderBottomColor: "#111111",
+  },
+  notesPanelTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  notesPanelTitle: { fontSize: 13, fontWeight: "700", color: "#f9fafb" },
+  notesPanelCount: {
+    fontSize: 10, fontWeight: "700", color: "#10b981",
+    backgroundColor: "rgba(16,185,129,0.1)",
+    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
+  },
+  notesSearchRow: {
+    flexDirection: "row", alignItems: "center",
+    marginHorizontal: 12, marginTop: 10, marginBottom: 6,
+    backgroundColor: "#0a0a0a", borderRadius: 10,
+    borderWidth: 1, borderColor: "#1a1a1a",
+    paddingHorizontal: 10, gap: 6,
+  },
+  notesSearchInput: { flex: 1, paddingVertical: 8, color: "#f3f4f6", fontSize: 12 },
+  notesList: { flex: 1 },
+  notesListContent: { padding: 12, gap: 8 },
+  noteItem: {
+    backgroundColor: "#0a0a0a", borderRadius: 10,
+    borderWidth: 1, borderColor: "#161616",
+    padding: 12, gap: 6,
+  },
+  noteItemActive: { borderColor: "rgba(16,185,129,0.35)", backgroundColor: "rgba(16,185,129,0.04)" },
+  noteItemTop: { flexDirection: "row", alignItems: "center", gap: 6 },
+  noteItemCatBadge: {
+    backgroundColor: "rgba(16,185,129,0.1)",
+    paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
+  },
+  noteItemCatText: { fontSize: 9, fontWeight: "700", color: "#10b981", letterSpacing: 0.5 },
+  noteItemTitle: { fontSize: 13, fontWeight: "700", color: "#f9fafb" },
+  noteItemDesc: { fontSize: 11, color: "#6b7280", lineHeight: 16 },
+  noteItemExpanded: {
+    marginTop: 4, paddingTop: 8,
+    borderTopWidth: 1, borderTopColor: "#1a1a1a",
+  },
+  noteItemContent: { fontSize: 11, color: "#9ca3af", lineHeight: 17 },
+  noteItemFooter: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
+  noteItemDate: { fontSize: 9, color: "#374151" },
+  noteItemTags: { flexDirection: "row", gap: 4 },
+  noteItemTag: {
+    fontSize: 9, color: "#10b981", fontWeight: "600",
+    backgroundColor: "rgba(16,185,129,0.08)",
+    paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4,
+  },
+  notesEmpty: { alignItems: "center", paddingVertical: 40, gap: 8 },
+  notesEmptyTitle: { fontSize: 13, fontWeight: "700", color: "#4b5563" },
+  notesEmptySub: { fontSize: 11, color: "#374151", textAlign: "center" },
 
   // ── Empty state ───────────────────────────────────────────────────────────
   emptyState: { alignItems: "center", paddingTop: 48, paddingBottom: 24, gap: 12 },
@@ -1046,6 +2044,16 @@ const styles = StyleSheet.create({
   msgTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
   msgTimeUser: { color: "rgba(0,0,0,0.3)" },
   msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
+  videoSuggestions: { marginTop: 12, gap: 8 },
+  videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },
+  videoCard: {
+    flexDirection: "row", gap: 10, padding: 8, borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
+  },
+  videoThumb: { width: 80, height: 50, borderRadius: 4, backgroundColor: "#111" },
+  videoInfo: { flex: 1, justifyContent: "center" },
+  videoTitle: { color: "#e5e5e5", fontSize: 12, fontWeight: "500", marginBottom: 2 },
+  videoChannel: { color: "#777", fontSize: 10 },
 
   // ── Quick prompts ─────────────────────────────────────────────────────────
   quickSection: {
@@ -1144,6 +2152,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12, maxHeight: 120, textAlignVertical: "top", fontWeight: "400",
   },
   inputClear: { paddingRight: 6, paddingLeft: 2 },
+  hintBtn: {
+    width: 32, height: 32, borderRadius: 16,
+    alignItems: "center", justifyContent: "center", flexShrink: 0,
+    marginRight: 2,
+  },
   sendBtn: {
     width: 38, height: 38, borderRadius: 19,
     backgroundColor: "#10b981",
@@ -1161,9 +2174,327 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
     borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
   },
-  modeBtnEmoji: { fontSize: 12 },
   modeBtnText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
   modeBtnTextActive: { color: "#ffffff" },
+});
+
+
+// ── Essay modal styles ──────────────────────────────────────────────────────
+const essayModalStyles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 24,
+  },
+  modal: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: '#0a0a0a',
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    padding: 24,
+    gap: 16,
+  },
+  header: {
+    gap: 4,
+    alignItems: 'center',
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#f9fafb',
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#6b7280',
+    fontWeight: '500',
+  },
+  inputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  pageBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pageBtnDisabled: {
+    opacity: 0.3,
+  },
+  pageBtnText: {
+    fontSize: 20,
+    color: '#10b981',
+    fontWeight: '700',
+  },
+  input: {
+    width: 64,
+    height: 56,
+    borderRadius: 12,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#10b981',
+    textAlign: 'center',
+    fontSize: 28,
+    fontWeight: '700',
+    color: '#10b981',
+  },
+  hint: {
+    textAlign: 'center',
+    fontSize: 12,
+    color: '#4b5563',
+    fontWeight: '500',
+  },
+  presets: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+    flexWrap: 'wrap',
+  },
+  presetBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+  },
+  presetBtnActive: {
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderColor: 'rgba(16,185,129,0.4)',
+  },
+  presetText: {
+    fontSize: 12,
+    color: '#6b7280',
+    fontWeight: '600',
+  },
+  presetTextActive: {
+    color: '#10b981',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 4,
+  },
+  cancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    alignItems: 'center',
+  },
+  cancelText: {
+    fontSize: 13,
+    color: '#6b7280',
+    fontWeight: '600',
+  },
+  confirmBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: '#10b981',
+    alignItems: 'center',
+  },
+  confirmText: {
+    fontSize: 13,
+    color: '#000000',
+    fontWeight: '700',
+  },
+});
+
+
+// ── Essay streaming + download bar styles ──────────────────────────────────
+const essayStreamStyles = StyleSheet.create({
+  progressRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  progressDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#10b981',
+  },
+  progressText: {
+    fontSize: 12,
+    color: '#10b981',
+    fontWeight: '600',
+  },
+  wordCount: {
+    fontSize: 10,
+    color: '#4b5563',
+    fontWeight: '500',
+    marginTop: 4,
+  },
+  downloadBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: 14,
+    marginBottom: 8,
+    backgroundColor: '#080808',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  downloadLabel: {
+    fontSize: 12,
+    color: '#10b981',
+    fontWeight: '600',
+  },
+  downloadBtns: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  downloadBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+  },
+  downloadBtnDisabled: {
+    opacity: 0.4,
+  },
+  downloadBtnText: {
+    fontSize: 11,
+    color: '#10b981',
+    fontWeight: '700',
+  },
+});
+
+
+// ── Mode picker styles ─────────────────────────────────────────────────────
+const modePickerStyles = StyleSheet.create({
+  overlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    top: 0,
+    justifyContent: 'flex-end',
+    zIndex: 100,
+  },
+  backdrop: {
+    flex: 1,
+  },
+  picker: {
+    backgroundColor: '#0a0a0a',
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: '#1a1a1a',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 28,
+    gap: 4,
+  },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  optionActive: {
+    backgroundColor: 'rgba(16,185,129,0.1)',
+  },
+  optionRadio: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 1.5,
+    borderColor: '#374151',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  optionRadioActive: {
+    borderColor: '#10b981',
+  },
+  optionRadioDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: '#10b981',
+  },
+  optionTextWrap: {
+    flex: 1,
+  },
+  optionLabel: {
+    fontSize: 14,
+    color: '#d1d5db',
+    fontWeight: '600',
+  },
+  optionLabelActive: {
+    color: '#10b981',
+  },
+  optionDesc: {
+    fontSize: 11,
+    color: '#4b5563',
+    fontWeight: '400',
+    marginTop: 1,
+  },
+});
+
+// ── Guided phase indicator styles ─────────────────────────────────────────────
+const guidedPhaseStyles = StyleSheet.create({
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(16,185,129,0.15)',
+  },
+  phaseLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#10b981',
+    letterSpacing: 1.5,
+  },
+  progressDots: {
+    flexDirection: 'row',
+    gap: 4,
+    flex: 1,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#1a1a1a',
+  },
+  dotActive: {
+    backgroundColor: '#10b981',
+    width: 16,
+    borderRadius: 3,
+  },
+  dotDone: {
+    backgroundColor: 'rgba(16,185,129,0.4)',
+  },
+  refLabel: {
+    fontSize: 10,
+    color: '#6b7280',
+    fontWeight: '500',
+  },
 });
 
 

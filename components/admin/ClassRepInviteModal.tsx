@@ -2,18 +2,9 @@ import { AdminService, InviteCode } from '@/lib/admin-service';
 import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useState } from 'react';
-import {
-  Alert,
-  Clipboard,
-  Modal,
-  ScrollView,
-  Share,
-  StyleSheet,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { Clipboard, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
+import { Share } from '@/lib/share';
 
 interface ClassRepInviteModalProps {
   visible: boolean;
@@ -70,7 +61,7 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
       ]
     );
   };
-
+// to be fixed 
   const handleShareCode = async (code: string) => {
     const message = `Become a Class Representative on Semestra!\n\nInvite Code: ${code}\n\nDownload Semestra and use this code to join automatically as a class representative.`;
     
@@ -79,6 +70,7 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
         message,
         title: `Join ${unitName} on Semestra`,
       });
+      
     } catch (error) {
       // Fallback to clipboard
       Clipboard.setString(code);

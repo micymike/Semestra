@@ -1,16 +1,15 @@
 import React, { useState } from 'react'
 import { colors, typography } from '../theme'
-import { supabase } from '@/lib/supabase-client'
-import { FlashcardService } from '../services/flashcard.service'
+import { FlashcardService, Flashcard, FlashcardDeck } from '@/lib/flashcard-service'
 import { useWindowsAuth } from '../contexts/AuthContext'
 import { windowsStorage } from '../services/electron-storage'
-
-interface Flashcard { id: string; front: string; back: string; confidence?: number }
 
 export default function FlashcardsScreen() {
   const { user } = useWindowsAuth()
   const [currentCourseName, setCurrentCourseName] = useState('')
   const [cards, setCards] = useState<Flashcard[]>([])
+  const [deckId, setDeckId] = useState<string | null>(null)
+  const [startedAt, setStartedAt] = useState<number>(Date.now())
   const [currentIndex, setCurrentIndex] = useState(0)
   const [flipped, setFlipped] = useState(false)
   const [sessionComplete, setSessionComplete] = useState(false)
@@ -31,40 +30,93 @@ export default function FlashcardsScreen() {
     if (!sourceText.trim() || !deckName.trim()) return
     setGenerating(true)
     try {
-      const response = await FlashcardService.generateFlashcards(sourceText.trim(), '')
-      const parsed = FlashcardService.parseFlashcardResponse(response)
-      if (parsed && parsed.length > 0) {
-        setCards(parsed.map((c: any, i: number) => ({ id: String(i), front: c.front || c.question || '', back: c.back || c.answer || '' })))
-        setShowGenerate(false)
-        setCurrentIndex(0)
-        setFlipped(false)
-        setSessionComplete(false)
-        setScore(0)
-        setTotal(parsed.length)
-      } else {
-        alert('Could not parse flashcards from response')
+      // Shared mobile logic: cloud AI generation with rule-based fallback,
+      // same deck model + keys as the mobile Study Hub.
+      const count = Math.min(10, 40)
+      const generated = await FlashcardService.generateFromText(sourceText.trim(), deckName.trim(), count)
+      if (!generated || generated.length === 0) {
+        alert('Could not generate flashcards from that text.')
+        return
       }
+      const deck: FlashcardDeck = {
+        id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: deckName.trim(),
+        description: 'Generated from pasted notes',
+        cards: generated,
+        createdAt: new Date().toISOString(),
+        totalReviews: 0,
+        averageScore: 0,
+      }
+      await FlashcardService.saveDeck(deck)
+      await FlashcardService.incrementTodayDeckCount()
+
+      setCards(generated)
+      setDeckId(deck.id)
+      setStartedAt(Date.now())
+      setShowGenerate(false)
+      setCurrentIndex(0)
+      setFlipped(false)
+      setSessionComplete(false)
+      setScore(0)
+      setTotal(generated.length)
     } catch (err: any) { alert(err?.message || 'Generation failed') }
     finally { setGenerating(false) }
   }
 
-  const handleCorrect = () => {
+  const finishSession = async (finalCorrect: number) => {
+    const pct = total > 0 ? Math.round((finalCorrect / total) * 100) : 0
+    if (deckId) {
+      try {
+        await FlashcardService.saveStudySession({
+          id: `session-${Date.now()}`,
+          deckId,
+          startTime: new Date(startedAt).toISOString(),
+          endTime: new Date().toISOString(),
+          cardsStudied: total,
+          correctAnswers: finalCorrect,
+          score: pct,
+        })
+        const decks = await FlashcardService.getDecks()
+        const target = decks.find((d) => d.id === deckId)
+        if (target) {
+          target.lastStudied = new Date().toISOString()
+          target.totalReviews = (target.totalReviews || 0) + total
+          target.averageScore = pct / 100
+          await FlashcardService.saveDeck(target)
+        }
+      } catch (e) {
+        console.warn('[Flashcards] session save failed', e)
+      }
+    }
+    setSessionComplete(true)
+  }
+
+  const handleCorrect = async () => {
+    const card = cards[currentIndex]
+    if (card && deckId) {
+      await FlashcardService.reviewCard(deckId, card.id, true).catch(() => {})
+    }
+    const newScore = score + 1
     if (currentIndex < cards.length - 1) {
-      setScore(s => s + 1)
+      setScore(newScore)
       setCurrentIndex(i => i + 1)
       setFlipped(false)
     } else {
-      setScore(s => s + 1)
-      setSessionComplete(true)
+      setScore(newScore)
+      await finishSession(newScore)
     }
   }
 
-  const handleIncorrect = () => {
+  const handleIncorrect = async () => {
+    const card = cards[currentIndex]
+    if (card && deckId) {
+      await FlashcardService.reviewCard(deckId, card.id, false).catch(() => {})
+    }
     if (currentIndex < cards.length - 1) {
       setCurrentIndex(i => i + 1)
       setFlipped(false)
     } else {
-      setSessionComplete(true)
+      await finishSession(score)
     }
   }
 

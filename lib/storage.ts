@@ -5,6 +5,8 @@ const STORAGE_KEYS = {
   ACADEMIC_INFO: '@semestra_academic_info',
   AVAILABLE_COURSES: '@semestra_available_courses',
   USER_UNITS: '@semestra_user_units',
+  AI_PERSONA: '@semestra_ai_persona',
+  AI_MEMORY_IMPORT: '@semestra_ai_memory_import',
 };
 
 export interface Course {
@@ -58,7 +60,7 @@ export const storage = {
 
   // Specific helpers (maintaining backward compatibility or for convenience)
   async getSelectedCourse(): Promise<Course | null> {
-    return this.getData<Course>('SELECTED_COURSE');
+    return storage.getData<Course>('SELECTED_COURSE');
   },
 
   async setSelectedCourse(course: Course): Promise<void> {

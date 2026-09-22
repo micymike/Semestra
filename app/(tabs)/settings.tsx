@@ -13,23 +13,15 @@ import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
+import * as Linking from 'expo-linking';
 import React, { useState } from 'react';
-import {
-  Alert,
-  Animated,
-  Dimensions,
-  Modal,
-  Platform,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  Text,
-  TextInput,
-  TouchableOpacity,
-  View
-} from 'react-native';
+import { Animated, Dimensions, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { log, warn, error } from '@/lib/logger';
+import { Image } from 'expo-image';
+import { useFocusEffect } from '@react-navigation/native';
 
 const { width } = Dimensions.get('window');
 
@@ -114,13 +106,73 @@ export default function SettingsScreen() {
   const [semesterStatus, setSemesterStatus] = useState<SemesterStatus | null>(null);
   const [isArchivingSemester, setIsArchivingSemester] = useState(false);
   const [isCreatingSemester, setIsCreatingSemester] = useState(false);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   // Load class enrollment on mount
   React.useEffect(() => {
     if (user?.id) {
       loadClassEnrollment();
+      loadAvatarUrl();
+      loadReferralInfo();
+      // Load notification preference
+      storage.getData(`NOTIF_PREF_${user.id}`).then((val) => {
+        setNotificationsEnabled(val !== 'off');
+      });
     }
   }, [user]);
+
+  const loadReferralInfo = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('users')
+        .select('referral_code, referral_count, referral_reward_paid')
+        .eq('id', user.id)
+        .maybeSingle();
+
+      if (error || !data) return;
+
+      if (data.referral_code) {
+        setReferralCode(data.referral_code);
+      } else {
+        // Generate a referral code from user ID
+        const code = 'SEM-' + user.id.substring(0, 6).toUpperCase();
+        const { error: updateError } = await supabase
+          .from('users')
+          .update({ referral_code: code })
+          .eq('id', user.id);
+        if (!updateError) setReferralCode(code);
+      }
+
+      setReferralCount(data.referral_count || 0);
+      setReferralRewardPaid(data.referral_reward_paid || false);
+    } catch {
+      // Non-critical
+    }
+  };
+
+
+  const loadAvatarUrl = async () => {
+    try {
+      const { data } = await supabase
+        .from('users')
+        .select('avatar_url')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (data?.avatar_url) {
+        setAvatarUrl(data.avatar_url);
+      }
+    } catch {
+      // Non-critical — silently ignore
+    }
+  };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      if (user?.id) {
+        loadAvatarUrl();
+      }
+    }, [user?.id])
+  );
 
   const loadClassEnrollment = async () => {
     try {
@@ -131,10 +183,9 @@ export default function SettingsScreen() {
         .eq('id', user.id)
         .maybeSingle();
 
-      console.log('[Settings] User role:', userData?.role);
+
 
       if (userData?.role === 'class_rep') {
-        console.log('[Settings] Fetching class enrollment for class rep...');
         // For class reps, get classes they're enrolled/assigned to through class_enrollments
         const { data: enrollmentData, error: enrollmentError } = await supabase
           .from('class_enrollments')
@@ -142,10 +193,10 @@ export default function SettingsScreen() {
           .eq('user_id', user.id)
           .eq('is_active', true);
         
-        console.log('[Settings] Class rep enrollment result:', { enrollmentData, enrollmentError });
+        log('[Settings] Class rep enrollment result:', { enrollmentData, enrollmentError });
 
         if (enrollmentError) {
-          console.error('[Settings] Class rep enrollment query failed:', enrollmentError);
+          error('[Settings] Class rep enrollment query failed:', enrollmentError);
           setEnrolledClass(null); // Clear state on enrollment error
         } else if (enrollmentData && enrollmentData.length > 0) {
           // Get all class details for the enrolled classes
@@ -155,10 +206,10 @@ export default function SettingsScreen() {
             .select('id, course_name, name, code, faculty')
             .in('id', classIds);
           
-          console.log('[Settings] Classes data query result:', { classesData, classesError });
+          log('[Settings] Classes data query result:', { classesData, classesError });
           
           if (classesError) {
-            console.error('[Settings] Classes data query failed:', classesError);
+            error('[Settings] Classes data query failed:', classesError);
             setEnrolledClass(null); // Clear state on class data error
           } else if (classesData && classesData.length > 0) {
             // Fetch enrollment counts for each class
@@ -186,12 +237,12 @@ export default function SettingsScreen() {
             });
             setSemesterStatus(await SemesterArchiveService.getSemesterStatus(classesData[0].id));
           } else {
-            console.warn('[Settings] Classes not found for enrollments:', classIds);
+            warn('[Settings] Classes not found for enrollments:', classIds);
             setEnrolledClass(null);
             setSemesterStatus(null);
           }
         } else {
-          console.warn('[Settings] Class rep not enrolled in any class:', user.id);
+          warn('[Settings] Class rep not enrolled in any class:', user.id);
           setEnrolledClass(null);
           setSemesterStatus(null);
         }
@@ -202,14 +253,13 @@ export default function SettingsScreen() {
         setSemesterStatus(classData?.id ? await SemesterArchiveService.getSemesterStatus(classData.id) : null);
       }
     } catch (error) {
-      console.error('Error loading class enrollment:', error);
+      error('Error loading class enrollment:', error);
     }
   };
 
-  // Check if user is the super admin (Moses Michael or Nonnie)
-  const isSuperAdmin = user?.email?.toLowerCase() === 'mosesmichael878@gmail.com' || user?.email?.toLowerCase() === 'callhernonnie@gmail.com';
+  // Check if user is the super admin via database role
+  const isSuperAdmin = userRole === 'super_admin';
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
-  const [darkMode, setDarkMode] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [periods, setPeriods] = useState<any[]>([]);
   const [promptVisible, setPromptVisible] = useState(false);
@@ -226,6 +276,11 @@ export default function SettingsScreen() {
   const [showClassMembers, setShowClassMembers] = useState(false);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [selectedUnitName, setSelectedUnitName] = useState<string>('');
+
+  // Referral state
+  const [referralCode, setReferralCode] = useState<string>('');
+  const [referralCount, setReferralCount] = useState<number>(0);
+  const [referralRewardPaid, setReferralRewardPaid] = useState<boolean>(false);
 
   // Selection Modal
   const [selectionVisible, setSelectionVisible] = useState(false);
@@ -429,6 +484,26 @@ export default function SettingsScreen() {
             <View style={s.section}>
               <SectionLabel text="◉ PROFILE" />
               <Card>
+                <SettingRow
+                  glyph="👤"
+                  label={user?.user_metadata?.full_name || 'Your Name'}
+                  sub={user?.email || ''}
+                  onPress={() => router.push('/profile-edit')}
+                  right={
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                      {avatarUrl && (
+                        <Image
+                          source={avatarUrl}
+                          style={{ width: 32, height: 32, borderRadius: 16, marginRight: 8 }}
+                          contentFit="cover"
+                        />
+                      )}
+                      <Text style={s.arrow}>›</Text>
+                    </View>
+                  }
+                />
+              </Card>
+              <Card>
                 <View style={[s.row, s.rowBorder]}>
                   <View style={s.rowGlyph}>
                     <Text style={s.rowGlyphText}>◈</Text>
@@ -575,7 +650,7 @@ export default function SettingsScreen() {
                               await Clipboard.setStringAsync(classItem.code);
                               Alert.alert('Copied!', `Invite code "${classItem.code}" copied to clipboard`);
                             } catch (error) {
-                              console.error('Failed to copy to clipboard:', error);
+                              error('Failed to copy to clipboard:', error);
                               Alert.alert('Error', 'Failed to copy code to clipboard');
                             }
                           }}
@@ -609,6 +684,13 @@ export default function SettingsScreen() {
                 <SectionLabel text="👑 SUPER ADMIN CONTROLS" />
                 <Card>
                   <SettingRow
+                    glyph="📊"
+                    label="AI Usage Dashboard"
+                    sub="Track AI costs, tokens, and usage patterns"
+                    onPress={() => router.push('/ai-usage-dashboard')}
+                    right={<Text style={s.arrow}>›</Text>}
+                  />
+                  <SettingRow
                     glyph="👑"
                     label="Manage Class Representatives"
                     sub="Add/remove class reps for any class"
@@ -619,7 +701,106 @@ export default function SettingsScreen() {
                     glyph="🔧"
                     label="System Settings"
                     sub="Global app configuration"
-                    onPress={() => {}}
+                    onPress={() => Alert.alert('Coming Soon', 'System-wide configuration tools are under development.')}
+                    right={<Text style={s.arrow}>›</Text>}
+                    last
+                  />
+                </Card>
+              </View>
+            </FadeIn>
+          )}
+
+          {!isGuest && referralCode && (
+            <FadeIn delay={170}>
+              <View style={s.section}>
+                <SectionLabel text="🎁 SHARE & EARN" />
+                <Card>
+                  <View style={[s.row, s.rowBorder]}>
+                    <View style={s.rowGlyph}>
+                      <Text style={s.rowGlyphText}>💰</Text>
+                    </View>
+                    <View style={s.rowContent}>
+                      <Text style={s.rowLabel}>Share with 10 friends = 500 KES</Text>
+                      <Text style={s.rowSub}>
+                        {referralRewardPaid
+                          ? '🎉 Reward earned! We\'ll contact you shortly.'
+                          : `${referralCount}/10 referrals — ${10 - referralCount} more to earn 500 KES`}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* Progress bar */}
+                  <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
+                    <View style={{
+                      height: 6,
+                      borderRadius: 3,
+                      backgroundColor: '#1a1a1a',
+                      overflow: 'hidden',
+                    }}>
+                      <View style={{
+                        height: '100%',
+                        width: `${Math.min(referralCount / 10 * 100, 100)}%`,
+                        backgroundColor: referralRewardPaid ? '#10b981' : '#f59e0b',
+                        borderRadius: 3,
+                      }} />
+                    </View>
+                  </View>
+
+                  {/* Referral code */}
+                  <View style={[s.row, s.rowBorder]}>
+                    <View style={s.rowGlyph}>
+                      <Text style={s.rowGlyphText}>🎫</Text>
+                    </View>
+                    <View style={s.rowContent}>
+                      <Text style={s.rowLabel}>Your referral code</Text>
+                      <Text style={[s.courseCode, { fontSize: 16, color: '#10b981', fontWeight: '800', letterSpacing: 2, marginTop: 2 }]}>
+                        {referralCode}
+                      </Text>
+                    </View>
+                    <View style={s.rowRight}>
+                      <TouchableOpacity
+                        onPress={async () => {
+                          await Clipboard.setStringAsync(referralCode);
+                          Alert.alert('Copied!', 'Referral code copied to clipboard');
+                        }}
+                        style={{
+                          backgroundColor: 'rgba(16,185,129,0.1)',
+                          borderWidth: 1,
+                          borderColor: 'rgba(16,185,129,0.3)',
+                          borderRadius: 8,
+                          paddingHorizontal: 12,
+                          paddingVertical: 8,
+                        }}
+                      >
+                        <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '700' }}>COPY</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+
+                  {/* Share button */}
+                  <SettingRow
+                    glyph="📤"
+                    label="Share the app"
+                    sub="Send the Play Store link with your code"
+                    onPress={async () => {
+                      const shareUrl = `https://play.google.com/store/apps/details?id=com.semestra.app&referrer=${referralCode}`;
+                      const shareText = `Hey! Check out Semestra — the smart study app for students. Use my referral code ${referralCode} to sign up. Download: ${shareUrl}`;
+                      try {
+                        const { default: Sharing } = await import('expo-sharing');
+                        if (await Sharing.isAvailableAsync()) {
+                          await Sharing.shareAsync(shareUrl, {
+                            dialogTitle: 'Share Semestra',
+                            mimeType: 'text/plain',
+                          });
+                        } else {
+                          await Clipboard.setStringAsync(shareText);
+                          Alert.alert('Link Copied', 'Share link with your code has been copied to clipboard.');
+                        }
+                      } catch {
+                        await Clipboard.setStringAsync(shareText);
+                        Alert.alert('Link Copied', 'Share link with your code has been copied to clipboard.');
+                      }
+                    }}
                     right={<Text style={s.arrow}>›</Text>}
                     last
                   />
@@ -637,27 +818,18 @@ export default function SettingsScreen() {
                   glyph="◉"
                   label="Push Notifications"
                   sub="Announcements and deadline alerts"
-                  right={
-                    <Switch
-                      value={notificationsEnabled}
-                      onValueChange={setNotificationsEnabled}
-                      trackColor={{ false: '#1a1a1a', true: 'rgba(16,185,129,0.3)' }}
-                      thumbColor={notificationsEnabled ? '#10b981' : '#3a3a3a'}
-                      ios_backgroundColor="#1a1a1a"
-                    />
-                  }
-                />
-                <SettingRow
-                  glyph="◈"
-                  label="Dark Mode"
-                  sub="Always on — it's non-negotiable"
                   last
                   right={
                     <Switch
-                      value={darkMode}
-                      onValueChange={setDarkMode}
+                      value={notificationsEnabled}
+                      onValueChange={async (val) => {
+                        setNotificationsEnabled(val);
+                        if (user?.id) {
+                          await storage.saveData(`NOTIF_PREF_${user.id}`, val ? 'on' : 'off');
+                        }
+                      }}
                       trackColor={{ false: '#1a1a1a', true: 'rgba(16,185,129,0.3)' }}
-                      thumbColor={darkMode ? '#10b981' : '#3a3a3a'}
+                      thumbColor={notificationsEnabled ? '#10b981' : '#3a3a3a'}
                       ios_backgroundColor="#1a1a1a"
                     />
                   }
@@ -674,7 +846,27 @@ export default function SettingsScreen() {
                   glyph="&#x25c9;"
                   label="Clear Cache"
                   sub="Free up local storage space"
-                  onPress={() => {}}
+                  onPress={() => {
+                    Alert.alert(
+                      'Clear Cache?',
+                      'This will free up local storage. Your data will be re-downloaded when needed.',
+                      [
+                        { text: 'Cancel', style: 'cancel' },
+                        {
+                          text: 'Clear',
+                          style: 'destructive',
+                          onPress: async () => {
+                            try {
+                              if (user?.id) await HomeDataService.clearUserCache(user.id);
+                              Alert.alert('Done', 'Local cache has been cleared.');
+                            } catch {
+                              Alert.alert('Error', 'Failed to clear cache.');
+                            }
+                          },
+                        },
+                      ],
+                    );
+                  }}
                   right={<Text style={s.arrow}>&rsaquo;</Text>}
                   last
                 />
@@ -694,7 +886,9 @@ export default function SettingsScreen() {
                 <SettingRow
                   glyph="◉"
                   label="Privacy Policy"
-                  onPress={() => {}}
+                  onPress={() => {
+                    Linking.openURL('https://semestra.co.ke/privacy');
+                  }}
                   right={<Text style={s.arrow}>›</Text>}
                   last
                 />

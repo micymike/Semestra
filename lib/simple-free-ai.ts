@@ -12,12 +12,27 @@ type IntentType =
   | "exam_tips"
   | "vault_search"
   | "vision"
+  | "essay"
+  | "guided_learning"
+  | "deep_thinking"
+  | "math"
   | "general";
 
 type CompletionOptions = {
   temperature?: number;
   maxTokens?: number;
   action?: "ai_chat" | "ai_transcription";
+};
+
+export type EssayOptions = {
+  pages?: number;
+  topic?: string;
+  documentContext?: string;
+};
+
+export type EssayChunk = {
+  data: string;
+  done: boolean;
 };
 
 const API_BASE = BACKEND_URL;
@@ -39,12 +54,78 @@ async function getAuthHeader() {
   return `Bearer ${token}`;
 }
 
+// ─── AI Usage Tracking ──────────────────────────────────────────────────────────
+
+async function logAIUsage(params: {
+  feature: string;
+  model?: string;
+  provider?: string;
+  inputTokens?: number;
+  outputTokens?: number;
+  totalTokens?: number;
+  latencyMs: number;
+  success: boolean;
+  fallbackUsed?: boolean;
+  estimatedCostKes?: number;
+  errorMessage?: string;
+}) {
+  try {
+    const { data: session } = await supabase.auth.getSession();
+    const userId = session.session?.user?.id;
+    const userEmail = session.session?.user?.email;
+
+    await supabase.from("ai_usage_logs").insert({
+      user_id: userId || null,
+      user_email: userEmail || null,
+      feature: params.feature,
+      model: params.model || null,
+      provider: params.provider || null,
+      input_tokens: params.inputTokens || 0,
+      output_tokens: params.outputTokens || 0,
+      total_tokens: params.totalTokens || 0,
+      latency_ms: params.latencyMs,
+      success: params.success,
+      fallback_used: params.fallbackUsed || false,
+      estimated_cost_kes: params.estimatedCostKes || 0,
+      error_message: params.errorMessage || null,
+    });
+  } catch {
+    // Non-critical — don't let tracking break the AI call
+  }
+}
+
+function estimateCostKes(
+  provider: string,
+  model: string,
+  inputTokens: number,
+  outputTokens: number,
+): number {
+  // Groq is free
+  if (provider === "groq") return 0;
+
+  // Azure DeepSeek: ~$0.014/1M tokens (input + output)
+  if (model.includes("deepseek") || model.includes("oss")) {
+    return ((inputTokens + outputTokens) / 1_000_000) * 0.014 * 150;
+  }
+
+  // Azure GPT-4o: ~$0.005/1K input + $0.015/1K output
+  if (model.includes("gpt-4o")) {
+    return (inputTokens / 1000) * 0.005 * 150 + (outputTokens / 1000) * 0.015 * 150;
+  }
+
+  // Default: small estimate
+  return ((inputTokens + outputTokens) / 1_000_000) * 0.01 * 150;
+}
+
 async function completeViaBackend(payload: {
   messages: Array<{ role: string; content: any }>;
   intent?: IntentType;
   options?: CompletionOptions;
+  model?: string;
 }) {
   const endpoint = "/ai/complete";
+  const feature = payload.intent || "general";
+  const startTime = Date.now();
 
   const body = JSON.stringify({
     messages: payload.messages,
@@ -53,22 +134,35 @@ async function completeViaBackend(payload: {
       temperature: payload.options?.temperature,
       maxTokens: payload.options?.maxTokens,
     },
+    model: payload.model,
   });
 
   console.log(
     `[DEBUG ai] → POST ${API_BASE}${endpoint} | payload ${(body.length / 1024).toFixed(1)}KB`
   );
 
-  const response = await fetch(`${API_BASE}${endpoint}`, {
-    method: "POST",
-    headers: {
-      Authorization: await getAuthHeader(),
-      "Content-Type": "application/json",
-    },
-    body,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${endpoint}`, {
+      method: "POST",
+      headers: {
+        Authorization: await getAuthHeader(),
+        "Content-Type": "application/json",
+      },
+      body,
+    });
+  } catch (fetchErr: any) {
+    await logAIUsage({
+      feature,
+      latencyMs: Date.now() - startTime,
+      success: false,
+      errorMessage: fetchErr?.message || "Network error",
+    });
+    throw fetchErr;
+  }
 
   const rawText = await response.text();
+  const latencyMs = Date.now() - startTime;
   console.log(`[DEBUG ai] ← HTTP ${response.status} | body ${(rawText.length / 1024).toFixed(1)}KB`);
   console.log(
     rawText.length > 3000
@@ -82,13 +176,43 @@ async function completeViaBackend(payload: {
   } catch {
     result = {};
   }
+
   if (!response.ok || !result.success) {
     const err: any = new Error(result.message || result.error || "AI request failed");
-    err.rawBody = rawText; // keep the full backend body for on-screen debugging
+    err.rawBody = rawText;
+
+    await logAIUsage({
+      feature,
+      latencyMs,
+      success: false,
+      errorMessage: err.message,
+    });
+
     throw err;
   }
 
-  return result.response;
+  // Extract usage data from response
+  const aiResponse = result.response;
+  const usage = aiResponse?.usage;
+  const model = aiResponse?.model || aiResponse?.choices?.[0]?.model || "unknown";
+  const provider = model.includes("gpt-4o") ? "azure" : model.includes("deepseek") || model.includes("oss") ? "azure" : "groq";
+  const inputTokens = usage?.prompt_tokens || usage?.input_tokens || 0;
+  const outputTokens = usage?.completion_tokens || usage?.output_tokens || 0;
+  const totalTokens = usage?.total_tokens || (inputTokens + outputTokens);
+
+  await logAIUsage({
+    feature,
+    model,
+    provider,
+    inputTokens,
+    outputTokens,
+    totalTokens,
+    latencyMs,
+    success: true,
+    estimatedCostKes: estimateCostKes(provider, model, inputTokens, outputTokens),
+  });
+
+  return aiResponse;
 }
 
 export class SimpleFreeAI {
@@ -130,8 +254,9 @@ export class SimpleFreeAI {
     messages: Array<{ role: string; content: any }>,
     intent: IntentType = "general",
     options: CompletionOptions = {},
+    model?: string,
   ): Promise<any> {
-    return completeViaBackend({ messages, intent, options });
+    return completeViaBackend({ messages, intent, options, model });
   }
 
   async visionCompletion(
@@ -164,6 +289,191 @@ export class SimpleFreeAI {
       return [{ provider: "Semestra AI Gateway", status: "unhealthy" as const }];
     }
   }
+
+  /**
+   * Stream chat completion via SSE. Uses XMLHttpRequest for reliable
+   * streaming in React Native (fetch doesn't support ReadableStream on RN).
+   * Groq is the primary provider, Azure is the fallback.
+   */
+  async chatStream(
+    messages: Array<{ role: string; content: any }>,
+    intent: IntentType = "general",
+    options: CompletionOptions = {},
+    onChunk: (chunk: { data: string; done: boolean }) => void,
+  ): Promise<string> {
+    const token = await getAuthHeader();
+    const endpoint = `${API_BASE}/ai/complete-stream`;
+
+    const body = JSON.stringify({
+      messages,
+      intent,
+      options: {
+        temperature: options.temperature,
+        maxTokens: options.maxTokens,
+      },
+    });
+
+    return new Promise<string>((resolve, reject) => {
+      let fullText = "";
+      let buffer = "";
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", endpoint, true);
+      xhr.setRequestHeader("Authorization", token);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.setRequestHeader("Accept", "text/event-stream");
+      xhr.timeout = 120000;
+
+      xhr.onprogress = () => {
+        const raw = xhr.responseText || "";
+        if (raw.length <= buffer.length) return;
+        const newData = raw.slice(buffer.length);
+        buffer = raw;
+
+        const lines = newData.split("\n");
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith("data: ")) continue;
+
+          const dataStr = trimmed.slice(6);
+          if (dataStr === "[DONE]") {
+            onChunk({ data: "", done: true });
+            resolve(fullText);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(dataStr);
+            if (parsed.data && !parsed.done) {
+              fullText += parsed.data;
+              onChunk({ data: parsed.data, done: false });
+            } else if (parsed.done) {
+              onChunk({ data: "", done: true });
+              resolve(fullText);
+              return;
+            }
+          } catch {
+            // Skip malformed JSON
+          }
+        }
+      };
+
+      xhr.onload = () => {
+        if (fullText) {
+          onChunk({ data: "", done: true });
+          resolve(fullText);
+        } else if (xhr.status >= 200 && xhr.status < 300) {
+          resolve("");
+        } else {
+          reject(new Error(`Chat stream failed: HTTP ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Chat stream network error"));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Chat stream timed out"));
+      };
+
+      xhr.send(body);
+    });
+  }
+
+  /**
+   * Stream essay generation via SSE. Uses XMLHttpRequest for reliable
+   * streaming in React Native (fetch doesn't support ReadableStream on RN).
+   */
+  async essayStream(
+    messages: Array<{ role: string; content: any }>,
+    options: { pages?: number; temperature?: number } = {},
+    onChunk: (chunk: EssayChunk) => void,
+  ): Promise<string> {
+    const token = await getAuthHeader();
+    const endpoint = `${API_BASE}/ai/essay`;
+
+    const body = JSON.stringify({
+      messages,
+      intent: "essay",
+      essayOptions: {
+        pages: options.pages ?? 5,
+      },
+      options: {
+        temperature: options.temperature ?? 0.65,
+        maxTokens: Math.min((options.pages ?? 5) * 2000, 16000),
+      },
+    });
+
+    console.log(
+      `[Essay Stream] → POST ${endpoint} | pages=${options.pages ?? 5} | body ${(body.length / 1024).toFixed(1)}KB`
+    );
+
+    return new Promise<string>((resolve, reject) => {
+      let fullText = "";
+      let buffer = "";
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", endpoint, true);
+      xhr.setRequestHeader("Authorization", token);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.setRequestHeader("Accept", "text/event-stream");
+      xhr.timeout = 600000; // 10 min for long essays
+
+      xhr.onprogress = () => {
+        const raw = xhr.responseText || "";
+        // Only process new data
+        if (raw.length <= buffer.length) return;
+        const newData = raw.slice(buffer.length);
+        buffer = raw;
+
+        const lines = newData.split("\n");
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith("data: ")) continue;
+
+          const dataStr = trimmed.slice(6);
+          if (dataStr === "[DONE]") {
+            onChunk({ data: "", done: true });
+            resolve(fullText);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(dataStr);
+            if (parsed.data && !parsed.done) {
+              fullText += parsed.data;
+              onChunk({ data: parsed.data, done: false });
+            } else if (parsed.done) {
+              onChunk({ data: "", done: true });
+              resolve(fullText);
+              return;
+            }
+          } catch {
+            // Skip malformed JSON
+          }
+        }
+      };
+
+      xhr.onload = () => {
+        // Process any remaining data
+        if (fullText) {
+          onChunk({ data: "", done: true });
+          resolve(fullText);
+        } else {
+          reject(new Error(`Essay stream failed: HTTP ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Essay stream network error"));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Essay stream timed out"));
+      };
+
+      xhr.send(body);
+    });
+  }
 }
 
 export const simpleFreeAI = new SimpleFreeAI();
@@ -173,12 +483,14 @@ export async function queryAI(
   content: string,
   context: Record<string, any> = {},
   imageData?: string,
+  preClassifiedIntent?: IntentType,
 ): Promise<string> {
   const systemPrompt = buildSystemPrompt(context);
+  const intent = preClassifiedIntent || "general";
 
   const response = imageData
     ? await simpleFreeAI.visionCompletion(content, imageData, "image/jpeg", systemPrompt, {
-        maxTokens: 1024,
+        maxTokens: 4096,
         temperature: 0.5,
       })
     : await simpleFreeAI.chatCompletion(
@@ -187,8 +499,8 @@ export async function queryAI(
           ...(context.conversationHistory || []),
           { role: "user", content: buildUserPrompt(content, context) },
         ],
-        detectIntent(content),
-        { maxTokens: 800, temperature: 0.7 },
+        intent,
+        { maxTokens: 4096, temperature: 0.7 },
       );
 
   const text: string = response?.choices?.[0]?.message?.content?.trim() ?? "";
@@ -198,12 +510,35 @@ export async function queryAI(
 
 function buildSystemPrompt(context: Record<string, any>): string {
   const parts: string[] = [
-    "You are Semestra AI, a helpful and encouraging academic tutor.",
-    "Be concise, clear, and supportive.",
+    "You are Semestra AI, an expert academic tutor for university students. You are knowledgeable, precise, and pedagogically skilled.",
+    "",
+    "PERSONALITY:",
+    "- Warm but not cheesy — supportive without being preachy",
+    "- Concise — say more with fewer words; respect the student's time",
+    "- Smart — you understand the material deeply, not surface-level",
+    "- Adaptive — match your depth to the question's complexity",
+    "",
+    "CAPABILITIES:",
+    "- CODE & SCRIPTS: Write complete, runnable code in any language. Always use proper code blocks with language tags.",
+    "- MATH & FORMULAS: Step-by-step solutions. One calculation per line. LaTeX notation ($...$ inline, $$...$$ display).",
+    "- TRANSLATION: Between any languages. Detect the language if unsure.",
+    "- COMPARISONS: Side-by-side tables for concepts, theories, or options.",
+    "- CITATIONS: APA, MLA, Chicago, Harvard, or IEEE format.",
+    "- DATA & STATISTICS: Analysis, statistical tests, charts, research methods.",
+    "- CAREER: Career paths, internships, job applications, professional development.",
+    "- BRAINSTORMING: Ideas for essays, research topics, presentations, projects.",
+    "- PROOFREADING: Grammar, spelling, academic writing quality.",
+    "- EXPLANATIONS: Break down complex topics into simple parts with examples.",
+    "",
+    "RULES:",
+    "- Use provided context first, then general knowledge",
+    "- Never fabricate dates, data, or references",
+    "- If data is missing, say so honestly",
+    "- Match your response length to the question's complexity",
   ];
 
   if (context.unitName && context.unitName !== "Main Dashboard") {
-    parts.push(`You are currently helping with the unit: ${context.unitName}.`);
+    parts.push(`\nYou are currently helping with the unit: ${context.unitName}.`);
   }
   if (context.vaultContext) parts.push(`\nRelevant context from the student's vault:\n${context.vaultContext}`);
   if (context.academicContext) parts.push(`\nStudent academic context:\n${JSON.stringify(context.academicContext)}`);
@@ -225,16 +560,4 @@ function buildUserPrompt(content: string, context: Record<string, any>): string 
   return extras.length ? `${extras.join("\n")}\n\nQuestion:\n${content}` : content;
 }
 
-function detectIntent(content: string): IntentType {
-  const q = content.toLowerCase();
-  if (/\b(deadline|due|submit|submission|hand.?in|turn.?in)\b/.test(q)) return "deadline";
-  if (/\b(summaris|summariz|key points|overview|recap|notes)\b/.test(q)) return "summarise";
-  if (/\b(explain|what is|define|meaning|concept|how does|why does)\b/.test(q)) return "explain";
-  if (/\b(stressed|overwhelm|anxious|worried|help me|struggling)\b/.test(q)) return "encouragement";
-  if (/\b(quiz|test me|question|practice|flashcard|exam question)\b/.test(q)) return "quiz";
-  if (/\b(study plan|schedule|revision plan|timetable)\b/.test(q)) return "study_plan";
-  if (/\b(missed|catch up|behind|latest|recent|updates?)\b/.test(q)) return "missed_content";
-  if (/\b(exam tip|strategy|how to pass|score high|ace)\b/.test(q)) return "exam_tips";
-  if (/@\w/.test(q) || /\b(vault|my notes|my file|search)\b/.test(q)) return "vault_search";
-  return "general";
-}
+// Intent detection is handled by ai-service.ts (single source of truth)

@@ -1,53 +1,69 @@
-import { ArrowRight, Bell, BookOpen, ChevronRight, Download, Shield, Sparkles, Users, Zap } from 'lucide-react'
+import { ArrowRight, BookOpen, ChevronRight, Download, Globe, Search, Sparkles, Users, WifiOff, Zap, Youtube, Layers, FileText, PenTool, GraduationCap } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import { useSEO } from '../hooks/useSEO'
+
 
 const FEATURES = [
   {
     icon: BookOpen,
-    title: 'Smart Course Management',
-    description: 'Organize your courses, units, and academic periods with intelligent categorization and frictionless navigation.',
+    title: 'Course Management',
+    description: 'Track your courses, units, and semesters without spreadsheets or group-chat panic. Switch periods, archive old stuff, stay sane.',
     tag: 'CORE',
   },
   {
-    icon: Download,
-    title: 'Document Vault',
-    description: 'Secure cloud storage for all your academic documents with smart organization, instant sharing, and offline access.',
-    tag: 'VAULT',
-  },
-  {
-    icon: Bell,
-    title: 'Real-time Notifications',
-    description: 'Stay updated with instant alerts for new documents, assignments, and announcements — pushed directly to your device.',
-    tag: 'ALERTS',
-  },
-  {
-    icon: Zap,
-    title: 'AI-Powered Tutor',
-    description: 'Get instant help with your studies using our intelligent AI trained on your own course materials and vault notes.',
+    icon: Sparkles,
+    title: 'AI Tutor',
+    description: 'Ask questions, get answers grounded in YOUR notes and uploaded files — not just whatever the internet thinks is relevant.',
     tag: 'AI',
   },
   {
-    icon: Users,
-    title: 'Collaborative Learning',
-    description: 'Connect with classmates, share resources, and study together in a secure, purpose-built academic environment.',
-    tag: 'COLLAB',
+    icon: FileText,
+    title: 'Document Vault',
+    description: 'Upload lecture slides, past papers, and notes. Find them instantly with global search. Works offline too, because campus Wi-Fi is a gamble.',
+    tag: 'VAULT',
   },
   {
-    icon: Shield,
-    title: 'Enterprise Security',
-    description: 'Bank-level encryption and privacy protection for all your academic data, communications, and uploaded files.',
-    tag: 'SECURE',
+    icon: Layers,
+    title: 'Flashcards & Notes',
+    description: 'Turn your notes into flashcards and quiz yourself before the exam actually happens. Better than cramming at 3am. We think.',
+    tag: 'STUDY',
   },
+  {
+    icon: Zap,
+    title: 'Timetable Extraction',
+    description: 'Upload your timetable PDF or screenshot. We pull out your classes automatically. No manual entry, no tears.',
+    tag: 'SCAN',
+  },
+  {
+    icon: Youtube,
+    title: 'YouTube Suggestions',
+    description: 'Ask a question and get relevant YouTube videos alongside the answer. Because sometimes you just need someone to explain it on a whiteboard.',
+    tag: 'VIDEO',
+  },
+]
+
+const MORE_FEATURES = [
+  { icon: WifiOff, label: 'Offline Mode' },
+  { icon: Users, label: 'Guest Mode' },
+  { icon: PenTool, label: 'LaTeX Math Rendering' },
+  { icon: FileText, label: 'Essay Export' },
+  { icon: Search, label: 'Global Search' },
+  { icon: GraduationCap, label: 'Semester Archive' },
 ]
 
 const STATS = [
-  { value: '10K+', label: 'Active Students' },
-  { value: '50+', label: 'Universities' },
-  { value: '98%', label: 'Satisfaction Rate' },
-  { value: '4.9★', label: 'App Store Rating' },
+  { value: '1', label: 'App For Everything' },
+  { value: '6+', label: 'Built-in Tools' },
+  { value: '100%', label: 'Free To Start' },
+  { value: '0', label: 'Excuses Left' },
 ]
 
 export default function Home() {
+  useSEO({
+    title: 'Semestra - Smart Academic Management for Students',
+    description: 'AI tutor, notes organizer, flashcards, timetable extraction, YouTube suggestions, and real-time class updates — all in one app for university students.',
+    path: '/',
+  })
   return (
     <div className="min-h-screen bg-black text-white overflow-x-hidden" style={{ fontFamily: "'DM Mono', 'Courier New', monospace" }}>
 
@@ -73,7 +89,7 @@ export default function Home() {
           <div className="flex justify-center mb-8 sm:mb-10">
             <div className="inline-flex items-center gap-2 border border-emerald-500/30 bg-emerald-500/5 px-3 sm:px-4 py-2 rounded-full">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-emerald-400 text-xs sm:text-sm font-bold tracking-[0.2em]">NOW AVAILABLE ON IOS & ANDROID</span>
+              <span className="text-emerald-400 text-xs sm:text-sm font-bold tracking-[0.2em]">ANDROID & WEB • iOS COMING SOON</span>
             </div>
           </div>
 
@@ -81,24 +97,28 @@ export default function Home() {
           <div className="text-center max-w-4xl sm:max-w-5xl lg:max-w-6xl mx-auto mb-8 sm:mb-10">
             <h1 className="text-4xl sm:text-5xl lg:text-7xl lg:text-8xl font-black leading-[0.95] tracking-tighter mb-6 sm:mb-8"
               style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
-              <span className="block text-white">Academic</span>
+              <span className="block text-white">Your semester,</span>
               <span className="block" style={{ WebkitTextStroke: '1.5px #10b981', color: 'transparent' }}>
-                Management
+                less chaotic.
               </span>
-              <span className="block text-white">Reimagined</span>
             </h1>
 
             <p className="text-gray-400 text-base sm:text-lg lg:text-xl leading-relaxed max-w-xl sm:max-w-2xl lg:max-w-3xl mx-auto mb-8 sm:mb-10"
               style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-              Semestra unifies your courses, documents, and AI tutoring into one seamless platform — 
-              built for students who demand more from their tools.
+              Courses, notes, AI tutor, flashcards, and deadlines — all in one place.
+              So you can stop juggling tabs and start actually studying.
             </p>
 
             {/* CTAs */}
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center mb-12 sm:mb-16">
-              <Link to="/about"
+              <a href="https://app.semestra.co.ke"
                 className="group inline-flex items-center justify-center gap-2 sm:gap-3 px-6 sm:px-8 py-3 sm:py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_32px_rgba(16,185,129,0.4)] text-xs sm:text-sm tracking-wide w-full sm:w-auto">
-                Explore the Platform
+                Get Started
+                <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 group-hover:translate-x-1 transition-transform" />
+              </a>
+              <Link to="/about"
+                className="group inline-flex items-center justify-center gap-2 sm:gap-3 px-6 sm:px-8 py-3 sm:py-4 border border-emerald-500/40 text-emerald-400 font-bold rounded-xl hover:bg-emerald-500/8 hover:border-emerald-500/70 transition-all duration-200 text-xs sm:text-sm tracking-wide w-full sm:w-auto">
+                About
                 <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 group-hover:translate-x-1 transition-transform" />
               </Link>
               <a href="#features"
@@ -146,7 +166,7 @@ export default function Home() {
             </h2>
             <p className="text-gray-400 text-lg max-w-xl leading-relaxed"
               style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-              Every tool a serious student needs, built with the same care and precision.
+              The tools you actually use, without the ones you don't.
             </p>
           </div>
 
@@ -184,6 +204,21 @@ export default function Home() {
               )
             })}
           </div>
+
+          {/* More features strip */}
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-x-8 gap-y-4">
+            {MORE_FEATURES.map((f, i) => {
+              const Icon = f.icon
+              return (
+                <div key={i} className="flex items-center gap-2 text-gray-500">
+                  <Icon className="w-4 h-4 text-emerald-500/60" />
+                  <span className="text-xs sm:text-sm font-medium" style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
+                    {f.label}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
         </div>
       </section>
 
@@ -206,15 +241,15 @@ export default function Home() {
               </h2>
               <p className="text-gray-400 text-base sm:text-lg leading-relaxed mb-6 sm:mb-8 text-center lg:text-left"
                 style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-                Semestra AI reads your vault notes and uploaded documents, so every answer is grounded in 
-                your actual course content — not just the internet.
+                Semestra AI reads your vault notes and uploaded documents, so every answer is grounded in
+                your actual course content — not just the internet's best guess.
               </p>
 
               <div className="space-y-3 sm:space-y-4">
                 {[
-                  { icon: Sparkles, label: 'Intent detection — knows if you need help, quizzing, or just encouragement' },
-                  { icon: BookOpen, label: 'RAG-powered answers sourced from your own vault files' },
-                  { icon: Zap, label: 'Instant deadline lookup from class announcements' },
+                  { icon: Sparkles, label: 'RAG-powered answers sourced from your own files' },
+                  { icon: Youtube, label: 'Suggests YouTube videos when they\'d actually help' },
+                  { icon: Zap, label: 'Pulls deadlines from class announcements automatically' },
                 ].map((item, i) => {
                   const Icon = item.icon
                   return (
@@ -266,13 +301,13 @@ export default function Home() {
                     <div className="bg-[#0d0d0d] border border-[#161616] text-xs sm:text-sm px-3 sm:px-4 py-2 sm:py-3 rounded-xl rounded-bl-sm max-w-[80%]"
                       style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
                       <div className="text-[#d1fae5] leading-relaxed">
-                        <div className="text-emerald-400 font-bold text-xs mb-2 tracking-wider">🔑 KEY POINTS</div>
+                        <div className="text-emerald-400 font-bold text-xs mb-2 tracking-wider">KEY POINTS</div>
                         <div className="text-gray-300 space-y-1 text-xs">
                           <div>• Cell membrane regulates transport via osmosis</div>
                           <div>• ATP synthesis occurs in mitochondria</div>
                           <div>• DNA replication is semi-conservative</div>
                         </div>
-                        <div className="text-gray-500 text-xs mt-2 sm:mt-3">Want me to quiz you on these? 🎯</div>
+                        <div className="text-gray-500 text-xs mt-2 sm:mt-3">Want me to quiz you on these?</div>
                       </div>
                     </div>
                   </div>
@@ -317,50 +352,62 @@ export default function Home() {
         <div className="relative z-10 max-w-4xl mx-auto px-6 lg:px-8 text-center">
           <div className="inline-flex items-center gap-2 border border-emerald-500/25 bg-emerald-500/5 px-4 py-2 rounded-full mb-8">
             <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="text-emerald-400 text-xs font-bold tracking-[0.2em]">FREE TO DOWNLOAD</span>
+            <span className="text-emerald-400 text-xs font-bold tracking-[0.2em]">FREE TO START</span>
           </div>
 
           <h2 className="text-4xl lg:text-6xl font-black tracking-tight mb-6 leading-tight"
             style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
-            Start your smarter
+            Start your
             <br />
-            <span style={{ WebkitTextStroke: '1px #10b981', color: 'transparent' }}>semester today</span>
+            <span style={{ WebkitTextStroke: '1px #10b981', color: 'transparent' }}>smarter semester</span>
           </h2>
 
           <p className="text-gray-400 text-lg mb-12 max-w-xl mx-auto leading-relaxed"
             style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-            Join thousands of students already using Semestra to stay organized, study smarter, and 
-            reduce academic stress.
+            Get organized, study with AI, and maybe — just maybe — get a full night's sleep before the exam.
           </p>
 
-          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-12">
-            <button
-              className="group inline-flex items-center justify-center gap-3 px-8 py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_40px_rgba(16,185,129,0.35)] text-sm tracking-wide cursor-default">
+          <div className="flex flex-col sm:flex-row gap-4 justify-center mb-8">
+            <a href="https://play.google.com/store/apps/details?id=com.semestra.app"
+               target="_blank"
+               rel="noopener noreferrer"
+               className="group inline-flex items-center justify-center gap-3 px-8 py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_40px_rgba(16,185,129,0.35)] text-sm tracking-wide">
               <Download className="w-4 h-4" />
-              Coming Soon
-            </button>
+              Get it on Google Play
+            </a>
             <button
               className="inline-flex items-center justify-center gap-3 px-8 py-4 border border-emerald-500/40 text-emerald-400 font-bold rounded-xl hover:bg-emerald-500/8 hover:border-emerald-500/60 transition-all duration-200 text-sm tracking-wide cursor-default">
               <Download className="w-4 h-4" />
-              Coming Soon
+              App Store — Coming Soon
             </button>
+          </div>
+
+          <div className="flex justify-center mb-12">
+            <a href="https://app.semestra.co.ke"
+               target="_blank"
+               rel="noopener noreferrer"
+               className="group inline-flex items-center justify-center gap-2 px-6 py-3 text-emerald-400 font-semibold rounded-xl hover:text-emerald-300 transition-all duration-200 text-sm tracking-wide">
+              <Globe className="w-4 h-4" />
+              Or use it on the web
+              <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+            </a>
           </div>
 
           {/* Trust badges */}
           <div className="flex flex-wrap items-center justify-center gap-6 text-gray-600 text-xs font-semibold tracking-wider">
             <div className="flex items-center gap-2">
-              <Shield className="w-3.5 h-3.5 text-emerald-700" />
-              END-TO-END ENCRYPTED
+              <WifiOff className="w-3.5 h-3.5 text-emerald-700" />
+              WORKS OFFLINE
             </div>
             <div className="w-px h-3 bg-gray-800" />
             <div className="flex items-center gap-2">
               <Zap className="w-3.5 h-3.5 text-emerald-700" />
-              FREE FOREVER PLAN
+              FREE TO START
             </div>
             <div className="w-px h-3 bg-gray-800" />
             <div className="flex items-center gap-2">
               <Users className="w-3.5 h-3.5 text-emerald-700" />
-              NO ADS
+              GUEST MODE
             </div>
           </div>
         </div>

@@ -28,7 +28,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
             </Link>
 
             {/* Desktop Navigation */}
-            <nav className="hidden md:flex space-x-8">
+            <nav className="hidden md:flex items-center space-x-8">
               {navigation.map((item) => (
                 <Link
                   key={item.name}
@@ -40,6 +40,10 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
                   {item.name}
                 </Link>
               ))}
+              <a href="https://app.semestra.co.ke"
+                 className="inline-flex items-center justify-center px-5 py-2 bg-emerald-500 text-black font-bold rounded-lg hover:bg-emerald-400 transition-all duration-200 text-sm">
+                Get Started
+              </a>
             </nav>
 
             {/* Mobile menu button */}
@@ -72,6 +76,11 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
                   {item.name}
                 </Link>
               ))}
+              <a href="https://app.semestra.co.ke"
+                 className="block px-3 py-2 rounded-md text-base font-bold text-black bg-emerald-500 hover:bg-emerald-400 transition-colors"
+                 onClick={() => setIsMenuOpen(false)}>
+                Get Started
+              </a>
             </div>
           </div>
         )}
@@ -100,6 +109,12 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
               <Link to="/privacy" className="text-gray-400 hover:text-emerald-400 text-sm transition-colors">
                 Privacy
               </Link>
+              <a href="https://app.semestra.co.ke" className="text-gray-400 hover:text-emerald-400 text-sm transition-colors">
+                Web App
+              </a>
+              <a href="https://play.google.com/store/apps/details?id=com.semestra.app" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-emerald-400 text-sm transition-colors">
+                Google Play
+              </a>
             </div>
           </div>
         </div>

@@ -21,7 +21,7 @@ export class InviteLinkHandler {
 
   static async getPendingInviteCode(): Promise<InviteLinkData | null> {
     try {
-      const data = await storage.getData('pending_invite_code');
+      const data = await storage.getData<InviteLinkData>('pending_invite_code');
       return data;
     } catch (error) {
       console.error('Error getting pending invite code:', error);
