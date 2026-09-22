@@ -29,11 +29,11 @@ export class EmbeddingCronService {
     const startTime = Date.now();
 
     try {
-      // Task 1: Reindex files that have text but no embeddings
+      // Task 1: Reindex files that have text but no embeddings (max 10 per cycle)
       this.logger.log('[EmbeddingCron] === Starting embedding backfill ===');
-      const reindexResult = await this.fileExtractionService.reindexAllEmbeddings();
+      const reindexResult = await this.fileExtractionService.reindexAllEmbeddings(undefined, 10);
       this.logger.log(
-        `[EmbeddingCron] Reindex: ${reindexResult.succeeded}/${reindexResult.total} succeeded, ${reindexResult.failed} failed`,
+        `[EmbeddingCron] Reindex: ${reindexResult.succeeded}/${reindexResult.processed} succeeded, ${reindexResult.failed} failed, ${reindexResult.total} total needing`,
       );
 
       // Task 2: Re-process files stuck in 'failed' or null status (full extraction pipeline)

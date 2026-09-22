@@ -1,5 +1,6 @@
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
+import { BACKEND_URL } from "@/lib/api-config";
 import { enhanceUploadWithAI } from "@/lib/ai-enhancement-service";
 import { ensureDocumentsEmbedded } from "@/lib/document-embedding";
 import BaasService from "@/lib/baas-service";
@@ -12,7 +13,7 @@ import { createClient } from "@supabase/supabase-js";
 import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { Share } from '@/lib/share';
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -444,9 +445,6 @@ const styles = StyleSheet.create({
 
   // ── FAB ──────────────────────────────────────────────────────────────────────
   fab: {
-    position: "absolute",
-    bottom: 28,
-    right: 20,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
@@ -459,6 +457,20 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
+  },
+  fabContainer: {
+    position: "absolute",
+    bottom: 28,
+    right: 20,
+    flexDirection: "row",
+    gap: 8,
+  },
+  fabSmart: {
+    backgroundColor: "#090909",
+    borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.3)",
+    shadowColor: "#000",
+    shadowOpacity: 0.3,
   },
   fabText: {
     color: "#ffffff",
@@ -945,6 +957,25 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const [aiChatPdfUrl, setAiChatPdfUrl] = useState<string>("");
   const [aiChatPdfTitle, setAiChatPdfTitle] = useState<string>("");
 
+  // Smart Upload state
+  const [showSmartUploadModal, setShowSmartUploadModal] = useState(false);
+  const [isSmartRouting, setIsSmartRouting] = useState(false);
+  const [smartRoutes, setSmartRoutes] = useState<Array<{
+    fileName: string;
+    fileUri?: any;
+    fileType?: string;
+    fileSize?: number;
+    unitId: string | null;
+    unitName: string | null;
+    unitCode?: string;
+    confidence: number;
+    reason: string;
+    needsReview: boolean;
+  }>>([]);
+  const [smartUploadProgress, setSmartUploadProgress] = useState(0);
+  const [smartUploadStage, setSmartUploadStage] = useState("");
+  const [isSmartUploading, setIsSmartUploading] = useState(false);
+
   const filterCategories = [
     { key: "all", label: "All", icon: "square.grid.2x2" },
     { key: "NOTES", label: "Notes", icon: "doc.text" },
@@ -1151,6 +1182,187 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       console.error("Error picking document:", err);
       Alert.alert("Error", "Failed to pick document");
     }
+  };
+
+  const handleSmartUpload = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          "application/pdf",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "text/plain",
+        ],
+        copyToCacheDirectory: true,
+        multiple: true,
+      });
+      if (result.canceled || !result.assets || result.assets.length === 0) return;
+
+      setIsSmartRouting(true);
+      setShowSmartUploadModal(true);
+
+      const { data: { session } } = await supabase.auth.getSession();
+      const accessToken = session?.access_token;
+      if (!accessToken) {
+        Alert.alert("Error", "Please sign in to use smart upload");
+        setIsSmartRouting(false);
+        setShowSmartUploadModal(false);
+        return;
+      }
+
+      const { data: currentUnit } = await supabase
+        .from("units")
+        .select("id, class_id, course_id")
+        .eq("id", unitId)
+        .maybeSingle();
+
+      let unitQuery = supabase.from("units").select("id, name, code");
+      if (currentUnit?.class_id) {
+        unitQuery = unitQuery.eq("class_id", currentUnit.class_id);
+      } else if (currentUnit?.course_id) {
+        unitQuery = unitQuery.eq("course_id", currentUnit.course_id);
+      } else {
+        unitQuery = unitQuery.eq("is_active", true);
+      }
+      const { data: unitData } = await unitQuery;
+
+      if (!unitData || unitData.length === 0) {
+        Alert.alert("No units", "No active units found for routing");
+        setIsSmartRouting(false);
+        setShowSmartUploadModal(false);
+        return;
+      }
+
+      const formData = new FormData();
+      for (const asset of result.assets) {
+        const fileObj = Platform.OS === "web"
+          ? asset.file
+          : { uri: asset.uri, name: asset.name, type: asset.mimeType || "application/octet-stream" };
+        formData.append("files", fileObj as any);
+      }
+      formData.append("units", JSON.stringify(unitData));
+      formData.append("userId", user?.id || "");
+
+      const SMART_ROUTE_URL = Platform.OS === "web"
+        ? "http://localhost:3001/file-extraction/smart-route"
+        : "http://192.168.1.3:3001/file-extraction/smart-route";
+      const response = await fetch(SMART_ROUTE_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body: formData,
+      });
+
+      const data = await response.json();
+      if (!data.success) {
+        throw new Error(data.error || "Routing failed");
+      }
+
+      const routesWithFiles = data.routes.map((r: any, i: number) => ({
+        ...r,
+        fileUri: Platform.OS === "web" ? result.assets[i]?.file : result.assets[i]?.uri,
+        fileType: result.assets[i]?.mimeType,
+        fileSize: result.assets[i]?.size,
+      }));
+
+      setSmartRoutes(routesWithFiles);
+      setIsSmartRouting(false);
+    } catch (err) {
+      console.error("Smart upload error:", err);
+      Alert.alert("Error", `Smart upload failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      setIsSmartRouting(false);
+      setShowSmartUploadModal(false);
+    }
+  };
+
+  const confirmSmartUpload = async () => {
+    const matchedRoutes = smartRoutes.filter((r) => r.unitId && r.fileUri);
+    const unmatchedRoutes = smartRoutes.filter((r) => !r.unitId && r.fileUri);
+
+    let routesToUpload = matchedRoutes;
+
+    if (unmatchedRoutes.length > 0) {
+      const shouldUploadGeneral = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          "Unmatched notes",
+          `${unmatchedRoutes.length} note${unmatchedRoutes.length > 1 ? "s" : ""} didn't match any unit. Upload to General?`,
+          [
+            { text: "Skip", style: "cancel", onPress: () => resolve(false) },
+            { text: "Upload to General", onPress: () => resolve(true) },
+          ],
+        );
+      });
+
+      if (shouldUploadGeneral) {
+        const { data: generalUnit } = await supabase
+          .from("units")
+          .select("id")
+          .ilike("name", "General")
+          .limit(1)
+          .maybeSingle();
+
+        if (generalUnit?.id) {
+          routesToUpload = [...matchedRoutes, ...unmatchedRoutes.map((r) => ({ ...r, unitId: generalUnit.id, unitName: "General" }))];
+        } else {
+          const { data: firstUnit } = await supabase
+            .from("units")
+            .select("id, name")
+            .limit(1)
+            .maybeSingle();
+
+          if (firstUnit?.id) {
+            routesToUpload = [...matchedRoutes, ...unmatchedRoutes.map((r) => ({ ...r, unitId: firstUnit.id, unitName: firstUnit.name }))];
+          } else {
+            Alert.alert("No units available", "Could not find a unit to upload to. Please create a unit first.");
+            return;
+          }
+        }
+      }
+    }
+
+    if (routesToUpload.length === 0) {
+      Alert.alert("No files to upload", "Please review the routing suggestions");
+      return;
+    }
+
+    setIsSmartUploading(true);
+    setSmartUploadProgress(0);
+
+    let succeeded = 0;
+    let failed = 0;
+
+    for (let i = 0; i < routesToUpload.length; i++) {
+      const route = routesToUpload[i];
+      setSmartUploadStage(`Uploading ${i + 1}/${routesToUpload.length}: ${route.fileName}`);
+
+      try {
+        await r2FileUploadService.uploadFile(route.fileUri as any, {
+          unitId: route.unitId!,
+          fileName: route.fileName,
+          contentType: route.fileType || "application/octet-stream",
+          category: "NOTES",
+        });
+        succeeded++;
+      } catch (err) {
+        console.error(`Upload failed for ${route.fileName}:`, err);
+        failed++;
+      }
+
+      setSmartUploadProgress(Math.round(((i + 1) / routesToUpload.length) * 100));
+    }
+
+    setIsSmartUploading(false);
+    setSmartUploadStage("");
+
+    if (failed === 0) {
+      Alert.alert("Success", `${succeeded} files uploaded and routed successfully`);
+    } else {
+      Alert.alert("Partial success", `${succeeded} uploaded, ${failed} failed`);
+    }
+
+    setShowSmartUploadModal(false);
+    setSmartRoutes([]);
+    setSmartUploadProgress(0);
+    fetchResources();
   };
 
   const selfContainedFastUpload = async (
@@ -2213,6 +2425,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       )}
 
       {/* ── Add Resource Modal ───────────────────────────────────────────────── */}
+
       <Modal visible={showAddModal} transparent animationType="slide">
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>

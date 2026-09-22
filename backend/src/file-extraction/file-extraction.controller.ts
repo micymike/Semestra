@@ -235,4 +235,167 @@ export class FileExtractionController {
       );
     }
   }
+
+  @Post('smart-route')
+  @ApiOperation({ summary: 'Extract text from multiple files and route each to the best matching unit via LLM' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FilesInterceptor('files', 20, { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @ApiResponse({ status: 200, description: 'Routing suggestions returned' })
+  async smartRoute(
+    @UploadedFiles() files: Express.Multer.File[],
+    @Body('units') unitsJson: string,
+    @Body('userId') userId: string,
+  ) {
+    try {
+      if (!files || files.length === 0) {
+        throw new BadRequestException('No files provided');
+      }
+      if (!unitsJson) {
+        throw new BadRequestException('Units list is required');
+      }
+
+      const units: Array<{ id: string; name: string; code?: string }> = JSON.parse(unitsJson);
+      if (!Array.isArray(units) || units.length === 0) {
+        throw new BadRequestException('Units must be a non-empty array');
+      }
+
+      const unitList = units.map((u, i) => `${i + 1}. ${u.code ? u.code + ' - ' : ''}${u.name}`).join('\n');
+
+      const notePreviews: Array<{ label: string; fileName: string; preview: string }> = [];
+      const extractionErrors: Array<{ fileName: string; error: string }> = [];
+
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const fileName = file.originalname || `file_${i + 1}`;
+        const mimeType = file.mimetype || 'application/pdf';
+        const isPdf = mimeType.includes('pdf') || fileName.toLowerCase().endsWith('.pdf');
+        const isDocx = mimeType.includes('wordprocessing') || fileName.toLowerCase().endsWith('.docx');
+        const isTxt = mimeType.includes('text') || fileName.toLowerCase().endsWith('.txt');
+        const isPptx = mimeType.includes('presentation') || fileName.toLowerCase().endsWith('.pptx');
+
+        if (!isPdf && !isDocx && !isTxt && !isPptx) {
+          extractionErrors.push({ fileName, error: 'Unsupported file type' });
+          continue;
+        }
+
+        try {
+          const detectedMimeType = isDocx
+            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            : isPptx
+              ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+              : isTxt
+                ? 'text/plain'
+                : 'application/pdf';
+
+          const extractedText = await this.fileExtractionService.extractTextOnly(
+            file.buffer,
+            fileName,
+            detectedMimeType,
+          );
+
+          const preview = (extractedText || '').trim().slice(0, 800);
+          if (!preview) {
+            extractionErrors.push({ fileName, error: 'No text could be extracted' });
+            continue;
+          }
+
+          notePreviews.push({
+            label: String.fromCharCode(65 + i),
+            fileName,
+            preview,
+          });
+        } catch (err) {
+          extractionErrors.push({ fileName, error: err.message });
+        }
+      }
+
+      if (notePreviews.length === 0) {
+        return {
+          success: true,
+          routes: [],
+          errors: extractionErrors,
+          message: 'No files could be processed for routing',
+        };
+      }
+
+      const notesSection = notePreviews
+        .map((n) => `${n.label}) "${n.fileName}": ${n.preview}`)
+        .join('\n\n');
+
+      const routingPrompt = `You are an intelligent note routing assistant for a university class rep. Route each note to the best matching unit.
+
+Units:
+${unitList}
+
+Notes to route:
+${notesSection}
+
+For each note, determine the best matching unit. Respond as a JSON array:
+[{"note": "A", "unit": 1, "confidence": 0.92, "reason": "brief reason"}]
+
+Rules:
+- "note" is the letter label (A, B, C, ...)
+- "unit" is the unit number (1, 2, 3, ...) from the list above
+- "confidence" is between 0 and 1
+- If no unit matches well, set unit to 0 and confidence to 0
+- Respond with ONLY the JSON array, no other text`;
+
+      const response = await this.aiGatewayService.complete({
+        userId: userId || 'smart-route-system',
+        messages: [
+          { role: 'system', content: routingPrompt },
+          { role: 'user', content: 'Route the notes to the best matching units.' },
+        ],
+        options: { temperature: 0.1, maxTokens: 2000 },
+      });
+
+      const rawContent = response?.choices?.[0]?.message?.content || '';
+      const jsonMatch = rawContent.match(/\[[\s\S]*\]/);
+      if (!jsonMatch) {
+        throw new Error('LLM did not return valid JSON');
+      }
+
+      const llmRoutes: Array<{ note: string; unit: number; confidence: number; reason: string }> =
+        JSON.parse(jsonMatch[0]);
+
+      const routes = notePreviews.map((note) => {
+        const match = llmRoutes.find((r) => r.note === note.label);
+        if (!match || match.unit === 0 || match.unit > units.length) {
+          return {
+            fileName: note.fileName,
+            unitId: null,
+            unitName: null,
+            confidence: match?.confidence || 0,
+            reason: match?.reason || 'No matching unit found',
+            needsReview: true,
+          };
+        }
+        const unit = units[match.unit - 1];
+        return {
+          fileName: note.fileName,
+          unitId: unit.id,
+          unitName: unit.name,
+          unitCode: unit.code,
+          confidence: match.confidence,
+          reason: match.reason,
+          needsReview: match.confidence < 0.6,
+        };
+      });
+
+      return {
+        success: true,
+        routes,
+        errors: extractionErrors,
+      };
+    } catch (error) {
+      throw new HttpException(
+        {
+          success: false,
+          message: 'Failed to route notes',
+          error: error.message,
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
 }

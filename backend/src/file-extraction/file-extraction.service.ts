@@ -249,6 +249,17 @@ export class FileExtractionService {
       throw new BadRequestException(`File ${fileId} has no extracted text`);
     }
 
+    // Check if file already has embeddings — skip if so
+    const { data: existing } = await this.supabaseService.getClient()
+      .from('document_embeddings')
+      .select('id')
+      .eq('file_id', fileId)
+      .limit(1);
+    if (existing && existing.length > 0) {
+      console.log(`[ReindexEmbeddings] SKIP file=${fileId} — already has ${existing.length}+ embeddings`);
+      return { success: true, fileId, title: file.title, totalChunks: 0, skipped: true };
+    }
+
     const cleanedText = this.textExtractionService.cleanText(extractedText);
     console.log(`[ReindexEmbeddings] cleaned_text_length=${cleanedText.length}`);
 
@@ -288,20 +299,33 @@ export class FileExtractionService {
     };
   }
 
-  async reindexAllEmbeddings(unitId?: string) {
+  async reindexAllEmbeddings(unitId?: string, maxFiles = 10) {
     console.log(`[ReindexEmbeddings] ========== BATCH REINDEX START ==========`);
-    console.log(`[ReindexEmbeddings] unitId=${unitId ?? '(all)'}`);
-    const files = await this.supabaseService.getFilesNeedingEmbedding(unitId);
-    console.log(`[ReindexEmbeddings] Found ${files.length} files needing embedding`);
+    console.log(`[ReindexEmbeddings] unitId=${unitId ?? '(all)'} maxFiles=${maxFiles}`);
+    const allFiles = await this.supabaseService.getFilesNeedingEmbedding(unitId);
+    console.log(`[ReindexEmbeddings] Found ${allFiles.length} files total needing embedding`);
+
+    const files = allFiles.slice(0, maxFiles);
+    if (allFiles.length > maxFiles) {
+      console.log(`[ReindexEmbeddings] Processing first ${maxFiles} of ${allFiles.length} (rest deferred to next cycle)`);
+    }
 
     const results = {
-      total: files.length,
+      total: allFiles.length,
+      processed: files.length,
       succeeded: 0,
       failed: 0,
       errors: [] as Array<{ fileId: string; title: string; error: string }>,
     };
 
+    const timeout = 10 * 60 * 1000; // 10 minute hard limit per cycle
+    const start = Date.now();
+
     for (let idx = 0; idx < files.length; idx++) {
+      if (Date.now() - start > timeout) {
+        console.log(`[ReindexEmbeddings] ⏱️ Timeout reached (${timeout / 1000}s), stopping. ${files.length - idx} files deferred.`);
+        break;
+      }
       const file = files[idx];
       console.log(`[ReindexEmbeddings] [${idx + 1}/${files.length}] Starting file=${file.id} title="${file.title}"`);
       try {
@@ -320,7 +344,7 @@ export class FileExtractionService {
     }
 
     console.log(`[ReindexEmbeddings] ========== BATCH REINDEX DONE ==========`);
-    console.log(`[ReindexEmbeddings] total=${files.length} succeeded=${results.succeeded} failed=${results.failed}`);
+    console.log(`[ReindexEmbeddings] total_needing=${results.total} processed=${results.processed} succeeded=${results.succeeded} failed=${results.failed}`);
     return results;
   }
 

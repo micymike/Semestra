@@ -1,18 +1,22 @@
 import { UnitBulletinTab } from "@/components/tabs/unit-bulletin-tab";
 import { VaultTab } from "@/components/tabs/vault-tab";
 import { AITutorModal } from "@/components/ai/ai-tutor-modal";
+import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
 import { ArchiveMode, ArchiveModeService } from "@/lib/archive-mode-service";
+import { BACKEND_URL } from "@/lib/api-config";
+import { r2FileUploadService } from "@/lib/r2-file-upload";
 import { PushNotificationService } from "@/lib/push-notification-service";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
 import { createMaterialTopTabNavigator } from "@react-navigation/material-top-tabs";
 import { useFocusEffect } from "@react-navigation/native";
+import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Animated, Dimensions, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -507,6 +511,180 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   };
 
   const { isClassRep } = useIsClassRep(academicInfo?.courseId);
+
+  // Smart Upload state
+  const [showSmartUploadModal, setShowSmartUploadModal] = useState(false);
+  const [isSmartRouting, setIsSmartRouting] = useState(false);
+  const [smartRoutes, setSmartRoutes] = useState<Array<{
+    fileName: string;
+    fileUri?: any;
+    fileType?: string;
+    fileSize?: number;
+    unitId: string | null;
+    unitName: string | null;
+    unitCode?: string;
+    confidence: number;
+    reason: string;
+    needsReview: boolean;
+  }>>([]);
+  const [smartUploadProgress, setSmartUploadProgress] = useState(0);
+  const [smartUploadStage, setSmartUploadStage] = useState("");
+  const [isSmartUploading, setIsSmartUploading] = useState(false);
+
+  const handleSmartUpload = async () => {
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          "application/pdf",
+          "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          "text/plain",
+        ],
+        copyToCacheDirectory: true,
+        multiple: true,
+      });
+      if (result.canceled || !result.assets || result.assets.length === 0) return;
+
+      if (units.length === 0) {
+        Alert.alert("No units", "No units found for routing");
+        return;
+      }
+
+      setIsSmartRouting(true);
+      setShowSmartUploadModal(true);
+
+      const { data: { session } } = await supabase.auth.getSession();
+      const accessToken = session?.access_token;
+      if (!accessToken) {
+        Alert.alert("Error", "Please sign in to use auto-route");
+        setIsSmartRouting(false);
+        setShowSmartUploadModal(false);
+        return;
+      }
+
+      const formData = new FormData();
+      for (const asset of result.assets) {
+        const fileObj = Platform.OS === "web"
+          ? asset.file
+          : { uri: asset.uri, name: asset.name, type: asset.mimeType || "application/octet-stream" };
+        formData.append("files", fileObj as any);
+      }
+      formData.append("units", JSON.stringify(units.map(u => ({ id: u.id, name: u.name, code: u.code }))));
+      formData.append("userId", user?.id || "");
+
+      const SMART_ROUTE_URL = Platform.OS === "web"
+        ? "http://localhost:3001/file-extraction/smart-route"
+        : "http://192.168.1.3:3001/file-extraction/smart-route";
+      const response = await fetch(SMART_ROUTE_URL, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        body: formData,
+      });
+
+      const data = await response.json();
+      if (!data.success) {
+        throw new Error(data.error || "Routing failed");
+      }
+
+      const routesWithFiles = data.routes.map((r: any, i: number) => ({
+        ...r,
+        fileUri: Platform.OS === "web" ? result.assets[i]?.file : result.assets[i]?.uri,
+        fileType: result.assets[i]?.mimeType,
+        fileSize: result.assets[i]?.size,
+      }));
+
+      setSmartRoutes(routesWithFiles);
+      setIsSmartRouting(false);
+    } catch (err) {
+      console.error("Smart upload error:", err);
+      Alert.alert("Error", `Auto-route failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      setIsSmartRouting(false);
+      setShowSmartUploadModal(false);
+    }
+  };
+
+  const confirmSmartUpload = async () => {
+    const matchedRoutes = smartRoutes.filter((r) => r.unitId && r.fileUri);
+    const unmatchedRoutes = smartRoutes.filter((r) => !r.unitId && r.fileUri);
+
+    let routesToUpload = matchedRoutes;
+
+    if (unmatchedRoutes.length > 0) {
+      const shouldUploadGeneral = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          "Unmatched notes",
+          `${unmatchedRoutes.length} note${unmatchedRoutes.length > 1 ? "s" : ""} didn't match any unit. Upload to General?`,
+          [
+            { text: "Skip", style: "cancel", onPress: () => resolve(false) },
+            { text: "Upload to General", onPress: () => resolve(true) },
+          ],
+        );
+      });
+
+      if (shouldUploadGeneral) {
+        const { data: generalUnit } = await supabase
+          .from("units")
+          .select("id")
+          .ilike("name", "General")
+          .limit(1)
+          .maybeSingle();
+
+        if (generalUnit?.id) {
+          routesToUpload = [...matchedRoutes, ...unmatchedRoutes.map((r) => ({ ...r, unitId: generalUnit.id, unitName: "General" }))];
+        } else if (units.length > 0) {
+          routesToUpload = [...matchedRoutes, ...unmatchedRoutes.map((r) => ({ ...r, unitId: units[0].id, unitName: units[0].name }))];
+        } else {
+          Alert.alert("No units available", "Could not find a unit to upload to.");
+          return;
+        }
+      }
+    }
+
+    if (routesToUpload.length === 0) {
+      Alert.alert("No files to upload", "Please review the routing suggestions");
+      return;
+    }
+
+    setIsSmartUploading(true);
+    setSmartUploadProgress(0);
+
+    let succeeded = 0;
+    let failed = 0;
+
+    for (let i = 0; i < routesToUpload.length; i++) {
+      const route = routesToUpload[i];
+      setSmartUploadStage(`Uploading ${i + 1}/${routesToUpload.length}: ${route.fileName}`);
+
+      try {
+        await r2FileUploadService.uploadFile(route.fileUri as any, {
+          unitId: route.unitId!,
+          fileName: route.fileName,
+          contentType: route.fileType || "application/octet-stream",
+          category: "NOTES",
+        });
+        succeeded++;
+      } catch (err) {
+        console.error(`Upload failed for ${route.fileName}:`, err);
+        failed++;
+      }
+
+      setSmartUploadProgress(Math.round(((i + 1) / routesToUpload.length) * 100));
+    }
+
+    setIsSmartUploading(false);
+    setSmartUploadStage("");
+
+    if (failed === 0) {
+      Alert.alert("Success", `${succeeded} files uploaded and routed successfully`);
+    } else {
+      Alert.alert("Partial success", `${succeeded} uploaded, ${failed} failed`);
+    }
+
+    setShowSmartUploadModal(false);
+    setSmartRoutes([]);
+    setSmartUploadProgress(0);
+    refresh();
+  };
 
   const [enrollmentWarning, setEnrollmentWarning] = useState<{
     daysLeft: number;
@@ -1019,6 +1197,39 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 </Text>
               </View>
 
+              {isClassRep && !viewingPeriodId && units.length > 0 && (
+                <TouchableOpacity
+                  style={{
+                    flexDirection: "row",
+                    alignItems: "center",
+                    gap: 8,
+                    paddingHorizontal: 16,
+                    paddingVertical: 10,
+                    borderRadius: 12,
+                    backgroundColor: "rgba(16,185,129,0.15)",
+                    borderWidth: 1,
+                    borderColor: "rgba(16,185,129,0.3)",
+                    shadowColor: "#10b981",
+                    shadowOffset: { width: 0, height: 0 },
+                    shadowOpacity: 0.2,
+                    shadowRadius: 8,
+                    elevation: 2,
+                  }}
+                  onPress={handleSmartUpload}
+                  activeOpacity={0.7}
+                >
+                  <IconSymbol name="sparkles" size={16} color="#10b981" />
+                  <View style={{ flexDirection: "column" }}>
+                    <Text style={{ color: "#10b981", fontSize: 13, fontWeight: "700", letterSpacing: 0.3 }}>
+                      Smart Bulk Upload
+                    </Text>
+                    <Text style={{ color: "rgba(16,185,129,0.7)", fontSize: 9, fontWeight: "500", marginTop: 1 }}>
+                      AI routes notes to units
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              )}
+
               {viewingPeriodId && (
                 <TouchableOpacity
                   style={styles.archiveBadge}
@@ -1221,6 +1432,118 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           <Text style={styles.fabIcon}>+</Text>
         </TouchableOpacity>
       )}
+
+      {/* ── Smart Bulk Upload Modal ─────────────────────────────────────────── */}
+      <Modal visible={showSmartUploadModal} transparent animationType="slide">
+        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
+          <View style={{ backgroundColor: "#0a0a0a", borderRadius: 16, borderWidth: 1, borderColor: "rgba(16,185,129,0.15)", maxHeight: "85%", padding: 20 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 }}>
+              <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "rgba(16,185,129,0.12)", alignItems: "center", justifyContent: "center" }}>
+                <IconSymbol name="sparkles" size={18} color="#10b981" />
+              </View>
+              <View style={{ flexDirection: "column" }}>
+                <Text style={{ color: "#e5e7eb", fontSize: 17, fontWeight: "700" }}>Smart Bulk Upload</Text>
+                <Text style={{ color: "#6b7280", fontSize: 11, marginTop: 1 }}>AI analyzes your notes and routes each file to the matching unit</Text>
+              </View>
+            </View>
+            <View style={{ height: 1, backgroundColor: "rgba(255,255,255,0.06)", marginVertical: 12 }} />
+
+            {isSmartRouting && (
+              <View style={{ padding: 30, alignItems: "center" }}>
+                <ActivityIndicator size="large" color="#10b981" />
+                <Text style={{ color: "#9ca3af", marginTop: 12, fontSize: 13 }}>
+                  Analyzing files and routing to units...
+                </Text>
+              </View>
+            )}
+
+            {!isSmartRouting && isSmartUploading && (
+              <View style={{ padding: 30, alignItems: "center" }}>
+                <ActivityIndicator size="large" color="#10b981" />
+                <Text style={{ color: "#9ca3af", marginTop: 12, fontSize: 13 }}>
+                  {smartUploadStage}
+                </Text>
+                <View style={{ width: "100%", height: 4, backgroundColor: "#1a1a1a", borderRadius: 2, marginTop: 16 }}>
+                  <View style={{ width: `${smartUploadProgress}%`, height: 4, backgroundColor: "#10b981", borderRadius: 2 }} />
+                </View>
+              </View>
+            )}
+
+            {!isSmartRouting && !isSmartUploading && smartRoutes.length > 0 && (
+              <>
+                <Text style={{ color: "#9ca3af", fontSize: 12, marginBottom: 12 }}>
+                  Review the routing suggestions below.
+                </Text>
+                <ScrollView style={{ maxHeight: 400 }}>
+                  {smartRoutes.map((route, i) => (
+                    <View key={i} style={{
+                      flexDirection: "row",
+                      alignItems: "center",
+                      justifyContent: "space-between",
+                      paddingVertical: 10,
+                      paddingHorizontal: 12,
+                      backgroundColor: route.needsReview ? "rgba(245,158,11,0.06)" : "rgba(16,185,129,0.06)",
+                      borderRadius: 10,
+                      marginBottom: 8,
+                      borderWidth: 1,
+                      borderColor: route.needsReview ? "rgba(245,158,11,0.15)" : "rgba(16,185,129,0.15)",
+                    }}>
+                      <View style={{ flex: 1, marginRight: 8 }}>
+                        <Text style={{ color: "#e5e7eb", fontSize: 13, fontWeight: "600" }} numberOfLines={1}>
+                          {route.fileName}
+                        </Text>
+                        <Text style={{ color: route.unitId ? "#10b981" : "#f59e0b", fontSize: 11, marginTop: 2 }}>
+                          {route.unitName ? `${route.unitCode ? route.unitCode + " - " : ""}${route.unitName}` : "Needs review"}
+                          {"  "}({Math.round(route.confidence * 100)}% match)
+                        </Text>
+                        {route.reason && (
+                          <Text style={{ color: "#6b7280", fontSize: 10, marginTop: 1 }} numberOfLines={1}>
+                            {route.reason}
+                          </Text>
+                        )}
+                      </View>
+                      {route.needsReview && (
+                        <IconSymbol name="exclamationmark.triangle" size={14} color="#f59e0b" />
+                      )}
+                      {!route.needsReview && route.unitId && (
+                        <IconSymbol name="checkmark.circle.fill" size={14} color="#10b981" />
+                      )}
+                    </View>
+                  ))}
+                </ScrollView>
+                <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+                  <TouchableOpacity
+                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#1a1a1a", alignItems: "center" }}
+                    onPress={() => { setShowSmartUploadModal(false); setSmartRoutes([]); }}
+                  >
+                    <Text style={{ color: "#9ca3af", fontSize: 13, fontWeight: "600" }}>Cancel</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#10b981", alignItems: "center" }}
+                    onPress={confirmSmartUpload}
+                  >
+                    <Text style={{ color: "#000", fontSize: 13, fontWeight: "700" }}>
+                      Upload {smartRoutes.filter(r => r.unitId).length} files
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
+
+            {!isSmartRouting && !isSmartUploading && smartRoutes.length === 0 && (
+              <View style={{ padding: 30, alignItems: "center" }}>
+                <Text style={{ color: "#9ca3af", fontSize: 13 }}>No files could be routed</Text>
+                <TouchableOpacity
+                  style={{ marginTop: 16, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8, backgroundColor: "#1a1a1a" }}
+                  onPress={() => { setShowSmartUploadModal(false); }}
+                >
+                  <Text style={{ color: "#10b981", fontSize: 13 }}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
