@@ -640,40 +640,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     let activeMode = currentAIMode;
 
-    // ── Normal mode self-routing via LLM intent detection ──────────────────
+    // ── Normal mode: fire LLM classification in parallel, don't block ────────
     let classifiedIntent: QueryIntent | undefined;
+    let intentPromise: Promise<QueryIntent> | null = null;
     if (currentAIMode === 'normal' && textContent && !isGuest) {
-      try {
-        const history = messages.slice(-5).map(m => ({
-          role: m.role === "user" ? "user" : "assistant",
-          content: m.content,
-        }));
-        classifiedIntent = await classifyIntentWithLLM(textContent, history);
-        const routedMode = intentToAIMode(classifiedIntent);
-        if (routedMode === 'guided') {
-          activeMode = 'guided';
-          setCurrentAIMode('guided');
-        } else if (routedMode === 'essay') {
-          setCurrentAIMode('essay');
-          setShowEssayModal(true);
-          setEssayPageInput(String(essayPages));
-          return;
-        } else if (routedMode === 'thinking') {
-          activeMode = 'thinking';
-          setCurrentAIMode('thinking');
-        }
-      } catch { /* fall back to normal mode */ }
+      const history = messages.slice(-5).map(m => ({
+        role: m.role === "user" ? "user" : "assistant",
+        content: m.content,
+      }));
+      intentPromise = classifyIntentWithLLM(textContent, history);
     }
 
-    // If essay mode is active, show page count modal first (skip if already confirmed)
-    if (activeMode === 'essay' && !isEssayStreaming && !essayConfirmedRef.current) {
-      setShowEssayModal(true);
-      setEssayPageInput(String(essayPages));
-      return;
-    }
-    essayConfirmedRef.current = false;
-
-    
+    // ── Show user message + typing indicator IMMEDIATELY ──────────────────────
     const userText = textContent || "Please analyze this image and describe what you see.";
     const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
     setMessages(prev => [...prev, userMsg]);
@@ -684,6 +662,29 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setPendingImage(null);
     setIsLoading(true);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+
+    // ── Wait for intent classification (non-blocking for most cases) ──────────
+    if (intentPromise) {
+      try {
+        classifiedIntent = await intentPromise;
+        const routedMode = intentToAIMode(classifiedIntent);
+        if (routedMode === 'guided') {
+          activeMode = 'guided';
+          setCurrentAIMode('guided');
+        } else if (routedMode === 'essay') {
+          // Essay mode: show modal, keep user message visible
+          setCurrentAIMode('essay');
+          setShowEssayModal(true);
+          setEssayPageInput(String(essayPages));
+          setIsLoading(false);
+          // Remove the empty AI placeholder that was about to be added
+          return;
+        } else if (routedMode === 'thinking') {
+          activeMode = 'thinking';
+          setCurrentAIMode('thinking');
+        }
+      } catch { /* fall back to normal mode */ }
+    }
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
