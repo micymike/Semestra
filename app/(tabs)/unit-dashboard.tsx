@@ -556,7 +556,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       const { data: { session } } = await supabase.auth.getSession();
       const accessToken = session?.access_token;
       if (!accessToken) {
-        Alert.alert("Error", "Please sign in to use auto-route");
+        Alert.alert("Error", "Please sign in to use Smart Bulk Upload");
         setIsSmartRouting(false);
         setShowSmartUploadModal(false);
         return;
@@ -572,9 +572,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       formData.append("units", JSON.stringify(units.map(u => ({ id: u.id, name: u.name, code: u.code }))));
       formData.append("userId", user?.id || "");
 
-      const SMART_ROUTE_URL = Platform.OS === "web"
-        ? "http://localhost:3001/file-extraction/smart-route"
-        : "http://192.168.1.3:3001/file-extraction/smart-route";
+      const SMART_ROUTE_URL = `${BACKEND_URL}/file-extraction/smart-route`;
       const response = await fetch(SMART_ROUTE_URL, {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}` },
@@ -1197,38 +1195,6 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 </Text>
               </View>
 
-              {isClassRep && !viewingPeriodId && units.length > 0 && (
-                <TouchableOpacity
-                  style={{
-                    flexDirection: "row",
-                    alignItems: "center",
-                    gap: 8,
-                    paddingHorizontal: 16,
-                    paddingVertical: 10,
-                    borderRadius: 12,
-                    backgroundColor: "rgba(16,185,129,0.15)",
-                    borderWidth: 1,
-                    borderColor: "rgba(16,185,129,0.3)",
-                    shadowColor: "#10b981",
-                    shadowOffset: { width: 0, height: 0 },
-                    shadowOpacity: 0.2,
-                    shadowRadius: 8,
-                    elevation: 2,
-                  }}
-                  onPress={handleSmartUpload}
-                  activeOpacity={0.7}
-                >
-                  <IconSymbol name="sparkles" size={16} color="#10b981" />
-                  <View style={{ flexDirection: "column" }}>
-                    <Text style={{ color: "#10b981", fontSize: 13, fontWeight: "700", letterSpacing: 0.3 }}>
-                      Smart Bulk Upload
-                    </Text>
-                    <Text style={{ color: "rgba(16,185,129,0.7)", fontSize: 9, fontWeight: "500", marginTop: 1 }}>
-                      AI routes notes to units
-                    </Text>
-                  </View>
-                </TouchableOpacity>
-              )}
 
               {viewingPeriodId && (
                 <TouchableOpacity
@@ -1252,6 +1218,41 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 ? `${units.length} ARCHIVED UNIT${units.length !== 1 ? "S" : ""}`
                 : `${units.length} UNIT${units.length !== 1 ? "S" : ""} THIS PERIOD`}
             </Text>
+
+            {isClassRep && !viewingPeriodId && units.length > 0 && (
+              <TouchableOpacity
+                style={{
+                  flexDirection: "row",
+                  alignItems: "center",
+                  gap: 8,
+                  paddingHorizontal: 16,
+                  paddingVertical: 10,
+                  borderRadius: 12,
+                  backgroundColor: "rgba(16,185,129,0.15)",
+                  borderWidth: 1,
+                  borderColor: "rgba(16,185,129,0.3)",
+                  shadowColor: "#10b981",
+                  shadowOffset: { width: 0, height: 0 },
+                  shadowOpacity: 0.2,
+                  shadowRadius: 8,
+                  elevation: 2,
+                  marginTop: 12,
+                  alignSelf: "flex-start",
+                }}
+                onPress={handleSmartUpload}
+                activeOpacity={0.7}
+              >
+                <IconSymbol name="sparkles" size={16} color="#10b981" />
+                <View style={{ flexDirection: "column" }}>
+                  <Text style={{ color: "#10b981", fontSize: 13, fontWeight: "700", letterSpacing: 0.3 }}>
+                    Smart Bulk Upload
+                  </Text>
+                  <Text style={{ color: "rgba(16,185,129,0.7)", fontSize: 9, fontWeight: "500", marginTop: 1 }}>
+                    AI routes notes to units
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            )}
           </FadeIn>
 
           {/* Enrollment warning banner */}

@@ -36,7 +36,11 @@ async function bootstrap() {
         callback(null, false);
       }
     },
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'Origin', 'X-Requested-With', 'multipart/form-data'],
     credentials: true,
+    preflightContinue: false,
+    optionsSuccessStatus: 204,
   });
   console.log(
     `🌐 CORS enabled for: ${configuredOrigins.join(', ') || '(none configured)'} + localhost dev origins`,

@@ -1243,9 +1243,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       formData.append("units", JSON.stringify(unitData));
       formData.append("userId", user?.id || "");
 
-      const SMART_ROUTE_URL = Platform.OS === "web"
-        ? "http://localhost:3001/file-extraction/smart-route"
-        : "http://192.168.1.3:3001/file-extraction/smart-route";
+      const SMART_ROUTE_URL = `${BACKEND_URL}/file-extraction/smart-route`;
       const response = await fetch(SMART_ROUTE_URL, {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}` },
