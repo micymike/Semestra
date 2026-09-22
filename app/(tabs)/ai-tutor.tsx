@@ -19,7 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queryAI, queryEssayStream, classifyIntentWithLLM, intentToAIMode } from "../../lib/services/ai-service";
+import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
@@ -156,6 +156,39 @@ async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string
     xhr.open("GET", uri);
     xhr.send();
   });
+}
+
+/**
+ * Compress and resize an image before sending to the AI vision endpoint.
+ * On web: uses canvas to cap at 1024px and JPEG quality 0.8 (50-100x smaller).
+ * On native: falls back to raw base64 (install expo-image-manipulator for native compression).
+ */
+async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality = 0.8): Promise<string> {
+  if (Platform.OS === 'web') {
+    return new Promise((resolve, reject) => {
+      const img: any = document.createElement('img');
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        let width: number = img.naturalWidth || img.width;
+        let height: number = img.naturalHeight || img.height;
+        if (width > maxDimension || height > maxDimension) {
+          const ratio = Math.min(maxDimension / width, maxDimension / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas: any = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) { reject(new Error('Canvas context not available')); return; }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => reject(new Error('Failed to load image for compression'));
+      img.src = uri;
+    });
+  }
+  return uriToBase64DataUrl(uri, 'image/jpeg');
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -809,14 +842,43 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           })),
         ];
 
-        const guidedResponse = await simpleFreeAI.chatCompletion(guidedMessages, 'general', {
-          temperature: 0.7,
-          maxTokens: 4000,
-        });
+        // Add placeholder AI message for streaming
+        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
-        const guidedText = typeof guidedResponse === 'string'
-          ? guidedResponse
-          : guidedResponse?.choices?.[0]?.message?.content || guidedResponse?.content || String(guidedResponse);
+        // Stream the guided learning response with progressive text display
+        let guidedText = "";
+        try {
+          await simpleFreeAI.chatStream(guidedMessages, 'general', {
+            temperature: 0.7,
+            maxTokens: 4000,
+          }, (chunk) => {
+            if (!chunk.done && chunk.data) {
+              guidedText += chunk.data;
+              const cleanStream = guidedText
+                .replace(/\[ACTION:[^\]]*\]/gi, '')
+                .replace(/\[CONCEPT:[^\]]*\]/gi, '')
+                .trim();
+              setMessages(prev => {
+                const updated = [...prev];
+                const lastIdx = updated.length - 1;
+                if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                  updated[lastIdx] = { ...updated[lastIdx], content: cleanStream };
+                }
+                return updated;
+              });
+              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+            }
+          });
+        } catch (streamErr) {
+          console.error("[AITutor] Guided stream failed, falling back to non-streaming:", streamErr);
+          const fallbackResp = await simpleFreeAI.chatCompletion(guidedMessages, 'general', {
+            temperature: 0.7,
+            maxTokens: 4000,
+          });
+          guidedText = typeof fallbackResp === 'string'
+            ? fallbackResp
+            : fallbackResp?.choices?.[0]?.message?.content || fallbackResp?.content || String(fallbackResp);
+        }
 
         // Strip action markers and concept tags for display
         const cleanGuidedText = (guidedText || '')
@@ -842,12 +904,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // Reset hint level after each turn
         setGuidedHintLevel(0);
 
-        // Add to chat messages for display
-        setMessages(prev => [...prev, {
-          role: "ai",
-          content: cleanGuidedText || "I'm here — what would you like to explore?",
-          timestamp: new Date(),
-        }]);
+        // Update the final message content
+        setMessages(prev => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+            updated[lastIdx] = { ...updated[lastIdx], content: cleanGuidedText || "I'm here — what would you like to explore?" };
+          }
+          return updated;
+        });
 
         // Save session periodically
         if (user?.id) {
@@ -901,18 +966,43 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         let imageData: string | undefined;
         if (imageSnapshot) {
-          try { imageData = await uriToBase64DataUrl(imageSnapshot.uri, imageSnapshot.mimeType); }
-          catch (e) { console.error("[AITutor] Base64 conversion failed:", e); }
+          try { imageData = await compressImageToDataUrl(imageSnapshot.uri); }
+          catch (e) { console.error("[AITutor] Image compression failed:", e); }
         }
 
-        let aiResponse: string;
+        // Add placeholder AI message for streaming
+        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
-        const [aiResponseResult, videos] = await Promise.all([
-          queryAI(userText, context, imageData),
-          suggestVideos(userText),
-        ]);
-        aiResponse = aiResponseResult;
-        setMessages(prev => [...prev, { role: "ai", content: aiResponse, timestamp: new Date(), videos: videos.length > 0 ? videos : undefined }]);
+        // Start video suggestions in parallel (non-blocking)
+        const videosPromise = suggestVideos(userText).catch(() => [] as YouTubeVideo[]);
+
+        // Stream the AI response with progressive text display
+        let streamedText = "";
+        const aiResponse = await queryAIStream(userText, context, (chunk) => {
+          if (!chunk.done && chunk.data) {
+            streamedText += chunk.data;
+            setMessages(prev => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                updated[lastIdx] = { ...updated[lastIdx], content: streamedText };
+              }
+              return updated;
+            });
+            setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+          }
+        }, imageData);
+
+        // Add videos to the final message
+        const videos = await videosPromise;
+        setMessages(prev => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+            updated[lastIdx] = { ...updated[lastIdx], content: aiResponse, videos: videos.length > 0 ? videos : undefined };
+          }
+          return updated;
+        });
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);

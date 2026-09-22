@@ -16,6 +16,7 @@ export type QueryIntent =
   | "essay"
   | "guided_learning"
   | "deep_thinking"
+  | "math"
   | "general";
 
 function classifyIntent(query: string): QueryIntent {
@@ -33,6 +34,12 @@ function classifyIntent(query: string): QueryIntent {
     )
   )
     return "summarise";
+  if (
+    /\b(solve|calculate|compute|simplify|expand|factor|derivative|integrate|integral|limit|equation|evaluate|prove|find the value|find x)\b/.test(q) ||
+    /\d\s*[+\-*/^=]\s*[\dxa-z]/.test(q) ||
+    /\\(frac|sqrt|int|sum|prod|lim)/.test(q)
+  )
+    return "math";
   if (
     /\b(explain|what is|what are|define|meaning|concept|how does|why does|describe)\b/.test(
       q,
@@ -83,18 +90,39 @@ function classifyIntent(query: string): QueryIntent {
 /**
  * Uses the LLM as the brain to determine intent instead of regex.
  * Sends a short, low-token prompt and parses the single-word response.
+ * Uses a fast small model (llama-3.1-8b-instant) for low latency.
+ * In-memory caches results for 5 minutes per query prefix.
  * Falls back to regex-based classifyIntent on any error.
  */
+
+const INTENT_CACHE = new Map<string, { intent: QueryIntent; expires: number }>();
+const INTENT_CACHE_TTL = 5 * 60 * 1000;
+const FAST_CLASSIFY_MODEL = "llama-3.1-8b-instant";
+
 export async function classifyIntentWithLLM(
   query: string,
   conversationHistory?: Array<{ role: string; content: string }>,
 ): Promise<QueryIntent> {
+  const trimmedQuery = query.trim();
+
+  // Fast path: very short conversational responses don't need LLM classification
+  if (trimmedQuery.length <= 4 && /^(yes|no|ok|sure|yeah|nope|yep|nah|hi|hey|thx|ty)\b/i.test(trimmedQuery)) {
+    return "general";
+  }
+
+  const cacheKey = trimmedQuery.slice(0, 100).toLowerCase().trim();
+  const cached = INTENT_CACHE.get(cacheKey);
+  if (cached && cached.expires > Date.now()) {
+    return cached.intent;
+  }
+
   try {
     const classificationPrompt = `You are an intent classifier for a university AI tutor app. Classify the student's message into exactly ONE of these intents:
 
 - guided_learning: student wants to be TAUGHT, learn, study, or be tutored on a topic (e.g. "teach me X", "help me learn", "I want to study", "guide me through", "can you tutor me on")
 - essay: student wants an ESSAY or long-form written piece (e.g. "write an essay", "write me a paper", "composition", "dissertation")
 - deep_thinking: student wants deep step-by-step ANALYSIS or reasoning (e.g. "analyze", "break this down", "step by step", "reason through")
+- math: student asks a MATH question — solving equations, calculations, derivatives, integrals, algebra (e.g. "solve 3x+7=22", "what is 2+2", "find the derivative", "calculate the integral")
 - deadline: student asks about deadlines, due dates, or submissions
 - summarise: student wants a summary or key points
 - explain: student wants a concept explained
@@ -121,18 +149,18 @@ Student message: "${query.replace(/"/g, '\\"').slice(0, 500)}"`;
     const response = await simpleFreeAI.chatCompletion(messages, "general", {
       temperature: 0,
       maxTokens: 20,
-    });
+    }, FAST_CLASSIFY_MODEL);
 
     const raw = response?.choices?.[0]?.message?.content?.trim().toLowerCase() || "";
     const validIntents: QueryIntent[] = [
       "deadline", "summarise", "explain", "encouragement", "quiz",
       "study_plan", "missed_content", "exam_tips", "vault_search",
-      "essay", "guided_learning", "deep_thinking", "general",
+      "essay", "guided_learning", "deep_thinking", "math", "general",
     ];
 
     const matched = validIntents.find((intent) => raw.includes(intent));
     if (matched) {
-      console.log(`[AI Service] LLM intent: ${matched} (raw: "${raw}")`);
+      INTENT_CACHE.set(cacheKey, { intent: matched, expires: Date.now() + INTENT_CACHE_TTL });
       return matched;
     }
 
@@ -202,6 +230,24 @@ function getIntentInstructions(intent: QueryIntent, context: any): string {
 
     case "exam_tips":
       return `Task: Provide exam strategies. Structure: Before Exam (prep), During Exam (time management), After Each Section (review). Include wellness tip.`;
+
+    case "math":
+      return `Task: Solve the math problem step by step.
+
+FORMAT (follow exactly):
+1. Briefly restate the problem in one line
+2. Work through the solution — one calculation per line, no prose between steps
+3. Mark the final answer clearly: **Answer: [result]**
+4. ONLY AFTER the complete solution, add a brief 1-2 sentence explanation of the method used
+
+RULES:
+- Show the actual calculations (e.g., "3x = 22 - 7 = 15"), do NOT describe them in words
+- One operation per line — keep it clean and scannable
+- No lengthy theory, background, or introduction before solving
+- Use LaTeX for math notation ($...$ or $$...$$)
+- Explain AFTER solving, not during
+- If the problem has multiple parts, solve each part separately with a clear label
+- Do not over-explain — the working should speak for itself`;
 
     case "vault_search":
       const taggedNotes = extractTaggedNotes(context.query || "");
@@ -379,7 +425,7 @@ Rules:
 - Be concise but thorough
 
 CAPABILITIES - You can help with ALL of the following:
-- MATH & FORMULAS: Write math in plain text or LaTeX. Solve equations step by step. Show your work.
+- MATH & FORMULAS: Write math in LaTeX. Solve step by step — one calculation per line, no prose between steps. Mark final answer with **Answer: [result]**. Explain the method briefly ONLY AFTER the solution is complete.
 - TRANSLATION: Translate between any languages. Detect the language if unsure.
 - COMPARISONS: Create side-by-side comparison tables for concepts, theories, or options.
 - CODE & SCRIPTS: Write complete, runnable code in any language (Python, JavaScript, Java, C++, etc.)
@@ -456,6 +502,7 @@ export async function queryAI(query: string, context: any, imageData?: string): 
     essay: 0.65,
     guided_learning: 0.7,
     deep_thinking: 0.4,
+    math: 0.1,
     general: 0.6,
   };
   const maxTokensMap: Record<QueryIntent, number> = {
@@ -471,6 +518,7 @@ export async function queryAI(query: string, context: any, imageData?: string): 
     essay: 16000,
     guided_learning: 4000,
     deep_thinking: 4000,
+    math: 2000,
     general: 2500,
   };
 
@@ -538,6 +586,86 @@ export async function queryAI(query: string, context: any, imageData?: string): 
     }
 
     return "Something went wrong on my end, but don't let that stop you! 😊 Try again or check the Vault for your notes directly.";
+  }
+}
+
+// ─── Streaming chat query (progressive text via SSE) ──────────────────────────
+export async function queryAIStream(
+  query: string,
+  context: any,
+  onChunk: (chunk: { data: string; done: boolean }) => void,
+  imageData?: string,
+): Promise<string> {
+  const safeContext = trimContext(context);
+  const systemPrompt = buildSystemPrompt(query, safeContext);
+  const intent = classifyIntent(query);
+
+  const messages: any[] = [
+    { role: "system", content: systemPrompt },
+    ...(safeContext.conversationHistory || []).map((m: any) => ({
+      role: m.role === "user" ? "user" : "assistant",
+      content: m.content,
+    })),
+  ];
+
+  if (imageData) {
+    messages.push({
+      role: "user",
+      content: [
+        { type: "text", text: query },
+        { type: "image_url", image_url: { url: imageData } },
+      ],
+    });
+  } else {
+    messages.push({ role: "user", content: query });
+  }
+
+  const temperatureMap: Record<QueryIntent, number> = {
+    deadline: 0.1, summarise: 0.3, explain: 0.4, encouragement: 0.7,
+    quiz: 0.5, study_plan: 0.4, missed_content: 0.3, exam_tips: 0.5,
+    vault_search: 0.2, essay: 0.65, guided_learning: 0.7, deep_thinking: 0.4,
+    math: 0.1, general: 0.6,
+  };
+  const maxTokensMap: Record<QueryIntent, number> = {
+    deadline: 2000, summarise: 2500, explain: 3000, encouragement: 2000,
+    quiz: 2500, study_plan: 3000, missed_content: 2500, exam_tips: 2500,
+    vault_search: 2500, essay: 16000, guided_learning: 4000, deep_thinking: 7000,
+    math: 4000, general: 2500,
+  };
+
+  try {
+    const fullText = await simpleFreeAI.chatStream(
+      messages,
+      intent,
+      { maxTokens: maxTokensMap[intent], temperature: temperatureMap[intent] },
+      onChunk,
+    );
+
+    if (!fullText.trim()) {
+      return "I received an empty response 🤔. Could you try rephrasing your question?";
+    }
+
+    return fullText;
+  } catch (error) {
+    console.error("[AI Service] queryAIStream error, falling back to non-streaming:", error);
+
+    try {
+      const fallback = await queryAI(query, context, imageData);
+      onChunk({ data: fallback, done: false });
+      onChunk({ data: "", done: true });
+      return fallback;
+    } catch (fallbackErr) {
+      console.error("[AI Service] queryAIStream fallback also failed:", fallbackErr);
+      if (fallbackErr instanceof Error) {
+        if (fallbackErr.message.includes("rate limit")) {
+          return "I'm getting a lot of questions right now! Give me a moment and try again in a few seconds ⏳";
+        }
+        if (fallbackErr.message.includes("unavailable")) {
+          return "I'm having a quick moment of difficulty 😅. Please try again shortly!";
+        }
+      }
+      return "Something went wrong on my end, but don't let that stop you! 😊 Try again or check the Vault for your notes directly.";
+    }
   }
 }
 

@@ -27,6 +27,7 @@ export class AiController {
       messages: dto.messages,
       action: 'ai_chat',
       options: dto.options,
+      model: dto.model,
     });
 
     return { success: true, response };
@@ -44,6 +45,32 @@ export class AiController {
     });
 
     return { success: true, response };
+  }
+
+  @Post('complete-stream')
+  @ApiOperation({ summary: 'Streaming AI chat completion (SSE) — Groq primary, Azure fallback' })
+  @Sse('complete-stream')
+  chatStream(@Body() dto: AiCompleteDto, @Headers('authorization') auth: string): Observable<{ data: string }> {
+    return new Observable((observer) => {
+      this.supabaseService.getCurrentUser(auth)
+        .then((user) => {
+          const stream$ = this.aiGateway.completeStream({
+            userId: user.id,
+            messages: dto.messages,
+            options: {
+              temperature: dto.options?.temperature,
+              maxTokens: dto.options?.maxTokens,
+            },
+          });
+
+          stream$.subscribe({
+            next: (chunk) => observer.next({ data: JSON.stringify(chunk) }),
+            error: (err) => observer.error(err),
+            complete: () => observer.complete(),
+          });
+        })
+        .catch((err) => observer.error(err));
+    });
   }
 
   @Post('essay')

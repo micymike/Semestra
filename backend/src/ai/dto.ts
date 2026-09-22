@@ -37,4 +37,9 @@ export class AiCompleteDto {
     temperature?: number;
     maxTokens?: number;
   };
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  model?: string;
 }

@@ -15,6 +15,7 @@ type IntentType =
   | "essay"
   | "guided_learning"
   | "deep_thinking"
+  | "math"
   | "general";
 
 type CompletionOptions = {
@@ -120,6 +121,7 @@ async function completeViaBackend(payload: {
   messages: Array<{ role: string; content: any }>;
   intent?: IntentType;
   options?: CompletionOptions;
+  model?: string;
 }) {
   const endpoint = "/ai/complete";
   const feature = payload.intent || "general";
@@ -132,6 +134,7 @@ async function completeViaBackend(payload: {
       temperature: payload.options?.temperature,
       maxTokens: payload.options?.maxTokens,
     },
+    model: payload.model,
   });
 
   console.log(
@@ -251,8 +254,9 @@ export class SimpleFreeAI {
     messages: Array<{ role: string; content: any }>,
     intent: IntentType = "general",
     options: CompletionOptions = {},
+    model?: string,
   ): Promise<any> {
-    return completeViaBackend({ messages, intent, options });
+    return completeViaBackend({ messages, intent, options, model });
   }
 
   async visionCompletion(
@@ -284,6 +288,96 @@ export class SimpleFreeAI {
     } catch {
       return [{ provider: "Semestra AI Gateway", status: "unhealthy" as const }];
     }
+  }
+
+  /**
+   * Stream chat completion via SSE. Uses XMLHttpRequest for reliable
+   * streaming in React Native (fetch doesn't support ReadableStream on RN).
+   * Groq is the primary provider, Azure is the fallback.
+   */
+  async chatStream(
+    messages: Array<{ role: string; content: any }>,
+    intent: IntentType = "general",
+    options: CompletionOptions = {},
+    onChunk: (chunk: { data: string; done: boolean }) => void,
+  ): Promise<string> {
+    const token = await getAuthHeader();
+    const endpoint = `${API_BASE}/ai/complete-stream`;
+
+    const body = JSON.stringify({
+      messages,
+      intent,
+      options: {
+        temperature: options.temperature,
+        maxTokens: options.maxTokens,
+      },
+    });
+
+    return new Promise<string>((resolve, reject) => {
+      let fullText = "";
+      let buffer = "";
+
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", endpoint, true);
+      xhr.setRequestHeader("Authorization", token);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.setRequestHeader("Accept", "text/event-stream");
+      xhr.timeout = 120000;
+
+      xhr.onprogress = () => {
+        const raw = xhr.responseText || "";
+        if (raw.length <= buffer.length) return;
+        const newData = raw.slice(buffer.length);
+        buffer = raw;
+
+        const lines = newData.split("\n");
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith("data: ")) continue;
+
+          const dataStr = trimmed.slice(6);
+          if (dataStr === "[DONE]") {
+            onChunk({ data: "", done: true });
+            resolve(fullText);
+            return;
+          }
+          try {
+            const parsed = JSON.parse(dataStr);
+            if (parsed.data && !parsed.done) {
+              fullText += parsed.data;
+              onChunk({ data: parsed.data, done: false });
+            } else if (parsed.done) {
+              onChunk({ data: "", done: true });
+              resolve(fullText);
+              return;
+            }
+          } catch {
+            // Skip malformed JSON
+          }
+        }
+      };
+
+      xhr.onload = () => {
+        if (fullText) {
+          onChunk({ data: "", done: true });
+          resolve(fullText);
+        } else if (xhr.status >= 200 && xhr.status < 300) {
+          resolve("");
+        } else {
+          reject(new Error(`Chat stream failed: HTTP ${xhr.status}`));
+        }
+      };
+
+      xhr.onerror = () => {
+        reject(new Error("Chat stream network error"));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Chat stream timed out"));
+      };
+
+      xhr.send(body);
+    });
   }
 
   /**
