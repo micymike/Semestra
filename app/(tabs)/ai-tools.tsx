@@ -80,6 +80,11 @@ export default function StudyHubScreen() {
             <Text style={styles.toolLabel}>STUDY TIMER</Text>
             <Text style={styles.toolHint}>Start a focused session</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/planner')} activeOpacity={0.8}>
+            <Text style={styles.toolGlyph}>▤</Text>
+            <Text style={styles.toolLabel}>WEEK PLAN</Text>
+            <Text style={styles.toolHint}>Class + personal, one view</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/ai-tutor')} activeOpacity={0.8}>
             <Text style={styles.toolGlyph}>✦</Text>
             <Text style={styles.toolLabel}>AI TUTOR</Text>

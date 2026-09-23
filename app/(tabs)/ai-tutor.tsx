@@ -116,6 +116,7 @@ type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay' | 'guided';
 const QUICK_PROMPTS = [
   { icon: "clock.arrow.circlepath", label: "Missed this week?", text: "What did I miss this week? Please summarize my recent notifications." },
   { icon: "calendar.badge.exclamationmark", label: "Deadlines", text: "Show my upcoming deadlines for my units." },
+  { icon: "calendar.badge.exclamationmark", label: "Plan my week", action: "plan" },
   { icon: "doc.text.magnifyingglass", label: "Summarise", text: "Summarise lecture notes I tagged." },
   { icon: "lightbulb", label: "Exam tips", text: "Give me exam tips and encouragement for this unit." },
   { icon: "archivebox", label: "Vault Help", text: "Help me understand my vault notes and materials." },
@@ -1612,11 +1613,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           {/* Quick prompts */}
           {!hasMessages && (
             <View style={styles.quickSection}>
-              {QUICK_PROMPTS.slice(0, 4).map((q, i) => (
+              {QUICK_PROMPTS.slice(0, 5).map((q, i) => (
                 <TouchableOpacity
                   key={i}
                   style={styles.quickBtn}
-                  onPress={() => sendMessage(q.text)}
+                  onPress={() =>
+                    (q as any).action === 'plan'
+                      ? router.push({ pathname: '/planner', params: { autogenerate: '1' } })
+                      : sendMessage(q.text)
+                  }
                   activeOpacity={0.7}
                 >
                   <IconSymbol name={q.icon as any} size={13} color="#10b981" />

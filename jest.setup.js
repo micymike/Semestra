@@ -1,56 +1,75 @@
-import 'react-native-gesture-handler/jestSetup';
+/**
+ * Jest setup for Semestra.
+ * Only registers mocks for modules that resolve in this install.
+ * Pure unit tests must run without the full RN native stack.
+ */
 
-// Mock React Native modules that might cause issues in tests
-jest.mock('react-native/Libraries/Animated/NativeAnimatedHelper');
+const optional = (name: string): boolean => {
+  try {
+    require.resolve(name);
+    return true;
+  } catch {
+    return false;
+  }
+};
 
-// Mock expo-router
-jest.mock('expo-router', () => ({
-  useRouter: () => ({
-    push: jest.fn(),
-    replace: jest.fn(),
-    back: jest.fn(),
-  }),
-  useLocalSearchParams: () => ({}),
-  useFocusEffect: jest.fn(),
-}));
+if (optional('react-native-gesture-handler/jestSetup')) {
+  require('react-native-gesture-handler/jestSetup');
+}
 
-// Mock react-navigation
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({
-    navigate: jest.fn(),
-    goBack: jest.fn(),
-    setOptions: jest.fn(),
-  }),
-  useRoute: () => ({
-    params: {},
-  }),
-}));
+if (optional('expo-router')) {
+  jest.mock('expo-router', () => ({
+    useRouter: () => ({
+      push: jest.fn(),
+      replace: jest.fn(),
+      back: jest.fn(),
+    }),
+    useLocalSearchParams: () => ({}),
+    useFocusEffect: jest.fn(),
+  }));
+}
 
-// Mock expo-symbols
-jest.mock('expo-symbols', () => ({
-  Symbol: ({ name, size, color }) => ({
-    name,
-    size,
-    color,
-    type: 'symbol',
-  }),
-}));
+if (optional('@react-navigation/native')) {
+  jest.mock('@react-navigation/native', () => ({
+    useNavigation: () => ({
+      navigate: jest.fn(),
+      goBack: jest.fn(),
+      setOptions: jest.fn(),
+    }),
+    useRoute: () => ({
+      params: {},
+    }),
+  }));
+}
 
-// Mock safe area context
-jest.mock('react-native-safe-area-context', () => ({
-  SafeAreaView: ({ children }) => children,
-  useSafeAreaInsets: () => ({
-    top: 0,
-    bottom: 0,
-    left: 0,
-    right: 0,
-  }),
-}));
+if (optional('expo-symbols')) {
+  jest.mock('expo-symbols', () => ({
+    Symbol: ({ name, size, color }: any) => ({
+      type: 'symbol',
+      name,
+      size,
+      color,
+    }),
+  }));
+}
 
-// Mock haptics
-jest.mock('expo-haptics', () => ({
-  ImpactFeedbackStyle: {},
-  NotificationFeedbackStyle: {},
-  impactAsync: jest.fn(),
-  notificationAsync: jest.fn(),
-}));
+if (optional('react-native-safe-area-context')) {
+  jest.mock('react-native-safe-area-context', () => ({
+    SafeAreaView: ({ children }: any) => children,
+    useSafeAreaInsets: () => ({
+      top: 0,
+      right: 0,
+      bottom: 0,
+      left: 0,
+    }),
+  }));
+}
+
+if (optional('expo-haptics')) {
+  jest.mock('expo-haptics', () => ({
+    ImpactFeedbackStyle: {},
+    NotificationFeedbackStyle: {},
+    impactAsync: jest.fn(),
+    notificationAsync: jest.fn(),
+  }));
+}

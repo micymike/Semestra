@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
-import { supabase } from '@/lib/supabase-client';
+import { handleAgentNotificationResponse } from '@/lib/agent/notification-actions';
 
 export function useNotificationHandler(user?: { id: string; email?: string } | null) {
   const router = useRouter();
@@ -19,11 +19,37 @@ export function useNotificationHandler(user?: { id: string; email?: string } | n
       console.log('📬 Notification received:', notification);
     });
 
-    // Handle user tapping on notification
+    // Handle user tapping on notification / action buttons (Done, Snooze, Reply)
     responseListener.current = Notifications.addNotificationResponseReceivedListener(async response => {
       const data = response.notification.request.content.data;
       const actionId = response.actionIdentifier;
+      // Free-text reply from the Reply action (iOS/Android text input)
+      const userText =
+        (response as { userText?: string }).userText ||
+        (typeof (data as Record<string, unknown>)?.userText === 'string'
+          ? String((data as Record<string, unknown>).userText)
+          : undefined);
       console.log('👆 Notification tapped:', { actionId, data });
+
+      // Agent reminders: Done / Snooze / Reply run locally (offline-safe)
+      if (data?.type === 'agent_reminder') {
+        try {
+          const outcome = await handleAgentNotificationResponse({
+            actionId,
+            data: data as Record<string, unknown>,
+            userText,
+          });
+          if (outcome.handled && (outcome.action === 'open' || actionId === Notifications.DEFAULT_ACTION_IDENTIFIER)) {
+            router.push('/planner' as any);
+          }
+          if (outcome.enqueueChat) {
+            router.push('/planner' as any);
+          }
+        } catch (err) {
+          console.warn('[agent] notification action failed', err);
+        }
+        return;
+      }
 
       // Navigate based on notification type (only on tap / default action)
       if (actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
