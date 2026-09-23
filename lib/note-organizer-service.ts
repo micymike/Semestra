@@ -14,6 +14,7 @@ export interface OrganizedNote {
   unitId?: string | null;
   classId?: string | null;
   uploadType?: 'pdf' | 'docx' | 'image' | 'audio' | 'text';
+  fileId?: string | null;
 }
 
 const LOCAL_NOTES_KEY = '@semestra_local_notes';

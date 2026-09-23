@@ -3,12 +3,14 @@ import { appendFileToFormData } from '@/lib/form-data-file';
 import { useAuth } from '@/contexts/auth-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
+import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
+import { Linking } from 'react-native';
 interface SectionProps {
   isGuest: boolean;
   showPremiumFeatures?: boolean;
@@ -42,6 +44,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const [uploading, setUploading] = useState(false);
   const [extractionProgress, setExtractionProgress] = useState('');
   const [selectedNote, setSelectedNote] = useState<OrganizedNote | null>(null);
+  const [openingFile, setOpeningFile] = useState(false);
 
   const isCloud = true;
 
@@ -190,7 +193,34 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
         source: 'device',
         uploadType: asset.mimeType?.includes('pdf') ? 'pdf' : asset.mimeType?.includes('image') ? 'image' : 'text',
       });
-      const next = await NoteOrganizerService.saveLocalNote(note);
+
+      // Upload the actual file to R2 so users can open it later
+      let uploadedFileId: string | null = null;
+      try {
+        const { data: unitsData } = await supabase
+          .from('units')
+          .select('id')
+          .limit(1);
+
+        if (unitsData && unitsData.length > 0) {
+          const uploadResult = await r2FileUploadService.uploadFile(
+            Platform.OS === 'web' ? (asset as any).file : asset.uri,
+            {
+              unitId: unitsData[0].id,
+              fileName: asset.name || 'document',
+              contentType: asset.mimeType || 'application/octet-stream',
+              category: 'NOTES',
+              description: note.title,
+            }
+          );
+          uploadedFileId = uploadResult.fileId;
+        }
+      } catch (uploadErr) {
+        console.warn('[NotesOrganizer] R2 upload failed, note saved with extracted text only:', uploadErr);
+      }
+
+      const noteWithFile: OrganizedNote = { ...note, fileId: uploadedFileId };
+      const next = await NoteOrganizerService.saveLocalNote(noteWithFile);
       setNotes(next);
       setExtractionProgress('');
       Alert.alert('Uploaded', `"${asset.name}" saved to your notes.`);
@@ -212,6 +242,32 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       } catch (e) {
         console.error('[NotesOrganizer] Cloud delete failed:', e);
       }
+    }
+  };
+
+  const handleOpenFile = async (note: OrganizedNote) => {
+    if (!note.fileId) {
+      Alert.alert('No File', 'This note was saved as text only — no original file to open.');
+      return;
+    }
+    setOpeningFile(true);
+    try {
+      const downloadResult = await r2FileUploadService.getDownloadUrl(note.fileId);
+      const url = downloadResult.downloadUrl;
+      if (!url) {
+        Alert.alert('Error', 'Could not get file URL.');
+        return;
+      }
+      if (Platform.OS === 'web') {
+        window.open(url, '_blank');
+      } else {
+        await Linking.openURL(url);
+      }
+    } catch (error) {
+      console.error('[NotesOrganizer] Failed to open file:', error);
+      Alert.alert('Error', 'Could not open file. It may have been moved or deleted.');
+    } finally {
+      setOpeningFile(false);
     }
   };
 
@@ -395,6 +451,24 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
                 <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
                   <Text style={styles.detailBody}>{selectedNote.body}</Text>
                 </ScrollView>
+
+                {selectedNote.fileId && (
+                  <TouchableOpacity
+                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)', marginBottom: 8 }}
+                    onPress={() => handleOpenFile(selectedNote)}
+                    disabled={openingFile}
+                    activeOpacity={0.7}
+                  >
+                    {openingFile ? (
+                      <ActivityIndicator size="small" color="#10b981" />
+                    ) : (
+                      <>
+                        <IconSymbol name="doc.fill" size={14} color="#10b981" />
+                        <Text style={{ color: '#10b981', fontSize: 13, fontWeight: '700' }}>Open Original File</Text>
+                      </>
+                    )}
+                  </TouchableOpacity>
+                )}
 
                 <View style={styles.detailFooter}>
                   <Text style={styles.noteMeta}>
