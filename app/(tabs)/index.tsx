@@ -633,6 +633,76 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  gradeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 8,
+  },
+  againBtn: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: 'rgba(248,113,113,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(248,113,113,0.2)',
+    borderRadius: 12,
+    paddingVertical: 12,
+  },
+  againBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#f87171',
+  },
+  hardBtn: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: 'rgba(251,191,36,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(251,191,36,0.2)',
+    borderRadius: 12,
+    paddingVertical: 12,
+  },
+  hardBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#fbbf24',
+  },
+  goodBtn: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    borderRadius: 12,
+    paddingVertical: 12,
+  },
+  goodBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#10b981',
+  },
+  easyBtn: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+    backgroundColor: 'rgba(59,130,246,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(59,130,246,0.2)',
+    borderRadius: 12,
+    paddingVertical: 12,
+  },
+  easyBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#3b82f6',
+  },
+  gradeSubText: {
+    fontSize: 9,
+    color: '#4b5563',
+    fontWeight: '500',
+  },
   holidayCard: {
     backgroundColor: '#080808',
     borderRadius: 2,
@@ -1019,6 +1089,7 @@ export default function HomeScreen() {
   const [guestStudySelectedAnswer, setGuestStudySelectedAnswer] = useState(-1);
   const [guestStudyCount, setGuestStudyCount] = useState(5);
   const [guestStudyPicking, setGuestStudyPicking] = useState<'flashcards' | 'quiz' | null>(null);
+  const [guestFlashcardScore, setGuestFlashcardScore] = useState(0);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   // Load guest liked IDs from local storage
@@ -1395,6 +1466,7 @@ export default function HomeScreen() {
     setGuestStudyRevealed(false);
     setGuestQuizScore(0);
     setGuestQuizAnswered(false);
+    setGuestFlashcardScore(0);
     try {
       const ctx = {
         title: selectedGuestNote.title,
@@ -1445,6 +1517,22 @@ Separate each question with a blank line.`;
       setGuestStudyError(err.message || 'Failed to generate study content');
     } finally {
       setGuestStudyLoading(false);
+    }
+  };
+
+  const handleGradeFlashcard = (rating: 0 | 1 | 2 | 3) => {
+    if (rating >= 2) setGuestFlashcardScore(s => s + 1);
+    if (guestStudyCurrent < guestStudyData.length - 1) {
+      setGuestStudyCurrent(p => p + 1);
+      setGuestStudyRevealed(false);
+    } else {
+      const finalScore = guestFlashcardScore + (rating >= 2 ? 1 : 0);
+      const total = guestStudyData.length;
+      Alert.alert(
+        'Session Complete!',
+        `Score: ${Math.round((finalScore / total) * 100)}%\n${finalScore}/${total} correct`
+      );
+      setGuestStudyMode(null);
     }
   };
 
@@ -1985,7 +2073,7 @@ Separate each question with a blank line.`;
                   </View>
                 ) : guestStudyMode === 'flashcards' && guestStudyData.length > 0 ? (
                   <>
-                    <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length}</Text>
+                    <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length} • {guestFlashcardScore} correct</Text>
                     <ScrollView style={{ maxHeight: 280 }}>
                       <View style={styles.studyCard}>
                         <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#ffffff" />
@@ -2001,21 +2089,23 @@ Separate each question with a blank line.`;
                         <Text style={styles.studyRevealBtnText}>Reveal Answer</Text>
                       </TouchableOpacity>
                     ) : (
-                      <View style={styles.studyNavRow}>
-                        {guestStudyCurrent > 0 && (
-                          <TouchableOpacity style={styles.studyNavBtn} onPress={() => { setGuestStudyCurrent(p => p - 1); setGuestStudyRevealed(false); }}>
-                            <Text style={styles.studyNavBtnText}>← Prev</Text>
-                          </TouchableOpacity>
-                        )}
-                        {guestStudyCurrent < guestStudyData.length - 1 ? (
-                          <TouchableOpacity style={styles.studyNavBtn} onPress={() => { setGuestStudyCurrent(p => p + 1); setGuestStudyRevealed(false); }}>
-                            <Text style={styles.studyNavBtnText}>Next →</Text>
-                          </TouchableOpacity>
-                        ) : (
-                          <TouchableOpacity style={[styles.studyCloseBtn, { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.4)' }]} onPress={() => setGuestStudyMode(null)}>
-                            <Text style={[styles.studyCloseBtnText, { color: '#10b981', fontSize: 13, fontWeight: '700' }]}>Done</Text>
-                          </TouchableOpacity>
-                        )}
+                      <View style={styles.gradeRow}>
+                        <TouchableOpacity style={styles.againBtn} onPress={() => handleGradeFlashcard(0)}>
+                          <Text style={styles.againBtnText}>Again</Text>
+                          <Text style={styles.gradeSubText}>&lt;1m</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.hardBtn} onPress={() => handleGradeFlashcard(1)}>
+                          <Text style={styles.hardBtnText}>Hard</Text>
+                          <Text style={styles.gradeSubText}>~6m</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.goodBtn} onPress={() => handleGradeFlashcard(2)}>
+                          <Text style={styles.goodBtnText}>Good</Text>
+                          <Text style={styles.gradeSubText}>~1d</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.easyBtn} onPress={() => handleGradeFlashcard(3)}>
+                          <Text style={styles.easyBtnText}>Easy</Text>
+                          <Text style={styles.gradeSubText}>~4d</Text>
+                        </TouchableOpacity>
                       </View>
                     )}
                     <TouchableOpacity style={styles.endStudyBtn} onPress={() => setGuestStudyMode(null)}>

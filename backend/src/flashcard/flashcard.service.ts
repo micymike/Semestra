@@ -32,7 +32,7 @@ export class FlashcardService {
     text: string,
     numQuestions: number,
     title: string,
-  ): Promise<{ front: string; back: string; difficulty: string }[]> {
+  ): Promise<any[]> {
     const requestedCount = Math.min(Math.max(Math.floor(numQuestions || 10), 5), 80);
 
     const prompt = this.buildExamReadyFlashcardPrompt(text, requestedCount);
@@ -44,7 +44,7 @@ export class FlashcardService {
     userId: string,
     file: Express.Multer.File,
     numQuestions: number,
-  ): Promise<{ front: string; back: string; difficulty: string }[]> {
+  ): Promise<any[]> {
     const requestedCount = Math.min(Math.max(Math.floor(numQuestions || 10), 5), 80);
 
     // Save file temporarily to extract text. Must live inside the extraction
@@ -79,7 +79,7 @@ export class FlashcardService {
     prompt: string,
     numQuestions: number,
     context: string,
-  ): Promise<{ front: string; back: string; difficulty: string }[]> {
+  ): Promise<any[]> {
     const MAX_RETRIES = 2;
     let lastError: Error | null = null;
 
@@ -108,112 +108,36 @@ export class FlashcardService {
 
     return `You are a senior university lecturer, examiner, and instructional designer.
 
-Your task is to create high-quality exam revision flashcards from lecture notes.
+Your task is to create high-quality exam revision flashcards from lecture notes using VARIED card types for active recall.
 
-Your goal is NOT to summarize the notes.
+Generate exactly ${numQuestions} flashcards using a MIX of these card types:
 
-Your goal is to identify concepts most likely to appear in university CATs and final examinations.
+1. "basic" (40%) — front/back question-answer pair
+2. "cloze" (20%) — fill-in-the-blank. Use {{c1::answer}} to mark the hidden text in clozeText
+3. "mcq" (25%) — multiple choice with 4 options and correctIndex (0-3)
+4. "type" (15%) — user must type the answer. front is the prompt, back is the expected answer
 
-Generate exactly ${numQuestions} flashcards.
-
-Output ONLY a valid raw JSON array.
-
-Do NOT output markdown.
-Do NOT output code fences.
-Do NOT output explanations.
+Output ONLY a valid raw JSON array. No markdown, no code fences, no explanations.
 
 Schema:
-
 [
-  {
-    "question":"string",
-    "answer":"string"
-  }
+  {"cardType":"basic","front":"Question?","back":"Answer.","difficulty":"medium"},
+  {"cardType":"cloze","front":"Fill in the blank","clozeText":"The {{c1::mitochondria}} is the powerhouse of the cell.","back":"mitochondria","difficulty":"easy"},
+  {"cardType":"mcq","front":"Which is correct?","options":["A","B","C","D"],"correctIndex":2,"difficulty":"medium"},
+  {"cardType":"type","front":"What is the formula for force?","back":"F = ma","difficulty":"hard"}
 ]
 
-Flashcard Rules:
-
-1. Extract ONLY important examinable concepts.
-
-2. Prioritize:
-- Frequently tested concepts
-- Definitions
-- Principles
-- Laws
-- Processes
-- Algorithms
-- Formulas
-- Classifications
-- Comparisons
-- Advantages/Disadvantages
-- Causes/Effects
-- Applications
-
-3. Use Bloom's Taxonomy distribution:
-
-20% Remember
-30% Understand
-30% Apply
-20% Analyze
-
-4. Include a variety of flashcards:
-
-- Definitions
-- Explain why...
-- Explain how...
-- What happens if...
-- Compare...
-- Differentiate...
-- Give one application...
-- Why is ... important?
-- Which principle applies...
-- Scenario-based questions
-
-5. At least 40% of flashcards must require reasoning instead of simple memorization.
-
-6. Avoid duplicate concepts.
-
-7. Avoid asking about trivial facts.
-
-8. Ignore:
-- References
-- Table of contents
-- Headers
-- Footers
-- Page numbers
-- Copyright text
-- Lecturer names
-- University names
-- Repeated text
-
-9. Questions:
-- Maximum 20 words.
-- Clear.
-- Exam-focused.
-
-10. Answers:
-
-Maximum 45 words.
-
-Must be complete enough that a student understands the concept without reading the original notes.
-
-11. If formulas exist:
-
-Include conceptual understanding instead of only memorization.
-
-Example:
-
-Bad:
-"What is Newton's Second Law?"
-
-Better:
-"Why does doubling force increase acceleration?"
-
-12. If diagrams are described:
-
-Generate conceptual flashcards about what the diagram demonstrates.
-
-13. Make every flashcard useful for passing a university examination.
+Rules:
+- Prioritize examinable concepts: definitions, principles, laws, processes, formulas, comparisons
+- Use Bloom's Taxonomy: 20% Remember, 30% Understand, 30% Apply, 20% Analyze
+- At least 40% of cards must require reasoning, not just memorization
+- Questions: max 20 words, clear, exam-focused
+- Answers: max 45 words, complete enough to understand without original notes
+- For cloze: clozeText contains the full sentence with {{c1::answer}} marker, back is just the answer
+- For mcq: 4 plausible options, correctIndex is 0-based
+- For type: back should be a concise, specific answer the student can type
+- Avoid duplicates, trivial facts, metadata (page numbers, filenames, references)
+- Difficulty: "easy" for simple recall, "medium" for comprehension, "hard" for application
 
 Return ONLY the JSON array.
 
@@ -250,11 +174,18 @@ ${safeText}`;
 
     const normalized = cards
       .slice(0, numQuestions * 2)
-      .map((c: any) => ({
-        front: c.question || c.front || 'Question',
-        back: c.answer || c.back || 'Answer',
-        difficulty: ['easy', 'medium', 'hard'].includes(c.difficulty) ? c.difficulty : 'medium',
-      }))
+      .map((c: any) => {
+        const cardType = ['basic', 'cloze', 'mcq', 'type'].includes(c.cardType) ? c.cardType : 'basic';
+        return {
+          front: c.front || c.question || 'Question',
+          back: c.back || c.answer || 'Answer',
+          cardType,
+          options: Array.isArray(c.options) ? c.options.slice(0, 4) : undefined,
+          correctIndex: typeof c.correctIndex === 'number' ? c.correctIndex : undefined,
+          clozeText: c.clozeText || undefined,
+          difficulty: ['easy', 'medium', 'hard'].includes(c.difficulty) ? c.difficulty : 'medium',
+        };
+      })
       .filter((card) => this.isExamUsefulCard(card.front, card.back));
 
     if (normalized.length === 0) {

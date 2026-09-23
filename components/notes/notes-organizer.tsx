@@ -6,6 +6,13 @@ import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-servic
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
+import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
+import { getMemoryContext } from '@/lib/ai-memory-import';
+import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
+import { renderLatex } from '@/lib/latex-renderer';
+import { MarkdownText } from '@/components/markdown-text';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { FlashcardService, ReviewRating } from '@/lib/flashcard-service';
 import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -45,6 +52,25 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const [extractionProgress, setExtractionProgress] = useState('');
   const [selectedNote, setSelectedNote] = useState<OrganizedNote | null>(null);
   const [openingFile, setOpeningFile] = useState(false);
+  const [studyMode, setStudyMode] = useState<'flashcards' | 'quiz' | null>(null);
+  const [studyData, setStudyData] = useState<any[]>([]);
+  const [studyLoading, setStudyLoading] = useState(false);
+  const [studyError, setStudyError] = useState('');
+  const [studyCurrent, setStudyCurrent] = useState(0);
+  const [studyRevealed, setStudyRevealed] = useState(false);
+  const [quizScore, setQuizScore] = useState(0);
+  const [quizAnswered, setQuizAnswered] = useState(false);
+  const [selectedAnswer, setSelectedAnswer] = useState(-1);
+  const [aiChatVisible, setAiChatVisible] = useState(false);
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [modalFileId, setModalFileId] = useState('');
+  const [modalPdfUrl, setModalPdfUrl] = useState('');
+  const [modalPdfTitle, setModalPdfTitle] = useState('');
+  const [quizHistory, setQuizHistory] = useState<{ noteId: string; score: number; total: number; date: string }[]>([]);
+  const [studyDeckId, setStudyDeckId] = useState<string | null>(null);
+  const [mcqSelected, setMcqSelected] = useState(-1);
+  const [mcqLocked, setMcqLocked] = useState(false);
+  const [typedAnswer, setTypedAnswer] = useState('');
 
   const isCloud = true;
 
@@ -196,6 +222,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
 
       // Upload the actual file to R2 so users can open it later
       let uploadedFileId: string | null = null;
+      let uploadedFileUrl: string | null = null;
       try {
         const { data: unitsData } = await supabase
           .from('units')
@@ -214,12 +241,13 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
             }
           );
           uploadedFileId = uploadResult.fileId;
+          uploadedFileUrl = uploadResult.fileUrl || uploadResult.publicUrl || null;
         }
       } catch (uploadErr) {
         console.warn('[NotesOrganizer] R2 upload failed, note saved with extracted text only:', uploadErr);
       }
 
-      const noteWithFile: OrganizedNote = { ...note, fileId: uploadedFileId };
+      const noteWithFile: OrganizedNote = { ...note, fileId: uploadedFileId, fileUrl: uploadedFileUrl };
       const next = await NoteOrganizerService.saveLocalNote(noteWithFile);
       setNotes(next);
       setExtractionProgress('');
@@ -242,6 +270,138 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       } catch (e) {
         console.error('[NotesOrganizer] Cloud delete failed:', e);
       }
+    }
+  };
+
+  const loadQuizHistory = async () => {
+    try {
+      const raw = await AsyncStorage.getItem('@semestra_quiz_scores');
+      if (raw) setQuizHistory(JSON.parse(raw));
+    } catch {}
+  };
+
+  useEffect(() => { loadQuizHistory(); }, []);
+
+  const saveQuizScore = async (noteId: string, score: number, total: number) => {
+    const entry = { noteId, score, total, date: new Date().toISOString() };
+    const updated = [entry, ...quizHistory].slice(0, 50);
+    setQuizHistory(updated);
+    try { await AsyncStorage.setItem('@semestra_quiz_scores', JSON.stringify(updated)); } catch {}
+  };
+
+  const handleGradeCard = async (rating: ReviewRating) => {
+    if (rating >= 2) setQuizScore(s => s + 1);
+    const card = studyData[studyCurrent];
+    if (studyDeckId && card?.id) {
+      try { await FlashcardService.reviewCard(studyDeckId, card.id, rating); } catch {}
+    }
+    if (studyCurrent < studyData.length - 1) {
+      setStudyCurrent(p => p + 1);
+      setStudyRevealed(false);
+      setMcqSelected(-1);
+      setMcqLocked(false);
+      setTypedAnswer('');
+    } else {
+      const finalCorrect = quizScore + (rating >= 2 ? 1 : 0);
+      Alert.alert('Session Complete!', `Score: ${Math.round((finalCorrect / studyData.length) * 100)}%\n${finalCorrect}/${studyData.length} correct`);
+      setStudyMode(null);
+      setStudyDeckId(null);
+    }
+  };
+
+  const handleGenerateStudy = async (mode: 'flashcards' | 'quiz') => {
+    if (!selectedNote) return;
+    setStudyMode(mode);
+    setStudyLoading(true);
+    setStudyError('');
+    setStudyData([]);
+    setStudyCurrent(0);
+    setStudyRevealed(false);
+    setQuizScore(0);
+    setQuizAnswered(false);
+    setSelectedAnswer(-1);
+    setMcqSelected(-1);
+    setMcqLocked(false);
+    setTypedAnswer('');
+    try {
+      const prompt = mode === 'flashcards'
+        ? `Generate 5 flashcards from this note using VARIED card types. Output ONLY a JSON array.
+
+Schema:
+[
+  {"cardType":"basic","front":"Question?","back":"Answer."},
+  {"cardType":"cloze","front":"Fill in the blank","clozeText":"The {{c1::answer}} is important.","back":"answer"},
+  {"cardType":"mcq","front":"Which is correct?","options":["A","B","C","D"],"correctIndex":2},
+  {"cardType":"type","front":"What is X?","back":"concise answer"}
+]
+
+Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
+        : `Generate 5 multiple-choice quiz questions from this note. Format each as:\nQ: [question]\nA) [option]\nB) [option]\nC) [option]\nD) [option]\nCorrect: [letter A/B/C/D]\n\nSeparate each question with a blank line.`;
+      const ctx = { title: selectedNote.title, content: selectedNote.body || 'No content available.', type: 'document' as 'document' };
+      const memCtx = await getMemoryContext();
+      const response = await queryVaultAI(prompt, ctx, [], selectedNote.id, {
+        persona: memCtx.persona,
+        memory: memCtx.memory,
+      });
+      if (mode === 'flashcards') {
+        let cards: any[] = [];
+        try {
+          const jsonMatch = response.match(/\[[\s\S]*\]/);
+          if (jsonMatch) cards = JSON.parse(jsonMatch[0]);
+        } catch {}
+        if (cards.length === 0) {
+          const qaRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*(?:A|Answer)\s*\d*\s*:\s*([\s\S]*?)(?=\s*(?:-{2,}\s*)?(?:Q|Question)\s*\d*\s*:|$)/gi;
+          cards = Array.from(response.matchAll(qaRegex))
+            .map((m) => ({ cardType: 'basic', front: m[1].trim(), back: m[2].trim() }))
+            .filter((c) => c.front && c.back);
+        }
+        if (cards.length === 0) throw new Error('Could not parse flashcards from response');
+
+        const deckCards = cards.map((c: any) => ({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          front: c.front || 'Question',
+          back: c.back || 'Answer',
+          cardType: c.cardType || 'basic',
+          options: c.options || undefined,
+          correctIndex: c.correctIndex ?? undefined,
+          clozeText: c.clozeText || undefined,
+          difficulty: 'medium' as const,
+          reviewCount: 0,
+          correctCount: 0,
+          ease: 2.5,
+          interval: 0,
+          repetitions: 0,
+          createdAt: new Date().toISOString(),
+          tags: [selectedNote.title],
+        }));
+        const deck = {
+          id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name: `${selectedNote.title} - Study`,
+          description: `Generated from: ${selectedNote.title}`,
+          cards: deckCards,
+          createdAt: new Date().toISOString(),
+          totalReviews: 0,
+          averageScore: 0,
+        };
+        await FlashcardService.saveDeck(deck);
+        setStudyDeckId(deck.id);
+        setStudyData(deckCards);
+      } else {
+        const quizRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*A\)\s*([\s\S]*?)\s*B\)\s*([\s\S]*?)\s*C\)\s*([\s\S]*?)\s*D\)\s*([\s\S]*?)\s*Correct\s*:\s*([A-D])/gi;
+        const questions = Array.from(response.matchAll(quizRegex))
+          .map((m) => ({
+            q: m[1].trim(),
+            options: [m[2], m[3], m[4], m[5]].map((o) => o.trim()),
+            correct: 'ABCD'.indexOf(m[6].toUpperCase()),
+          }))
+          .filter((question) => question.q && question.options.every(Boolean) && question.correct >= 0);
+        if (questions.length === 0) throw new Error('Could not parse quiz from response');
+        setStudyData(questions);
+      }
+    } catch (err: any) {
+      setStudyError(err.message || 'Failed to generate study content');
+    } finally {
+      setStudyLoading(false);
     }
   };
 
@@ -418,7 +578,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       </Modal>
 
       {/* Note Detail Modal */}
-      <Modal transparent visible={!!selectedNote} animationType="slide" onRequestClose={() => setSelectedNote(null)}>
+      <Modal transparent visible={!!selectedNote} animationType="slide" onRequestClose={() => { setSelectedNote(null); setStudyMode(null); }}>
         <View style={styles.modalOverlay}>
           <View style={styles.detailCard}>
             <View style={styles.modalHandle} />
@@ -429,11 +589,11 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
                     <View style={styles.detailFolderRow}>
                       <Text style={styles.noteFolderText}>{selectedNote.folder}</Text>
                       <View style={[styles.sourceDot, { backgroundColor: selectedNote.source === 'cloud' ? '#10b981' : '#6b7280' }]} />
-                      <Text style={styles.detailMeta}>{selectedNote.uploadType.toUpperCase()}</Text>
+                      <Text style={styles.detailMeta}>{selectedNote.uploadType?.toUpperCase() || 'TEXT'}</Text>
                     </View>
                     <Text style={styles.detailTitle}>{selectedNote.title}</Text>
                   </View>
-                  <TouchableOpacity onPress={() => setSelectedNote(null)} style={styles.detailCloseBtn}>
+                  <TouchableOpacity onPress={() => { setSelectedNote(null); setStudyMode(null); }} style={styles.detailCloseBtn}>
                     <Text style={styles.detailCloseText}>✕</Text>
                   </TouchableOpacity>
                 </View>
@@ -448,47 +608,259 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
                   </View>
                 )}
 
-                <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
-                  <Text style={styles.detailBody}>{selectedNote.body}</Text>
-                </ScrollView>
+                {!studyMode ? (
+                  <>
+                    <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
+                      <Text style={styles.detailBody}>{selectedNote.body ? selectedNote.body.slice(0, 500) + (selectedNote.body.length > 500 ? '...' : '') : 'No extracted text available. Open the file to view its contents.'}</Text>
+                    </ScrollView>
 
-                {selectedNote.fileId && (
-                  <TouchableOpacity
-                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)', marginBottom: 8 }}
-                    onPress={() => handleOpenFile(selectedNote)}
-                    disabled={openingFile}
-                    activeOpacity={0.7}
-                  >
-                    {openingFile ? (
-                      <ActivityIndicator size="small" color="#10b981" />
-                    ) : (
-                      <>
-                        <IconSymbol name="doc.fill" size={14} color="#10b981" />
-                        <Text style={{ color: '#10b981', fontSize: 13, fontWeight: '700' }}>Open Original File</Text>
-                      </>
+                    {quizHistory.filter(h => h.noteId === selectedNote.id).length > 0 && (
+                      <View style={{ marginBottom: 8 }}>
+                        <Text style={{ color: '#6b7280', fontSize: 10, fontWeight: '700', marginBottom: 4 }}>PAST QUIZ SCORES</Text>
+                        {quizHistory.filter(h => h.noteId === selectedNote.id).slice(0, 3).map((h, i) => (
+                          <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 }}>
+                            <Text style={{ color: '#9ca3af', fontSize: 11 }}>{new Date(h.date).toLocaleDateString()}</Text>
+                            <Text style={{ color: h.score / h.total >= 0.7 ? '#10b981' : '#f59e0b', fontSize: 11, fontWeight: '700' }}>{h.score}/{h.total} ({Math.round(h.score / h.total * 100)}%)</Text>
+                          </View>
+                        ))}
+                      </View>
                     )}
-                  </TouchableOpacity>
-                )}
 
-                <View style={styles.detailFooter}>
-                  <Text style={styles.noteMeta}>
-                    {selectedNote.label} • {new Date(selectedNote.uploadedAt).toLocaleDateString()}
-                  </Text>
-                  <TouchableOpacity
-                    style={styles.detailDeleteBtn}
-                    onPress={() => {
-                      handleDeleteNote(selectedNote.id);
-                      setSelectedNote(null);
-                    }}
-                  >
-                    <Text style={styles.detailDeleteText}>Delete</Text>
-                  </TouchableOpacity>
-                </View>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGenerateStudy('flashcards')}>
+                        <Text style={{ fontSize: 16 }}>🃏</Text>
+                        <Text style={styles.detailActionText}>Flashcards</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGenerateStudy('quiz')}>
+                        <Text style={{ fontSize: 16 }}>✍️</Text>
+                        <Text style={styles.detailActionText}>Quiz</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                      {selectedNote.fileId && (
+                        <TouchableOpacity
+                          style={[styles.detailActionBtn, { flex: 1 }]}
+                          onPress={() => handleOpenFile(selectedNote)}
+                          disabled={openingFile}
+                        >
+                          {openingFile ? <ActivityIndicator size="small" color="#10b981" /> : (
+                            <>
+                              <Text style={{ fontSize: 16 }}>📄</Text>
+                              <Text style={styles.detailActionText}>Open File</Text>
+                            </>
+                          )}
+                        </TouchableOpacity>
+                      )}
+                      {selectedNote.fileId && (
+                        <TouchableOpacity
+                          style={[styles.detailActionBtn, { flex: 1 }]}
+                          onPress={() => {
+                            setModalFileId(selectedNote.fileId || selectedNote.id);
+                            setModalPdfUrl(selectedNote.fileUrl || '');
+                            setModalPdfTitle(selectedNote.title);
+                            setSelectedNote(null);
+                            setViewerVisible(true);
+                          }}
+                        >
+                          <Text style={{ fontSize: 16 }}>👁️</Text>
+                          <Text style={styles.detailActionText}>View</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        style={[styles.detailActionBtn, { flex: 1 }]}
+                        onPress={() => {
+                          setModalFileId(selectedNote.fileId || selectedNote.id);
+                          setModalPdfUrl(selectedNote.fileUrl || '');
+                          setModalPdfTitle(selectedNote.title);
+                          setSelectedNote(null);
+                          setAiChatVisible(true);
+                        }}
+                      >
+                        <Text style={{ fontSize: 14 }}>✦</Text>
+                        <Text style={styles.detailActionText}>AI Chat</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(239,68,68,0.2)', backgroundColor: 'rgba(239,68,68,0.06)' }]}
+                        onPress={() => {
+                          handleDeleteNote(selectedNote.id);
+                          setSelectedNote(null);
+                        }}
+                      >
+                        <Text style={{ fontSize: 14 }}>🗑️</Text>
+                        <Text style={[styles.detailActionText, { color: '#ef4444' }]}>Delete</Text>
+                      </TouchableOpacity>
+
+                    </View>
+                  </>
+                ) : studyLoading ? (
+                  <View style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>
+                    <ActivityIndicator color="#10b981" size="large" />
+                    <Text style={{ color: '#6b7280', fontSize: 13 }}>Generating {studyMode}...</Text>
+                  </View>
+                ) : studyError ? (
+                  <View style={{ alignItems: 'center', paddingVertical: 16, gap: 8 }}>
+                    <Text style={{ color: '#ef4444', fontSize: 13 }}>{studyError}</Text>
+                    <TouchableOpacity onPress={() => setStudyMode(null)}>
+                      <Text style={{ color: '#10b981', fontSize: 13 }}>Go back</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : studyMode === 'flashcards' ? (
+                  <View>
+                    <ScrollView style={{ maxHeight: 200 }}>
+                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.front || '')} fontSize={14} color="#d1d5db" />
+                    </ScrollView>
+
+                    {studyData[studyCurrent]?.cardType === 'mcq' && studyData[studyCurrent]?.options && (
+                      <View style={{ marginTop: 12, gap: 8 }}>
+                        {studyData[studyCurrent].options.map((opt: string, i: number) => {
+                          const isCorrect = i === studyData[studyCurrent].correctIndex;
+                          const isSelected = i === mcqSelected;
+                          return (
+                            <TouchableOpacity
+                              key={i}
+                              style={[styles.quizOption, mcqLocked && isCorrect && { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' }, mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' }]}
+                              onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setStudyRevealed(true); } }}
+                            >
+                              <Text style={[{ color: '#d1d5db', fontSize: 13 }, mcqLocked && isCorrect && { color: '#10b981' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {opt}</Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    )}
+
+                    {studyData[studyCurrent]?.cardType === 'cloze' && studyData[studyCurrent]?.clozeText && (
+                      <View style={{ marginTop: 12 }}>
+                        <Text style={{ color: '#d1d5db', fontSize: 14, lineHeight: 22 }}>
+                          {studyRevealed
+                            ? studyData[studyCurrent].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '$1')
+                            : studyData[studyCurrent].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '_____')}
+                        </Text>
+                      </View>
+                    )}
+
+                    {studyData[studyCurrent]?.cardType === 'type' && !studyRevealed && (
+                      <View style={{ marginTop: 12, gap: 8 }}>
+                        <TextInput
+                          style={{ backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff' }}
+                          placeholder="Type your answer..."
+                          placeholderTextColor="#4a4a4a"
+                          value={typedAnswer}
+                          onChangeText={setTypedAnswer}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
+                        <TouchableOpacity
+                          style={[styles.detailActionBtn, !typedAnswer.trim() && { opacity: 0.5 }]}
+                          onPress={() => { if (typedAnswer.trim()) setStudyRevealed(true); }}
+                          disabled={!typedAnswer.trim()}
+                        >
+                          <Text style={styles.detailActionText}>Submit Answer</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+
+                    {studyRevealed && (!studyData[studyCurrent]?.cardType || ['basic', 'cloze', 'type'].includes(studyData[studyCurrent]?.cardType)) && (
+                      <View style={{ backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: 8, padding: 12, marginTop: 10 }}>
+                        <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Answer</Text>
+                        <MarkdownText text={renderLatex(studyData[studyCurrent]?.back || '')} fontSize={13} color="#c0c0c0" />
+                      </View>
+                    )}
+
+                    {studyRevealed ? (() => {
+                      const card = studyData[studyCurrent];
+                      const fmt = (r: number) => r < 1 ? '<1m' : r === 1 ? '~1d' : `~${r}d`;
+                      const s0 = card ? FlashcardService.sm2(card, 0) : null;
+                      const s1 = card ? FlashcardService.sm2(card, 1) : null;
+                      const s2 = card ? FlashcardService.sm2(card, 2) : null;
+                      const s3 = card ? FlashcardService.sm2(card, 3) : null;
+                      return (
+                        <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(239,68,68,0.3)', backgroundColor: 'rgba(239,68,68,0.12)' }]} onPress={() => handleGradeCard(0)}>
+                            <Text style={[styles.detailActionText, { color: '#ef4444' }]}>Again</Text>
+                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{s0 ? fmt(s0.interval) : ''}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(245,158,11,0.3)', backgroundColor: 'rgba(245,158,11,0.12)' }]} onPress={() => handleGradeCard(1)}>
+                            <Text style={[styles.detailActionText, { color: '#f59e0b' }]}>Hard</Text>
+                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{s1 ? fmt(s1.interval) : ''}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGradeCard(2)}>
+                            <Text style={styles.detailActionText}>Good</Text>
+                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{s2 ? fmt(s2.interval) : ''}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(59,130,246,0.3)', backgroundColor: 'rgba(59,130,246,0.12)' }]} onPress={() => handleGradeCard(3)}>
+                            <Text style={[styles.detailActionText, { color: '#3b82f6' }]}>Easy</Text>
+                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{s3 ? fmt(s3.interval) : ''}</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })() : (!studyData[studyCurrent]?.cardType || ['basic', 'cloze'].includes(studyData[studyCurrent]?.cardType)) && (
+                      <TouchableOpacity style={[styles.detailActionBtn, { marginTop: 12 }]} onPress={() => setStudyRevealed(true)}>
+                        <Text style={styles.detailActionText}>Reveal Answer</Text>
+                      </TouchableOpacity>
+                    )}
+                    <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}</Text>
+                  </View>
+                ) : (
+                  <View>
+                    <ScrollView style={{ maxHeight: 200 }}>
+                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.q || '')} fontSize={14} color="#d1d5db" />
+                    </ScrollView>
+                    {studyData[studyCurrent]?.options?.map((opt: string, i: number) => (
+                      <TouchableOpacity
+                        key={i}
+                        style={[styles.quizOption, quizAnswered && i === studyData[studyCurrent].correct && { backgroundColor: 'rgba(16,185,129,0.1)', borderColor: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { backgroundColor: 'rgba(239,68,68,0.1)', borderColor: '#ef4444' }]}
+                        onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); if (i === studyData[studyCurrent].correct) setQuizScore(s => s + 1); } }}
+                      >
+                        <Text style={[{ color: '#d1d5db', fontSize: 13, paddingVertical: 8 }, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {opt}</Text>
+                      </TouchableOpacity>
+                    ))}
+                    {quizAnswered && (
+                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+                        {studyCurrent < studyData.length - 1 ? (
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => { setStudyCurrent(p => p + 1); setQuizAnswered(false); setSelectedAnswer(-1); }}>
+                            <Text style={styles.detailActionText}>Next</Text>
+                          </TouchableOpacity>
+                        ) : (
+                          <View style={{ flex: 1, alignItems: 'center' }}>
+                            <Text style={{ color: '#10b981', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                              <TouchableOpacity onPress={() => { saveQuizScore(selectedNote.id, quizScore, studyData.length); setStudyMode(null); }}>
+                                <Text style={{ color: '#10b981', fontSize: 13 }}>Save & Close</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); }}>
+                                <Text style={{ color: '#6b7280', fontSize: 13 }}>Retry</Text>
+                              </TouchableOpacity>
+                            </View>
+                          </View>
+                        )}
+                      </View>
+                    )}
+                    <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}</Text>
+                  </View>
+                )}
               </>
             )}
           </View>
         </View>
       </Modal>
+
+      <VaultAIChatModal
+        visible={aiChatVisible}
+        onClose={() => setAiChatVisible(false)}
+        fileId={modalFileId}
+        pdfUrl={modalPdfUrl}
+        pdfTitle={modalPdfTitle}
+      />
+      <VaultAIChatModal
+        visible={viewerVisible}
+        onClose={() => setViewerVisible(false)}
+        fileId={modalFileId}
+        pdfUrl={modalPdfUrl}
+        pdfTitle={modalPdfTitle}
+        viewerOnly
+      />
     </View>
   );
 }
@@ -579,4 +951,7 @@ const styles = StyleSheet.create({
   detailFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#1a1a1a' },
   detailDeleteBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
   detailDeleteText: { color: '#ef4444', fontSize: 12, fontWeight: '700' },
+  detailActionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)' },
+  detailActionText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
+  quizOption: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: '#1e1e1e', backgroundColor: '#080808', marginTop: 6 },
 });

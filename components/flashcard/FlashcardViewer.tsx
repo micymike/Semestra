@@ -1,4 +1,4 @@
-import { Flashcard, FlashcardSession, FlashcardStep } from '@/types/flashcard.types';
+import { Flashcard, FlashcardSession, FlashcardStep, ReviewRating } from '@/types/flashcard.types';
 import { queryAI } from '@/lib/services/ai-service';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
@@ -12,6 +12,7 @@ import {
   Modal,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -70,6 +71,9 @@ export function FlashcardViewer({ session, onClose, onComplete }: FlashcardViewe
   const [explanation, setExplanation] = useState<string>('');
   const [isExplaining, setIsExplaining] = useState(false);
   const [explanationVisible, setExplanationVisible] = useState(false);
+  const [mcqSelected, setMcqSelected] = useState(-1);
+  const [mcqLocked, setMcqLocked] = useState(false);
+  const [typedAnswer, setTypedAnswer] = useState('');
   const insets = useSafeAreaInsets();
 
   // animations
@@ -142,14 +146,17 @@ Focus on making the explanation practical and relatable for someone learning thi
     }
   };
 
-  const handleNext = (gotIt: boolean) => {
-    if (gotIt) setCorrectCount(c => c + 1);
+  const handleGrade = (rating: ReviewRating) => {
+    if (rating >= 2) setCorrectCount(c => c + 1);
     const nextIndex = currentIndex + 1;
 
-    // Reset explanation when moving to next card
+    // Reset explanation and card-specific state when moving to next card
     setExplanation('');
     setExplanationVisible(false);
     setIsExplaining(false);
+    setMcqSelected(-1);
+    setMcqLocked(false);
+    setTypedAnswer('');
 
     // slide card out
     Animated.timing(cardSlide, { toValue: -400, duration: 240, useNativeDriver: true }).start(() => {
@@ -285,14 +292,14 @@ Focus on making the explanation practical and relatable for someone learning thi
             <View style={fcStyles.scoreRow}>
               <View style={[fcStyles.scoreCard, { borderColor: "rgba(16,185,129,0.3)" }]}>
                 <Text style={fcStyles.scoreNum}>{correctCount}</Text>
-                <Text style={fcStyles.scoreLabel}>Got it</Text>
+                <Text style={fcStyles.scoreLabel}>Good</Text>
               </View>
               <View style={fcStyles.scoreDivider} />
               <View style={fcStyles.scoreCard}>
                 <Text style={[fcStyles.scoreNum, { color: "#f87171" }]}>
                   {sessionCards.length - correctCount}
                 </Text>
-                <Text style={fcStyles.scoreLabel}>Review</Text>
+                <Text style={fcStyles.scoreLabel}>Again</Text>
               </View>
               <View style={fcStyles.scoreDivider} />
               <View style={[fcStyles.scoreCard, { borderColor: "rgba(251,191,36,0.3)" }]}>
@@ -379,19 +386,105 @@ Focus on making the explanation practical and relatable for someone learning thi
           {/* Question side */}
           <View style={fcStyles.cardQuestion}>
             <View style={fcStyles.cardBadge}>
-              <Text style={fcStyles.cardBadgeText}>QUESTION</Text>
+              <Text style={fcStyles.cardBadgeText}>
+                {current.cardType === 'mcq' ? 'MULTIPLE CHOICE'
+                  : current.cardType === 'cloze' ? 'FILL IN THE BLANK'
+                  : current.cardType === 'type' ? 'TYPE THE ANSWER'
+                  : 'QUESTION'}
+              </Text>
             </View>
-            <MarkdownText
-              text={renderLatex(current.question)}
-              fontSize={15}
-              color="#ffffff"
-              lineHeight={22}
-              style={fcStyles.cardQuestionText}
-            />
+
+            {/* Cloze card — show text with blanks or filled in */}
+            {current.cardType === 'cloze' && current.clozeText ? (
+              <Text style={{ fontSize: 15, color: '#ffffff', lineHeight: 22, fontWeight: '600' }}>
+                {revealed
+                  ? renderLatex(current.clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '**$1**'))
+                  : renderLatex(current.clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '_____'))}
+              </Text>
+            ) : (
+              <MarkdownText
+                text={renderLatex(current.question)}
+                fontSize={15}
+                color="#ffffff"
+                lineHeight={22}
+                style={fcStyles.cardQuestionText}
+              />
+            )}
           </View>
 
-          {/* Answer side (revealed) */}
-          {revealed && (
+          {/* MCQ options */}
+          {current.cardType === 'mcq' && current.options && (
+            <View style={{ marginTop: 14, gap: 8 }}>
+              {current.options.map((opt, i) => {
+                const isCorrect = i === current.correctIndex;
+                const isSelected = i === mcqSelected;
+                return (
+                  <TouchableOpacity
+                    key={i}
+                    style={[
+                      fcStyles.mcqOption,
+                      mcqLocked && isCorrect && { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' },
+                      mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' },
+                    ]}
+                    onPress={() => {
+                      if (!mcqLocked) {
+                        setMcqSelected(i);
+                        setMcqLocked(true);
+                        setRevealed(true);
+                        Animated.spring(revealAnim, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
+                      }
+                    }}
+                  >
+                    <Text style={[
+                      { color: '#d1d5db', fontSize: 13 },
+                      mcqLocked && isCorrect && { color: '#10b981' },
+                      mcqLocked && isSelected && !isCorrect && { color: '#ef4444' },
+                    ]}>
+                      {String.fromCharCode(65 + i)}) {opt}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          )}
+
+          {/* Type-the-answer input */}
+          {current.cardType === 'type' && !revealed && (
+            <View style={{ marginTop: 14, gap: 8 }}>
+              <TextInput
+                style={fcStyles.typeInput}
+                placeholder="Type your answer..."
+                placeholderTextColor="#4a4a4a"
+                value={typedAnswer}
+                onChangeText={setTypedAnswer}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              <TouchableOpacity
+                style={[fcStyles.revealBtn, !typedAnswer.trim() && { opacity: 0.5 }]}
+                onPress={() => {
+                  if (typedAnswer.trim()) {
+                    setRevealed(true);
+                    Animated.spring(revealAnim, { toValue: 1, useNativeDriver: true, friction: 8 }).start();
+                  }
+                }}
+                disabled={!typedAnswer.trim()}
+                activeOpacity={0.85}
+              >
+                <LinearGradient
+                  colors={["#10b981", "#059669"]}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 1 }}
+                  style={fcStyles.revealBtnGrad}
+                >
+                  <Text style={fcStyles.revealBtnText}>Submit Answer</Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          {/* Answer side (revealed) — for basic, cloze, and type cards */}
+          {revealed && current.cardType !== 'mcq' && (
             <Animated.View
               style={[
                 fcStyles.cardAnswer,
@@ -453,8 +546,8 @@ Focus on making the explanation practical and relatable for someone learning thi
           )}
         </Animated.View>
 
-        {/* Actions */}
-        {!revealed ? (
+        {/* Actions — SM-2 Graded Review (Anki-style) */}
+        {!revealed && (!current.cardType || current.cardType === 'basic' || current.cardType === 'cloze') ? (
           <TouchableOpacity style={fcStyles.revealBtn} onPress={handleReveal} activeOpacity={0.85}>
             <LinearGradient
               colors={["#10b981", "#059669"]}
@@ -466,34 +559,26 @@ Focus on making the explanation practical and relatable for someone learning thi
               <Text style={fcStyles.revealBtnText}>Reveal Answer</Text>
             </LinearGradient>
           </TouchableOpacity>
-        ) : (
-          <View style={fcStyles.judgementRow}>
-            <TouchableOpacity
-              style={fcStyles.missedBtn}
-              onPress={() => handleNext(false)}
-              activeOpacity={0.8}
-            >
-              <IconSymbol name="xmark" size={16} color="#f87171" />
-              <Text style={fcStyles.missedBtnText}>Review</Text>
+        ) : revealed ? (
+          <View style={fcStyles.gradeRow}>
+            <TouchableOpacity style={fcStyles.againBtn} onPress={() => handleGrade(0)} activeOpacity={0.8}>
+              <Text style={fcStyles.againBtnText}>Again</Text>
+              <Text style={fcStyles.gradeSubText}>&lt;1m</Text>
             </TouchableOpacity>
-
-            <TouchableOpacity
-              style={fcStyles.gotItBtn}
-              onPress={() => handleNext(true)}
-              activeOpacity={0.8}
-            >
-              <LinearGradient
-                colors={["#10b981", "#059669"]}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={fcStyles.gotItBtnGrad}
-              >
-                <IconSymbol name="checkmark" size={16} color="#000000" />
-                <Text style={fcStyles.gotItBtnText}>Got it!</Text>
-              </LinearGradient>
+            <TouchableOpacity style={fcStyles.hardBtn} onPress={() => handleGrade(1)} activeOpacity={0.8}>
+              <Text style={fcStyles.hardBtnText}>Hard</Text>
+              <Text style={fcStyles.gradeSubText}>~6m</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={fcStyles.goodBtn} onPress={() => handleGrade(2)} activeOpacity={0.8}>
+              <Text style={fcStyles.goodBtnText}>Good</Text>
+              <Text style={fcStyles.gradeSubText}>~1d</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={fcStyles.easyBtn} onPress={() => handleGrade(3)} activeOpacity={0.8}>
+              <Text style={fcStyles.easyBtnText}>Easy</Text>
+              <Text style={fcStyles.gradeSubText}>~4d</Text>
             </TouchableOpacity>
           </View>
-        )}
+        ) : null}
 
         {/* End Session button — always visible */}
         <TouchableOpacity
@@ -687,20 +772,46 @@ const fcStyles = StyleSheet.create({
   },
   revealBtnText: { fontSize: 15, fontWeight: "800", color: "#000" },
 
-  // Judgement
-  judgementRow: { flexDirection: "row", gap: 12 },
-  missedBtn: {
-    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 7, backgroundColor: "rgba(248,113,113,0.08)", borderWidth: 1,
-    borderColor: "rgba(248,113,113,0.2)", borderRadius: 14, paddingVertical: 15,
+  // MCQ option
+  mcqOption: {
+    paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10,
+    borderWidth: 1, borderColor: "#1c1c1c", backgroundColor: "#0c0c0c",
   },
-  missedBtnText: { fontSize: 14, fontWeight: "700", color: "#f87171" },
-  gotItBtn: { flex: 1, borderRadius: 14, overflow: "hidden" },
-  gotItBtnGrad: {
-    flexDirection: "row", alignItems: "center", justifyContent: "center",
-    gap: 7, paddingVertical: 15,
+
+  // Type answer input
+  typeInput: {
+    backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f',
+    borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12,
+    color: '#ffffff', fontSize: 14,
   },
-  gotItBtnText: { fontSize: 14, fontWeight: "800", color: "#000" },
+
+  // SM-2 Graded Review Buttons (Anki-style)
+  gradeRow: { flexDirection: "row", gap: 8 },
+  againBtn: {
+    flex: 1, alignItems: "center", gap: 2,
+    backgroundColor: "rgba(248,113,113,0.08)", borderWidth: 1,
+    borderColor: "rgba(248,113,113,0.2)", borderRadius: 14, paddingVertical: 14,
+  },
+  againBtnText: { fontSize: 13, fontWeight: "700", color: "#f87171" },
+  hardBtn: {
+    flex: 1, alignItems: "center", gap: 2,
+    backgroundColor: "rgba(251,191,36,0.08)", borderWidth: 1,
+    borderColor: "rgba(251,191,36,0.2)", borderRadius: 14, paddingVertical: 14,
+  },
+  hardBtnText: { fontSize: 13, fontWeight: "700", color: "#fbbf24" },
+  goodBtn: {
+    flex: 1, alignItems: "center", gap: 2,
+    backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.2)", borderRadius: 14, paddingVertical: 14,
+  },
+  goodBtnText: { fontSize: 13, fontWeight: "700", color: "#10b981" },
+  easyBtn: {
+    flex: 1, alignItems: "center", gap: 2,
+    backgroundColor: "rgba(59,130,246,0.08)", borderWidth: 1,
+    borderColor: "rgba(59,130,246,0.2)", borderRadius: 14, paddingVertical: 14,
+  },
+  easyBtnText: { fontSize: 13, fontWeight: "700", color: "#3b82f6" },
+  gradeSubText: { fontSize: 9, color: "#4b5563", fontWeight: "500" },
   endSessionBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 6, marginTop: 14, paddingVertical: 10,

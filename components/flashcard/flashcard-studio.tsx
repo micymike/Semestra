@@ -1,5 +1,5 @@
 import { FlashcardApi } from '@/api/flashcard-api';
-import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
+import { FlashcardService, FlashcardDeck, StudySession, ReviewRating } from '@/lib/flashcard-service';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
@@ -35,6 +35,9 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
   const [sessionCards, setSessionCards] = useState<any[]>([]);
   const [sessionCorrect, setSessionCorrect] = useState(0);
   const [sessionTotal, setSessionTotal] = useState(0);
+  const [mcqSelected, setMcqSelected] = useState(-1);
+  const [mcqLocked, setMcqLocked] = useState(false);
+  const [typedAnswer, setTypedAnswer] = useState('');
   const [createModal, setCreateModal] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [sessions, setSessions] = useState<StudySession[]>([]);
@@ -117,11 +120,18 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         front: c.front,
         back: c.back,
+        cardType: (c.cardType === 'cloze' || c.cardType === 'mcq' || c.cardType === 'type') ? c.cardType : 'basic',
+        options: c.options || undefined,
+        correctIndex: c.correctIndex ?? undefined,
+        clozeText: c.clozeText || undefined,
         difficulty: (c.difficulty === 'easy' || c.difficulty === 'medium' || c.difficulty === 'hard')
           ? c.difficulty as 'easy' | 'medium' | 'hard'
           : 'medium',
         reviewCount: 0,
         correctCount: 0,
+        ease: 2.5,
+        interval: 0,
+        repetitions: 0,
         createdAt: new Date().toISOString(),
         tags: [tag],
       }));
@@ -171,24 +181,28 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     setStudyMode(true);
   };
 
-  const handleAnswer = async (correct: boolean) => {
+  const handleAnswer = async (rating: ReviewRating) => {
     if (!selectedDeck) return;
     const card = sessionCards[currentCard];
-    await FlashcardService.reviewCard(selectedDeck.id, card.id, correct);
-    if (correct) setSessionCorrect((p) => p + 1);
+    await FlashcardService.reviewCard(selectedDeck.id, card.id, rating);
+    if (rating >= 2) setSessionCorrect((p) => p + 1);
 
     if (currentCard < sessionCards.length - 1) {
       setCurrentCard((p) => p + 1);
       setRevealed(false);
+      setMcqSelected(-1);
+      setMcqLocked(false);
+      setTypedAnswer('');
     } else {
+      const finalCorrect = sessionCorrect + (rating >= 2 ? 1 : 0);
       const session: StudySession = {
         id: `session-${Date.now()}`,
         deckId: selectedDeck.id,
         startTime: new Date(Date.now() - 60000).toISOString(),
         endTime: new Date().toISOString(),
         cardsStudied: sessionCards.length,
-        correctAnswers: sessionCorrect + (correct ? 1 : 0),
-        score: ((sessionCorrect + (correct ? 1 : 0)) / sessionCards.length) * 100,
+        correctAnswers: finalCorrect,
+        score: (finalCorrect / sessionCards.length) * 100,
       };
       await FlashcardService.saveStudySession(session);
       await loadData();
@@ -293,7 +307,81 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                     lineHeight={22}
                     style={styles.cardQuestion}
                   />
-                  {revealed && (
+
+                  {/* MCQ Card */}
+                  {sessionCards[currentCard]?.cardType === 'mcq' && sessionCards[currentCard]?.options && (
+                    <View style={{ marginTop: 12, gap: 8 }}>
+                      {sessionCards[currentCard].options.map((opt: string, i: number) => {
+                        const isCorrect = i === sessionCards[currentCard].correctIndex;
+                        const isSelected = i === mcqSelected;
+                        return (
+                          <TouchableOpacity
+                            key={i}
+                            style={[
+                              styles.mcqOption,
+                              mcqLocked && isCorrect && { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' },
+                              mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' },
+                            ]}
+                            onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setRevealed(true); } }}
+                          >
+                            <Text style={[{ color: '#d1d5db', fontSize: 13 }, mcqLocked && isCorrect && { color: '#10b981' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>
+                              {String.fromCharCode(65 + i)}) {opt}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+
+                  {/* Cloze Card */}
+                  {sessionCards[currentCard]?.cardType === 'cloze' && sessionCards[currentCard]?.clozeText && (
+                    <View style={{ marginTop: 12 }}>
+                      <Text style={{ color: '#d1d5db', fontSize: 14, lineHeight: 22 }}>
+                        {revealed
+                          ? renderLatex(sessionCards[currentCard].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '**$1**'))
+                          : renderLatex(sessionCards[currentCard].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '_____'))}
+                      </Text>
+                    </View>
+                  )}
+
+                  {/* Type-the-Answer Card */}
+                  {sessionCards[currentCard]?.cardType === 'type' && !revealed && (
+                    <View style={{ marginTop: 12, gap: 8 }}>
+                      <TextInput
+                        style={styles.typeInput}
+                        placeholder="Type your answer..."
+                        placeholderTextColor="#4a4a4a"
+                        value={typedAnswer}
+                        onChangeText={setTypedAnswer}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                      />
+                      <TouchableOpacity
+                        style={[styles.revealBtn, !typedAnswer.trim() && { opacity: 0.5 }]}
+                        onPress={() => { if (typedAnswer.trim()) setRevealed(true); }}
+                        disabled={!typedAnswer.trim()}
+                      >
+                        <Text style={styles.revealBtnText}>Submit Answer</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+
+                  {/* Basic card — reveal answer */}
+                  {(!sessionCards[currentCard]?.cardType || sessionCards[currentCard]?.cardType === 'basic') && revealed && (
+                    <View style={styles.cardAnswer}>
+                      <Text style={styles.cardAnswerLabel}>Answer:</Text>
+                      <MarkdownText
+                        text={renderLatex(sessionCards[currentCard]?.back || '')}
+                        fontSize={14}
+                        color="#d1fae5"
+                        lineHeight={20}
+                        style={styles.cardAnswerText}
+                      />
+                    </View>
+                  )}
+
+                  {/* Show answer for cloze/type/mcq after reveal */}
+                  {sessionCards[currentCard]?.cardType !== 'basic' && sessionCards[currentCard]?.cardType !== 'mcq' && revealed && (
                     <View style={styles.cardAnswer}>
                       <Text style={styles.cardAnswerLabel}>Answer:</Text>
                       <MarkdownText
@@ -306,20 +394,36 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                     </View>
                   )}
                 </View>
-                {!revealed ? (
+
+                {/* Graded Review Buttons (Anki-style) */}
+                {revealed ? (
+                  <View style={styles.gradeRow}>
+                    <TouchableOpacity style={styles.againBtn} onPress={() => handleAnswer(0)}>
+                      <Text style={styles.againBtnText}>Again</Text>
+                      <Text style={styles.gradeSubText}>&lt;1m</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.hardBtn} onPress={() => handleAnswer(1)}>
+                      <Text style={styles.hardBtnText}>Hard</Text>
+                      <Text style={styles.gradeSubText}>~6m</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.goodBtn} onPress={() => handleAnswer(2)}>
+                      <Text style={styles.goodBtnText}>Good</Text>
+                      <Text style={styles.gradeSubText}>~1d</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.easyBtn} onPress={() => handleAnswer(3)}>
+                      <Text style={styles.easyBtnText}>Easy</Text>
+                      <Text style={styles.gradeSubText}>~4d</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (!sessionCards[currentCard]?.cardType || sessionCards[currentCard]?.cardType === 'basic') ? (
                   <TouchableOpacity style={styles.revealBtn} onPress={() => setRevealed(true)}>
                     <Text style={styles.revealBtnText}>Reveal Answer</Text>
                   </TouchableOpacity>
-                ) : (
-                  <View style={styles.answerRow}>
-                    <TouchableOpacity style={styles.wrongBtn} onPress={() => handleAnswer(false)}>
-                      <Text style={styles.wrongBtnText}>✕ Still Learning</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.correctBtn} onPress={() => handleAnswer(true)}>
-                      <Text style={styles.correctBtnText}>✓ Got It</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
+                ) : sessionCards[currentCard]?.cardType === 'cloze' && !revealed ? (
+                  <TouchableOpacity style={styles.revealBtn} onPress={() => setRevealed(true)}>
+                    <Text style={styles.revealBtnText}>Reveal Answer</Text>
+                  </TouchableOpacity>
+                ) : null}
                 <TouchableOpacity style={styles.quitBtn} onPress={() => setStudyMode(false)}>
                   <Text style={styles.quitBtnText}>End Session</Text>
                 </TouchableOpacity>
@@ -492,6 +596,18 @@ const styles = StyleSheet.create({
   wrongBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '700' },
   correctBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', alignItems: 'center' },
   correctBtnText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
+  gradeRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
+  againBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', alignItems: 'center' },
+  againBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '800' },
+  hardBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(245,158,11,0.12)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)', alignItems: 'center' },
+  hardBtnText: { color: '#f59e0b', fontSize: 12, fontWeight: '800' },
+  goodBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', alignItems: 'center' },
+  goodBtnText: { color: '#10b981', fontSize: 12, fontWeight: '800' },
+  easyBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(59,130,246,0.12)', borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)', alignItems: 'center' },
+  easyBtnText: { color: '#3b82f6', fontSize: 12, fontWeight: '800' },
+  gradeSubText: { color: '#4a4a4a', fontSize: 9, marginTop: 2 },
+  mcqOption: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#1e1e1e', backgroundColor: '#080808' },
+  typeInput: { backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff' },
   quitBtn: { paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
   quitBtnText: { color: '#6b7280', fontSize: 12, fontWeight: '600' },
   emptyStudy: { alignItems: 'center', paddingVertical: 32, gap: 8 },

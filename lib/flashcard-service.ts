@@ -1,15 +1,25 @@
 import { storage } from './storage';
 import { FlashcardApi } from '@/api/flashcard-api';
 
+export type CardType = 'basic' | 'cloze' | 'mcq' | 'type';
+export type ReviewRating = 0 | 1 | 2 | 3; // Again, Hard, Good, Easy
+
 export interface Flashcard {
   id: string;
   front: string;
   back: string;
+  cardType: CardType;
+  options?: string[]; // for MCQ
+  correctIndex?: number; // for MCQ
+  clozeText?: string; // for cloze — text with {{c1::answer}} markers
   difficulty: 'easy' | 'medium' | 'hard';
   lastReviewed?: string;
   nextReview?: string;
   reviewCount: number;
   correctCount: number;
+  ease: number; // SM-2 ease factor (starts at 2.5, min 1.3)
+  interval: number; // SM-2 interval in days
+  repetitions: number; // SM-2 consecutive correct count
   createdAt: string;
   tags: string[];
   noteId?: string;
@@ -41,13 +51,46 @@ const LOCAL_SESSIONS_KEY = '@semestra_study_sessions';
 const LOCAL_DAILY_TRACKING_KEY = '@semestra_flashcard_daily';
 
 export const FlashcardService = {
-  // Spaced repetition intervals (in days)
-  getNextReviewInterval(reviewCount: number, wasCorrect: boolean): number {
-    if (!wasCorrect) return 1; // Review again tomorrow if incorrect
-    
-    const intervals = [1, 3, 7, 14, 30, 90, 180];
-    const index = Math.min(reviewCount, intervals.length - 1);
-    return intervals[index];
+  /**
+   * SM-2 Spaced Repetition Algorithm
+   * rating: 0=Again, 1=Hard, 2=Good, 3=Easy
+   * Returns { interval (days), ease, repetitions, nextReview (ISO date) }
+   */
+  sm2(card: Pick<Flashcard, 'ease' | 'interval' | 'repetitions'>, rating: ReviewRating): {
+    interval: number;
+    ease: number;
+    repetitions: number;
+    nextReview: string;
+  } {
+    let { ease, interval, repetitions } = card;
+    ease = ease || 2.5;
+    interval = interval || 0;
+    repetitions = repetitions || 0;
+
+    if (rating === 0) {
+      repetitions = 0;
+      interval = 1;
+    } else {
+      if (rating === 1) {
+        ease = Math.max(1.3, ease - 0.15);
+        interval = Math.max(1, Math.round(interval * 1.2));
+      } else if (rating === 2) {
+        if (repetitions === 0) interval = 1;
+        else if (repetitions === 1) interval = 6;
+        else interval = Math.round(interval * ease);
+        ease = Math.max(1.3, ease);
+      } else {
+        if (repetitions === 0) interval = 4;
+        else if (repetitions === 1) interval = 10;
+        else interval = Math.round(interval * ease * 1.3);
+        ease = Math.max(1.3, ease + 0.15);
+      }
+      repetitions += 1;
+    }
+
+    const next = new Date();
+    next.setDate(next.getDate() + interval);
+    return { interval, ease: Math.round(ease * 100) / 100, repetitions, nextReview: next.toISOString() };
   },
 
   async getDecks(): Promise<FlashcardDeck[]> {
@@ -164,11 +207,18 @@ Rules:
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         front: c.front || "Question",
         back: c.back || "Answer",
-        difficulty: (c.difficulty === "easy" || c.difficulty === "medium" || c.difficulty === "hard") 
-          ? c.difficulty as "easy" | "medium" | "hard" 
+        cardType: (c.cardType === 'cloze' || c.cardType === 'mcq' || c.cardType === 'type') ? c.cardType : 'basic',
+        options: c.options || undefined,
+        correctIndex: c.correctIndex ?? undefined,
+        clozeText: c.clozeText || undefined,
+        difficulty: (c.difficulty === "easy" || c.difficulty === "medium" || c.difficulty === "hard")
+          ? c.difficulty as "easy" | "medium" | "hard"
           : "medium",
         reviewCount: 0,
         correctCount: 0,
+        ease: 2.5,
+        interval: 0,
+        repetitions: 0,
         createdAt: new Date().toISOString(),
         tags: [tag],
       }));
@@ -194,9 +244,13 @@ Rules:
               id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
               front,
               back,
+              cardType: 'basic',
               difficulty: 'medium',
               reviewCount: 0,
               correctCount: 0,
+              ease: 2.5,
+              interval: 0,
+              repetitions: 0,
               createdAt: new Date().toISOString(),
               tags: [title.toLowerCase().replace(/\s+/g, '-')],
             });
@@ -218,9 +272,14 @@ Rules:
               id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
               front: question,
               back: keyWord,
+              cardType: 'cloze',
+              clozeText: question.replace('____', `{{c1::${keyWord}}}`),
               difficulty: 'medium',
               reviewCount: 0,
               correctCount: 0,
+              ease: 2.5,
+              interval: 0,
+              repetitions: 0,
               createdAt: new Date().toISOString(),
               tags: [title.toLowerCase().replace(/\s+/g, '-')],
             });
@@ -262,7 +321,7 @@ Rules:
     });
   },
 
-  async reviewCard(deckId: string, cardId: string, wasCorrect: boolean): Promise<void> {
+  async reviewCard(deckId: string, cardId: string, rating: ReviewRating): Promise<void> {
     const decks = await this.getDecks();
     const deck = decks.find(d => d.id === deckId);
     if (!deck) return;
@@ -273,18 +332,17 @@ Rules:
     const now = new Date();
     card.lastReviewed = now.toISOString();
     card.reviewCount++;
-    if (wasCorrect) card.correctCount++;
+    if (rating >= 2) card.correctCount++; // Good and Easy count as correct
 
-    // Calculate next review date
-    const interval = this.getNextReviewInterval(card.reviewCount, wasCorrect);
-    const nextReview = new Date(now);
-    nextReview.setDate(nextReview.getDate() + interval);
-    card.nextReview = nextReview.toISOString();
+    const result = this.sm2(card, rating);
+    card.interval = result.interval;
+    card.ease = result.ease;
+    card.repetitions = result.repetitions;
+    card.nextReview = result.nextReview;
 
-    // Update deck stats
     deck.totalReviews++;
     deck.lastStudied = now.toISOString();
-    deck.averageScore = deck.cards.reduce((sum, c) => 
+    deck.averageScore = deck.cards.reduce((sum, c) =>
       sum + (c.reviewCount > 0 ? c.correctCount / c.reviewCount : 0), 0
     ) / deck.cards.length;
 

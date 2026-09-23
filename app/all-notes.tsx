@@ -19,6 +19,8 @@ import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { FlashcardService, ReviewRating } from '@/lib/flashcard-service';
+import { Alert } from '@/lib/alert';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CARD_GAP = 10;
@@ -55,6 +57,10 @@ export default function AllNotesScreen() {
   const [quizScore, setQuizScore] = useState(0);
   const [quizAnswered, setQuizAnswered] = useState(false);
   const [selectedAnswer, setSelectedAnswer] = useState(-1);
+  const [mcqSelected, setMcqSelected] = useState(-1);
+  const [mcqLocked, setMcqLocked] = useState(false);
+  const [typedAnswer, setTypedAnswer] = useState('');
+  const [studyDeckId, setStudyDeckId] = useState<string | null>(null);
   const [aiChatVisible, setAiChatVisible] = useState(false);
   const [aiChatFileId, setAiChatFileId] = useState('');
   const [aiChatPdfUrl, setAiChatPdfUrl] = useState('');
@@ -180,6 +186,51 @@ export default function AllNotesScreen() {
     await AsyncStorage.setItem('@guest_liked_notes', JSON.stringify([...next]));
   };
 
+  const [quizHistory, setQuizHistory] = useState<{ noteId: string; score: number; total: number; date: string }[]>([]);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem('@semestra_quiz_scores');
+        if (raw) setQuizHistory(JSON.parse(raw));
+      } catch {}
+    })();
+  }, []);
+
+  const saveQuizScore = async (noteId: string, score: number, total: number) => {
+    const entry = { noteId, score, total, date: new Date().toISOString() };
+    const updated = [entry, ...quizHistory].slice(0, 50);
+    setQuizHistory(updated);
+    try { await AsyncStorage.setItem('@semestra_quiz_scores', JSON.stringify(updated)); } catch {}
+  };
+
+  const handleGradeCard = async (rating: ReviewRating) => {
+    if (rating >= 2) setQuizScore(s => s + 1);
+
+    // Use SM-2 algorithm via FlashcardService (same as Study Hub)
+    const card = studyData[studyCurrent];
+    if (studyDeckId && card?.id) {
+      try {
+        await FlashcardService.reviewCard(studyDeckId, card.id, rating);
+      } catch (e) {
+        console.warn('[AllNotes] SM-2 review failed:', e);
+      }
+    }
+
+    if (studyCurrent < studyData.length - 1) {
+      setStudyCurrent(p => p + 1);
+      setStudyRevealed(false);
+      setMcqSelected(-1);
+      setMcqLocked(false);
+      setTypedAnswer('');
+    } else {
+      const finalCorrect = quizScore + (rating >= 2 ? 1 : 0);
+      Alert.alert('Session Complete!', `Score: ${Math.round((finalCorrect / studyData.length) * 100)}%\n${finalCorrect}/${studyData.length} correct`);
+      setStudyMode(null);
+      setStudyDeckId(null);
+    }
+  };
+
   const handleGenerateStudy = async (mode: 'flashcards' | 'quiz') => {
     if (!selectedNote) return;
     setStudyMode(mode);
@@ -190,9 +241,22 @@ export default function AllNotesScreen() {
     setStudyRevealed(false);
     setQuizScore(0);
     setQuizAnswered(false);
+    setMcqSelected(-1);
+    setMcqLocked(false);
+    setTypedAnswer('');
     try {
       const prompt = mode === 'flashcards'
-        ? `Generate 5 flashcards from this note. Format each flashcard as:\nQ: [question]\nA: [answer]\n\nSeparate each flashcard with a blank line. Keep questions clear and answers concise.`
+        ? `Generate 5 flashcards from this note using VARIED card types. Output ONLY a JSON array.
+
+Schema:
+[
+  {"cardType":"basic","front":"Question?","back":"Answer."},
+  {"cardType":"cloze","front":"Fill in the blank","clozeText":"The {{c1::answer}} is important.","back":"answer"},
+  {"cardType":"mcq","front":"Which is correct?","options":["A","B","C","D"],"correctIndex":2},
+  {"cardType":"type","front":"What is X?","back":"concise answer"}
+]
+
+Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         : `Generate 5 multiple-choice quiz questions from this note. Format each as:\nQ: [question]\nA) [option]\nB) [option]\nC) [option]\nD) [option]\nCorrect: [letter A/B/C/D]\n\nSeparate each question with a blank line.`;
       const ctx = { title: selectedNote.title, content: selectedNote.description || 'No content available.', type: 'document' as 'document' };
       const memCtx = await getMemoryContext();
@@ -201,12 +265,50 @@ export default function AllNotesScreen() {
         memory: memCtx.memory,
       });
       if (mode === 'flashcards') {
-        const qaRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*(?:A|Answer)\s*\d*\s*:\s*([\s\S]*?)(?=\s*(?:-{2,}\s*)?(?:Q|Question)\s*\d*\s*:|$)/gi;
-        const cards = Array.from(response.matchAll(qaRegex))
-          .map((m) => ({ q: m[1].trim(), a: m[2].trim() }))
-          .filter((c) => c.q && c.a);
+        let cards: any[] = [];
+        try {
+          const jsonMatch = response.match(/\[[\s\S]*\]/);
+          if (jsonMatch) cards = JSON.parse(jsonMatch[0]);
+        } catch {}
+        if (cards.length === 0) {
+          const qaRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*(?:A|Answer)\s*\d*\s*:\s*([\s\S]*?)(?=\s*(?:-{2,}\s*)?(?:Q|Question)\s*\d*\s*:|$)/gi;
+          cards = Array.from(response.matchAll(qaRegex))
+            .map((m) => ({ cardType: 'basic', front: m[1].trim(), back: m[2].trim() }))
+            .filter((c) => c.front && c.back);
+        }
         if (cards.length === 0) throw new Error('Could not parse flashcards from response');
-        setStudyData(cards);
+
+        // Create a deck with SM-2 fields (same as Study Hub)
+        const deckCards = cards.map((c: any) => ({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          front: c.front || 'Question',
+          back: c.back || 'Answer',
+          cardType: c.cardType || 'basic',
+          options: c.options || undefined,
+          correctIndex: c.correctIndex ?? undefined,
+          clozeText: c.clozeText || undefined,
+          difficulty: 'medium' as const,
+          reviewCount: 0,
+          correctCount: 0,
+          ease: 2.5,
+          interval: 0,
+          repetitions: 0,
+          createdAt: new Date().toISOString(),
+          tags: [selectedNote.title],
+        }));
+
+        const deck = {
+          id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          name: `${selectedNote.title} - Study`,
+          description: `Generated from: ${selectedNote.title}`,
+          cards: deckCards,
+          createdAt: new Date().toISOString(),
+          totalReviews: 0,
+          averageScore: 0,
+        };
+        await FlashcardService.saveDeck(deck);
+        setStudyDeckId(deck.id);
+        setStudyData(deckCards);
       } else {
         const quizRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*A\)\s*([\s\S]*?)\s*B\)\s*([\s\S]*?)\s*C\)\s*([\s\S]*?)\s*D\)\s*([\s\S]*?)\s*Correct\s*:\s*([A-D])/gi;
         const questions = Array.from(response.matchAll(quizRegex))
@@ -358,6 +460,17 @@ export default function AllNotesScreen() {
                     ) : (
                       <Text style={styles.detailDesc}>No description available for this note.</Text>
                     )}
+                    {quizHistory.filter(h => h.noteId === selectedNote.id).length > 0 && (
+                      <View style={{ marginBottom: 8 }}>
+                        <Text style={{ color: '#6b7280', fontSize: 10, fontWeight: '700', marginBottom: 4 }}>PAST SCORES</Text>
+                        {quizHistory.filter(h => h.noteId === selectedNote.id).slice(0, 3).map((h, i) => (
+                          <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 }}>
+                            <Text style={{ color: '#9ca3af', fontSize: 11 }}>{new Date(h.date).toLocaleDateString()}</Text>
+                            <Text style={{ color: h.score / h.total >= 0.7 ? '#10b981' : '#f59e0b', fontSize: 11, fontWeight: '700' }}>{h.score}/{h.total} ({Math.round(h.score / h.total * 100)}%)</Text>
+                          </View>
+                        ))}
+                      </View>
+                    )}
                     <View style={styles.detailActions}>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleGenerateStudy('flashcards')}>
                         <Text style={{ fontSize: 16 }}>🃏</Text>
@@ -406,29 +519,100 @@ export default function AllNotesScreen() {
                 ) : studyMode === 'flashcards' ? (
                   <View>
                     <ScrollView style={{ maxHeight: 200 }}>
-                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.q || '')} fontSize={14} color="#d1d5db" />
+                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.front || '')} fontSize={14} color="#d1d5db" />
                     </ScrollView>
-                    {studyRevealed ? (
-                      <View>
-                        <View style={{ backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: 8, padding: 12, marginTop: 10 }}>
-                          <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Answer</Text>
-                          <MarkdownText text={renderLatex(studyData[studyCurrent]?.a || '')} fontSize={13} color="#c0c0c0" />
-                        </View>
-                        <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
-                          {studyCurrent < studyData.length - 1 ? (
-                            <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => { setStudyCurrent(p => p + 1); setStudyRevealed(false); }}>
-                              <Text style={styles.detailActionText}>Next</Text>
+
+                    {/* MCQ Card */}
+                    {studyData[studyCurrent]?.cardType === 'mcq' && studyData[studyCurrent]?.options && (
+                      <View style={{ marginTop: 12, gap: 8 }}>
+                        {studyData[studyCurrent].options.map((opt: string, i: number) => {
+                          const isCorrect = i === studyData[studyCurrent].correctIndex;
+                          const isSelected = i === mcqSelected;
+                          return (
+                            <TouchableOpacity
+                              key={i}
+                              style={[styles.quizOption, mcqLocked && isCorrect && { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' }, mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' }]}
+                              onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setStudyRevealed(true); } }}
+                            >
+                              <Text style={[styles.quizOptionText, mcqLocked && isCorrect && { color: '#10b981' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {opt}</Text>
                             </TouchableOpacity>
-                          ) : (
-                            <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setStudyMode(null)}>
-                              <Text style={styles.detailActionText}>Done</Text>
-                            </TouchableOpacity>
-                          )}
-                        </View>
+                          );
+                        })}
                       </View>
-                    ) : (
+                    )}
+
+                    {/* Cloze Card */}
+                    {studyData[studyCurrent]?.cardType === 'cloze' && studyData[studyCurrent]?.clozeText && (
+                      <View style={{ marginTop: 12 }}>
+                        <Text style={{ color: '#d1d5db', fontSize: 14, lineHeight: 22 }}>
+                          {studyRevealed
+                            ? studyData[studyCurrent].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '$1')
+                            : studyData[studyCurrent].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '_____')}
+                        </Text>
+                      </View>
+                    )}
+
+                    {/* Type-the-Answer Card */}
+                    {studyData[studyCurrent]?.cardType === 'type' && !studyRevealed && (
+                      <View style={{ marginTop: 12, gap: 8 }}>
+                        <TextInput
+                          style={{ backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff' }}
+                          placeholder="Type your answer..."
+                          placeholderTextColor="#4a4a4a"
+                          value={typedAnswer}
+                          onChangeText={setTypedAnswer}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                        />
+                        <TouchableOpacity
+                          style={[styles.detailActionBtn, !typedAnswer.trim() && { opacity: 0.5 }]}
+                          onPress={() => { if (typedAnswer.trim()) setStudyRevealed(true); }}
+                          disabled={!typedAnswer.trim()}
+                        >
+                          <Text style={styles.detailActionText}>Submit Answer</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+
+                    {/* Reveal answer for basic/cloze cards */}
+                    {studyRevealed && (!studyData[studyCurrent]?.cardType || studyData[studyCurrent]?.cardType === 'basic' || studyData[studyCurrent]?.cardType === 'cloze' || studyData[studyCurrent]?.cardType === 'type') && (
+                      <View style={{ backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: 8, padding: 12, marginTop: 10 }}>
+                        <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Answer</Text>
+                        <MarkdownText text={renderLatex(studyData[studyCurrent]?.back || '')} fontSize={13} color="#c0c0c0" />
+                      </View>
+                    )}
+
+                    {/* Graded Review Buttons (SM-2 intervals) */}
+                    {studyRevealed ? (() => {
+                      const card = studyData[studyCurrent];
+                      const sm2 = card ? FlashcardService.sm2(card, 0) : null;
+                      const sm2Hard = card ? FlashcardService.sm2(card, 1) : null;
+                      const sm2Good = card ? FlashcardService.sm2(card, 2) : null;
+                      const sm2Easy = card ? FlashcardService.sm2(card, 3) : null;
+                      const fmt = (r: any) => r ? (r.interval < 1 ? '<1m' : r.interval === 1 ? '~1d' : `~${r.interval}d`) : '';
+                      return (
+                        <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(239,68,68,0.3)', backgroundColor: 'rgba(239,68,68,0.12)' }]} onPress={() => handleGradeCard(0)}>
+                            <Text style={[styles.detailActionText, { color: '#ef4444' }]}>Again</Text>
+                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{fmt(sm2)}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(245,158,11,0.3)', backgroundColor: 'rgba(245,158,11,0.12)' }]} onPress={() => handleGradeCard(1)}>
+                            <Text style={[styles.detailActionText, { color: '#f59e0b' }]}>Hard</Text>
+                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{fmt(sm2Hard)}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGradeCard(2)}>
+                            <Text style={styles.detailActionText}>Good</Text>
+                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{fmt(sm2Good)}</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(59,130,246,0.3)', backgroundColor: 'rgba(59,130,246,0.12)' }]} onPress={() => handleGradeCard(3)}>
+                            <Text style={[styles.detailActionText, { color: '#3b82f6' }]}>Easy</Text>
+                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{fmt(sm2Easy)}</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })() : (!studyData[studyCurrent]?.cardType || studyData[studyCurrent]?.cardType === 'basic' || studyData[studyCurrent]?.cardType === 'cloze') && (
                       <TouchableOpacity style={[styles.detailActionBtn, { marginTop: 12 }]} onPress={() => setStudyRevealed(true)}>
-                        <Text style={styles.detailActionText}>Reveal</Text>
+                        <Text style={styles.detailActionText}>Reveal Answer</Text>
                       </TouchableOpacity>
                     )}
                     <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}</Text>
@@ -456,9 +640,14 @@ export default function AllNotesScreen() {
                         ) : (
                           <View style={{ flex: 1, alignItems: 'center' }}>
                             <Text style={{ color: '#10b981', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
-                            <TouchableOpacity onPress={() => setStudyMode(null)} style={{ marginTop: 8 }}>
-                              <Text style={{ color: '#10b981', fontSize: 13 }}>Done</Text>
-                            </TouchableOpacity>
+                            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+                              <TouchableOpacity onPress={() => { saveQuizScore(selectedNote.id, quizScore, studyData.length); setStudyMode(null); }}>
+                                <Text style={{ color: '#10b981', fontSize: 13 }}>Save & Close</Text>
+                              </TouchableOpacity>
+                              <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); }}>
+                                <Text style={{ color: '#6b7280', fontSize: 13 }}>Retry</Text>
+                              </TouchableOpacity>
+                            </View>
                           </View>
                         )}
                       </View>

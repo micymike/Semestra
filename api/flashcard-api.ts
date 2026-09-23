@@ -1,4 +1,5 @@
 import { BACKEND_URL } from '@/lib/api-config';
+import { Platform } from 'react-native';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { supabase } from '@/lib/supabase-client';
 
@@ -54,7 +55,7 @@ export const FlashcardApi = {
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.message || 'File generation failed');
-    return result.flashcards as { front: string; back: string; difficulty: string }[];
+    return result.flashcards as any[];
   },
 
   async generateFromCloud(text: string, numQuestions: number = 10, title?: string) {
@@ -66,7 +67,7 @@ export const FlashcardApi = {
     });
     const result = await response.json();
     if (!result.success) throw new Error(result.message || 'Generation failed');
-    return result.flashcards as { front: string; back: string; difficulty: string }[];
+    return result.flashcards as any[];
   },
 
   async save(front: string, back: string, options?: {
