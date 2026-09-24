@@ -365,6 +365,39 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     })();
   }, []);
 
+  // ── Web: intercept pasted images from clipboard ───────────────────────────
+  useEffect(() => {
+    if (!isWeb) return;
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (!file) continue;
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            if (typeof reader.result === 'string') {
+              setPendingImage({
+                uri: reader.result,
+                name: `pasted_image_${Date.now()}.png`,
+                size: file.size,
+                mimeType: item.type,
+              });
+              setTimeout(() => inputRef.current?.focus(), 200);
+            }
+          };
+          reader.readAsDataURL(file);
+          e.preventDefault();
+          break;
+        }
+      }
+    };
+    document.addEventListener('paste', handlePaste);
+    return () => document.removeEventListener('paste', handlePaste);
+  }, []);
+
   // ── @ Mentions ────────────────────────────────────────────────────────────
   const updateSuggestions = (text: string) => {
     const atIndex = text.lastIndexOf("@");
@@ -841,7 +874,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           studentName: user?.user_metadata?.full_name,
         });
 
-        const guidedMessages = [
+        const guidedMessages: { role: string; content: any }[] = [
           { role: 'system', content: guidedSystemPrompt },
           ...updatedSession.messages.slice(-8).map((m) => ({
             role: m.role === 'tutor' ? 'assistant' : 'user',
@@ -849,13 +882,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           })),
         ];
 
+        // Thread image through guided mode if present
+        let guidedIntent: 'general' | 'vision' = 'general';
+        if (imageSnapshot) {
+          try {
+            const guidedImageData = await compressImageToDataUrl(imageSnapshot.uri);
+            const lastUserMsg = [...guidedMessages].reverse().find(m => m.role === 'user');
+            if (lastUserMsg) {
+              lastUserMsg.content = [
+                { type: 'text', text: lastUserMsg.content },
+                { type: 'image_url', image_url: { url: guidedImageData } },
+              ];
+            }
+            guidedIntent = 'vision';
+          } catch (e) {
+            console.error('[AITutor] Guided image compression failed:', e);
+          }
+        }
+
         // Add placeholder AI message for streaming
         setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
         // Stream the guided learning response with progressive text display
         let guidedText = "";
         try {
-          await simpleFreeAI.chatStream(guidedMessages, 'general', {
+          await simpleFreeAI.chatStream(guidedMessages, guidedIntent, {
             temperature: 0.7,
             maxTokens: 4000,
           }, (chunk) => {
