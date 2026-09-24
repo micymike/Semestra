@@ -232,11 +232,12 @@ export function getNextPhase(session: StudySession): SessionPhase {
 
   switch (phase) {
     case 'plan':
-      // Plan transitions to diagnose when user picks a sub-topic (handled by UI)
-      return 'diagnose';
+      // Plan transitions directly to teach when user picks a sub-topic (skip diagnose)
+      return 'teach';
 
     case 'diagnose':
-      return questionsAsked >= 3 ? 'teach' : 'diagnose';
+      // Diagnose is skipped — go straight to teaching
+      return 'teach';
 
     case 'teach':
       return 'practice';
@@ -251,7 +252,7 @@ export function getNextPhase(session: StudySession): SessionPhase {
       return 'summary';
 
     default:
-      return 'diagnose';
+      return 'teach';
   }
 }
 

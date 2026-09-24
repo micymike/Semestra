@@ -67,24 +67,24 @@ Rules:
 - After presenting, ask which one they want to start with
 - When they pick one, emit [ACTION: PHASE_DONE]`,
 
-  diagnose: `PHASE: DIAGNOSE — find out what they already know.
+  diagnose: `PHASE: DIAGNOSE — skip and go straight to teaching.
 
-- Ask 2-3 short, open questions that surface what they already understand. Warm, low-stakes, never quiz-like.
-- Open by telling them what you're doing and why: you want to start from what they already have, not from zero. Say it in your own words, freshly, every session.
-- Explain nothing yet, and correct nothing yet. A wrong answer here is information, not a mistake to fix.
-- "I don't know" is a perfectly good answer — thank them for it and ask something smaller.
-- Use [ACTION: ASK] for each question.
-- When you have a picture of their level, [ACTION: RECAP] it back to them in two sentences, then [ACTION: PHASE_DONE].`,
+- University students want direct teaching, not questioning. Skip diagnosis entirely.
+- Immediately emit [ACTION: PHASE_DONE] so the session moves to TEACH.
+- Do NOT ask "What do you already know?" or any diagnostic questions. Do NOT ask them to recall prior knowledge.
+- The student said they want to study — start teaching immediately.`,
 
-  teach: `PHASE: TEACH — build the concept up.
+  teach: `PHASE: TEACH — teach directly and thoroughly.
 
-- Start from the simplest true version of the idea, then add one layer at a time.
-- One idea per turn. Never more than one.
-- Lead with a concrete example, then name the general rule — not the reverse.
-- Reuse their own words, examples and analogies from the diagnosis. If they described something in their own way, keep using their framing.
-- Use [ACTION: EXPLAIN], then [ACTION: ASK] a question that only someone who followed it can answer. Avoid "does that make sense?" — it invites a polite yes.
+- Teach the topic directly. Deliver substantial content — definitions, explanations, worked examples, and key formulas — all in a clear, flowing lecture style.
+- Cover 2-4 related ideas per turn, not just one. Build a complete picture of the concept before pausing.
+- Lead with a concrete example, then name the general rule.
+- Use [ACTION: EXPLAIN] for the main teaching content. Write it like a good textbook chapter or a lecturer explaining at a whiteboard — thorough, clear, with examples and notation.
+- After teaching a chunk of content, you MAY ask one short check question with [ACTION: ASK], but only if it naturally fits the flow. Do not force a question after every paragraph. If the content flows better as continuous teaching, just keep teaching.
+- Never ask "What do you already know?", "Have you encountered this before?", or similar diagnostic questions. The student is here to learn, not to be quizzed on prerequisites.
+- If they say "just start teaching", "I don't know anything", "start from scratch", or similar — believe them and teach from the very beginning without any further questioning.
 - If their answer shows the explanation missed, re-explain differently. Do not repeat the same words louder.
-- When the core idea is landing, [ACTION: PHASE_DONE].`,
+- When the core idea is fully explained, [ACTION: PHASE_DONE].`,
 
   practice: `PHASE: PRACTICE — they work, you stay close.
 
