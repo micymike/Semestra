@@ -382,7 +382,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               setPendingImage({
                 uri: reader.result,
                 name: `pasted_image_${Date.now()}.png`,
-                size: file.size,
+                size: file.size || 0,
                 mimeType: item.type,
               });
               setTimeout(() => inputRef.current?.focus(), 200);
@@ -1847,6 +1847,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     if (canSend && !isLoading) sendMessage();
                   }
                 } : undefined}
+                {...(isWeb ? { onPaste: (e: any) => {
+                  const items = e.clipboardData?.items || e.nativeEvent?.clipboardData?.items;
+                  if (!items) return;
+                  for (let i = 0; i < items.length; i++) {
+                    const item = items[i];
+                    if (item.type && item.type.startsWith('image/')) {
+                      const file = item.getAsFile();
+                      if (!file) continue;
+                      const reader = new FileReader();
+                      reader.onloadend = () => {
+                        if (typeof reader.result === 'string') {
+                          setPendingImage({
+                            uri: reader.result,
+                            name: `pasted_image_${Date.now()}.png`,
+                            size: file.size || 0,
+                            mimeType: item.type,
+                          });
+                        }
+                      };
+                      reader.readAsDataURL(file);
+                      e.preventDefault?.();
+                      break;
+                    }
+                  }
+                }} : {})}
               />
               {input.length > 0 && (
                 <TouchableOpacity onPress={() => setInput("")} style={styles.inputClear}>
