@@ -1,0 +1,423 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
+import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
+import { CramModeService, CramMode } from '@/lib/cram-mode-service';
+import { SummaryGenerator } from '@/components/summary/summary-generator';
+import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { PracticeSession } from '@/components/practice/practice-session';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { Alert } from '@/lib/alert';
+import { router } from 'expo-router';
+import { supabase } from '@/lib/supabase-client';
+import { BACKEND_URL } from '@/lib/api-config';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system';
+
+interface StudyToolsPanelProps {
+  isGuest: boolean;
+}
+
+type SourceMode = 'home' | 'my-notes' | 'semestra' | 'upload' | 'decks';
+
+interface StudySource {
+  id: string;
+  title: string;
+  content: string;
+  type: 'note' | 'deck' | 'upload';
+  meta: string;
+}
+
+export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
+  const [mode, setMode] = useState<SourceMode>('home');
+  const [sources, setSources] = useState<StudySource[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [selectedSource, setSelectedSource] = useState<StudySource | null>(null);
+  const [showSummary, setShowSummary] = useState(false);
+  const [showExam, setShowExam] = useState(false);
+  const [showPractice, setShowPractice] = useState(false);
+
+  const promptGuest = () => {
+    Alert.alert(
+      'Sign in required',
+      'Study tools need an account to generate AI-powered content.',
+      [
+        { text: 'Not now', style: 'cancel' },
+        { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+      ],
+    );
+  };
+
+  const loadMyNotes = async () => {
+    setLoading(true);
+    setMode('my-notes');
+    try {
+      const notes = await NoteOrganizerService.getLocalNotes();
+      setSources(notes.map((n: OrganizedNote) => ({
+        id: n.id,
+        title: n.title,
+        content: n.body || n.title,
+        type: 'note' as const,
+        meta: n.folder || 'Note',
+      })));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadSemestraNotes = async () => {
+    if (isGuest) { promptGuest(); return; }
+    setLoading(true);
+    setMode('semestra');
+    try {
+      const { data, error } = await supabase
+        .from('files')
+        .select('id, title, description, file_url, category')
+        .eq('ownership_scope', 'community')
+        .neq('category', 'OTHER')
+        .not('category', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(30);
+
+      if (error) throw error;
+
+      setSources((data || []).map((item: any) => ({
+        id: item.id,
+        title: item.title || 'Untitled',
+        content: item.description || item.title || '',
+        type: 'note' as const,
+        meta: item.category || 'Semestra',
+      })));
+    } catch (e) {
+      Alert.alert('Error', 'Failed to load notes from Semestra.');
+      setMode('home');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadDecks = async () => {
+    setLoading(true);
+    setMode('decks');
+    try {
+      const decks = await FlashcardService.getDecks();
+      setSources(decks.map((d: FlashcardDeck) => ({
+        id: d.id,
+        title: d.name,
+        content: d.cards.map(c => `Q: ${c.front}\nA: ${c.back}`).join('\n\n'),
+        type: 'deck' as const,
+        meta: `${d.cards.length} cards`,
+      })));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpload = async () => {
+    if (isGuest) { promptGuest(); return; }
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain', 'text/markdown'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+
+      const asset = result.assets[0];
+      const fileName = asset.name;
+      const isText = fileName.toLowerCase().endsWith('.txt') || fileName.toLowerCase().endsWith('.md');
+
+      setLoading(true);
+      let content = '';
+
+      if (isText) {
+        content = await FileSystem.readAsStringAsync(asset.uri);
+      } else {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+        if (!token) throw new Error('Not authenticated');
+
+        const formData = new FormData();
+        formData.append('file', {
+          uri: asset.uri,
+          name: fileName,
+          type: asset.mimeType || 'application/pdf',
+        } as any);
+
+        const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` },
+          body: formData,
+        });
+
+        if (!response.ok) throw new Error('Text extraction failed');
+        const data = await response.json();
+        content = data.text || data.extractedText || '';
+      }
+
+      if (!content.trim()) {
+        Alert.alert('No content', 'Could not extract text from this file.');
+        return;
+      }
+
+      const newSource: StudySource = {
+        id: `upload-${Date.now()}`,
+        title: fileName.replace(/\.(pdf|docx|txt|md)$/i, ''),
+        content,
+        type: 'upload',
+        meta: 'Uploaded',
+      };
+
+      setMode('upload');
+      setSources([newSource]);
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Failed to upload and extract text.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSummary = (source: StudySource) => {
+    if (isGuest) { promptGuest(); return; }
+    setSelectedSource(source);
+    setShowSummary(true);
+  };
+
+  const handleExam = (source: StudySource) => {
+    if (isGuest) { promptGuest(); return; }
+    setSelectedSource(source);
+    setShowExam(true);
+  };
+
+  const handlePractice = (source: StudySource) => {
+    if (isGuest) { promptGuest(); return; }
+    setSelectedSource(source);
+    setShowPractice(true);
+  };
+
+  const handleCram = async (source: StudySource, mode: CramMode) => {
+    if (isGuest) { promptGuest(); return; }
+    const decks = await FlashcardService.getDecks();
+    const deck = decks.find(d => d.id === source.id);
+    if (!deck) return;
+    Alert.alert('Cram Mode', `Starting ${CramModeService.getModeLabel(mode)} for "${deck.name}". Switch to the Flashcards tab to begin.`);
+  };
+
+  const modeLabel = () => {
+    switch (mode) {
+      case 'my-notes': return 'My Notes';
+      case 'semestra': return 'From Semestra';
+      case 'upload': return 'Uploaded File';
+      case 'decks': return 'Flashcard Decks';
+      default: return '';
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      {mode === 'home' ? (
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <Text style={styles.sectionTitle}>Study Tools</Text>
+          <Text style={styles.sectionSub}>Choose a source to start studying</Text>
+
+          <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
+            <IconSymbol name="doc.text.fill" size={24} color="#10b981" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.optionTitle}>Import from My Notes</Text>
+              <Text style={styles.optionSub}>Use notes saved in your Study Hub</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.optionCard} onPress={loadSemestraNotes} disabled={loading}>
+            <IconSymbol name="globe" size={24} color="#3b82f6" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.optionTitle}>From Semestra</Text>
+              <Text style={styles.optionSub}>Browse community notes and past papers</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.optionCard} onPress={handleUpload} disabled={loading}>
+            <IconSymbol name="arrow.up.doc.fill" size={24} color="#f59e0b" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.optionTitle}>Upload from Computer</Text>
+              <Text style={styles.optionSub}>Pick a PDF, DOCX, or text file</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.optionCard} onPress={loadDecks} disabled={loading}>
+            <IconSymbol name="rectangle.stack.fill" size={24} color="#8b5cf6" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.optionTitle}>My Flashcard Decks</Text>
+              <Text style={styles.optionSub}>Cram and study existing flashcards</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+          </TouchableOpacity>
+        </ScrollView>
+      ) : (
+        <View style={styles.listContainer}>
+          <View style={styles.listHeader}>
+            <TouchableOpacity style={styles.backBtn} onPress={() => { setMode('home'); setSources([]); }}>
+              <IconSymbol name="chevron.left" size={18} color="#10b981" />
+            </TouchableOpacity>
+            <Text style={styles.listTitle}>{modeLabel()}</Text>
+          </View>
+
+          {loading ? (
+            <View style={styles.loadingState}>
+              <ActivityIndicator size="large" color="#10b981" />
+              <Text style={styles.loadingText}>Loading...</Text>
+            </View>
+          ) : sources.length === 0 ? (
+            <View style={styles.emptyState}>
+              <IconSymbol name="doc.text.fill" size={36} color="#262626" />
+              <Text style={styles.emptyTitle}>No sources found</Text>
+              <Text style={styles.emptySub}>Try a different import option</Text>
+            </View>
+          ) : (
+            <ScrollView style={styles.sourceList} showsVerticalScrollIndicator={false}>
+              {sources.map((source) => (
+                <View key={source.id} style={styles.sourceCard}>
+                  <View style={styles.sourceHeader}>
+                    <IconSymbol
+                      name={source.type === 'deck' ? 'rectangle.stack.fill' : 'doc.text.fill'}
+                      size={16}
+                      color={source.type === 'deck' ? '#8b5cf6' : source.type === 'upload' ? '#f59e0b' : '#10b981'}
+                    />
+                    <Text style={styles.sourceTitle} numberOfLines={1}>{source.title}</Text>
+                    <Text style={styles.sourceMeta}>{source.meta}</Text>
+                  </View>
+                  <View style={styles.actionRow}>
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => handleSummary(source)}>
+                      <Text style={styles.actionEmoji}>📝</Text>
+                      <Text style={styles.actionLabel}>Summary</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => handleExam(source)}>
+                      <Text style={styles.actionEmoji}>🎓</Text>
+                      <Text style={styles.actionLabel}>Exam</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => handlePractice(source)}>
+                      <Text style={styles.actionEmoji}>🔢</Text>
+                      <Text style={styles.actionLabel}>Practice</Text>
+                    </TouchableOpacity>
+                    {source.type === 'deck' && (
+                      <TouchableOpacity
+                        style={[styles.actionBtn, styles.cramBtn]}
+                        onPress={() => handleCram(source, 'cram-all')}
+                      >
+                        <Text style={styles.actionEmoji}>🔥</Text>
+                        <Text style={styles.actionLabel}>Cram</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      )}
+
+      {selectedSource && (
+        <>
+          <SummaryGenerator
+            visible={showSummary}
+            onClose={() => setShowSummary(false)}
+            sourceId={selectedSource.id}
+            sourceTitle={selectedSource.title}
+            sourceContent={selectedSource.content}
+          />
+          <ExamSimulator
+            visible={showExam}
+            onClose={() => setShowExam(false)}
+            sourceId={selectedSource.id}
+            sourceTitle={selectedSource.title}
+            sourceContent={selectedSource.content}
+          />
+          <PracticeSession
+            visible={showPractice}
+            onClose={() => setShowPractice(false)}
+            sourceId={selectedSource.id}
+            sourceTitle={selectedSource.title}
+            sourceContent={selectedSource.content}
+          />
+        </>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff', marginBottom: 4 },
+  sectionSub: { fontSize: 12, color: '#6b7280', marginBottom: 16 },
+  optionCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: '#080808',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#161616',
+    padding: 16,
+    marginBottom: 10,
+  },
+  optionTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700', marginBottom: 2 },
+  optionSub: { color: '#6b7280', fontSize: 12 },
+  listContainer: { flex: 1 },
+  listHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 16,
+  },
+  backBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.2)',
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  listTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
+  loadingState: { alignItems: 'center', paddingVertical: 48, gap: 12 },
+  loadingText: { color: '#6b7280', fontSize: 13 },
+  emptyState: { alignItems: 'center', paddingVertical: 48, gap: 8 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#ffffff' },
+  emptySub: { fontSize: 12, color: '#4a4a4a', textAlign: 'center' },
+  sourceList: { flex: 1 },
+  sourceCard: {
+    backgroundColor: '#080808',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#161616',
+    padding: 14,
+    marginBottom: 10,
+  },
+  sourceHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  sourceTitle: { flex: 1, color: '#ffffff', fontSize: 14, fontWeight: '700' },
+  sourceMeta: { color: '#4a4a4a', fontSize: 11, fontWeight: '600' },
+  actionRow: { flexDirection: 'row', gap: 6 },
+  actionBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 10,
+    borderRadius: 10,
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.15)',
+  },
+  cramBtn: {
+    backgroundColor: 'rgba(245,158,11,0.06)',
+    borderColor: 'rgba(245,158,11,0.15)',
+  },
+  actionEmoji: { fontSize: 16, marginBottom: 4 },
+  actionLabel: { color: '#9ca3af', fontSize: 10, fontWeight: '700' },
+});

@@ -18,6 +18,9 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { Linking } from 'react-native';
+import { SummaryGenerator } from '@/components/summary/summary-generator';
+import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { PracticeSession } from '@/components/practice/practice-session';
 interface SectionProps {
   isGuest: boolean;
   showPremiumFeatures?: boolean;
@@ -71,6 +74,9 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const [mcqSelected, setMcqSelected] = useState(-1);
   const [mcqLocked, setMcqLocked] = useState(false);
   const [typedAnswer, setTypedAnswer] = useState('');
+  const [showSummary, setShowSummary] = useState(false);
+  const [showExam, setShowExam] = useState(false);
+  const [showPractice, setShowPractice] = useState(false);
 
   const isCloud = true;
 
@@ -627,6 +633,21 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                     )}
 
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
+                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowSummary(true)}>
+                        <Text style={{ fontSize: 16 }}>📝</Text>
+                        <Text style={styles.detailActionText}>Summary</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowExam(true)}>
+                        <Text style={{ fontSize: 16 }}>🎓</Text>
+                        <Text style={styles.detailActionText}>Exam</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowPractice(true)}>
+                        <Text style={{ fontSize: 16 }}>🔢</Text>
+                        <Text style={styles.detailActionText}>Practice</Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGenerateStudy('flashcards')}>
                         <Text style={{ fontSize: 16 }}>🃏</Text>
                         <Text style={styles.detailActionText}>Flashcards</Text>
@@ -861,6 +882,32 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         pdfTitle={modalPdfTitle}
         viewerOnly
       />
+
+      {selectedNote && (
+        <>
+          <SummaryGenerator
+            visible={showSummary}
+            onClose={() => setShowSummary(false)}
+            sourceId={selectedNote.id}
+            sourceTitle={selectedNote.title}
+            sourceContent={selectedNote.body || selectedNote.title}
+          />
+          <ExamSimulator
+            visible={showExam}
+            onClose={() => setShowExam(false)}
+            sourceId={selectedNote.id}
+            sourceTitle={selectedNote.title}
+            sourceContent={selectedNote.body || selectedNote.title}
+          />
+          <PracticeSession
+            visible={showPractice}
+            onClose={() => setShowPractice(false)}
+            sourceId={selectedNote.id}
+            sourceTitle={selectedNote.title}
+            sourceContent={selectedNote.body || selectedNote.title}
+          />
+        </>
+      )}
     </View>
   );
 }

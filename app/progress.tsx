@@ -1,6 +1,8 @@
 import { useAuth } from '@/contexts/auth-context';
 import { supabase } from '@/lib/supabase-client';
 import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
+import { GoalTrackerService, StreakState, DailyStudyRecord, DailyGoalConfig, Badge } from '@/lib/goal-tracker-service';
+import { ExamSimulatorService, ExamResult } from '@/lib/exam-simulator-service';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -17,12 +19,13 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { colors, typography } from '@/constants/design-system-simple';
 
 const { width } = Dimensions.get('window');
 const EM = '#10b981';
 const RED = '#ef4444';
 const AMBER = '#f59e0b';
+const BLUE = '#3b82f6';
+
 
 interface UnitInfo {
   id: string;
@@ -49,23 +52,24 @@ interface AcademicInfo {
   groupName: string;
 }
 
-interface DeckMastery {
-  deck: FlashcardDeck;
-  masteryPct: number;
-  level: string;
-  levelColor: string;
-}
-
 interface WeeklyActivity {
   day: string;
-  count: number;
+  cards: number;
+  minutes: number;
+  goalMet: boolean;
 }
 
 function getMasteryLevel(avgScore: number): { level: string; color: string } {
   if (avgScore >= 0.85) return { level: 'Mastered', color: EM };
-  if (avgScore >= 0.7) return { level: 'Proficient', color: '#3b82f6' };
+  if (avgScore >= 0.7) return { level: 'Proficient', color: BLUE };
   if (avgScore >= 0.5) return { level: 'Learning', color: AMBER };
   return { level: 'Novice', color: RED };
+}
+
+function getLocalDateString(offsetDays: number = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  return d.toISOString().split('T')[0];
 }
 
 export default function ProgressScreen() {
@@ -79,9 +83,14 @@ export default function ProgressScreen() {
   const [academicInfo, setAcademicInfo] = useState<AcademicInfo | null>(null);
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [sessions, setSessions] = useState<StudySession[]>([]);
-  const [studyStreak, setStudyStreak] = useState(0);
+
+  const [streakState, setStreakState] = useState<StreakState | null>(null);
+  const [todayRecord, setTodayRecord] = useState<DailyStudyRecord | null>(null);
+  const [goalConfig, setGoalConfig] = useState<DailyGoalConfig | null>(null);
+  const [badges, setBadges] = useState<Badge[]>([]);
   const [weeklyActivity, setWeeklyActivity] = useState<WeeklyActivity[]>([]);
-  const [scoreDates, setScoreDates] = useState<string[]>([]);
+  const [weeklyRecap, setWeeklyRecap] = useState<{ totalCards: number; totalMinutes: number; daysStudied: number; streak: number } | null>(null);
+  const [examHistory, setExamHistory] = useState<ExamResult[]>([]);
 
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
 
@@ -98,6 +107,8 @@ export default function ProgressScreen() {
         loadUnits(),
         loadFlashcardStats(),
         loadLocalStudyData(),
+        loadGoalTrackerData(),
+        loadExamHistory(),
       ]);
     } finally {
       setLoading(false);
@@ -148,7 +159,6 @@ export default function ProgressScreen() {
   const loadUnits = async () => {
     if (!user?.id) return;
     try {
-      // Get class enrollment
       const { data: enrollment } = await supabase
         .from('class_enrollments')
         .select('class_id')
@@ -158,7 +168,6 @@ export default function ProgressScreen() {
 
       if (!enrollment) return;
 
-      // Get current period
       const { data: sai } = await supabase
         .from('student_academic_info')
         .select('current_period_id')
@@ -216,11 +225,6 @@ export default function ProgressScreen() {
         totalQuestions,
         totalCorrect,
       });
-
-      const dates = (scores || []).map((s: any) =>
-        new Date(s.timestamp || s.created_at).toISOString().split('T')[0]
-      );
-      setScoreDates(dates);
     } catch {
       // silent
     }
@@ -234,48 +238,57 @@ export default function ProgressScreen() {
       ]);
       setDecks(localDecks);
       setSessions(localSessions.slice(-10).reverse());
-
-      const sessionDates = localSessions.map((s) =>
-        new Date(s.startTime).toISOString().split('T')[0]
-      );
-      const allDates = [...scoreDates, ...sessionDates];
-      setStudyStreak(calculateStreak(allDates));
-      setWeeklyActivity(calculateWeeklyActivity(allDates));
     } catch {
       // silent
     }
   };
 
-  const calculateStreak = (dates: string[]): number => {
-    if (dates.length === 0) return 0;
-    const uniqueDays = Array.from(new Set(dates)).sort().reverse();
-    const today = new Date().toISOString().split('T')[0];
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-
-    if (uniqueDays[0] !== today && uniqueDays[0] !== yesterday) return 0;
-
-    let streak = 0;
-    let checkDate = new Date(uniqueDays[0]);
-    for (const day of uniqueDays) {
-      const checkStr = checkDate.toISOString().split('T')[0];
-      if (day === checkStr) {
-        streak++;
-        checkDate = new Date(checkDate.getTime() - 86400000);
-      } else {
-        break;
-      }
+  const loadGoalTrackerData = async () => {
+    try {
+      const [state, today, config, badgeList, recap] = await Promise.all([
+        GoalTrackerService.getStreakState(),
+        GoalTrackerService.getTodayRecord(),
+        GoalTrackerService.getConfig(),
+        GoalTrackerService.getBadges(),
+        GoalTrackerService.getWeeklyRecap(),
+      ]);
+      setStreakState(state);
+      setTodayRecord(today);
+      setGoalConfig(config);
+      setBadges(badgeList);
+      setWeeklyRecap(recap);
+      setWeeklyActivity(buildWeeklyActivity(state.history));
+    } catch {
+      // silent
     }
-    return streak;
   };
 
-  const calculateWeeklyActivity = (dates: string[]): WeeklyActivity[] => {
+  const loadExamHistory = async () => {
+    try {
+      const history = await ExamSimulatorService.getExamHistory();
+      setExamHistory(history.slice(-10).reverse());
+    } catch {
+      // silent
+    }
+  };
+
+  const buildWeeklyActivity = (history: DailyStudyRecord[]): WeeklyActivity[] => {
     const days: WeeklyActivity[] = [];
     const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const recordMap = new Map<string, DailyStudyRecord>();
+    for (const rec of history) {
+      recordMap.set(rec.date, rec);
+    }
     for (let i = 6; i >= 0; i--) {
-      const d = new Date(Date.now() - i * 86400000);
-      const dateStr = d.toISOString().split('T')[0];
-      const count = dates.filter((x) => x === dateStr).length;
-      days.push({ day: dayLabels[d.getDay()], count });
+      const dateStr = getLocalDateString(-i);
+      const d = new Date(dateStr);
+      const rec = recordMap.get(dateStr);
+      days.push({
+        day: dayLabels[d.getDay()],
+        cards: rec?.cardsStudied ?? 0,
+        minutes: rec?.minutesStudied ?? 0,
+        goalMet: rec?.goalMet ?? false,
+      });
     }
     return days;
   };
@@ -291,6 +304,15 @@ export default function ProgressScreen() {
       </SafeAreaView>
     );
   }
+
+  const earnedBadges = badges.filter(b => b.earned);
+  const lockedBadges = badges.filter(b => !b.earned);
+  const todayCardProgress = goalConfig && todayRecord
+    ? Math.min(todayRecord.cardsStudied / Math.max(goalConfig.cardsPerDay, 1), 1)
+    : 0;
+  const todayMinProgress = goalConfig && todayRecord
+    ? Math.min(todayRecord.minutesStudied / Math.max(goalConfig.minutesPerDay, 1), 1)
+    : 0;
 
   return (
     <SafeAreaView style={s.container}>
@@ -336,42 +358,161 @@ export default function ProgressScreen() {
               </View>
             )}
 
+            {/* Daily Goal Progress */}
+            {goalConfig && goalConfig.enabled && todayRecord && (
+              <View style={s.section}>
+                <Text style={s.sectionTitle}>DAILY GOAL</Text>
+                <View style={s.card}>
+                  <View style={s.goalHeader}>
+                    <Text style={s.cardTitle}>Daily Target</Text>
+                    {todayRecord.goalMet ? (
+                      <View style={s.goalMetBadge}>
+                        <Text style={s.goalMetText}>✓ MET</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <View style={s.goalRow}>
+                    <Ionicons name="layers" size={16} color={EM} />
+                    <Text style={s.goalLabel}>Cards</Text>
+                    <Text style={s.goalValue}>{todayRecord.cardsStudied} / {goalConfig.cardsPerDay}</Text>
+                  </View>
+                  <View style={s.progressBar}>
+                    <View style={[s.progressFill, { width: `${todayCardProgress * 100}%` }]} />
+                  </View>
+                  <View style={[s.goalRow, { marginTop: 12 }]}>
+                    <Ionicons name="time" size={16} color={AMBER} />
+                    <Text style={s.goalLabel}>Minutes</Text>
+                    <Text style={s.goalValue}>{todayRecord.minutesStudied} / {goalConfig.minutesPerDay}</Text>
+                  </View>
+                  <View style={s.progressBar}>
+                    <View style={[s.progressFill, { width: `${todayMinProgress * 100}%`, backgroundColor: AMBER }]} />
+                  </View>
+                  {todayRecord.decksStudied.length > 0 && (
+                    <Text style={s.goalDecks}>
+                      Studied {todayRecord.decksStudied.length} deck{todayRecord.decksStudied.length > 1 ? 's' : ''} today
+                    </Text>
+                  )}
+                </View>
+              </View>
+            )}
+
             {/* Study Streak & Weekly Activity */}
             <View style={s.section}>
               <Text style={s.sectionTitle}>STUDY ACTIVITY</Text>
-              <View style={s.streakCard}>
-                <View style={s.streakLeft}>
-                  <Ionicons name="flame" size={28} color={studyStreak > 0 ? '#f97316' : '#4b5563'} />
-                  <View style={{ marginLeft: 10 }}>
-                    <Text style={s.streakNumber}>{studyStreak}</Text>
-                    <Text style={s.streakLabel}>
-                      {studyStreak === 0 ? 'No streak yet' : studyStreak === 1 ? 'day streak' : 'day streak'}
+              {streakState && (
+                <View style={s.streakCard}>
+                  <View style={s.streakLeft}>
+                    <Ionicons name="flame" size={28} color={streakState.currentStreak > 0 ? '#f97316' : '#4b5563'} />
+                    <View style={{ marginLeft: 10 }}>
+                      <Text style={s.streakNumber}>{streakState.currentStreak}</Text>
+                      <Text style={s.streakLabel}>
+                        {streakState.currentStreak === 0 ? 'No streak yet' : 'day streak'}
+                      </Text>
+                    </View>
+                  </View>
+                  <View style={s.streakRight}>
+                    {streakState.streakFreezesRemaining > 0 && (
+                      <View style={s.freezeBadge}>
+                        <Text style={s.freezeIcon}>❄️</Text>
+                        <Text style={s.freezeText}>{streakState.streakFreezesRemaining}</Text>
+                      </View>
+                    )}
+                    <Text style={s.streakHint}>
+                      {streakState.currentStreak === 0
+                        ? 'Study today to start!'
+                        : streakState.currentStreak >= 7
+                        ? 'On fire! Keep it up!'
+                        : "Don't break the chain!"}
                     </Text>
                   </View>
                 </View>
-                <Text style={s.streakHint}>
-                  {studyStreak === 0
-                    ? 'Study today to start!'
-                    : studyStreak >= 7
-                    ? 'On fire! Keep it up!'
-                    : "Don't break the chain!"}
-                </Text>
-              </View>
+              )}
+
+              {/* Streak stats row */}
+              {streakState && (
+                <View style={s.statsGrid}>
+                  <View style={s.statCard}>
+                    <Text style={s.statNumber}>{streakState.longestStreak}</Text>
+                    <Text style={s.statLabel}>Best Streak</Text>
+                  </View>
+                  <View style={s.statCard}>
+                    <Text style={s.statNumber}>{streakState.totalDaysStudied}</Text>
+                    <Text style={s.statLabel}>Total Days</Text>
+                  </View>
+                </View>
+              )}
 
               {/* Weekly bar chart */}
               <View style={s.weeklyChart}>
                 {weeklyActivity.map((d, i) => {
-                  const maxCount = Math.max(...weeklyActivity.map((x) => x.count), 1);
-                  const barHeight = Math.max((d.count / maxCount) * 50, 4);
+                  const maxCards = Math.max(...weeklyActivity.map((x) => x.cards), 1);
+                  const barHeight = Math.max((d.cards / maxCards) * 50, 4);
                   return (
                     <View key={i} style={s.weeklyBarWrap}>
-                      <View style={[s.weeklyBar, { height: barHeight, backgroundColor: d.count > 0 ? EM : 'rgba(255,255,255,0.08)' }]} />
-                      <Text style={[s.weeklyLabel, d.count > 0 && { color: EM }]}>{d.day}</Text>
+                      <View style={[s.weeklyBar, { height: barHeight, backgroundColor: d.goalMet ? EM : d.cards > 0 ? 'rgba(16,185,129,0.4)' : 'rgba(255,255,255,0.08)' }]} />
+                      <Text style={[s.weeklyLabel, d.cards > 0 && { color: EM }]}>{d.day}</Text>
+                      {d.cards > 0 && <Text style={s.weeklyCount}>{d.cards}</Text>}
                     </View>
                   );
                 })}
               </View>
+
+              {/* Weekly recap */}
+              {weeklyRecap && (
+                <View style={s.statsGrid}>
+                  <View style={s.statCard}>
+                    <Text style={s.statNumber}>{weeklyRecap.totalCards}</Text>
+                    <Text style={s.statLabel}>Cards This Week</Text>
+                  </View>
+                  <View style={s.statCard}>
+                    <Text style={s.statNumber}>{weeklyRecap.totalMinutes}m</Text>
+                    <Text style={s.statLabel}>Time This Week</Text>
+                  </View>
+                  <View style={s.statCard}>
+                    <Text style={s.statNumber}>{weeklyRecap.daysStudied}/7</Text>
+                    <Text style={s.statLabel}>Goals Met</Text>
+                  </View>
+                </View>
+              )}
             </View>
+
+            {/* Badges */}
+            {badges.length > 0 && (
+              <View style={s.section}>
+                <Text style={s.sectionTitle}>ACHIEVEMENTS</Text>
+                {earnedBadges.length > 0 && (
+                  <View style={s.badgeGrid}>
+                    {earnedBadges.map((badge) => (
+                      <View key={badge.id} style={[s.badgeCard, { borderColor: `${badge.color}40` }]}>
+                        <Ionicons name={badge.icon as any} size={22} color={badge.color} />
+                        <Text style={[s.badgeLabel, { color: badge.color }]}>{badge.label}</Text>
+                        {badge.earnedDate && (
+                          <Text style={s.badgeDate}>
+                            {new Date(badge.earnedDate).toLocaleDateString('en', { month: 'short', day: 'numeric' })}
+                          </Text>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {lockedBadges.length > 0 && (
+                  <View style={s.lockedBadgeRow}>
+                    {lockedBadges.map((badge) => (
+                      <View key={badge.id} style={s.lockedBadge}>
+                        <Ionicons name={badge.icon as any} size={14} color="#4b5563" />
+                        <Text style={s.lockedBadgeText}>{badge.threshold}d</Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+                {earnedBadges.length === 0 && (
+                  <View style={s.card}>
+                    <Text style={s.emptyText}>No badges earned yet</Text>
+                    <Text style={s.emptyHint}>Maintain a daily study streak to unlock achievements</Text>
+                  </View>
+                )}
+              </View>
+            )}
 
             {/* Units */}
             <View style={s.section}>
@@ -465,6 +606,33 @@ export default function ProgressScreen() {
                         <View style={[s.progressFill, { width: `${masteryPct}%`, backgroundColor: color }]} />
                       </View>
                       <Text style={s.deckPct}>{masteryPct}% mastery</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
+            {/* Exam History */}
+            {examHistory.length > 0 && (
+              <View style={s.section}>
+                <Text style={s.sectionTitle}>EXAM SIMULATOR HISTORY</Text>
+                {examHistory.slice(0, 5).map((exam, i) => {
+
+                  return (
+                    <View key={exam.examId} style={[s.card, i < Math.min(examHistory.length, 5) - 1 && { marginBottom: 8 }]}>
+                      <View style={s.sessionRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.sessionDate}>
+                            {exam.earnedMarks}/{exam.totalMarks} marks
+                          </Text>
+                          <Text style={s.sessionMeta}>
+                            {exam.correctCount}/{exam.totalQuestions} questions • {exam.scorePercentage}%
+                          </Text>
+                        </View>
+                        <Text style={[s.sessionAcc, { color: exam.scorePercentage >= 70 ? EM : exam.scorePercentage >= 50 ? AMBER : RED }]}>
+                          {exam.scorePercentage}%
+                        </Text>
+                      </View>
                     </View>
                   );
                 })}
@@ -602,6 +770,20 @@ const s = StyleSheet.create({
   },
   emptyText: { color: '#6b7280', fontSize: 14, textAlign: 'center', paddingVertical: 8 },
   emptyHint: { color: '#4a4a4a', fontSize: 12, textAlign: 'center', marginTop: 4 },
+  goalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  goalMetBadge: {
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  goalMetText: { color: EM, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  goalRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
+  goalLabel: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
+  goalValue: { color: '#fff', fontSize: 13, fontWeight: '700', marginLeft: 'auto' },
+  goalDecks: { color: '#6b7280', fontSize: 11, marginTop: 10, fontWeight: '500' },
   streakCard: {
     backgroundColor: 'rgba(255,255,255,0.04)',
     borderWidth: 1,
@@ -614,9 +796,23 @@ const s = StyleSheet.create({
     marginBottom: 8,
   },
   streakLeft: { flexDirection: 'row', alignItems: 'center' },
+  streakRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end' },
   streakNumber: { color: '#fff', fontSize: 24, fontWeight: '800' },
   streakLabel: { color: '#6b7280', fontSize: 11, fontWeight: '600' },
-  streakHint: { color: '#4a4a4a', fontSize: 11, textAlign: 'right', flex: 1, marginLeft: 12 },
+  streakHint: { color: '#4a4a4a', fontSize: 11, textAlign: 'right' },
+  freezeBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(59,130,246,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(59,130,246,0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  freezeIcon: { fontSize: 10 },
+  freezeText: { fontSize: 11, color: '#3b82f6', fontWeight: '700' },
   weeklyChart: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -626,11 +822,37 @@ const s = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.06)',
     borderRadius: 14,
     padding: 16,
-    height: 90,
+    height: 100,
   },
   weeklyBarWrap: { alignItems: 'center', flex: 1 },
   weeklyBar: { width: 18, borderRadius: 4, marginBottom: 6 },
   weeklyLabel: { color: '#4a4a4a', fontSize: 10, fontWeight: '600' },
+  weeklyCount: { color: '#6b7280', fontSize: 8, fontWeight: '600', marginTop: 2 },
+  badgeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
+  badgeCard: {
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    alignItems: 'center',
+    minWidth: (width - 48) / 3,
+    flex: 1,
+  },
+  badgeLabel: { fontSize: 11, fontWeight: '700', marginTop: 6, textAlign: 'center' },
+  badgeDate: { fontSize: 9, color: '#6b7280', marginTop: 2 },
+  lockedBadgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  lockedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.04)',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  lockedBadgeText: { fontSize: 10, color: '#4b5563', fontWeight: '600' },
   deckRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   deckMeta: { color: '#6b7280', fontSize: 12, marginTop: 2 },
   deckPct: { color: '#6b7280', fontSize: 11, marginTop: 6, textAlign: 'right' },

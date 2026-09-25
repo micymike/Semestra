@@ -9,6 +9,9 @@ import { SupabaseModule } from './supabase/supabase.module';
 import { StorageModule } from './storage/storage.module';
 import { AiModule } from './ai/ai.module';
 import { RedisModule } from './common/redis/redis.module';
+import { SummaryModule } from './summary/summary.module';
+import { ExamSimulatorModule } from './exam-simulator/exam-simulator.module';
+import { PracticeModule } from './practice/practice.module';
 
 @Module({
   imports: [
@@ -27,6 +30,9 @@ import { RedisModule } from './common/redis/redis.module';
     StorageModule,
     RedisModule,
     AiModule,
+    SummaryModule,
+    ExamSimulatorModule,
+    PracticeModule,
   ],
   providers: [
     {

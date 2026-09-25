@@ -1,5 +1,12 @@
 import { FlashcardApi } from '@/api/flashcard-api';
-import { FlashcardService, FlashcardDeck, StudySession, ReviewRating } from '@/lib/flashcard-service';
+import { FlashcardService, FlashcardDeck, StudySession, ReviewRating, Flashcard } from '@/lib/flashcard-service';
+import { CramModeService, CramMode, CramSession } from '@/lib/cram-mode-service';
+import { StudyFilterService, StudyFilter, SessionHistoryEntry, DEFAULT_PRESETS } from '@/lib/study-filter-service';
+import { GoalTrackerService } from '@/lib/goal-tracker-service';
+import { StreakDisplay } from '@/components/gamification/streak-display';
+import { SummaryGenerator } from '@/components/summary/summary-generator';
+import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { PracticeSession } from '@/components/practice/practice-session';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
@@ -43,6 +50,18 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
   const [sessions, setSessions] = useState<StudySession[]>([]);
   const [cardCount, setCardCount] = useState(10);
   const [selectedFile, setSelectedFile] = useState<{ uri: string; name: string; mimeType: string } | null>(null);
+  const [showStudyOptions, setShowStudyOptions] = useState(false);
+  const [deckForOptions, setDeckForOptions] = useState<FlashcardDeck | null>(null);
+  const [activeCram, setActiveCram] = useState<CramSession | null>(null);
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<StudyFilter | null>(null);
+  const [filterMatchCount, setFilterMatchCount] = useState(0);
+  const [showSummary, setShowSummary] = useState(false);
+  const [showExam, setShowExam] = useState(false);
+  const [showPractice, setShowPractice] = useState(false);
+  const [studySource, setStudySource] = useState<{ id: string; title: string; content: string } | null>(null);
+  const [sessionStartTime, setSessionStartTime] = useState<number>(0);
+  const [sessionResults, setSessionResults] = useState<Record<string, { cardId: string; rating: ReviewRating; correct: boolean }>>({});
 
   const promptGuestSignIn = () => {
     Alert.alert(
@@ -165,27 +184,95 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     setDecks((prev) => prev.filter((d) => d.id !== deckId));
   };
 
-  const handleStartStudy = (deck: FlashcardDeck) => {
+  const handleStartStudy = async (deck: FlashcardDeck, cramMode?: CramMode, filter?: StudyFilter | null) => {
     setSelectedDeck(deck);
-    const due = deck.cards.filter(
-      (c) => !c.nextReview || new Date(c.nextReview) <= new Date()
-    );
-    const cards = due.length > 0 ? due : deck.cards;
-    setSessionCards(
-      cards.map((c) => ({ ...c })).sort(() => Math.random() - 0.5)
-    );
+    let cards: Flashcard[];
+
+    if (cramMode) {
+      const { session, cards: cramCards } = await CramModeService.startCram(deck, cramMode);
+      setActiveCram(session);
+      cards = cramCards;
+    } else if (filter) {
+      const lastSession = await StudyFilterService.getLastSessionForDeck(deck.id);
+      const lastCram = await StudyFilterService.getLastCramForDeck(deck.id);
+      cards = StudyFilterService.applyFilter(deck, filter, lastSession, lastCram);
+    } else {
+      const due = deck.cards.filter(
+        (c) => !c.nextReview || new Date(c.nextReview) <= new Date()
+      );
+      cards = due.length > 0 ? due : deck.cards;
+    }
+
+    if (cards.length === 0) {
+      Alert.alert('No cards', 'No cards match the selected criteria. Try different filters.');
+      return;
+    }
+
+    setSessionCards(cards.map((c) => ({ ...c })).sort(() => Math.random() - 0.5));
     setCurrentCard(0);
     setRevealed(false);
     setSessionCorrect(0);
     setSessionTotal(cards.length);
+    setSessionStartTime(Date.now());
+    setSessionResults({});
     setStudyMode(true);
+    setShowStudyOptions(false);
+  };
+
+  const handleStartCram = (mode: CramMode) => {
+    if (!deckForOptions) return;
+    handleStartStudy(deckForOptions, mode, null);
+  };
+
+  const handleStartFiltered = () => {
+    if (!deckForOptions) return;
+    handleStartStudy(deckForOptions, undefined, activeFilter);
+    setShowFilterModal(false);
+  };
+
+  const handleApplyFilter = (filter: StudyFilter) => {
+    setActiveFilter(filter);
+    if (deckForOptions) {
+      Promise.all([
+        StudyFilterService.getLastSessionForDeck(deckForOptions.id),
+        StudyFilterService.getLastCramForDeck(deckForOptions.id),
+      ]).then(([s, c]) => {
+        setFilterMatchCount(StudyFilterService.countMatching(deckForOptions, filter, s, c));
+      });
+    }
+  };
+
+  const handleEndSession = async () => {
+    if (activeCram) {
+      await CramModeService.endCram(false);
+      setActiveCram(null);
+    }
+    setStudyMode(false);
+    setSelectedDeck(null);
   };
 
   const handleAnswer = async (rating: ReviewRating) => {
     if (!selectedDeck) return;
     const card = sessionCards[currentCard];
-    await FlashcardService.reviewCard(selectedDeck.id, card.id, rating);
-    if (rating >= 2) setSessionCorrect((p) => p + 1);
+    const isCorrect = rating >= 2;
+
+    if (isCorrect) setSessionCorrect((p) => p + 1);
+    setSessionResults((prev) => ({
+      ...prev,
+      [card.id]: { cardId: card.id, rating, correct: isCorrect },
+    }));
+
+    if (activeCram) {
+      await CramModeService.gradeCard(activeCram.id, card.id, rating);
+    } else {
+      await FlashcardService.reviewCard(selectedDeck.id, card.id, rating);
+    }
+
+    try {
+      await GoalTrackerService.onCardStudied(selectedDeck.id, rating);
+    } catch (e) {
+      console.error('[FlashcardStudio] Goal tracking error:', e);
+    }
 
     if (currentCard < sessionCards.length - 1) {
       setCurrentCard((p) => p + 1);
@@ -194,24 +281,66 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       setMcqLocked(false);
       setTypedAnswer('');
     } else {
-      const finalCorrect = sessionCorrect + (rating >= 2 ? 1 : 0);
+      const finalCorrect = sessionCorrect + (isCorrect ? 1 : 0);
+      const minutesStudied = Math.max(1, Math.round((Date.now() - sessionStartTime) / 60000));
+
       const session: StudySession = {
         id: `session-${Date.now()}`,
         deckId: selectedDeck.id,
-        startTime: new Date(Date.now() - 60000).toISOString(),
+        startTime: new Date(sessionStartTime).toISOString(),
         endTime: new Date().toISOString(),
         cardsStudied: sessionCards.length,
         correctAnswers: finalCorrect,
         score: (finalCorrect / sessionCards.length) * 100,
       };
       await FlashcardService.saveStudySession(session);
+
+      try {
+        await StudyFilterService.saveSessionHistory({
+          sessionId: session.id,
+          deckId: selectedDeck.id,
+          timestamp: new Date().toISOString(),
+          results: sessionResults,
+        });
+      } catch (e) {
+        console.error('[FlashcardStudio] Session history error:', e);
+      }
+
+      try {
+        await GoalTrackerService.onMinutesStudied(minutesStudied, selectedDeck.id);
+      } catch (e) {
+        console.error('[FlashcardStudio] Minutes tracking error:', e);
+      }
+
       await loadData();
-      setStudyMode(false);
-      setSelectedDeck(null);
-      Alert.alert(
-        'Session Complete!',
-        `Score: ${Math.round(session.score)}%\n${session.correctAnswers}/${session.cardsStudied} correct`
-      );
+
+      if (activeCram) {
+        const cramSession = activeCram;
+        setActiveCram(null);
+        setStudyMode(false);
+        setSelectedDeck(null);
+        Alert.alert(
+          'Cram Session Complete!',
+          `Score: ${Math.round(session.score)}%\n${finalCorrect}/${sessionCards.length} correct`,
+          [
+            { text: 'Discard', style: 'cancel' },
+            {
+              text: 'Apply to SM-2',
+              onPress: async () => {
+                await CramModeService.endCram(true);
+                Alert.alert('Applied', 'Your cram grades have been applied to SM-2 scheduling.');
+              },
+            },
+          ]
+        );
+      } else {
+        setStudyMode(false);
+        setSelectedDeck(null);
+        Alert.alert(
+          'Session Complete!',
+          `Score: ${Math.round(session.score)}%\n${finalCorrect}/${sessionCards.length} correct`
+        );
+      }
     }
   };
 
@@ -222,6 +351,8 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
 
   return (
     <View style={styles.container}>
+      <StreakDisplay />
+
       {/* Stats */}
       <View style={styles.statsRow}>
         <View style={styles.statBlock}>
@@ -279,8 +410,8 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                     <Text style={styles.deckStatDue}>{dueCount} due</Text>
                     <Text style={styles.deckStat}>Score: {Math.round(deck.averageScore * 100)}%</Text>
                   </View>
-                  <TouchableOpacity style={styles.studyBtn} onPress={() => handleStartStudy(deck)}>
-                    <Text style={styles.studyBtnText}>Study Now →</Text>
+                  <TouchableOpacity style={styles.studyBtn} onPress={() => { setDeckForOptions(deck); setShowStudyOptions(true); }}>
+                    <Text style={styles.studyBtnText}>Study →</Text>
                   </TouchableOpacity>
                 </View>
               </FadeIn>
@@ -290,14 +421,14 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       </ScrollView>
 
       {/* Study Modal */}
-      <Modal transparent visible={studyMode} animationType="slide" onRequestClose={() => setStudyMode(false)}>
+      <Modal transparent visible={studyMode} animationType="slide" onRequestClose={handleEndSession}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
             {sessionCards.length > 0 ? (
               <>
                 <Text style={styles.studyProgress}>
-                  {currentCard + 1} / {sessionCards.length} • {Math.round((sessionCorrect / Math.max(1, currentCard)) * 100) || 0}%
+                  {activeCram ? 'CRAM • ' : ''}{currentCard + 1} / {sessionCards.length} • {Math.round((sessionCorrect / Math.max(1, currentCard)) * 100) || 0}%
                 </Text>
                 <View style={styles.cardArea}>
                   <MarkdownText
@@ -424,7 +555,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                     <Text style={styles.revealBtnText}>Reveal Answer</Text>
                   </TouchableOpacity>
                 ) : null}
-                <TouchableOpacity style={styles.quitBtn} onPress={() => setStudyMode(false)}>
+                <TouchableOpacity style={styles.quitBtn} onPress={handleEndSession}>
                   <Text style={styles.quitBtnText}>End Session</Text>
                 </TouchableOpacity>
               </>
@@ -433,7 +564,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                 <IconSymbol name="checkmark.circle.fill" size={36} color="#10b981" />
                 <Text style={styles.emptyTitle}>All caught up!</Text>
                 <Text style={styles.emptySub}>No cards due for review. Come back later.</Text>
-                <TouchableOpacity style={styles.quitBtn} onPress={() => setStudyMode(false)}>
+                <TouchableOpacity style={styles.quitBtn} onPress={handleEndSession}>
                   <Text style={styles.quitBtnText}>Close</Text>
                 </TouchableOpacity>
               </View>
@@ -523,6 +654,264 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
           </View>
         </View>
       </Modal>
+
+      {/* Study Options Modal */}
+      <Modal transparent visible={showStudyOptions} animationType="slide" onRequestClose={() => setShowStudyOptions(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Study Options</Text>
+            <Text style={styles.modalSub} numberOfLines={1}>{deckForOptions?.name}</Text>
+
+            <TouchableOpacity style={styles.optionBtn} onPress={() => deckForOptions && handleStartStudy(deckForOptions)}>
+              <IconSymbol name="book.fill" size={18} color="#10b981" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.optionBtnText}>Study Due Cards</Text>
+                <Text style={styles.optionBtnSub}>SM-2 scheduled review</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.optionBtn} onPress={() => handleStartCram('cram-all')}>
+              <IconSymbol name="rectangle.stack.fill" size={18} color="#f59e0b" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.optionBtnText}>Cram All Cards</Text>
+                <Text style={styles.optionBtnSub}>Every card, ignores schedule</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.optionBtn} onPress={() => handleStartCram('cram-forgotten')}>
+              <IconSymbol name="exclamationmark.triangle.fill" size={18} color="#ef4444" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.optionBtnText}>Cram Forgotten</Text>
+                <Text style={styles.optionBtnSub}>Cards you struggle with</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.optionBtn} onPress={() => { setShowStudyOptions(false); setShowFilterModal(true); }}>
+              <IconSymbol name="line.3.horizontal.decrease" size={18} color="#3b82f6" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.optionBtnText}>Filter & Study</Text>
+                <Text style={styles.optionBtnSub}>Custom filters and presets</Text>
+              </View>
+            </TouchableOpacity>
+
+            <View style={styles.optionDivider} />
+
+            <TouchableOpacity
+              style={styles.optionBtn}
+              onPress={() => {
+                if (!deckForOptions) return;
+                const content = deckForOptions.cards.map(c => `Q: ${c.front}\nA: ${c.back}`).join('\n\n');
+                setStudySource({ id: deckForOptions.id, title: deckForOptions.name, content });
+                setShowStudyOptions(false);
+                setShowSummary(true);
+              }}
+            >
+              <IconSymbol name="doc.text.magnifyingglass" size={18} color="#8b5cf6" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.optionBtnText}>AI Summary</Text>
+                <Text style={styles.optionBtnSub}>Condense deck into key points</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.optionBtn}
+              onPress={() => {
+                if (!deckForOptions) return;
+                const content = deckForOptions.cards.map(c => `Q: ${c.front}\nA: ${c.back}`).join('\n\n');
+                setStudySource({ id: deckForOptions.id, title: deckForOptions.name, content });
+                setShowStudyOptions(false);
+                setShowExam(true);
+              }}
+            >
+              <IconSymbol name="graduationcap.fill" size={18} color="#f97316" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.optionBtnText}>Exam Simulator</Text>
+                <Text style={styles.optionBtnSub}>Timed test, no hints</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.optionBtn}
+              onPress={() => {
+                if (!deckForOptions) return;
+                const content = deckForOptions.cards.map(c => `Q: ${c.front}\nA: ${c.back}`).join('\n\n');
+                setStudySource({ id: deckForOptions.id, title: deckForOptions.name, content });
+                setShowStudyOptions(false);
+                setShowPractice(true);
+              }}
+            >
+              <IconSymbol name="questionmark.circle.fill" size={18} color="#06b6d4" />
+              <View style={{ flex: 1 }}>
+                <Text style={styles.optionBtnText}>Practice Problems</Text>
+                <Text style={styles.optionBtnSub}>Adaptive difficulty, unlimited</Text>
+              </View>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowStudyOptions(false)}>
+              <Text style={styles.cancelBtnText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Filter Modal */}
+      <Modal transparent visible={showFilterModal} animationType="slide" onRequestClose={() => setShowFilterModal(false)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHandle} />
+            <Text style={styles.modalTitle}>Filter & Study</Text>
+            <Text style={styles.modalSub} numberOfLines={1}>{deckForOptions?.name}</Text>
+
+            <Text style={styles.filterSectionLabel}>Presets</Text>
+            <View style={styles.presetRow}>
+              {DEFAULT_PRESETS.map((preset) => (
+                <TouchableOpacity
+                  key={preset.id}
+                  style={styles.presetBtn}
+                  onPress={() => handleApplyFilter(preset.filter)}
+                >
+                  <IconSymbol name={preset.icon} size={14} color="#10b981" />
+                  <Text style={styles.presetBtnText}>{preset.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.filterSectionLabel}>Difficulty</Text>
+            <View style={styles.filterToggleRow}>
+              {(['easy', 'medium', 'hard'] as const).map((d) => (
+                <TouchableOpacity
+                  key={d}
+                  style={[
+                    styles.filterToggle,
+                    activeFilter?.difficulty?.includes(d) && styles.filterToggleActive,
+                  ]}
+                  onPress={() => {
+                    const current = activeFilter?.difficulty ?? [];
+                    const next = current.includes(d) ? current.filter(x => x !== d) : [...current, d];
+                    handleApplyFilter({ ...activeFilter, difficulty: next.length > 0 ? next : undefined });
+                  }}
+                >
+                  <Text style={[styles.filterToggleText, activeFilter?.difficulty?.includes(d) && styles.filterToggleTextActive]}>
+                    {d}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.filterSectionLabel}>Card Type</Text>
+            <View style={styles.filterToggleRow}>
+              {(['basic', 'cloze', 'mcq', 'type'] as const).map((t) => (
+                <TouchableOpacity
+                  key={t}
+                  style={[
+                    styles.filterToggle,
+                    activeFilter?.cardTypes?.includes(t) && styles.filterToggleActive,
+                  ]}
+                  onPress={() => {
+                    const current = activeFilter?.cardTypes ?? [];
+                    const next = current.includes(t) ? current.filter(x => x !== t) : [...current, t];
+                    handleApplyFilter({ ...activeFilter, cardTypes: next.length > 0 ? next : undefined });
+                  }}
+                >
+                  <Text style={[styles.filterToggleText, activeFilter?.cardTypes?.includes(t) && styles.filterToggleTextActive]}>
+                    {t}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.filterSectionLabel}>Options</Text>
+            <TouchableOpacity
+              style={styles.filterSwitchRow}
+              onPress={() => handleApplyFilter({ ...activeFilter, dueOnly: !activeFilter?.dueOnly })}
+            >
+              <Text style={styles.filterSwitchText}>Due cards only</Text>
+              <View style={[styles.switchIndicator, activeFilter?.dueOnly && styles.switchIndicatorActive]} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.filterSwitchRow}
+              onPress={() => handleApplyFilter({ ...activeFilter, onlyWrongLastSession: !activeFilter?.onlyWrongLastSession })}
+            >
+              <Text style={styles.filterSwitchText}>Wrong from last session</Text>
+              <View style={[styles.switchIndicator, activeFilter?.onlyWrongLastSession && styles.switchIndicatorActive]} />
+            </TouchableOpacity>
+
+            <Text style={styles.filterSectionLabel}>Sort</Text>
+            <View style={styles.filterToggleRow}>
+              {([
+                { v: 'random', l: 'Random' },
+                { v: 'difficulty-desc', l: 'Hard first' },
+                { v: 'worst-first', l: 'Worst first' },
+                { v: 'due-first', l: 'Due first' },
+              ] as const).map((s) => (
+                <TouchableOpacity
+                  key={s.v}
+                  style={[
+                    styles.filterToggle,
+                    (activeFilter?.sortBy ?? 'random') === s.v && styles.filterToggleActive,
+                  ]}
+                  onPress={() => handleApplyFilter({ ...activeFilter, sortBy: s.v })}
+                >
+                  <Text style={[styles.filterToggleText, (activeFilter?.sortBy ?? 'random') === s.v && styles.filterToggleTextActive]}>
+                    {s.l}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {filterMatchCount > 0 && (
+              <Text style={styles.filterMatchCount}>{filterMatchCount} cards match</Text>
+            )}
+
+            <TouchableOpacity
+              style={[styles.generateBtn, filterMatchCount === 0 && { opacity: 0.5 }]}
+              onPress={handleStartFiltered}
+              disabled={filterMatchCount === 0}
+            >
+              <Text style={styles.generateBtnText}>Start Studying{filterMatchCount > 0 ? ` (${filterMatchCount})` : ''}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.cancelBtn} onPress={() => { setShowFilterModal(false); setActiveFilter(null); }}>
+              <Text style={styles.cancelBtnText}>Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Summary Generator */}
+      {studySource && (
+        <SummaryGenerator
+          visible={showSummary}
+          onClose={() => setShowSummary(false)}
+          sourceId={studySource.id}
+          sourceTitle={studySource.title}
+          sourceContent={studySource.content}
+        />
+      )}
+
+      {/* Exam Simulator */}
+      {studySource && (
+        <ExamSimulator
+          visible={showExam}
+          onClose={() => setShowExam(false)}
+          sourceId={studySource.id}
+          sourceTitle={studySource.title}
+          sourceContent={studySource.content}
+        />
+      )}
+
+      {/* Practice Session */}
+      {studySource && (
+        <PracticeSession
+          visible={showPractice}
+          onClose={() => setShowPractice(false)}
+          sourceId={studySource.id}
+          sourceTitle={studySource.title}
+          sourceContent={studySource.content}
+        />
+      )}
     </View>
   );
 }
@@ -611,4 +1000,22 @@ const styles = StyleSheet.create({
   quitBtn: { paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
   quitBtnText: { color: '#6b7280', fontSize: 12, fontWeight: '600' },
   emptyStudy: { alignItems: 'center', paddingVertical: 32, gap: 8 },
+  optionBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#080808', borderWidth: 1, borderColor: '#161616', marginBottom: 8 },
+  optionBtnText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
+  optionBtnSub: { color: '#4a4a4a', fontSize: 11, marginTop: 2 },
+  optionDivider: { height: 1, backgroundColor: '#161616', marginVertical: 8 },
+  filterSectionLabel: { fontSize: 10, color: '#4a4a4a', fontWeight: '700', letterSpacing: 1.2, marginBottom: 8, marginTop: 12 },
+  presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  presetBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)' },
+  presetBtnText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
+  filterToggleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  filterToggle: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f' },
+  filterToggleActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.4)' },
+  filterToggleText: { color: '#6b7280', fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
+  filterToggleTextActive: { color: '#10b981' },
+  filterSwitchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4 },
+  filterSwitchText: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
+  switchIndicator: { width: 36, height: 20, borderRadius: 10, backgroundColor: '#1f1f1f' },
+  switchIndicatorActive: { backgroundColor: '#10b981' },
+  filterMatchCount: { fontSize: 12, color: '#10b981', fontWeight: '700', textAlign: 'center', marginVertical: 8 },
 });

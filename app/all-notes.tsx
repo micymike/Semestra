@@ -21,6 +21,9 @@ import { MarkdownText } from '@/components/markdown-text';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FlashcardService, ReviewRating } from '@/lib/flashcard-service';
 import { Alert } from '@/lib/alert';
+import { SummaryGenerator } from '@/components/summary/summary-generator';
+import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { PracticeSession } from '@/components/practice/practice-session';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CARD_GAP = 10;
@@ -70,6 +73,9 @@ export default function AllNotesScreen() {
   const [viewerPdfUrl, setViewerPdfUrl] = useState('');
   const [viewerPdfTitle, setViewerPdfTitle] = useState('');
   const loadingRef = useRef(false);
+  const [showSummary, setShowSummary] = useState(false);
+  const [showExam, setShowExam] = useState(false);
+  const [showPractice, setShowPractice] = useState(false);
 
   useEffect(() => {
     const loadLiked = async () => {
@@ -472,6 +478,20 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       </View>
                     )}
                     <View style={styles.detailActions}>
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowSummary(true)}>
+                        <Text style={{ fontSize: 16 }}>📝</Text>
+                        <Text style={styles.detailActionText}>Summary</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowExam(true)}>
+                        <Text style={{ fontSize: 16 }}>🎓</Text>
+                        <Text style={styles.detailActionText}>Exam</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowPractice(true)}>
+                        <Text style={{ fontSize: 16 }}>🔢</Text>
+                        <Text style={styles.detailActionText}>Practice</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.detailActions}>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleGenerateStudy('flashcards')}>
                         <Text style={{ fontSize: 16 }}>🃏</Text>
                         <Text style={styles.detailActionText}>Flashcards</Text>
@@ -676,6 +696,32 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         pdfTitle={viewerPdfTitle}
         viewerOnly
       />
+
+      {selectedNote && (
+        <>
+          <SummaryGenerator
+            visible={showSummary}
+            onClose={() => setShowSummary(false)}
+            sourceId={selectedNote.id}
+            sourceTitle={selectedNote.title}
+            sourceContent={selectedNote.description || selectedNote.title}
+          />
+          <ExamSimulator
+            visible={showExam}
+            onClose={() => setShowExam(false)}
+            sourceId={selectedNote.id}
+            sourceTitle={selectedNote.title}
+            sourceContent={selectedNote.description || selectedNote.title}
+          />
+          <PracticeSession
+            visible={showPractice}
+            onClose={() => setShowPractice(false)}
+            sourceId={selectedNote.id}
+            sourceTitle={selectedNote.title}
+            sourceContent={selectedNote.description || selectedNote.title}
+          />
+        </>
+      )}
     </View>
   );
 }

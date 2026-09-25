@@ -1,5 +1,7 @@
 import { FlashcardStudio } from '@/components/flashcard/flashcard-studio';
 import { NotesOrganizer } from '@/components/notes/notes-organizer';
+import { StudyToolsPanel } from '@/components/study-hub/study-tools-panel';
+import { StreakDisplay } from '@/components/gamification/streak-display';
 import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { router } from 'expo-router';
@@ -15,11 +17,12 @@ const ChevronLeft = ({ size = 16, color = '#10b981' }) => (
   </Svg>
 );
 
-type SectionKey = 'organizer' | 'flashcards';
+type SectionKey = 'organizer' | 'flashcards' | 'tools';
 
 const SECTIONS: { key: SectionKey; label: string; icon: IconSymbolName }[] = [
   { key: 'organizer', label: 'Notes', icon: 'doc.text.fill' },
   { key: 'flashcards', label: 'Flashcards', icon: 'rectangle.stack.fill' },
+  { key: 'tools', label: 'Study Tools', icon: 'wand.and.stars' },
 ];
 
 export default function StudyHubScreen() {
@@ -29,7 +32,7 @@ export default function StudyHubScreen() {
   const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
 
   const requireAuthForStudyTool = (section: SectionKey) => {
-    if (!isGuest || section === 'organizer') {
+    if (!isGuest || section === 'organizer' || section === 'tools') {
       setActiveSection(section);
       return;
     }
@@ -49,6 +52,8 @@ export default function StudyHubScreen() {
         return <NotesOrganizer isGuest={isGuest} />;
       case 'flashcards':
         return <FlashcardStudio isGuest={isGuest} />;
+      case 'tools':
+        return <StudyToolsPanel isGuest={isGuest} />;
       default:
         return null;
     }
@@ -62,8 +67,12 @@ export default function StudyHubScreen() {
         </TouchableOpacity>
         <View style={styles.headerText}>
           <Text style={styles.eyebrow}>STUDY HUB</Text>
-          <Text style={styles.headerTitle}>{activeSection === 'organizer' ? 'Notes' : 'Flashcards'}</Text>
+          <Text style={styles.headerTitle}>{SECTIONS.find(s => s.key === activeSection)?.label ?? 'Study Hub'}</Text>
         </View>
+      </View>
+
+      <View style={styles.streakArea}>
+        <StreakDisplay />
       </View>
 
       <View style={styles.toolsSection}>
@@ -101,6 +110,11 @@ export default function StudyHubScreen() {
             <Text style={styles.toolGlyph}>🎓</Text>
             <Text style={styles.toolLabel}>GUIDED LEARNING</Text>
             <Text style={styles.toolHint}>Socratic study sessions</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/progress')} activeOpacity={0.8}>
+            <Text style={styles.toolGlyph}>🔥</Text>
+            <Text style={styles.toolLabel}>STREAKS</Text>
+            <Text style={styles.toolHint}>Daily goal momentum</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -156,6 +170,7 @@ const styles = StyleSheet.create({
   headerText: { flex: 1 },
   eyebrow: { fontSize: 9, color: '#10b981', letterSpacing: 2, fontWeight: '700' },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff' },
+  streakArea: { paddingHorizontal: 20, marginTop: 12 },
   toolsSection: {
     marginHorizontal: 20,
     marginTop: 20,
