@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { appendFileToFormData } from '@/lib/form-data-file';
 import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { CramModeService, CramMode } from '@/lib/cram-mode-service';
@@ -137,11 +138,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
         if (!token) throw new Error('Not authenticated');
 
         const formData = new FormData();
-        formData.append('file', {
-          uri: asset.uri,
-          name: fileName,
-          type: asset.mimeType || 'application/pdf',
-        } as any);
+        await appendFileToFormData(formData, 'file', asset.uri, fileName, asset.mimeType || 'application/pdf');
 
         const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
           method: 'POST',
@@ -151,7 +148,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
 
         if (!response.ok) throw new Error('Text extraction failed');
         const data = await response.json();
-        content = data.text || data.extractedText || '';
+        content = data.data?.extractedText || '';
       }
 
       if (!content.trim()) {

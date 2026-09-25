@@ -24,7 +24,20 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
   const [result, setResult] = useState<ExamResult | null>(null);
   const [error, setError] = useState('');
   const [currentAnswer, setCurrentAnswer] = useState<string | number>('');
+  const [showResumePrompt, setShowResumePrompt] = useState(false);
+  const [savedExam, setSavedExam] = useState<ExamSessionState | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (visible && phase === 'config') {
+      ExamSimulatorService.getActiveExam().then((saved) => {
+        if (saved && saved.status === 'in-progress') {
+          setSavedExam(saved);
+          setShowResumePrompt(true);
+        }
+      });
+    }
+  }, [visible]);
 
   useEffect(() => {
     if (phase === 'exam' && examState?.status === 'in-progress') {
@@ -70,6 +83,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
       const started = ExamSimulatorService.startExam(state);
       setExamState(started);
       setPhase('exam');
+      await ExamSimulatorService.saveActiveExam(started);
     } catch (e: any) {
       setError(e.message || 'Failed to generate exam');
       setPhase('config');
@@ -82,18 +96,47 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
     const updated = ExamSimulatorService.answerQuestion(examState, currentQ.id, currentAnswer);
     setExamState(updated);
     setCurrentAnswer('');
+    ExamSimulatorService.saveActiveExam(updated);
+    return updated;
   };
 
   const handleNext = () => {
     if (!examState) return;
-    handleAnswer();
-    const next = ExamSimulatorService.nextQuestion(examState);
+    const updated = handleAnswer();
+    if (!updated) return;
+    const next = ExamSimulatorService.nextQuestion(updated);
     if (next.status === 'submitted' || next.status === 'auto-submitted') {
       handleSubmit(next);
     } else {
       setExamState(next);
       setCurrentAnswer('');
+      ExamSimulatorService.saveActiveExam(next);
     }
+  };
+
+  const handleExit = async () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    if (examState) {
+      await ExamSimulatorService.saveActiveExam(examState);
+    }
+    setPhase('config');
+    setExamState(null);
+    setCurrentAnswer('');
+    onClose();
+  };
+
+  const handleResume = () => {
+    if (!savedExam) return;
+    setExamState(savedExam);
+    setPhase('exam');
+    setShowResumePrompt(false);
+    setSavedExam(null);
+  };
+
+  const handleDiscard = async () => {
+    await ExamSimulatorService.clearActiveExam();
+    setShowResumePrompt(false);
+    setSavedExam(null);
   };
 
   const handleSubmit = async (state?: ExamSessionState) => {
@@ -148,6 +191,23 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
                 </TouchableOpacity>
               </View>
               <Text style={styles.subtitle} numberOfLines={1}>{sourceTitle}</Text>
+
+              {showResumePrompt && savedExam && (
+                <View style={styles.resumeBox}>
+                  <Text style={styles.resumeTitle}>Resume Previous Exam?</Text>
+                  <Text style={styles.resumeSub}>
+                    You have an unfinished exam on &ldquo;{savedExam.sourceTitle}&rdquo; — Q{savedExam.currentQuestionIndex + 1}/{savedExam.questions.length}, {ExamSimulatorService.formatTimeRemaining(savedExam.timeRemainingMs)} remaining
+                  </Text>
+                  <View style={styles.resumeActions}>
+                    <TouchableOpacity style={styles.resumeBtn} onPress={handleResume}>
+                      <Text style={styles.resumeBtnText}>Resume</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.discardBtn} onPress={handleDiscard}>
+                      <Text style={styles.discardBtnText}>Discard</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
 
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
@@ -206,6 +266,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
               setCurrentAnswer={setCurrentAnswer}
               onNext={handleNext}
               onSubmit={() => handleSubmit()}
+              onExit={handleExit}
               onFlag={() => setExamState(ExamSimulatorService.flagQuestion(examState, examState.questions[examState.currentQuestionIndex].id))}
             />
           )}
@@ -224,13 +285,14 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
   );
 }
 
-function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, onNext, onSubmit, onFlag }: {
+function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, onNext, onSubmit, onExit, onFlag }: {
   state: ExamSessionState;
   instructions: string;
   currentAnswer: string | number;
   setCurrentAnswer: (v: string | number) => void;
   onNext: () => void;
   onSubmit: () => void;
+  onExit: () => void;
   onFlag: () => void;
 }) {
   const q = state.questions[state.currentQuestionIndex];
@@ -242,9 +304,33 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, onNext
   const prevQ = state.currentQuestionIndex > 0 ? state.questions[state.currentQuestionIndex - 1] : null;
   const showSectionHeader = !prevQ || prevQ.section !== q.section;
 
+  const hasSubParts = q.subParts && q.subParts.length > 0;
+  const [subAnswers, setSubAnswers] = useState<Record<number, string>>({});
+
+  useEffect(() => {
+    setSubAnswers({});
+  }, [state.currentQuestionIndex]);
+
+  const handleNextOrSubmit = () => {
+    if (hasSubParts) {
+      const combined = q.subParts!.map((sp, i) => `${sp.label} ${subAnswers[i] || ''}`).join('\n\n');
+      setCurrentAnswer(combined);
+    }
+    if (isLast) onSubmit();
+    else onNext();
+  };
+
+  const canProceed = hasSubParts
+    ? Object.values(subAnswers).some(v => v.trim().length > 0)
+    : (currentAnswer as string).trim().length > 0;
+
   return (
     <>
       <View style={styles.examTopBar}>
+        <TouchableOpacity onPress={onExit} style={styles.exitBtn}>
+          <IconSymbol name="xmark" size={12} color="#9ca3af" />
+          <Text style={styles.exitBtnText}>Exit</Text>
+        </TouchableOpacity>
         <Text style={[styles.timerText, isLow && { color: '#ef4444' }, isCritical && { color: '#fbbf24' }]}>
           ⏱ {timeStr}
         </Text>
@@ -290,39 +376,50 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, onNext
           </View>
           <MarkdownText text={renderLatex(q.question)} fontSize={15} color="#ffffff" lineHeight={22} />
 
-          {q.subParts && q.subParts.length > 0 && (
+          {hasSubParts ? (
             <View style={styles.subPartsContainer}>
-              {q.subParts.map((sp, i) => (
-                <View key={i} style={styles.subPartRow}>
-                  <Text style={styles.subPartLabel}>{sp.label}</Text>
-                  <View style={styles.subPartContent}>
-                    <MarkdownText text={renderLatex(sp.question)} fontSize={13} color="#d1d5db" lineHeight={19} />
+              {q.subParts!.map((sp, i) => (
+                <View key={i} style={styles.subPartBlock}>
+                  <View style={styles.subPartRow}>
+                    <Text style={styles.subPartLabel}>{sp.label}</Text>
+                    <View style={styles.subPartContent}>
+                      <MarkdownText text={renderLatex(sp.question)} fontSize={13} color="#d1d5db" lineHeight={19} />
+                    </View>
+                    <Text style={styles.subPartMarks}>[{sp.marks}]</Text>
                   </View>
-                  <Text style={styles.subPartMarks}>[{sp.marks}]</Text>
+                  <TextInput
+                    style={styles.subPartInput}
+                    placeholder={`Answer for ${sp.label}...`}
+                    placeholderTextColor="#4a4a4a"
+                    value={subAnswers[i] || ''}
+                    onChangeText={(text) => setSubAnswers(prev => ({ ...prev, [i]: text }))}
+                    multiline
+                    textAlignVertical="top"
+                  />
                 </View>
               ))}
             </View>
+          ) : (
+            <TextInput
+              style={[styles.textInput, { minHeight: 120 }]}
+              placeholder="Write your answer here..."
+              placeholderTextColor="#4a4a4a"
+              value={currentAnswer as string}
+              onChangeText={setCurrentAnswer}
+              multiline
+              textAlignVertical="top"
+            />
           )}
         </View>
-
-        <TextInput
-          style={[styles.textInput, { minHeight: 120 }]}
-          placeholder="Write your answer here..."
-          placeholderTextColor="#4a4a4a"
-          value={currentAnswer as string}
-          onChangeText={setCurrentAnswer}
-          multiline
-          textAlignVertical="top"
-        />
       </ScrollView>
 
       <View style={styles.examActions}>
         {!isLast ? (
-          <TouchableOpacity style={styles.nextBtn} onPress={onNext} disabled={currentAnswer === ''}>
+          <TouchableOpacity style={styles.nextBtn} onPress={handleNextOrSubmit} disabled={!canProceed}>
             <Text style={styles.nextBtnText}>Next →</Text>
           </TouchableOpacity>
         ) : (
-          <TouchableOpacity style={styles.submitBtn} onPress={onSubmit}>
+          <TouchableOpacity style={styles.submitBtn} onPress={handleNextOrSubmit} disabled={!canProceed}>
             <Text style={styles.submitBtnText}>Submit Exam</Text>
           </TouchableOpacity>
         )}
@@ -414,6 +511,14 @@ const styles = StyleSheet.create({
   subtitle: { fontSize: 12, color: '#4b5563', marginBottom: 20 },
   label: { fontSize: 11, color: '#4b5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 10, marginTop: 8 },
   errorText: { color: '#ef4444', fontSize: 13, marginBottom: 12 },
+  resumeBox: { backgroundColor: 'rgba(16,185,129,0.06)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)', padding: 14, marginBottom: 16 },
+  resumeTitle: { color: '#10b981', fontSize: 14, fontWeight: '800', marginBottom: 4 },
+  resumeSub: { color: '#9ca3af', fontSize: 12, marginBottom: 10, lineHeight: 17 },
+  resumeActions: { flexDirection: 'row', gap: 8 },
+  resumeBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: '#10b981', alignItems: 'center' },
+  resumeBtnText: { color: '#04130d', fontSize: 13, fontWeight: '800' },
+  discardBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: 'rgba(239,68,68,0.08)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)', alignItems: 'center' },
+  discardBtnText: { color: '#ef4444', fontSize: 13, fontWeight: '700' },
   formatInfoBox: { backgroundColor: '#0c0c0c', borderRadius: 12, borderWidth: 1, borderColor: '#1c1c1c', padding: 14, marginBottom: 16 },
   formatInfoTitle: { fontSize: 12, color: '#10b981', fontWeight: '800', letterSpacing: 0.5, marginBottom: 8 },
   formatInfoText: { fontSize: 12, color: '#9ca3af', lineHeight: 18, marginBottom: 2 },
@@ -427,7 +532,9 @@ const styles = StyleSheet.create({
   centerContent: { alignItems: 'center', paddingVertical: 40, gap: 12 },
   loadingText: { color: '#6b7280', fontSize: 13 },
   loadingSubtext: { color: '#4b5563', fontSize: 11, marginTop: 4 },
-  examTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  examTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 8 },
+  exitBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
+  exitBtnText: { color: '#9ca3af', fontSize: 11, fontWeight: '600' },
   timerText: { fontSize: 18, fontWeight: '900', color: '#10b981' },
   counterText: { fontSize: 14, fontWeight: '700', color: '#9ca3af' },
   progressTrack: { height: 3, backgroundColor: '#111', borderRadius: 2, marginBottom: 16, overflow: 'hidden' },
@@ -448,11 +555,13 @@ const styles = StyleSheet.create({
   compulsoryBadgeText: { color: '#ef4444' },
   sectionBadgeText: { color: '#10b981' },
   marksText: { fontSize: 12, color: '#fbbf24', fontWeight: '700' },
-  subPartsContainer: { marginTop: 14, gap: 10 },
+  subPartsContainer: { marginTop: 14, gap: 14 },
+  subPartBlock: { gap: 6 },
   subPartRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   subPartLabel: { fontSize: 13, color: '#10b981', fontWeight: '800', minWidth: 24 },
   subPartContent: { flex: 1 },
   subPartMarks: { fontSize: 11, color: '#6b7280', fontWeight: '600', marginTop: 2 },
+  subPartInput: { backgroundColor: '#111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, color: '#fff', fontSize: 13, minHeight: 60 },
   textInput: { backgroundColor: '#111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 14, marginBottom: 16 },
   examActions: { marginTop: 8 },
   nextBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },

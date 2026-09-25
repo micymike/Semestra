@@ -5,7 +5,8 @@ import { StreakDisplay } from '@/components/gamification/streak-display';
 import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -30,6 +31,8 @@ export default function StudyHubScreen() {
   const insets = useSafeAreaInsets();
   const isGuest = !user;
   const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
+  const [showExamPicker, setShowExamPicker] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
 
   const requireAuthForStudyTool = (section: SectionKey) => {
     if (!isGuest || section === 'organizer' || section === 'tools') {
@@ -60,7 +63,7 @@ export default function StudyHubScreen() {
   };
 
   return (
-    <ScrollView style={[styles.root, { paddingTop: insets.top }]} contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false}>
+    <ScrollView ref={scrollRef} style={[styles.root, { paddingTop: insets.top }]} contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={10}>
           <ChevronLeft size={16} color="#10b981" />
@@ -106,8 +109,13 @@ export default function StudyHubScreen() {
             <Text style={styles.toolHint}>Step-by-step math solver with video</Text>
           </TouchableOpacity>
           */}
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.toolCard} onPress={() => setShowExamPicker(true)} activeOpacity={0.8}>
             <Text style={styles.toolGlyph}>🎓</Text>
+            <Text style={styles.toolLabel}>MOCK EXAM</Text>
+            <Text style={styles.toolHint}>Timed practice exams</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
+            <Text style={styles.toolGlyph}>📖</Text>
             <Text style={styles.toolLabel}>GUIDED LEARNING</Text>
             <Text style={styles.toolHint}>Socratic study sessions</Text>
           </TouchableOpacity>
@@ -139,6 +147,8 @@ export default function StudyHubScreen() {
       <View style={styles.contentArea}>
         {renderSection()}
       </View>
+
+      <ExamSourcePicker visible={showExamPicker} onClose={() => setShowExamPicker(false)} />
 
     </ScrollView>
   );
@@ -183,9 +193,10 @@ const styles = StyleSheet.create({
   },
   toolsEyebrow: { color: '#10b981', fontSize: 9, fontWeight: '800', letterSpacing: 1.8 },
   toolsTitle: { color: '#ffffff', fontSize: 18, fontWeight: '800', marginTop: 5, marginBottom: 14 },
-  toolsGrid: { flexDirection: 'row', gap: 8 },
+  toolsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   toolCard: {
-    flex: 1,
+    flexBasis: '47%',
+    flexGrow: 1,
     minHeight: 96,
     padding: 11,
     borderRadius: 9,

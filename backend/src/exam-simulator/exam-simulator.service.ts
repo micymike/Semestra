@@ -122,6 +122,7 @@ RULES:
       });
 
       const content: string = result?.choices?.[0]?.message?.content || '';
+      console.log('[ExamSimulatorService] Raw LLM response length:', content.length);
       const questions = this.parseExamJson(content, questionCount);
 
       return { questions, durationMinutes };
@@ -145,41 +146,27 @@ RULES:
       jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
     }
 
-    try {
-      const parsed = JSON.parse(jsonStr);
-      const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
-      return questions.slice(0, expectedCount).map((q: any, i: number) => ({
-        id: q.id || `q${i + 1}`,
-        type: q.type || (i === 0 ? 'short-answer' : 'long-answer'),
-        question: String(q.question || ''),
-        subParts: Array.isArray(q.subParts) ? q.subParts.map((sp: any) => ({
-          label: String(sp.label || ''),
-          question: String(sp.question || ''),
-          marks: Number(sp.marks) || 0,
-        })) : undefined,
-        options: Array.isArray(q.options) ? q.options.map(String) : undefined,
-        correctAnswer: String(q.correctAnswer || ''),
-        acceptableAnswers: Array.isArray(q.acceptableAnswers) ? q.acceptableAnswers.map(String) : undefined,
-        marks: Number(q.marks) || (i === 0 ? 30 : 20),
-        section: q.section === 'A' ? 'A' : 'B',
-        isCompulsory: q.isCompulsory !== undefined ? !!q.isCompulsory : i === 0,
-      }));
-    } catch {
-      return [{
-        id: 'q1',
-        type: 'short-answer',
-        question: 'Question ONE (30 MARKS)',
-        section: 'A',
-        isCompulsory: true,
-        marks: 30,
-        subParts: [
-          { label: '(a)', question: 'Define the key terms from the study material.', marks: 10 },
-          { label: '(b)', question: 'Explain the main concept and its application.', marks: 10 },
-          { label: '(c)', question: 'Solve a problem using the methods covered.', marks: 10 },
-        ],
-        correctAnswer: 'See study material for model answers.',
-      }];
+    const parsed = JSON.parse(jsonStr);
+    const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
+    if (questions.length === 0) {
+      throw new Error('LLM returned no questions');
     }
+    return questions.slice(0, expectedCount).map((q: any, i: number) => ({
+      id: q.id || `q${i + 1}`,
+      type: q.type || (i === 0 ? 'short-answer' : 'long-answer'),
+      question: String(q.question || ''),
+      subParts: Array.isArray(q.subParts) ? q.subParts.map((sp: any) => ({
+        label: String(sp.label || ''),
+        question: String(sp.question || ''),
+        marks: Number(sp.marks) || 0,
+      })) : undefined,
+      options: Array.isArray(q.options) ? q.options.map(String) : undefined,
+      correctAnswer: String(q.correctAnswer || ''),
+      acceptableAnswers: Array.isArray(q.acceptableAnswers) ? q.acceptableAnswers.map(String) : undefined,
+      marks: Number(q.marks) || (i === 0 ? 30 : 20),
+      section: q.section === 'A' ? 'A' : 'B',
+      isCompulsory: q.isCompulsory !== undefined ? !!q.isCompulsory : i === 0,
+    }));
   }
 
   async gradeExam(
