@@ -336,6 +336,39 @@ export const ExamSimulatorService = {
     return data.grades;
   },
 
+  async gradeQuestionViaAI(question: string, studentAnswer: string, correctAnswer: string, maxMarks: number): Promise<{ earnedMarks: number; feedback: string; correctWording: string; encouragement: string }> {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${BACKEND_URL}/exam-simulator/grade-question`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ question, studentAnswer, correctAnswer, maxMarks }),
+    });
+    if (!response.ok) throw new Error('AI question grading failed');
+    return await response.json();
+  },
+
+  async getHint(question: string): Promise<{ hint: string }> {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${BACKEND_URL}/exam-simulator/get-hint`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ question }),
+    });
+    if (!response.ok) throw new Error('Hint request failed');
+    return await response.json();
+  },
+
+  async explainQuestion(question: string): Promise<{ explanation: string }> {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${BACKEND_URL}/exam-simulator/explain-question`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ question }),
+    });
+    if (!response.ok) throw new Error('Explanation request failed');
+    return await response.json();
+  },
+
   isCorrect(question: ExamQuestion, userAnswer: string | number | undefined): boolean {
     if (userAnswer === undefined || userAnswer === null) return false;
     if (String(userAnswer).trim() === '') return false;

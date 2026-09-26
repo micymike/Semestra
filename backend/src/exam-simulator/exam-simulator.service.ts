@@ -266,4 +266,162 @@ The grades array must have exactly ${items.length} entries, one per question, in
       }));
     }
   }
+
+  async gradeQuestion(
+    userId: string,
+    question: string,
+    studentAnswer: string,
+    correctAnswer: string,
+    maxMarks: number,
+  ): Promise<{ earnedMarks: number; feedback: string; correctWording: string; encouragement: string }> {
+    const systemPrompt = `You are a supportive university exam grader. Grade the student's answer generously.
+
+Award marks:
+- Full marks for a correct answer (even with different notation or wording)
+- Partial marks for correct approach with minor errors
+- Some marks for correct method even if final answer is wrong
+- 0 only for completely blank or fundamentally wrong answers
+
+Provide:
+1. "earnedMarks": number (0 to ${maxMarks})
+2. "feedback": What was right and what was wrong (2-3 sentences). Be specific but kind.
+3. "correctWording": Show the correct way to word/structure the answer. Keep it concise.
+4. "encouragement": A brief encouraging remark. If they did well, praise them. If they struggled, motivate them. Keep it genuine, not patronizing.
+
+Return ONLY valid JSON:
+{ "earnedMarks": number, "feedback": "...", "correctWording": "...", "encouragement": "..." }`;
+
+    const userPrompt = `Question (${maxMarks} marks):
+${question}
+
+Model Answer:
+${correctAnswer}
+
+Student's Answer:
+${studentAnswer || '[No answer provided]'}`;
+
+    try {
+      const result = await this.aiGateway.complete({
+        userId,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        action: 'ai_chat',
+        options: { temperature: 0.3, maxTokens: 2048 },
+      });
+
+      const content: string = result?.choices?.[0]?.message?.content || '';
+      return this.parseSingleGradeJson(content, maxMarks);
+    } catch (error) {
+      console.error('[ExamSimulatorService] Single question grading failed:', error);
+      return {
+        earnedMarks: 0,
+        feedback: 'Unable to grade automatically. Compare with the model answer.',
+        correctWording: correctAnswer,
+        encouragement: 'Keep practicing — you will get there!',
+      };
+    }
+  }
+
+  private parseSingleGradeJson(content: string, maxMarks: number): { earnedMarks: number; feedback: string; correctWording: string; encouragement: string } {
+    let jsonStr = content.trim();
+    const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+    if (fenceMatch) jsonStr = fenceMatch[1].trim();
+    const firstBrace = jsonStr.indexOf('{');
+    const lastBrace = jsonStr.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+
+    try {
+      const parsed = JSON.parse(jsonStr);
+      return {
+        earnedMarks: Math.max(0, Math.min(maxMarks, Number(parsed.earnedMarks) || 0)),
+        feedback: String(parsed.feedback || ''),
+        correctWording: String(parsed.correctWording || ''),
+        encouragement: String(parsed.encouragement || ''),
+      };
+    } catch {
+      return {
+        earnedMarks: 0,
+        feedback: 'Unable to parse grading result.',
+        correctWording: '',
+        encouragement: '',
+      };
+    }
+  }
+
+  async getHint(userId: string, question: string): Promise<{ hint: string }> {
+    const systemPrompt = `You are a helpful university tutor. The student is stuck on an exam question.
+Provide a HINT that guides them in the right direction WITHOUT giving away the answer.
+The hint should:
+- Point to the relevant concept, theorem, or method
+- Suggest a starting step
+- Be brief (2-3 sentences max)
+- NOT solve the problem or give the final answer
+
+Return ONLY valid JSON: { "hint": "..." }`;
+
+    try {
+      const result = await this.aiGateway.complete({
+        userId,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: `Question:\n${question}` },
+        ],
+        action: 'ai_chat',
+        options: { temperature: 0.5, maxTokens: 512 },
+      });
+
+      const content: string = result?.choices?.[0]?.message?.content || '';
+      let jsonStr = content.trim();
+      const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (fenceMatch) jsonStr = fenceMatch[1].trim();
+      const firstBrace = jsonStr.indexOf('{');
+      const lastBrace = jsonStr.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+      const parsed = JSON.parse(jsonStr);
+      return { hint: String(parsed.hint || '') };
+    } catch (error) {
+      console.error('[ExamSimulatorService] Hint generation failed:', error);
+      return { hint: 'Unable to generate a hint at this time. Try reviewing the key concepts related to this question.' };
+    }
+  }
+
+  async explainQuestion(userId: string, question: string): Promise<{ explanation: string }> {
+    const systemPrompt = `You are a helpful university tutor. The student wants to understand what an exam question is asking.
+Break down the question and explain:
+- What the question is asking for
+- What concepts/theorems are relevant
+- What approach or method to use
+- How to structure the answer
+
+Be clear and concise. Do NOT solve the question — just explain what to do.
+
+Return ONLY valid JSON: { "explanation": "..." }`;
+
+    try {
+      const result = await this.aiGateway.complete({
+        userId,
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: `Question:\n${question}` },
+        ],
+        action: 'ai_chat',
+        options: { temperature: 0.4, maxTokens: 1024 },
+      });
+
+      const content: string = result?.choices?.[0]?.message?.content || '';
+      let jsonStr = content.trim();
+      const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (fenceMatch) jsonStr = fenceMatch[1].trim();
+      const firstBrace = jsonStr.indexOf('{');
+      const lastBrace = jsonStr.lastIndexOf('}');
+      if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+      const parsed = JSON.parse(jsonStr);
+      return { explanation: String(parsed.explanation || '') };
+    } catch (error) {
+      console.error('[ExamSimulatorService] Explanation failed:', error);
+      return { explanation: 'Unable to generate an explanation at this time. Try breaking down the question into smaller parts.' };
+    }
+  }
 }

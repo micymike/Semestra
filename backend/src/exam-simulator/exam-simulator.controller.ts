@@ -48,4 +48,45 @@ export class ExamSimulatorController {
     const user = await this.supabaseService.getCurrentUser(auth);
     return await this.examSimulatorService.gradeExam(user.id, body.items);
   }
+
+  @Post('grade-question')
+  @ApiOperation({ summary: 'Grade a single question answer with AI feedback' })
+  async gradeQuestion(
+    @Body() body: {
+      question: string;
+      studentAnswer: string;
+      correctAnswer: string;
+      maxMarks: number;
+    },
+    @Headers('authorization') auth: string,
+  ) {
+    const user = await this.supabaseService.getCurrentUser(auth);
+    return await this.examSimulatorService.gradeQuestion(
+      user.id,
+      body.question,
+      body.studentAnswer,
+      body.correctAnswer,
+      body.maxMarks,
+    );
+  }
+
+  @Post('get-hint')
+  @ApiOperation({ summary: 'Get a hint for an exam question' })
+  async getHint(
+    @Body() body: { question: string },
+    @Headers('authorization') auth: string,
+  ) {
+    const user = await this.supabaseService.getCurrentUser(auth);
+    return await this.examSimulatorService.getHint(user.id, body.question);
+  }
+
+  @Post('explain-question')
+  @ApiOperation({ summary: 'Explain what an exam question is asking' })
+  async explainQuestion(
+    @Body() body: { question: string },
+    @Headers('authorization') auth: string,
+  ) {
+    const user = await this.supabaseService.getCurrentUser(auth);
+    return await this.examSimulatorService.explainQuestion(user.id, body.question);
+  }
 }
