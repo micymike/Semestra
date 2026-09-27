@@ -1,6 +1,8 @@
 import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiGatewayService } from '../ai/ai-gateway.service';
+import { SupabaseService } from '../supabase/supabase.service';
+import { FileExtractionService } from '../file-extraction/file-extraction.service';
 
 export type ExamQuestionType = 'short-answer' | 'long-answer';
 
@@ -28,6 +30,8 @@ export class ExamSimulatorService {
   constructor(
     private readonly config: ConfigService,
     private readonly aiGateway: AiGatewayService,
+    private readonly supabaseService: SupabaseService,
+    private readonly fileExtractionService: FileExtractionService,
   ) {}
 
   async generate(
@@ -108,22 +112,85 @@ RULES:
 - correctAnswer should be a comprehensive model answer covering all sub-parts
 - Return ONLY the JSON, no preamble`;
 
+
+    if (sourceContent.trim().length < 200) {
+      console.log(`[ExamSimulatorService] Source content is thin (${sourceContent.length} chars), looking up file ${sourceId}`);
+      try {
+        const file = await this.supabaseService.getFileById(sourceId);
+        if (file?.extracted_text && file.extracted_text.trim().length > 200) {
+          sourceContent = file.extracted_text;
+          console.log(`[ExamSimulatorService] Using extracted_text from DB: ${sourceContent.length} chars`);
+        } else if (file?.file_url) {
+          console.log(`[ExamSimulatorService] Downloading from file_url: ${file.file_url}`);
+          const response = await fetch(file.file_url);
+          if (response.ok) {
+            const buffer = Buffer.from(await response.arrayBuffer());
+            const ext = (file.title || sourceTitle || '').toLowerCase();
+            const mimeType = ext.endsWith('.docx')
+              ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+              : ext.endsWith('.pptx')
+                ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+                : 'application/pdf';
+            const extracted = await this.fileExtractionService.extractTextOnly(buffer, file.title || sourceTitle, mimeType);
+            if (extracted && extracted.trim().length > 200) {
+              sourceContent = extracted;
+              console.log(`[ExamSimulatorService] Extracted text from download: ${sourceContent.length} chars`);
+            }
+          }
+        }
+      } catch (e) {
+        console.warn(`[ExamSimulatorService] Could not fetch file content:`, e?.message || e);
+      }
+    }
+
+    if (sourceContent.trim().length < 200) {
+      throw new InternalServerErrorException(
+        'The selected study material does not contain enough content to generate an exam. Please choose a source with more detailed notes or upload a document.',
+      );
+    }
+
     const userPrompt = `Title: ${sourceTitle}\n\nContent:\n${sourceContent}`;
 
-    try {
-      const result = await this.aiGateway.complete({
-        userId,
-        messages: [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: userPrompt },
-        ],
-        action: 'quiz_generator',
-        options: { temperature: 0.5, maxTokens: 8192 },
-      });
+    const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ];
 
-      const content: string = result?.choices?.[0]?.message?.content || '';
-      console.log('[ExamSimulatorService] Raw LLM response length:', content.length);
-      const questions = this.parseExamJson(content, questionCount);
+    try {
+      let questions: ExamQuestion[] | null = null;
+      let lastError: any = null;
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const result = await this.aiGateway.complete({
+          userId,
+          messages,
+          action: 'quiz_generator',
+          options: { temperature: attempt === 0 ? 0.5 : 0.3, maxTokens: 8192 },
+        });
+
+        const content: string = result?.choices?.[0]?.message?.content || '';
+        console.log(`[ExamSimulatorService] Attempt ${attempt + 1} - Raw LLM response length: ${content.length}`);
+        console.log(`[ExamSimulatorService] Attempt ${attempt + 1} - First 200 chars: ${content.substring(0, 200)}`);
+
+        try {
+          questions = this.parseExamJson(content, questionCount);
+          break;
+        } catch (parseError) {
+          lastError = parseError;
+          console.warn(`[ExamSimulatorService] Attempt ${attempt + 1} failed to parse:`, parseError?.message || parseError);
+          if (attempt === 0) {
+            messages.push({ role: 'assistant', content });
+            messages.push({
+              role: 'user',
+              content: 'That response was not valid JSON. Return ONLY the JSON object with no conversational text, no preamble, and no explanations. Start your response with { and end it with }.',
+            });
+          }
+        }
+      }
+
+      if (!questions) {
+        throw lastError || new Error('Failed to parse LLM response after retries');
+      }
 
       return { questions, durationMinutes };
     } catch (error) {

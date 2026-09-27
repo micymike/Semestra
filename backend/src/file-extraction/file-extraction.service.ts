@@ -125,9 +125,12 @@ export class FileExtractionService {
       const response = await fetch(url);
       if (!response.ok) return null;
       const buffer = Buffer.from(await response.arrayBuffer());
-      if (buffer.subarray(0, 5).toString('ascii') !== '%PDF-') {
+      const magic = buffer.subarray(0, 5).toString('ascii');
+      const isPdf = magic.startsWith('%PDF-');
+      const isZip = buffer[0] === 0x50 && buffer[1] === 0x4b; // "PK"
+      if (!isPdf && !isZip) {
         this.logger.warn(
-          `Downloaded content for ${fileName} is not a PDF (content-type=${response.headers.get('content-type') || 'unknown'}, first-bytes=${buffer.subarray(0, 32).toString('utf8').replace(/\s+/g, ' ')})`,
+          `Downloaded content for ${fileName} is not a supported file type (content-type=${response.headers.get('content-type') || 'unknown'}, first-bytes=${buffer.subarray(0, 32).toString('utf8').replace(/\s+/g, ' ')})`,
         );
         return null;
       }
@@ -225,13 +228,25 @@ export class FileExtractionService {
     if (!file) {
       throw new BadRequestException('File not found');
     }
-    
+
+    const ext = path.extname(file.title || '').toLowerCase();
+    let mimeType = (file.file_type || '').toLowerCase();
+    if (ext === '.pdf') {
+      mimeType = 'application/pdf';
+    } else if (ext === '.docx') {
+      mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    } else if (ext === '.pptx') {
+      mimeType = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    } else if (mimeType === 'document' || mimeType === 'doc' || !mimeType) {
+      mimeType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    }
+
     return this.processFile({
       fileId: file.id,
       fileName: file.title,
       fileUrl: file.file_url,
       unitId: file.unit_id,
-      mimeType: file.file_type.toLowerCase(),
+      mimeType,
     });
   }
 
