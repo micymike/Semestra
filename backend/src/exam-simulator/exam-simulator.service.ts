@@ -127,8 +127,8 @@ RULES:
 
       return { questions, durationMinutes };
     } catch (error) {
-      console.error('[ExamSimulatorService] Generation failed:', error);
-      throw new InternalServerErrorException('Failed to generate exam questions');
+      console.error('[ExamSimulatorService] Generation failed:', error?.message || error, '| stack:', error?.stack);
+      throw new InternalServerErrorException(`Failed to generate exam questions: ${error?.message || String(error)}`);
     }
   }
 

@@ -11,7 +11,7 @@ import { supabase } from '@/lib/supabase-client';
 import { BACKEND_URL } from '@/lib/api-config';
 import { useAuth } from '@/contexts/auth-context';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 
 type Step = 'options' | 'list';
 
@@ -20,6 +20,7 @@ interface StudySource {
   title: string;
   content: string;
   meta: string;
+  fileUrl?: string;
 }
 
 interface ExamSourcePickerProps {
@@ -35,6 +36,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
   const [loading, setLoading] = useState(false);
   const [selectedSource, setSelectedSource] = useState<StudySource | null>(null);
   const [showExam, setShowExam] = useState(false);
+  const [debugInfo, setDebugInfo] = useState<string | null>(null);
 
   const promptGuest = () => {
     Alert.alert(
@@ -63,13 +65,42 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     setLoading(true);
     setStep('list');
     try {
-      const notes = await NoteOrganizerService.getLocalNotes();
+      const localNotes = await NoteOrganizerService.getLocalNotes();
+      let notes = localNotes;
+
+      if (notes.length === 0 && user?.id) {
+        const { data, error } = await supabase
+          .from('organized_notes')
+          .select('id, title, body, folder, tags, label, upload_type, created_at')
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(50);
+
+        if (!error && data) {
+          notes = data.map((n: any) => ({
+            id: n.id,
+            title: n.title || 'Untitled',
+            body: n.body || '',
+            folder: n.folder || 'General',
+            tags: n.tags || [],
+            label: n.label || 'Study',
+            uploadedAt: n.created_at || '',
+            source: 'cloud' as const,
+            uploadType: n.upload_type,
+          }));
+        }
+      }
+
       setSources(notes.map((n: OrganizedNote) => ({
         id: n.id,
         title: n.title,
         content: n.body || n.title,
         meta: n.folder || 'Note',
       })));
+    } catch (e: any) {
+      console.error('[ExamSourcePicker] Failed to load notes:', e);
+      Alert.alert('Error', 'Failed to load notes. Please try again.');
+      setStep('options');
     } finally {
       setLoading(false);
     }
@@ -79,7 +110,13 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     if (isGuest) { promptGuest(); return; }
     setLoading(true);
     setStep('list');
+    setDebugInfo(null);
     try {
+      console.log('[ExamSourcePicker] loadSemestraNotes: starting');
+      const { data: { session } } = await supabase.auth.getSession();
+      console.log('[ExamSourcePicker] loadSemestraNotes: session user =', session?.user?.email ?? 'NONE', '| user id =', session?.user?.id ?? 'NONE');
+
+      console.log('[ExamSourcePicker] loadSemestraNotes: querying Supabase files table');
       const { data, error } = await supabase
         .from('files')
         .select('id, title, description, file_url, category')
@@ -89,19 +126,36 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
         .order('created_at', { ascending: false })
         .limit(30);
 
-      if (error) throw error;
+      console.log('[ExamSourcePicker] loadSemestraNotes: query result =', { error: error?.message ?? null, rowCount: data?.length ?? 0, firstRow: data?.[0] ?? null });
 
-      setSources((data || []).map((item: any) => ({
+      if (error) {
+        console.error('[ExamSourcePicker] loadSemestraNotes: Supabase error:', JSON.stringify(error));
+        throw error;
+      }
+
+      const count = (data || []).length;
+      console.log('[ExamSourcePicker] loadSemestraNotes: got', count, 'rows');
+      setDebugInfo(`DEBUG: ${count} rows | session=${session?.user?.email ?? 'NONE'}`);
+
+      const mapped = (data || []).map((item: any) => ({
         id: item.id,
         title: item.title || 'Untitled',
         content: item.description || item.title || '',
         meta: item.category || 'Semestra',
-      })));
-    } catch {
-      Alert.alert('Error', 'Failed to load notes from Semestra.');
+        fileUrl: item.file_url || undefined,
+      }));
+      console.log('[ExamSourcePicker] loadSemestraNotes: mapped sources =', mapped.length, '| first source =', mapped[0] ?? null);
+      setSources(mapped);
+    } catch (e: any) {
+      console.error('[ExamSourcePicker] loadSemestraNotes: FAILED:', e?.message || String(e), '| stack:', e?.stack);
+      const sessionInfo = await supabase.auth.getSession().then(s => s.data.session?.user?.email ?? 'NONE').catch(() => 'ERR');
+      console.error('[ExamSourcePicker] loadSemestraNotes: session at error =', sessionInfo);
+      setDebugInfo(`DEBUG ERROR: ${e?.message || String(e)} | session=${sessionInfo}`);
+      Alert.alert('Error', `Failed to load notes from Semestra.\n${e?.message || 'unknown error'}`);
       setStep('options');
     } finally {
       setLoading(false);
+      console.log('[ExamSourcePicker] loadSemestraNotes: done');
     }
   };
 
@@ -140,20 +194,19 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
       if (isText) {
         content = await FileSystem.readAsStringAsync(asset.uri);
       } else {
-        const { data: { session } } = await supabase.auth.getSession();
-        const token = session?.access_token;
-        if (!token) throw new Error('Not authenticated');
-
         const formData = new FormData();
         await appendFileToFormData(formData, 'file', asset.uri, fileName, asset.mimeType || 'application/pdf');
 
         const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
           method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` },
           body: formData,
         });
 
-        if (!response.ok) throw new Error('Text extraction failed');
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          console.error('[ExamSourcePicker] Extraction failed:', response.status, errText);
+          throw new Error(`Text extraction failed (${response.status})`);
+        }
         const data = await response.json();
         content = data.data?.extractedText || '';
       }
@@ -174,6 +227,8 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
       setSelectedSource(source);
       setShowExam(true);
     } catch (e: any) {
+      const sessionInfo = await supabase.auth.getSession().then(s => s.data.session?.user?.email ?? 'NONE').catch(() => 'ERR');
+      setDebugInfo(`UPLOAD DEBUG ERROR: ${e?.message || String(e)} | session=${sessionInfo}`);
       Alert.alert('Error', e.message || 'Failed to upload and extract text.');
       setStep('options');
     } finally {
@@ -181,7 +236,50 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     }
   };
 
-  const handleSelectSource = (source: StudySource) => {
+  const handleSelectSource = async (source: StudySource) => {
+    if (source.fileUrl && source.content.length < 200) {
+      setLoading(true);
+      try {
+        const fileName = source.title.toLowerCase().endsWith('.pdf')
+          ? source.title
+          : `${source.title}.pdf`;
+        const downloadRes = await FileSystem.downloadAsync(
+          source.fileUrl,
+          `${FileSystem.cacheDirectory}${Date.now()}-${fileName}`,
+        );
+
+        if (downloadRes.status >= 400) {
+          throw new Error(`Download failed (${downloadRes.status})`);
+        }
+
+        const formData = new FormData();
+        await appendFileToFormData(
+          formData,
+          'file',
+          downloadRes.uri,
+          fileName,
+          downloadRes.headers['content-type'] || 'application/pdf',
+        );
+
+        const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const extracted = data.data?.extractedText || '';
+          if (extracted.trim().length > 200) {
+            source = { ...source, content: extracted };
+          }
+        }
+      } catch (e: any) {
+        console.warn('[ExamSourcePicker] Could not fetch file content:', e?.message || e);
+      } finally {
+        setLoading(false);
+      }
+    }
+
     setSelectedSource(source);
     setShowExam(true);
   };
@@ -239,6 +337,12 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                   </View>
                   <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
                 </TouchableOpacity>
+
+                {debugInfo && (
+                  <Text style={{ color: '#dc2626', fontSize: 11, textAlign: 'center', paddingHorizontal: 8, marginTop: 12 }}>
+                    {debugInfo}
+                  </Text>
+                )}
               </>
             )}
 
@@ -261,6 +365,11 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                     <IconSymbol name="doc.text.fill" size={32} color="#262626" />
                     <Text style={styles.emptyTitle}>No sources found</Text>
                     <Text style={styles.emptySub}>Try a different option</Text>
+                    {debugInfo && (
+                      <Text style={{ color: '#dc2626', fontSize: 11, textAlign: 'center', paddingHorizontal: 8, marginTop: 8 }}>
+                        {debugInfo}
+                      </Text>
+                    )}
                   </View>
                 ) : (
                   <ScrollView style={styles.sourceList} showsVerticalScrollIndicator={false}>
@@ -332,7 +441,7 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: 'center', paddingVertical: 40, gap: 8 },
   emptyTitle: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
   emptySub: { fontSize: 12, color: '#4a4a4a' },
-  sourceList: { flex: 1 },
+  sourceList: { maxHeight: 400 },
   sourceCard: {
     backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#161616',
     padding: 14, marginBottom: 8,

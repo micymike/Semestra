@@ -99,6 +99,8 @@ export const ExamSimulatorService = {
     durationMinutes?: number
   ): Promise<ExamSessionState> {
     const headers = await getAuthHeaders();
+    console.log('[ExamSimulator] generateExam: calling backend', { sourceId, sourceTitle, contentLength: sourceContent.length, questionCount });
+
     const response = await fetch(`${BACKEND_URL}/exam-simulator/generate`, {
       method: 'POST',
       headers,
@@ -112,8 +114,15 @@ export const ExamSimulatorService = {
       }),
     });
 
-    if (!response.ok) throw new Error('Exam generation failed');
+    console.log('[ExamSimulator] generateExam: response status =', response.status, response.ok);
+
+    if (!response.ok) {
+      const errText = await response.text().catch(() => '');
+      console.error('[ExamSimulator] generateExam: FAILED:', response.status, errText);
+      throw new Error(`Exam generation failed (${response.status}): ${errText || 'No error details from server'}`);
+    }
     const data = await response.json();
+    console.log('[ExamSimulator] generateExam: got', data.questions?.length ?? 0, 'questions');
 
     const durationMs = (durationMinutes || data.durationMinutes || 30) * 60 * 1000;
 

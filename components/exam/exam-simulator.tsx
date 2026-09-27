@@ -4,6 +4,7 @@ import { ExamSimulatorService, ExamSessionState, ExamResult, ExamQuestionType, E
 import { MarkdownText } from '@/components/markdown-text';
 import { renderLatex } from '@/lib/latex-renderer';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { error as logError } from '@/lib/logger';
 
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
 
@@ -86,7 +87,18 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
       setPhase('exam');
       await ExamSimulatorService.saveActiveExam(started);
     } catch (e: any) {
-      setError(e.message || 'Failed to generate exam');
+      const message = e?.message || 'Failed to generate exam';
+      logError('[ExamSimulator] Exam generation failed:', {
+        sourceId,
+        sourceTitle,
+        sourceContentLength: sourceContent?.length ?? 0,
+        questionCount,
+        questionTypes,
+        message,
+        stack: e?.stack,
+        raw: e,
+      });
+      setError(message);
       setPhase('config');
     }
   };

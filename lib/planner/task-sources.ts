@@ -74,7 +74,7 @@ export async function fetchClassTasks(daysAhead = 14): Promise<PlannerTask[]> {
     // Enrolled units (for fallback "light review" slots when no deadlines)
     const { data: units, error: unitErr } = await supabase
       .from('units')
-      .select('unit_id, unit_code, unit_name, id, code, name')
+      .select('id, code, name')
       .limit(30);
 
     if (unitErr) {

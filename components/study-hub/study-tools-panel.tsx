@@ -13,7 +13,7 @@ import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase-client';
 import { BACKEND_URL } from '@/lib/api-config';
 import * as DocumentPicker from 'expo-document-picker';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 
 interface StudyToolsPanelProps {
   isGuest: boolean;
@@ -27,6 +27,7 @@ interface StudySource {
   content: string;
   type: 'note' | 'deck' | 'upload';
   meta: string;
+  fileUrl?: string;
 }
 
 export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
@@ -53,7 +54,35 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
     setLoading(true);
     setMode('my-notes');
     try {
-      const notes = await NoteOrganizerService.getLocalNotes();
+      const localNotes = await NoteOrganizerService.getLocalNotes();
+      let notes = localNotes;
+
+      if (notes.length === 0) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user?.id) {
+          const { data, error } = await supabase
+            .from('organized_notes')
+            .select('id, title, body, folder, tags, label, upload_type, created_at')
+            .eq('user_id', session.user.id)
+            .order('created_at', { ascending: false })
+            .limit(50);
+
+          if (!error && data) {
+            notes = data.map((n: any) => ({
+              id: n.id,
+              title: n.title || 'Untitled',
+              body: n.body || '',
+              folder: n.folder || 'General',
+              tags: n.tags || [],
+              label: n.label || 'Study',
+              uploadedAt: n.created_at || '',
+              source: 'cloud' as const,
+              uploadType: n.upload_type,
+            }));
+          }
+        }
+      }
+
       setSources(notes.map((n: OrganizedNote) => ({
         id: n.id,
         title: n.title,
@@ -61,6 +90,10 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
         type: 'note' as const,
         meta: n.folder || 'Note',
       })));
+    } catch (e: any) {
+      console.error('[StudyToolsPanel] Failed to load notes:', e);
+      Alert.alert('Error', 'Failed to load notes. Please try again.');
+      setMode('home');
     } finally {
       setLoading(false);
     }
@@ -88,6 +121,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
         content: item.description || item.title || '',
         type: 'note' as const,
         meta: item.category || 'Semestra',
+        fileUrl: item.file_url || undefined,
       })));
     } catch (e) {
       Alert.alert('Error', 'Failed to load notes from Semestra.');
@@ -133,20 +167,19 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
       if (isText) {
         content = await FileSystem.readAsStringAsync(asset.uri);
       } else {
-        const { data: { session } } = await supabase.auth.getSession();
-        const token = session?.access_token;
-        if (!token) throw new Error('Not authenticated');
-
         const formData = new FormData();
         await appendFileToFormData(formData, 'file', asset.uri, fileName, asset.mimeType || 'application/pdf');
 
         const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
           method: 'POST',
-          headers: { 'Authorization': `Bearer ${token}` },
           body: formData,
         });
 
-        if (!response.ok) throw new Error('Text extraction failed');
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          console.error('[StudyToolsPanel] Extraction failed:', response.status, errText);
+          throw new Error(`Text extraction failed (${response.status})`);
+        }
         const data = await response.json();
         content = data.data?.extractedText || '';
       }
@@ -179,8 +212,52 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
     setShowSummary(true);
   };
 
-  const handleExam = (source: StudySource) => {
+  const handleExam = async (source: StudySource) => {
     if (isGuest) { promptGuest(); return; }
+
+    if (source.fileUrl && source.content.length < 200) {
+      setLoading(true);
+      try {
+        const fileName = source.title.toLowerCase().endsWith('.pdf')
+          ? source.title
+          : `${source.title}.pdf`;
+        const downloadRes = await FileSystem.downloadAsync(
+          source.fileUrl,
+          `${FileSystem.cacheDirectory}${Date.now()}-${fileName}`,
+        );
+
+        if (downloadRes.status >= 400) {
+          throw new Error(`Download failed (${downloadRes.status})`);
+        }
+
+        const formData = new FormData();
+        await appendFileToFormData(
+          formData,
+          'file',
+          downloadRes.uri,
+          fileName,
+          downloadRes.headers['content-type'] || 'application/pdf',
+        );
+
+        const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
+          method: 'POST',
+          body: formData,
+        });
+
+        if (response.ok) {
+          const data = await response.json();
+          const extracted = data.data?.extractedText || '';
+          if (extracted.trim().length > 200) {
+            source = { ...source, content: extracted };
+          }
+        }
+      } catch (e: any) {
+        console.warn('[StudyToolsPanel] Could not fetch file content:', e?.message || e);
+      } finally {
+        setLoading(false);
+      }
+    }
+
     setSelectedSource(source);
     setShowExam(true);
   };
