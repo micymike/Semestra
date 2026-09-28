@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, StyleSheet, Linking, Platform } from "react-native";
+import { View, Text, StyleSheet, Linking, Platform, ScrollView } from "react-native";
 
 interface MarkdownTextProps {
   text: string;
@@ -331,64 +331,72 @@ export function MarkdownText({
             const headerRow = block.rows[0];
             const dataRows = block.rows.slice(1);
             const numCols = headerRow.length;
+            const isMobile = Platform.OS !== 'web';
+            const cellMinWidth = Math.max(100, Math.floor(300 / numCols));
+            const cellStyle = isMobile
+              ? { minWidth: cellMinWidth, padding: 10 }
+              : { flex: 1, padding: 8 };
             return (
-              <View
+              <ScrollView
                 key={i}
-                style={{
-                  marginVertical: 8,
-                  borderWidth: 1,
-                  borderColor: "rgba(16,185,129,0.2)",
-                  borderRadius: 8,
-                  overflow: "hidden",
-                }}
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={{ marginVertical: 8 }}
               >
-                {/* Header */}
-                <View style={{ flexDirection: "row", backgroundColor: "rgba(16,185,129,0.08)" }}>
-                  {headerRow.map((cell, j) => (
-                    <View
-                      key={j}
-                      style={{
-                        flex: 1,
-                        padding: 8,
-                        borderRightWidth: j < numCols - 1 ? 1 : 0,
-                        borderRightColor: "rgba(16,185,129,0.15)",
-                      }}
-                    >
-                      <Text style={{ fontSize: fontSize - 1, fontWeight: "700", color: "#ffffff" }}>
-                        {renderTableCell(cell, "#ffffff", fontSize - 1)}
-                      </Text>
-                    </View>
-                  ))}
-                </View>
-                {/* Data rows */}
-                {dataRows.map((row, r) => (
-                  <View
-                    key={r}
-                    style={{
-                      flexDirection: "row",
-                      backgroundColor: r % 2 === 0 ? "rgba(255,255,255,0.02)" : "transparent",
-                      borderTopWidth: 1,
-                      borderTopColor: "rgba(16,185,129,0.1)",
-                    }}
-                  >
-                    {row.map((cell, j) => (
+                <View
+                  style={{
+                    borderWidth: 1,
+                    borderColor: "rgba(16,185,129,0.2)",
+                    borderRadius: 8,
+                    overflow: "hidden",
+                  }}
+                >
+                  {/* Header */}
+                  <View style={{ flexDirection: "row", backgroundColor: "rgba(16,185,129,0.08)" }}>
+                    {headerRow.map((cell, j) => (
                       <View
                         key={j}
                         style={{
-                          flex: 1,
-                          padding: 8,
-                          borderRightWidth: j < row.length - 1 ? 1 : 0,
-                          borderRightColor: "rgba(16,185,129,0.1)",
+                          ...cellStyle,
+                          borderRightWidth: j < numCols - 1 ? 1 : 0,
+                          borderRightColor: "rgba(16,185,129,0.15)",
                         }}
                       >
-                        <Text style={{ fontSize: fontSize - 1, color, lineHeight: lineHeight - 3 }}>
-                          {renderTableCell(cell, color, fontSize - 1)}
+                        <Text style={{ fontSize: fontSize - 1, fontWeight: "700", color: "#ffffff" }}>
+                          {renderTableCell(cell, "#ffffff", fontSize - 1)}
                         </Text>
                       </View>
                     ))}
                   </View>
-                ))}
-              </View>
+                  {/* Data rows */}
+                  {dataRows.map((row, r) => (
+                    <View
+                      key={r}
+                      style={{
+                        flexDirection: "row",
+                        backgroundColor: r % 2 === 0 ? "rgba(255,255,255,0.02)" : "transparent",
+                        borderTopWidth: 1,
+                        borderTopColor: "rgba(16,185,129,0.1)",
+                      }}
+                    >
+                      {row.map((cell, j) => (
+                        <View
+                          key={j}
+                          style={{
+                            ...cellStyle,
+                            borderRightWidth: j < row.length - 1 ? 1 : 0,
+                            borderRightColor: "rgba(16,185,129,0.1)",
+                          }}
+                        >
+                          <Text style={{ fontSize: fontSize - 1, color, lineHeight: lineHeight - 3 }}>
+                            {renderTableCell(cell, color, fontSize - 1)}
+                          </Text>
+                        </View>
+                      ))}
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
             );
           }
 
