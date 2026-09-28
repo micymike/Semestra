@@ -269,7 +269,7 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
             )}
 
             {step === 'list' && (
-              <View style={{ flex: 1 }}>
+              <View>
                 <View style={styles.listHeader}>
                   <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); }}>
                     <IconSymbol name="chevron.left" size={18} color="#10b981" />
@@ -288,7 +288,7 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
                     <Text style={styles.emptyTitle}>No sources found</Text>
                   </View>
                 ) : (
-                  <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
+                  <ScrollView style={{ maxHeight: 400 }} showsVerticalScrollIndicator={false}>
                     {sources.map((source) => (
                       <TouchableOpacity key={source.id} style={styles.sourceCard} onPress={() => handleSelectSource(source)}>
                         <View style={styles.sourceHeader}>

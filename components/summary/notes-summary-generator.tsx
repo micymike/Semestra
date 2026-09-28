@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
   errorText: { color: '#ef4444', fontSize: 13, textAlign: 'center' },
   retryBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
   retryBtnText: { color: '#ef4444', fontSize: 13, fontWeight: '700' },
-  resultScroll: { flex: 1 },
+  resultScroll: { maxHeight: 500 },
   mainIdeaBox: {
     backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)',
     borderRadius: 12, padding: 14, marginBottom: 16, marginTop: 8,
