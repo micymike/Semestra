@@ -550,7 +550,7 @@ export function VaultAIChatModal({
   const handleSend = async () => {
     if ((!input.trim() && !pendingImage) || loading || !contextReady) return;
 
-    const userMessage = input.trim() || "What's in this image?";
+    const userMessage = input.trim() || "Look at this image. If it contains a question or problem, solve it step by step. If it contains notes or study material, summarize the key points. If it's something else, describe what you see and explain how I can use it for my studies.";
     const imageDataUrl = pendingImage;
     setInput("");
     setPendingImage(null);

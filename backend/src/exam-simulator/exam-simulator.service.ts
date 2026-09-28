@@ -435,22 +435,43 @@ Return ONLY valid JSON: { "hint": "..." }`;
           { role: 'system', content: systemPrompt },
           { role: 'user', content: `Question:\n${question}` },
         ],
-        action: 'ai_chat',
-        options: { temperature: 0.5, maxTokens: 512 },
+        action: 'exam_hint',
+        options: { temperature: 0.5, maxTokens: 1024 },
       });
 
       const content: string = result?.choices?.[0]?.message?.content || '';
-      let jsonStr = content.trim();
-      const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
-      if (fenceMatch) jsonStr = fenceMatch[1].trim();
-      const firstBrace = jsonStr.indexOf('{');
-      const lastBrace = jsonStr.lastIndexOf('}');
-      if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
-      const parsed = JSON.parse(jsonStr);
-      return { hint: String(parsed.hint || '') };
+      console.log('[ExamSimulatorService] Hint raw response length:', content.length, '| first 200:', content.substring(0, 200));
+
+      try {
+        let jsonStr = content.trim();
+        const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
+        if (fenceMatch) jsonStr = fenceMatch[1].trim();
+        const firstBrace = jsonStr.indexOf('{');
+        const lastBrace = jsonStr.lastIndexOf('}');
+        if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
+        const parsed = JSON.parse(jsonStr);
+        const hint = String(parsed.hint || '').trim();
+        if (hint) return { hint };
+      } catch (parseErr) {
+        console.warn('[ExamSimulatorService] Hint JSON parse failed, trying raw text');
+      }
+
+      const cleanText = content.replace(/```json?/g, '').replace(/```/g, '').replace(/^\s*[{"]\s*hint["\s:]*\s*/i, '').replace(/["}]\s*$/, '').trim();
+      if (cleanText.length > 10) {
+        return { hint: cleanText };
+      }
+
+      console.warn('[ExamSimulatorService] Hint parsing exhausted, falling back to explain');
+      const explainResult = await this.explainQuestion(userId, question);
+      return { hint: explainResult.explanation };
     } catch (error) {
       console.error('[ExamSimulatorService] Hint generation failed:', error);
-      return { hint: 'Unable to generate a hint at this time. Try reviewing the key concepts related to this question.' };
+      try {
+        const explainResult = await this.explainQuestion(userId, question);
+        return { hint: explainResult.explanation };
+      } catch {
+        return { hint: 'Try reviewing the key concepts related to this question and identify which theorem or method applies.' };
+      }
     }
   }
 
@@ -473,7 +494,7 @@ Return ONLY valid JSON: { "explanation": "..." }`;
           { role: 'system', content: systemPrompt },
           { role: 'user', content: `Question:\n${question}` },
         ],
-        action: 'ai_chat',
+        action: 'exam_explain',
         options: { temperature: 0.4, maxTokens: 1024 },
       });
 
