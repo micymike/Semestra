@@ -90,6 +90,19 @@ Rules:
       const content: string = result?.choices?.[0]?.message?.content || '';
       const parsed = this.parseSummaryJson(content);
 
+      // If JSON parsing failed (mainIdea empty or looks like raw JSON), try a
+      // plain-text fallback — ask the LLM to just write the summary as markdown.
+      const looksLikeJson = parsed.mainIdea.startsWith('{') || parsed.mainIdea.startsWith('```');
+      const parsingFailed = !parsed.mainIdea || looksLikeJson || parsed.keyPoints.length === 0;
+
+      if (parsingFailed) {
+        console.warn('[SummaryService] JSON parsing failed, trying plain-text fallback');
+        const fallbackResult = await this.generatePlainTextSummary(
+          userId, sourceContent, sourceTitle, style, pages, targetWords,
+        );
+        return fallbackResult;
+      }
+
       const allText = parsed.mainIdea + ' ' + parsed.keyPoints.join(' ') + ' ' + (parsed.detailedSummary || '');
       const wordCount = allText.split(/\s+/).length;
       const estimatedReadTime = Math.max(10, Math.round((wordCount / 200) * 60));
@@ -114,6 +127,99 @@ Rules:
     }
   }
 
+  private async generatePlainTextSummary(
+    userId: string,
+    sourceContent: string,
+    sourceTitle: string,
+    style: SummaryStyle,
+    pages: number,
+    targetWords: number,
+  ): Promise<SummaryResult> {
+    const fallbackPrompt = `You are an expert academic tutor. Summarize the following study material in plain markdown text (NOT JSON).
+
+${STYLE_INSTRUCTIONS[style]}
+
+Write approximately ${targetWords} words (${pages} page(s)). Use headings (##), bullet points, and paragraphs as needed. Do NOT over-summarize — preserve all important concepts, examples, and explanations.
+
+Title: ${sourceTitle}
+
+Content:
+${sourceContent}`;
+
+    const result = await this.aiGateway.complete({
+      userId,
+      messages: [
+        { role: 'system', content: 'You are an expert academic tutor. Write summaries in clear markdown format.' },
+        { role: 'user', content: fallbackPrompt },
+      ],
+      action: 'summary_fallback',
+      options: { temperature: 0.3, maxTokens: Math.min(pages * 2000 + 1024, 16000) },
+    });
+
+    const text: string = result?.choices?.[0]?.message?.content || '';
+    const cleanText = text.replace(/```(?:markdown)?\s*([\s\S]*?)```/g, '$1').trim();
+
+    // Extract a main idea from the first paragraph/sentence
+    const firstSentence = cleanText.split(/[.!?]\n/)[0].substring(0, 200);
+
+    // Extract key points from bullet lines
+    const bulletLines = cleanText.split('\n')
+      .filter((l) => l.trim().startsWith('-') || l.trim().startsWith('*') || l.trim().match(/^\d+\./))
+      .map((l) => l.replace(/^[-*]\s*/, '').replace(/^\d+\.\s*/, '').trim())
+      .filter((l) => l.length > 10)
+      .slice(0, pages * 10);
+
+    const wordCount = cleanText.split(/\s+/).length;
+    const estimatedReadTime = Math.max(10, Math.round((wordCount / 200) * 60));
+
+    return {
+      summaryId: `summary-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      sourceId: '',
+      sourceTitle,
+      style,
+      mainIdea: firstSentence || `Summary of ${sourceTitle}`,
+      keyPoints: bulletLines.length > 0 ? bulletLines : ['See detailed summary below'],
+      definitions: {},
+      detailedSummary: cleanText,
+      targetPages: pages,
+      estimatedReadTime,
+      generatedAt: new Date().toISOString(),
+      model: result?.model || 'groq',
+    };
+  }
+
+  private sanitizeJsonEscapes(jsonStr: string): string {
+    let result = '';
+    let inString = false;
+    for (let i = 0; i < jsonStr.length; i++) {
+      const ch = jsonStr[i];
+      if (ch === '"' && jsonStr[i - 1] !== '\\') {
+        inString = !inString;
+      }
+      if (ch === '\\' && inString && i + 1 < jsonStr.length) {
+        const next = jsonStr[i + 1];
+        if (!'"\\/bfnrtu'.includes(next)) {
+          result += '\\\\';
+          continue;
+        }
+      }
+      result += ch;
+    }
+    return result;
+  }
+
+  private safeJsonParse(jsonStr: string): any {
+    try {
+      return JSON.parse(jsonStr);
+    } catch {
+      try {
+        return JSON.parse(this.sanitizeJsonEscapes(jsonStr));
+      } catch {
+        return null;
+      }
+    }
+  }
+
   private parseSummaryJson(content: string): { mainIdea: string; keyPoints: string[]; definitions: Record<string, string>; detailedSummary?: string } {
     let jsonStr = content.trim();
 
@@ -128,8 +234,8 @@ Rules:
       jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
     }
 
-    try {
-      const parsed = JSON.parse(jsonStr);
+    const parsed = this.safeJsonParse(jsonStr);
+    if (parsed) {
       return {
         mainIdea: String(parsed.mainIdea || ''),
         keyPoints: Array.isArray(parsed.keyPoints) ? parsed.keyPoints.map(String) : [],
@@ -138,13 +244,14 @@ Rules:
           : {},
         detailedSummary: parsed.detailedSummary ? String(parsed.detailedSummary) : undefined,
       };
-    } catch {
-      return {
-        mainIdea: content.substring(0, 200),
-        keyPoints: [content.substring(0, 500)],
-        definitions: {},
-        detailedSummary: content.length > 500 ? content : undefined,
-      };
     }
+
+    // All parsing failed — return empty so generate() triggers the plain-text fallback
+    return {
+      mainIdea: '',
+      keyPoints: [],
+      definitions: {},
+      detailedSummary: undefined,
+    };
   }
 }
