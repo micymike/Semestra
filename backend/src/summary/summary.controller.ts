@@ -20,6 +20,7 @@ export class SummaryController {
       sourceContent: string;
       sourceTitle: string;
       summaryStyle: SummaryStyle;
+      targetPages?: number;
     },
     @Headers('authorization') auth: string,
   ) {
@@ -30,6 +31,7 @@ export class SummaryController {
       body.sourceContent,
       body.sourceTitle,
       body.summaryStyle || 'bullet',
+      body.targetPages,
     );
     return result;
   }

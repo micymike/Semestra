@@ -12,6 +12,8 @@ export interface SummaryResult {
   mainIdea: string;
   keyPoints: string[];
   definitions: Record<string, string>;
+  detailedSummary?: string;
+  targetPages?: number;
   estimatedReadTime: number;
   generatedAt: string;
   model: string;
@@ -43,12 +45,13 @@ export const SummaryService = {
     sourceId: string,
     sourceContent: string,
     sourceTitle: string,
-    style: SummaryStyle = 'bullet'
+    style: SummaryStyle = 'bullet',
+    targetPages?: number,
   ): Promise<SummaryResult> {
-    const cacheKey = `${sourceId}_${style}`;
+    const cacheKey = `${sourceId}_${style}_${targetPages || 1}`;
     const cache = (await storage.getRawData<Record<string, SummaryResult>>(SUMMARY_CACHE_KEY)) ?? {};
 
-    const contentHash = hashContent(sourceContent + style);
+    const contentHash = hashContent(sourceContent + style + (targetPages || 1));
     const cached = cache[cacheKey];
     if (cached && hashContent(cached.sourceTitle + cached.style + cached.mainIdea) === contentHash) {
       return cached;
@@ -61,9 +64,10 @@ export const SummaryService = {
       body: JSON.stringify({
         sourceId,
         sourceType: 'note',
-        sourceContent: sourceContent.substring(0, 12000),
+        sourceContent: sourceContent.substring(0, 30000),
         sourceTitle,
         summaryStyle: style,
+        targetPages,
       }),
     });
 

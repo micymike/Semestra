@@ -103,9 +103,9 @@ function estimateCostKes(
   // Groq is free
   if (provider === "groq") return 0;
 
-  // Azure DeepSeek: ~$0.014/1M tokens (input + output)
+  // Azure DeepSeek: ~$0.14/1M tokens (input + output)
   if (model.includes("deepseek") || model.includes("oss")) {
-    return ((inputTokens + outputTokens) / 1_000_000) * 0.014 * 150;
+    return ((inputTokens + outputTokens) / 1_000_000) * 0.14 * 150;
   }
 
   // Azure GPT-4o: ~$0.005/1K input + $0.015/1K output

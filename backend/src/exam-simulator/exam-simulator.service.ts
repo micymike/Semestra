@@ -195,7 +195,41 @@ RULES:
       return { questions, durationMinutes };
     } catch (error) {
       console.error('[ExamSimulatorService] Generation failed:', error?.message || error, '| stack:', error?.stack);
-      throw new InternalServerErrorException(`Failed to generate exam questions: ${error?.message || String(error)}`);
+      const msg = error?.message || String(error);
+      const userFriendly = msg.includes('escape') || msg.includes('JSON') || msg.includes('parse')
+        ? 'The AI had trouble formatting the exam questions. Please try again.'
+        : msg.includes('enough content')
+          ? 'The selected study material does not contain enough content to generate an exam. Please choose a source with more detailed notes.'
+          : 'Something went wrong while generating the exam. Please try again.';
+      throw new InternalServerErrorException(userFriendly);
+    }
+  }
+
+  private sanitizeJsonEscapes(jsonStr: string): string {
+    let result = '';
+    let inString = false;
+    for (let i = 0; i < jsonStr.length; i++) {
+      const ch = jsonStr[i];
+      if (ch === '"' && jsonStr[i - 1] !== '\\') {
+        inString = !inString;
+      }
+      if (ch === '\\' && inString && i + 1 < jsonStr.length) {
+        const next = jsonStr[i + 1];
+        if (!'"\\/bfnrtu'.includes(next)) {
+          result += '\\\\';
+          continue;
+        }
+      }
+      result += ch;
+    }
+    return result;
+  }
+
+  private safeJsonParse(jsonStr: string): any {
+    try {
+      return JSON.parse(jsonStr);
+    } catch {
+      return JSON.parse(this.sanitizeJsonEscapes(jsonStr));
     }
   }
 
@@ -213,7 +247,7 @@ RULES:
       jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
     }
 
-    const parsed = JSON.parse(jsonStr);
+    const parsed = this.safeJsonParse(jsonStr);
     const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
     if (questions.length === 0) {
       throw new Error('LLM returned no questions');
@@ -312,7 +346,7 @@ The grades array must have exactly ${items.length} entries, one per question, in
     }
 
     try {
-      const parsed = JSON.parse(jsonStr);
+      const parsed = this.safeJsonParse(jsonStr);
       const grades = Array.isArray(parsed.grades) ? parsed.grades : [];
       return items.map((item, i) => {
         const g = grades[i] || {};
@@ -400,7 +434,7 @@ ${studentAnswer || '[No answer provided]'}`;
     if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
 
     try {
-      const parsed = JSON.parse(jsonStr);
+      const parsed = this.safeJsonParse(jsonStr);
       return {
         earnedMarks: Math.max(0, Math.min(maxMarks, Number(parsed.earnedMarks) || 0)),
         feedback: String(parsed.feedback || ''),
@@ -449,7 +483,7 @@ Return ONLY valid JSON: { "hint": "..." }`;
         const firstBrace = jsonStr.indexOf('{');
         const lastBrace = jsonStr.lastIndexOf('}');
         if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
-        const parsed = JSON.parse(jsonStr);
+        const parsed = this.safeJsonParse(jsonStr);
         const hint = String(parsed.hint || '').trim();
         if (hint) return { hint };
       } catch (parseErr) {
@@ -505,7 +539,7 @@ Return ONLY valid JSON: { "explanation": "..." }`;
       const firstBrace = jsonStr.indexOf('{');
       const lastBrace = jsonStr.lastIndexOf('}');
       if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
-      const parsed = JSON.parse(jsonStr);
+      const parsed = this.safeJsonParse(jsonStr);
       return { explanation: String(parsed.explanation || '') };
     } catch (error) {
       console.error('[ExamSimulatorService] Explanation failed:', error);

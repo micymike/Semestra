@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
+import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,6 +33,7 @@ export default function StudyHubScreen() {
   const isGuest = !user;
   const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
   const [showExamPicker, setShowExamPicker] = useState(false);
+  const [showNotesSummaryPicker, setShowNotesSummaryPicker] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
   const requireAuthForStudyTool = (section: SectionKey) => {
@@ -114,6 +116,11 @@ export default function StudyHubScreen() {
             <Text style={styles.toolLabel}>MOCK EXAM</Text>
             <Text style={styles.toolHint}>Timed practice exams</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={styles.toolCard} onPress={() => setShowNotesSummaryPicker(true)} activeOpacity={0.8}>
+            <Text style={styles.toolGlyph}>📄</Text>
+            <Text style={styles.toolLabel}>NOTES SUMMARY</Text>
+            <Text style={styles.toolHint}>Summarize to any length</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
             <Text style={styles.toolGlyph}>📖</Text>
             <Text style={styles.toolLabel}>GUIDED LEARNING</Text>
@@ -149,6 +156,7 @@ export default function StudyHubScreen() {
       </View>
 
       <ExamSourcePicker visible={showExamPicker} onClose={() => setShowExamPicker(false)} />
+      <NotesSummaryPicker visible={showNotesSummaryPicker} onClose={() => setShowNotesSummaryPicker(false)} />
 
     </ScrollView>
   );

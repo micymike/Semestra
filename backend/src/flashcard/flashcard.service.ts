@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import axios from 'axios';
+
 import { TextExtractionService } from '../file-extraction/text-extraction.service';
+import { AiGatewayService } from '../ai/ai-gateway.service';
 import { selectStudyDenseContent } from '../common/study-content';
 
 @Injectable()
@@ -13,6 +14,7 @@ export class FlashcardService {
   constructor(
     private configService: ConfigService,
     private textExtraction: TextExtractionService,
+    private aiGateway: AiGatewayService,
   ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
     const supabaseKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY');
@@ -37,7 +39,7 @@ export class FlashcardService {
 
     const prompt = this.buildExamReadyFlashcardPrompt(text, requestedCount);
 
-    return this.callAIAndParse(prompt, requestedCount, 'text generation');
+    return this.callAIAndParse(userId, prompt, requestedCount, 'text generation');
   }
 
   async generateFromFile(
@@ -68,7 +70,7 @@ export class FlashcardService {
 
       const prompt = this.buildExamReadyFlashcardPrompt(extractedText, requestedCount);
 
-      return this.callAIAndParse(prompt, requestedCount, 'file processing');
+      return this.callAIAndParse(userId, prompt, requestedCount, 'file processing');
     } finally {
       // Clean up temp file
       try { fs.rmSync(filePath, { force: true }); } catch {}
@@ -76,6 +78,7 @@ export class FlashcardService {
   }
 
   private async callAIAndParse(
+    userId: string,
     prompt: string,
     numQuestions: number,
     context: string,
@@ -85,7 +88,7 @@ export class FlashcardService {
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
-        const response = await this.callAzure(prompt);
+        const response = await this.callAI(userId, prompt);
         return this.parseCards(response, numQuestions);
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
@@ -245,34 +248,20 @@ ${safeText}`;
     return front.trim().length >= 12 && back.trim().length >= 8;
   }
 
-  private async callAzure(prompt: string): Promise<string> {
-    const apiKey = this.configService.get<string>('AZURE_API_KEY') || this.configService.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
-    const baseUrl = this.configService.get<string>('AZURE_BASE_URL') || this.configService.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
-    const deployment = this.configService.get<string>('AZURE_DEPLOYMENT_NAME') || this.configService.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME');
-    if (!apiKey || !baseUrl || !deployment) throw new Error('Azure OpenAI configuration is incomplete');
+  private async callAI(userId: string, prompt: string): Promise<string> {
+    const result = await this.aiGateway.complete({
+      userId,
+      messages: [
+        { role: 'system', content: 'You are a helpful AI assistant that generates study flashcards.' },
+        { role: 'user', content: prompt },
+      ],
+      action: 'flashcard_generator',
+      options: { temperature: 0.4, maxTokens: 8192 },
+    });
 
-    try {
-      const response = await axios.post(
-        `${baseUrl.replace(/\/$/, '')}/chat/completions`,
-        {
-          model: deployment,
-          messages: [
-            { role: 'system', content: 'You are a helpful AI assistant that generates study flashcards.' },
-            { role: 'user', content: prompt },
-          ],
-          temperature: 0.4,
-          max_tokens: 8192,
-        },
-        {
-          headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
-        },
-      );
-
-      return response.data.choices[0].message.content.trim();
-    } catch (error) {
-      this.logger.error('Azure API call failed', error);
-      throw new Error('Azure AI service unavailable');
-    }
+    const content = result?.choices?.[0]?.message?.content?.trim();
+    if (!content) throw new Error('AI returned an empty response');
+    return content;
   }
 
   async saveFlashcard(

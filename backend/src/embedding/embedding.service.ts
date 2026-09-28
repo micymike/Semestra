@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { SupabaseService } from '../supabase/supabase.service';
 
 @Injectable()
 export class EmbeddingService {
@@ -8,7 +9,10 @@ export class EmbeddingService {
   private readonly azureEndpoint: string;
   private readonly azureDeployment: string;
 
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    private supabaseService: SupabaseService,
+  ) {
     this.azureKey = this.configService.get<string>('AZURE_EMBEDDING_API_KEY') ?? '';
     this.azureEndpoint = this.configService.get<string>('AZURE_EMBEDDING_ENDPOINT') ?? '';
     this.azureDeployment = this.configService.get<string>('AZURE_EMBEDDING_DEPLOYMENT') ?? 'text-embedding-3-small';
@@ -55,6 +59,8 @@ export class EmbeddingService {
 
   private async generateAzureEmbedding(text: string): Promise<number[]> {
     if (!this.azureKey || !this.azureEndpoint) throw new Error('Azure embedding configuration is incomplete');
+    const startTime = Date.now();
+
     const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/embeddings`, {
       method: 'POST',
       headers: {
@@ -76,7 +82,48 @@ export class EmbeddingService {
     }
 
     const json = await response.json();
-    return json.data[0].embedding as number[];
+    const embedding = json.data[0].embedding as number[];
+
+    // Log usage
+    const latencyMs = Date.now() - startTime;
+    const inputTokens = json?.usage?.prompt_tokens || Math.ceil(text.length / 4);
+    const totalTokens = json?.usage?.total_tokens || inputTokens;
+    const costKes = ((totalTokens / 1_000_000) * 0.14 * 150);
+    this.logUsage('embedding', 'azure', this.azureDeployment, inputTokens, 0, totalTokens, latencyMs, true, costKes).catch(() => {});
+
+    return embedding;
+  }
+
+  private async logUsage(
+    feature: string,
+    provider: string,
+    model: string,
+    inputTokens: number,
+    outputTokens: number,
+    totalTokens: number,
+    latencyMs: number,
+    success: boolean,
+    estimatedCostKes: number,
+  ): Promise<void> {
+    try {
+      const client = this.supabaseService.getClient();
+      await client.from('ai_usage_logs').insert({
+        user_id: null,
+        user_email: null,
+        feature,
+        model: model || null,
+        provider: provider || null,
+        input_tokens: inputTokens || 0,
+        output_tokens: outputTokens || 0,
+        total_tokens: totalTokens || 0,
+        latency_ms: latencyMs || 0,
+        success,
+        fallback_used: false,
+        estimated_cost_kes: estimatedCostKes || 0,
+      });
+    } catch (err) {
+      this.logger.debug(`logUsage failed (non-critical): ${err}`);
+    }
   }
 
   async generateBatchEmbeddings(texts: string[], provider: string = 'azure'): Promise<number[][]> {

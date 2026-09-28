@@ -32,6 +32,22 @@ interface UsageStats {
   topFeatures: { feature: string; count: number; cost: number }[];
   topUsers: { email: string; requests: number; cost: number }[];
   dailyCosts: { date: string; cost: number; requests: number }[];
+  totalSessions: number;
+  totalAppSeconds: number;
+  avgSessionMinutes: number;
+  activeToday: number;
+  activeThisWeek: number;
+  topUsersByTime: { email: string; sessions: number; totalSeconds: number; lastSeen: string }[];
+  dailyActiveUsers: { date: string; users: number; sessions: number }[];
+}
+
+function formatDuration(seconds: number): string {
+  if (seconds < 60) return `${Math.round(seconds)}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  const remMinutes = minutes % 60;
+  return `${hours}h ${remMinutes}m`;
 }
 
 export default function AIUsageDashboard() {
@@ -108,6 +124,57 @@ export default function AIUsageDashboard() {
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, 7);
 
+      // --- App session stats ---
+      const { data: sessions } = await supabase
+        .from('app_sessions')
+        .select('user_email, session_start, session_end, duration_seconds, created_at')
+        .order('created_at', { ascending: false })
+        .limit(5000);
+
+      const sessionRows = sessions || [];
+      const totalSessions = sessionRows.length;
+      const totalAppSeconds = sessionRows.reduce((sum, r) => sum + (r.duration_seconds || 0), 0);
+      const avgSessionMinutes = totalSessions > 0 ? (totalAppSeconds / totalSessions) / 60 : 0;
+
+      const todayStr = new Date().toISOString().substring(0, 10);
+      const weekAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+      const activeTodayEmails = new Set(
+        sessionRows.filter((r) => (r.session_start || '').substring(0, 10) === todayStr).map((r) => r.user_email).filter(Boolean),
+      );
+      const activeThisWeekEmails = new Set(
+        sessionRows.filter((r) => (r.session_start || '') >= weekAgo).map((r) => r.user_email).filter(Boolean),
+      );
+
+      // Top users by time in app
+      const sessionUserMap: Record<string, { sessions: number; totalSeconds: number; lastSeen: string }> = {};
+      for (const r of sessionRows) {
+        const email = r.user_email || 'unknown';
+        if (!sessionUserMap[email]) sessionUserMap[email] = { sessions: 0, totalSeconds: 0, lastSeen: '' };
+        sessionUserMap[email].sessions++;
+        sessionUserMap[email].totalSeconds += r.duration_seconds || 0;
+        const start = r.session_start || '';
+        if (start > sessionUserMap[email].lastSeen) sessionUserMap[email].lastSeen = start;
+      }
+      const topUsersByTime = Object.entries(sessionUserMap)
+        .map(([email, v]) => ({ email, ...v }))
+        .sort((a, b) => b.totalSeconds - a.totalSeconds)
+        .slice(0, 15);
+
+      // Daily active users (last 7 days)
+      const dauMap: Record<string, { users: Set<string>; sessions: number }> = {};
+      for (const r of sessionRows) {
+        const date = (r.session_start || '').substring(0, 10);
+        if (!date) continue;
+        if (!dauMap[date]) dauMap[date] = { users: new Set(), sessions: 0 };
+        if (r.user_email) dauMap[date].users.add(r.user_email);
+        dauMap[date].sessions++;
+      }
+      const dailyActiveUsers = Object.entries(dauMap)
+        .map(([date, v]) => ({ date, users: v.users.size, sessions: v.sessions }))
+        .sort((a, b) => b.date.localeCompare(a.date))
+        .slice(0, 7);
+
       setStats({
         totalRequests,
         totalTokens,
@@ -120,6 +187,13 @@ export default function AIUsageDashboard() {
         topFeatures,
         topUsers,
         dailyCosts,
+        totalSessions,
+        totalAppSeconds,
+        avgSessionMinutes,
+        activeToday: activeTodayEmails.size,
+        activeThisWeek: activeThisWeekEmails.size,
+        topUsersByTime,
+        dailyActiveUsers,
       });
     } catch (err: any) {
       Alert.alert('Error', err?.message || 'Failed to load stats');
@@ -300,6 +374,68 @@ export default function AIUsageDashboard() {
             </>
           )}
 
+          {/* App Usage */}
+          <Text style={s.sectionLabel}>APP USAGE</Text>
+          <View style={s.statsGrid}>
+            <View style={s.statCard}>
+              <Text style={[s.statNumber, { color: EM }]}>{formatDuration(stats?.totalAppSeconds || 0)}</Text>
+              <Text style={s.statLabel}>Total Time</Text>
+            </View>
+            <View style={s.statCard}>
+              <Text style={s.statNumber}>{stats?.totalSessions.toLocaleString() || 0}</Text>
+              <Text style={s.statLabel}>Sessions</Text>
+            </View>
+            <View style={s.statCard}>
+              <Text style={s.statNumber}>{(stats?.avgSessionMinutes || 0).toFixed(1)}m</Text>
+              <Text style={s.statLabel}>Avg Session</Text>
+            </View>
+            <View style={s.statCard}>
+              <Text style={[s.statNumber, { color: EM }]}>{stats?.activeToday || 0}</Text>
+              <Text style={s.statLabel}>Active Today</Text>
+            </View>
+            <View style={s.statCard}>
+              <Text style={s.statNumber}>{stats?.activeThisWeek || 0}</Text>
+              <Text style={s.statLabel}>Active This Week</Text>
+            </View>
+          </View>
+
+          {/* Daily Active Users */}
+          {stats && stats.dailyActiveUsers.length > 0 && (
+            <>
+              <Text style={s.sectionLabel}>DAILY ACTIVE USERS</Text>
+              <View style={s.card}>
+                {stats.dailyActiveUsers.map((d, i) => (
+                  <View key={d.date} style={[s.dailyRow, i === stats.dailyActiveUsers.length - 1 && { borderBottomWidth: 0 }]}>
+                    <Text style={s.dailyDate}>{d.date}</Text>
+                    <Text style={s.dailyReqs}>{d.sessions} sessions</Text>
+                    <Text style={[s.dailyCost, { color: EM }]}>{d.users} users</Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+
+          {/* Users by Time in App */}
+          {stats && stats.topUsersByTime.length > 0 && (
+            <>
+              <Text style={s.sectionLabel}>USERS BY TIME IN APP</Text>
+              <View style={s.card}>
+                {stats.topUsersByTime.map((u, i) => (
+                  <View key={u.email} style={[s.userRow, i === stats.topUsersByTime.length - 1 && { borderBottomWidth: 0 }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={s.userEmail} numberOfLines={1}>{u.email}</Text>
+                      <Text style={s.lastSeenText}>
+                        {u.lastSeen ? `Last: ${new Date(u.lastSeen).toLocaleDateString()} ${new Date(u.lastSeen).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : ''}
+                      </Text>
+                    </View>
+                    <Text style={s.userReqs}>{u.sessions}</Text>
+                    <Text style={[s.userCost, { color: EM }]}>{formatDuration(u.totalSeconds)}</Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+
           {/* Admin Management */}
           <Text style={s.sectionLabel}>MANAGE ADMINS</Text>
           <View style={s.card}>
@@ -423,6 +559,7 @@ const s = StyleSheet.create({
   userEmail: { color: '#fff', fontSize: 11, fontWeight: '600', flex: 1 },
   userReqs: { color: '#9ca3af', fontSize: 11, width: 40, textAlign: 'right' },
   userCost: { color: EM, fontSize: 11, fontWeight: '700', width: 80, textAlign: 'right' },
+  lastSeenText: { color: '#6a6a6a', fontSize: 9, marginTop: 2 },
 
   adminHint: { color: '#6a6a6a', fontSize: 11, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
   searchRow: {

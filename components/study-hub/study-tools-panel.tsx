@@ -5,6 +5,7 @@ import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { CramModeService, CramMode } from '@/lib/cram-mode-service';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
+import { NotesSummaryGenerator } from '@/components/summary/notes-summary-generator';
 import { ExamSimulator } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -36,6 +37,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
   const [loading, setLoading] = useState(false);
   const [selectedSource, setSelectedSource] = useState<StudySource | null>(null);
   const [showSummary, setShowSummary] = useState(false);
+  const [showNotesSummary, setShowNotesSummary] = useState(false);
   const [showExam, setShowExam] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
 
@@ -212,6 +214,12 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
     setShowSummary(true);
   };
 
+  const handleNotesSummary = (source: StudySource) => {
+    if (isGuest) { promptGuest(); return; }
+    setSelectedSource(source);
+    setShowNotesSummary(true);
+  };
+
   const handleExam = async (source: StudySource) => {
     if (isGuest) { promptGuest(); return; }
 
@@ -367,6 +375,10 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
                       <Text style={styles.actionEmoji}>📝</Text>
                       <Text style={styles.actionLabel}>Summary</Text>
                     </TouchableOpacity>
+                    <TouchableOpacity style={styles.actionBtn} onPress={() => handleNotesSummary(source)}>
+                      <Text style={styles.actionEmoji}>📄</Text>
+                      <Text style={styles.actionLabel}>Notes</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleExam(source)}>
                       <Text style={styles.actionEmoji}>🎓</Text>
                       <Text style={styles.actionLabel}>Exam</Text>
@@ -397,6 +409,13 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
           <SummaryGenerator
             visible={showSummary}
             onClose={() => setShowSummary(false)}
+            sourceId={selectedSource.id}
+            sourceTitle={selectedSource.title}
+            sourceContent={selectedSource.content}
+          />
+          <NotesSummaryGenerator
+            visible={showNotesSummary}
+            onClose={() => setShowNotesSummary(false)}
             sourceId={selectedSource.id}
             sourceTitle={selectedSource.title}
             sourceContent={selectedSource.content}

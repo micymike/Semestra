@@ -12,6 +12,8 @@ export interface SummaryResult {
   mainIdea: string;
   keyPoints: string[];
   definitions: Record<string, string>;
+  detailedSummary?: string;
+  targetPages?: number;
   estimatedReadTime: number;
   generatedAt: string;
   model: string;
@@ -37,23 +39,39 @@ export class SummaryService {
     sourceContent: string,
     sourceTitle: string,
     style: SummaryStyle,
+    targetPages?: number,
   ): Promise<SummaryResult> {
+    const pages = Math.max(1, Math.min(targetPages || 1, 10));
+    const targetWords = pages * 500;
+    const maxTokens = Math.min(pages * 2000 + 1024, 16000);
+    const wantsDetailed = pages > 1;
+
+    const lengthInstruction = pages === 1
+      ? 'Keep the summary concise but informative. Approximately 500 words.'
+      : `Produce a DETAILED summary of approximately ${targetWords} words (${pages} pages). Do NOT over-summarize — preserve all important concepts, examples, explanations, and relationships between ideas. Each key point should be thorough (3-5 sentences).`;
+
+    const detailedField = wantsDetailed
+      ? `\n  "detailedSummary": "A flowing, well-structured markdown summary of approximately ${targetWords} words. Use headings (##), sub-points, and paragraphs. This is the main deliverable."`
+      : '';
+
     const systemPrompt = `You are an expert academic tutor. Generate a comprehensive summary of the provided study material.
 
 ${STYLE_INSTRUCTIONS[style]}
+
+${lengthInstruction}
 
 Return ONLY a valid JSON object with this exact structure:
 {
   "mainIdea": "A single sentence capturing the core concept",
   "keyPoints": ["Point 1", "Point 2", ...],
-  "definitions": { "Term1": "Definition1", "Term2": "Definition2", ... }
+  "definitions": { "Term1": "Definition1", "Term2": "Definition2", ... }${detailedField}
 }
 
 Rules:
 - mainIdea: One clear sentence summarizing the entire material
-- keyPoints: 5-10 key points, each concise and informative
-- definitions: Key terms and their definitions (empty object if none found)
-- Do NOT include markdown formatting inside the JSON values
+- keyPoints: ${pages <= 1 ? '5-10' : `${pages * 5}-${pages * 10}`} key points, each ${pages <= 1 ? 'concise' : 'thorough (3-5 sentences)'}
+- definitions: Key terms and their definitions (empty object if none found)${wantsDetailed ? '\n- detailedSummary: The full detailed summary in markdown format with headings and paragraphs' : ''}
+- Do NOT include markdown formatting inside the JSON values (except detailedSummary which uses markdown)
 - Return ONLY the JSON, no preamble or explanation`;
 
     const userPrompt = `Title: ${sourceTitle}\n\nContent:\n${sourceContent}`;
@@ -66,13 +84,14 @@ Rules:
           { role: 'user', content: userPrompt },
         ],
         action: 'ai_chat',
-        options: { temperature: 0.3, maxTokens: 4096 },
+        options: { temperature: 0.3, maxTokens },
       });
 
       const content: string = result?.choices?.[0]?.message?.content || '';
       const parsed = this.parseSummaryJson(content);
 
-      const wordCount = (parsed.mainIdea + ' ' + parsed.keyPoints.join(' ')).split(/\s+/).length;
+      const allText = parsed.mainIdea + ' ' + parsed.keyPoints.join(' ') + ' ' + (parsed.detailedSummary || '');
+      const wordCount = allText.split(/\s+/).length;
       const estimatedReadTime = Math.max(10, Math.round((wordCount / 200) * 60));
 
       return {
@@ -83,6 +102,8 @@ Rules:
         mainIdea: parsed.mainIdea,
         keyPoints: parsed.keyPoints,
         definitions: parsed.definitions,
+        detailedSummary: parsed.detailedSummary,
+        targetPages: pages,
         estimatedReadTime,
         generatedAt: new Date().toISOString(),
         model: result?.model || 'groq',
@@ -93,7 +114,7 @@ Rules:
     }
   }
 
-  private parseSummaryJson(content: string): { mainIdea: string; keyPoints: string[]; definitions: Record<string, string> } {
+  private parseSummaryJson(content: string): { mainIdea: string; keyPoints: string[]; definitions: Record<string, string>; detailedSummary?: string } {
     let jsonStr = content.trim();
 
     const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
@@ -115,12 +136,14 @@ Rules:
         definitions: typeof parsed.definitions === 'object' && parsed.definitions !== null
           ? Object.fromEntries(Object.entries(parsed.definitions).map(([k, v]) => [String(k), String(v)]))
           : {},
+        detailedSummary: parsed.detailedSummary ? String(parsed.detailedSummary) : undefined,
       };
     } catch {
       return {
         mainIdea: content.substring(0, 200),
         keyPoints: [content.substring(0, 500)],
         definitions: {},
+        detailedSummary: content.length > 500 ? content : undefined,
       };
     }
   }

@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as JSZip from 'jszip';
 import { createCanvas } from '@napi-rs/canvas'; // npm install canvas (needs native build deps, see notes)
+import { SupabaseService } from '../supabase/supabase.service';
 
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50MB — tune to your real ceiling
 const MAX_OCR_FALLBACK_PAGES = 10; // cap how many PDF pages get rasterized + sent to vision
@@ -27,7 +28,10 @@ export class TextExtractionService {
   private azureDeployment: string;
   private azureVisionDeployment: string;
 
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    private supabaseService: SupabaseService,
+  ) {
     // Fall back to EXPO_PUBLIC_ variants — same pattern as ai-gateway.service.ts
     // and flashcard.service.ts, so a single .env with only the prefixed names works.
     this.azureKey =
@@ -354,6 +358,7 @@ export class TextExtractionService {
   private async callAzureVision(images: VisionImagePayload[], promptText: string): Promise<string> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60000);
+    const startTime = Date.now();
 
     try {
       const content: any[] = [{ type: 'text', text: promptText }];
@@ -393,9 +398,52 @@ export class TextExtractionService {
       if (!text.trim()) {
         throw new Error('Azure vision call returned empty content');
       }
+
+      // Log usage
+      const latencyMs = Date.now() - startTime;
+      const inputTokens = json?.usage?.prompt_tokens || 0;
+      const outputTokens = json?.usage?.completion_tokens || Math.ceil(text.length / 4);
+      const totalTokens = json?.usage?.total_tokens || (inputTokens + outputTokens);
+      const costKes = ((totalTokens / 1_000_000) * 0.14 * 150);
+      this.logVisionUsage(this.azureVisionDeployment, inputTokens, outputTokens, totalTokens, latencyMs, true, costKes).catch(() => {});
+
       return text;
+    } catch (err) {
+      const latencyMs = Date.now() - startTime;
+      this.logVisionUsage(this.azureVisionDeployment, 0, 0, 0, latencyMs, false, 0).catch(() => {});
+      throw err;
     } finally {
       clearTimeout(timeout);
+    }
+  }
+
+  private async logVisionUsage(
+    model: string,
+    inputTokens: number,
+    outputTokens: number,
+    totalTokens: number,
+    latencyMs: number,
+    success: boolean,
+    estimatedCostKes: number,
+  ): Promise<void> {
+    try {
+      const client = this.supabaseService.getClient();
+      await client.from('ai_usage_logs').insert({
+        user_id: null,
+        user_email: null,
+        feature: 'ocr_vision',
+        model: model || null,
+        provider: 'azure',
+        input_tokens: inputTokens || 0,
+        output_tokens: outputTokens || 0,
+        total_tokens: totalTokens || 0,
+        latency_ms: latencyMs || 0,
+        success,
+        fallback_used: false,
+        estimated_cost_kes: estimatedCostKes || 0,
+      });
+    } catch (err) {
+      this.logger.debug(`logVisionUsage failed (non-critical): ${err}`);
     }
   }
 

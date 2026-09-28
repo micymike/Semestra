@@ -4,6 +4,7 @@ import { NetworkProvider } from '@/contexts/network-context';
 import { useNotificationHandler } from '@/hooks/use-notification-handler';
 import { registerAndSavePushToken } from '@/lib/notification-service';
 import { scheduleDailyStudyReminder, scheduleTestReminder } from '@/lib/study-reminder-service';
+import { useAppSession } from '@/lib/use-app-session';
 import { DarkTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import * as ExpoSplashScreen from 'expo-splash-screen';
@@ -75,6 +76,9 @@ function AppContent() {
       });
     }
   }, [user?.id]);
+
+  // 4. Track app usage sessions (foreground/background/time-in-app)
+  useAppSession(user?.id);
 
   // 3. Coordinate App Readiness
   useEffect(() => {

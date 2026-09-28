@@ -6,6 +6,7 @@ import { Observable, Observer } from 'rxjs';
 import { RedisService } from '../common/redis/redis.service';
 import { REDIS_KEYS, REDIS_TTL } from '../common/redis/redis.constants';
 import { selectStudyDenseContent } from '../common/study-content';
+import { SupabaseService } from '../supabase/supabase.service';
 
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: unknown };
 
@@ -32,6 +33,7 @@ export class AiGatewayService {
   constructor(
     private readonly config: ConfigService,
     private readonly redis: RedisService,
+    private readonly supabaseService: SupabaseService,
   ) {}
 
   async complete(input: {
@@ -73,9 +75,16 @@ export class AiGatewayService {
     // Text requests go to Groq first (cheaper/faster); Azure is the fallback.
     // Vision must use Azure - Groq's text models can't take image_url parts.
     let result: any;
+    let provider = 'azure';
+    let modelUsed = '';
+    const startTime = Date.now();
+    let success = true;
+
     if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
       try {
         result = await this.callGroq(messages, input.options, input.model);
+        provider = 'groq';
+        modelUsed = result?.model || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
       } catch (err: any) {
         this.logger.warn(
           `Groq call failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure`,
@@ -84,8 +93,25 @@ export class AiGatewayService {
     }
 
     if (!result) {
-      result = await this.callAzure(messages, input.options);
+      try {
+        result = await this.callAzure(messages, input.options);
+        provider = 'azure';
+        modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
+      } catch (err: any) {
+        success = false;
+        throw err;
+      }
     }
+
+    // --- Log usage to Supabase ---
+    const latencyMs = Date.now() - startTime;
+    const usage = result?.usage;
+    const inputTokens = usage?.prompt_tokens || 0;
+    const outputTokens = usage?.completion_tokens || 0;
+    const totalTokens = usage?.total_tokens || (inputTokens + outputTokens);
+    const costKes = provider === 'groq' ? 0 : ((totalTokens / 1_000_000) * 0.14 * 150);
+
+    this.logUsage(input.userId, action, provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
 
     // --- Cache the response ---
     if (cacheable) {
@@ -114,18 +140,37 @@ export class AiGatewayService {
 
     return new Observable((observer: Observer<{ data: string; done: boolean }>) => {
       void (async () => {
-        try {
-          const hasImages = input.messages.some((m) => containsImagePart(m.content));
-          let chunksEmitted = false;
-          const trackingObserver: Observer<{ data: string; done: boolean }> = {
-            next: (val) => { if (val.data) chunksEmitted = true; observer.next(val); },
-            error: (err) => observer.error(err),
-            complete: () => observer.complete(),
-          };
+        const hasImages = input.messages.some((m) => containsImagePart(m.content));
+        let chunksEmitted = false;
+        let provider = 'azure';
+        let modelUsed = '';
+        let collectedText = '';
+        const startTime = Date.now();
+        let usageLogged = false;
 
+        const logStreamUsage = (success: boolean) => {
+          if (usageLogged) return;
+          usageLogged = true;
+          const latencyMs = Date.now() - startTime;
+          const outputTokens = Math.ceil(collectedText.length / 4);
+          const inputTokens = Math.ceil(JSON.stringify(input.messages).length / 4);
+          const totalTokens = inputTokens + outputTokens;
+          const costKes = provider === 'groq' ? 0 : ((totalTokens / 1_000_000) * 0.14 * 150);
+          this.logUsage(input.userId, 'ai_chat_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
+        };
+
+        const trackingObserver: Observer<{ data: string; done: boolean }> = {
+          next: (val) => { if (val.data) { chunksEmitted = true; collectedText += val.data; } observer.next(val); },
+          error: (err) => { logStreamUsage(false); observer.error(err); },
+          complete: () => { logStreamUsage(true); observer.complete(); },
+        };
+
+        try {
           // Groq is the primary LLM — stream first
           if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
             try {
+              provider = 'groq';
+              modelUsed = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
               await this.streamGroq(input.messages, input.options, trackingObserver);
               return;
             } catch (err: any) {
@@ -135,6 +180,7 @@ export class AiGatewayService {
               // If Groq already emitted partial data, don't fallback — emit error to avoid garbled output
               if (chunksEmitted) {
                 observer.next({ data: '\n\n[Connection interrupted. Please try again.]', done: true });
+                logStreamUsage(false);
                 observer.complete();
                 return;
               }
@@ -143,7 +189,9 @@ export class AiGatewayService {
 
           // Azure fallback — try streaming first
           try {
-            await this.streamAzure(input.messages, input.options, observer);
+            provider = 'azure';
+            modelUsed = this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
+            await this.streamAzure(input.messages, input.options, trackingObserver);
             return;
           } catch (err: any) {
             this.logger.warn(
@@ -154,9 +202,14 @@ export class AiGatewayService {
           // Last resort: Azure non-streaming emitted as a single chunk
           const result = await this.callAzure(input.messages, input.options);
           const content = result?.choices?.[0]?.message?.content ?? '';
+          provider = 'azure';
+          modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
+          collectedText = content;
           observer.next({ data: content, done: true });
+          logStreamUsage(true);
           observer.complete();
         } catch (err) {
+          logStreamUsage(false);
           observer.error(err);
         }
       })();
@@ -275,18 +328,37 @@ export class AiGatewayService {
 
     return new Observable((observer: Observer<{ data: string; done: boolean }>) => {
       void (async () => {
-        try {
-          const hasImages = input.messages.some((m) => containsImagePart(m.content));
-          let chunksEmitted = false;
-          const trackingObserver: Observer<{ data: string; done: boolean }> = {
-            next: (val) => { if (val.data) chunksEmitted = true; observer.next(val); },
-            error: (err) => observer.error(err),
-            complete: () => observer.complete(),
-          };
+        const hasImages = input.messages.some((m) => containsImagePart(m.content));
+        let chunksEmitted = false;
+        let provider = 'azure';
+        let modelUsed = '';
+        let collectedText = '';
+        const startTime = Date.now();
+        let usageLogged = false;
 
+        const logStreamUsage = (success: boolean) => {
+          if (usageLogged) return;
+          usageLogged = true;
+          const latencyMs = Date.now() - startTime;
+          const outputTokens = Math.ceil(collectedText.length / 4);
+          const inputTokens = Math.ceil(JSON.stringify(input.messages).length / 4);
+          const totalTokens = inputTokens + outputTokens;
+          const costKes = provider === 'groq' ? 0 : ((totalTokens / 1_000_000) * 0.14 * 150);
+          this.logUsage(input.userId, 'essay_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
+        };
+
+        const trackingObserver: Observer<{ data: string; done: boolean }> = {
+          next: (val) => { if (val.data) { chunksEmitted = true; collectedText += val.data; } observer.next(val); },
+          error: (err) => { logStreamUsage(false); observer.error(err); },
+          complete: () => { logStreamUsage(true); observer.complete(); },
+        };
+
+        try {
         // Try streaming with Groq first (supports streaming natively)
         if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
           try {
+            provider = 'groq';
+            modelUsed = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
             await this.streamGroq(input.messages, input.options, trackingObserver);
             return;
           } catch (err: any) {
@@ -295,6 +367,7 @@ export class AiGatewayService {
             );
             if (chunksEmitted) {
               observer.next({ data: '\n\n[Connection interrupted. Please try again.]', done: true });
+              logStreamUsage(false);
               observer.complete();
               return;
             }
@@ -304,9 +377,14 @@ export class AiGatewayService {
         // Fallback: Azure non-streaming (we'll emit it as a single chunk)
         const result = await this.callAzure(input.messages, input.options);
         const content = result?.choices?.[0]?.message?.content ?? '';
+        provider = 'azure';
+        modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
+        collectedText = content;
         observer.next({ data: content, done: true });
+        logStreamUsage(true);
         observer.complete();
         } catch (err) {
+          logStreamUsage(false);
           observer.error(err);
         }
       })();
@@ -511,5 +589,49 @@ export class AiGatewayService {
     }
 
     return data;
+  }
+
+  private async logUsage(
+    userId: string,
+    feature: string,
+    provider: string,
+    model: string,
+    inputTokens: number,
+    outputTokens: number,
+    totalTokens: number,
+    latencyMs: number,
+    success: boolean,
+    estimatedCostKes: number,
+  ): Promise<void> {
+    try {
+      const client = this.supabaseService.getClient();
+
+      let userEmail: string | null = null;
+      if (userId) {
+        const { data: userRow } = await client
+          .from('users')
+          .select('email')
+          .eq('id', userId)
+          .single();
+        userEmail = userRow?.email ?? null;
+      }
+
+      await client.from('ai_usage_logs').insert({
+        user_id: userId || null,
+        user_email: userEmail,
+        feature,
+        model: model || null,
+        provider: provider || null,
+        input_tokens: inputTokens || 0,
+        output_tokens: outputTokens || 0,
+        total_tokens: totalTokens || 0,
+        latency_ms: latencyMs || 0,
+        success,
+        fallback_used: provider === 'azure',
+        estimated_cost_kes: estimatedCostKes || 0,
+      });
+    } catch (err) {
+      this.logger.debug(`logUsage failed (non-critical): ${err}`);
+    }
   }
 }
