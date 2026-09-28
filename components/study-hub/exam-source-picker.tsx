@@ -36,7 +36,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
   const [loading, setLoading] = useState(false);
   const [selectedSource, setSelectedSource] = useState<StudySource | null>(null);
   const [showExam, setShowExam] = useState(false);
-  const [debugInfo, setDebugInfo] = useState<string | null>(null);
+
 
   const promptGuest = () => {
     Alert.alert(
@@ -110,7 +110,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     if (isGuest) { promptGuest(); return; }
     setLoading(true);
     setStep('list');
-    setDebugInfo(null);
+
     try {
       console.log('[ExamSourcePicker] loadSemestraNotes: starting');
       const { data: { session } } = await supabase.auth.getSession();
@@ -135,7 +135,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
 
       const count = (data || []).length;
       console.log('[ExamSourcePicker] loadSemestraNotes: got', count, 'rows');
-      setDebugInfo(`DEBUG: ${count} rows | session=${session?.user?.email ?? 'NONE'}`);
+
 
       const mapped = (data || []).map((item: any) => ({
         id: item.id,
@@ -148,9 +148,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
       setSources(mapped);
     } catch (e: any) {
       console.error('[ExamSourcePicker] loadSemestraNotes: FAILED:', e?.message || String(e), '| stack:', e?.stack);
-      const sessionInfo = await supabase.auth.getSession().then(s => s.data.session?.user?.email ?? 'NONE').catch(() => 'ERR');
-      console.error('[ExamSourcePicker] loadSemestraNotes: session at error =', sessionInfo);
-      setDebugInfo(`DEBUG ERROR: ${e?.message || String(e)} | session=${sessionInfo}`);
+
       Alert.alert('Error', `Failed to load notes from Semestra.\n${e?.message || 'unknown error'}`);
       setStep('options');
     } finally {
@@ -227,8 +225,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
       setSelectedSource(source);
       setShowExam(true);
     } catch (e: any) {
-      const sessionInfo = await supabase.auth.getSession().then(s => s.data.session?.user?.email ?? 'NONE').catch(() => 'ERR');
-      setDebugInfo(`UPLOAD DEBUG ERROR: ${e?.message || String(e)} | session=${sessionInfo}`);
+
       Alert.alert('Error', e.message || 'Failed to upload and extract text.');
       setStep('options');
     } finally {
@@ -338,11 +335,6 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                   <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
                 </TouchableOpacity>
 
-                {debugInfo && (
-                  <Text style={{ color: '#dc2626', fontSize: 11, textAlign: 'center', paddingHorizontal: 8, marginTop: 12 }}>
-                    {debugInfo}
-                  </Text>
-                )}
               </>
             )}
 
@@ -365,11 +357,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                     <IconSymbol name="doc.text.fill" size={32} color="#262626" />
                     <Text style={styles.emptyTitle}>No sources found</Text>
                     <Text style={styles.emptySub}>Try a different option</Text>
-                    {debugInfo && (
-                      <Text style={{ color: '#dc2626', fontSize: 11, textAlign: 'center', paddingHorizontal: 8, marginTop: 8 }}>
-                        {debugInfo}
-                      </Text>
-                    )}
+
                   </View>
                 ) : (
                   <ScrollView style={styles.sourceList} showsVerticalScrollIndicator={false}>
