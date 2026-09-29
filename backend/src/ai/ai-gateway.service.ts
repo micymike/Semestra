@@ -40,6 +40,8 @@ export class AiGatewayService {
     userId: string;
     messages: AiMessage[];
     action?: string;
+    /** Label written to ai_usage_logs (e.g. the client's intent). Falls back to `action`. */
+    feature?: string;
     options?: { temperature?: number; maxTokens?: number };
     model?: string;
   }) {
@@ -61,6 +63,7 @@ export class AiGatewayService {
     // --- Redis cache check (skip for vision requests) ---
     const hasImages = messages.some((m) => containsImagePart(m.content));
     const action = input.action || 'ai_chat';
+    const feature = input.feature || action;
     const cacheable = !hasImages && (action === 'ai_chat' || action === 'quiz_generator');
 
     if (cacheable) {
@@ -68,6 +71,9 @@ export class AiGatewayService {
       const cached = await this.redis.get<{ response: any }>(key);
       if (cached) {
         this.logger.debug(`Cache HIT for ${action} (${key})`);
+        // A cache hit is still a real user request — log it so request counts
+        // stay accurate, but tag provider 'cache' (0 tokens / 0 cost).
+        this.logUsage(input.userId, feature, 'cache', 'redis-cache', 0, 0, 0, 0, true, 0).catch(() => {});
         return cached.response;
       }
     }
@@ -99,6 +105,21 @@ export class AiGatewayService {
         modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
       } catch (err: any) {
         success = false;
+        // Failures used to vanish from ai_usage_logs — log them so success
+        // rate and request counts reflect reality.
+        this.logUsage(
+          input.userId,
+          feature,
+          provider,
+          modelUsed,
+          0,
+          0,
+          0,
+          Date.now() - startTime,
+          false,
+          0,
+          err?.message || 'provider call failed',
+        ).catch(() => {});
         throw err;
       }
     }
@@ -111,7 +132,7 @@ export class AiGatewayService {
     const totalTokens = usage?.total_tokens || (inputTokens + outputTokens);
     const costKes = provider === 'groq' ? 0 : ((totalTokens / 1_000_000) * 0.14 * 150);
 
-    this.logUsage(input.userId, action, provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
+    this.logUsage(input.userId, feature, provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
 
     // --- Cache the response ---
     if (cacheable) {
@@ -602,6 +623,7 @@ export class AiGatewayService {
     latencyMs: number,
     success: boolean,
     estimatedCostKes: number,
+    errorMessage?: string,
   ): Promise<void> {
     try {
       const client = this.supabaseService.getClient();
@@ -629,6 +651,7 @@ export class AiGatewayService {
         success,
         fallback_used: provider === 'azure',
         estimated_cost_kes: estimatedCostKes || 0,
+        error_message: errorMessage || null,
       });
     } catch (err) {
       this.logger.debug(`logUsage failed (non-critical): ${err}`);

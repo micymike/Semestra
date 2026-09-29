@@ -26,6 +26,7 @@ export class AiController {
       userId: user.id,
       messages: dto.messages,
       action: 'ai_chat',
+      feature: dto.intent,
       options: dto.options,
       model: dto.model,
     });

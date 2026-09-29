@@ -81,6 +81,11 @@ export class EmbeddingCronService {
 
       this.logger.log(`[EmbeddingCron] Found ${failedFiles.length} failed/unprocessed files`);
 
+      // A file that keeps failing must not burn embedding API calls every
+      // 30 minutes forever — cap retries to 5 per rolling 6-hour window.
+      const retryWindowStart = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
+      const MAX_RETRIES_PER_WINDOW = 5;
+
       for (const file of failedFiles) {
         try {
           // Skip files without a URL
@@ -92,6 +97,21 @@ export class EmbeddingCronService {
           // Skip non-extractable types (images, etc.)
           const mimeType = file.file_type?.toLowerCase() || '';
           if (mimeType.startsWith('image/') || mimeType.startsWith('video/') || mimeType.startsWith('audio/')) {
+            skipped++;
+            continue;
+          }
+
+          const { count: recentFailures, error: countError } = await this.supabaseService.getClient()
+            .from('embedding_jobs')
+            .select('id', { count: 'exact', head: true })
+            .eq('file_id', file.id)
+            .eq('status', 'failed')
+            .gte('created_at', retryWindowStart);
+
+          if (!countError && (recentFailures ?? 0) >= MAX_RETRIES_PER_WINDOW) {
+            this.logger.warn(
+              `[EmbeddingCron] Backing off on "${file.title}" — ${recentFailures} failed jobs in the last 6h. Will retry after the window rolls over.`,
+            );
             skipped++;
             continue;
           }

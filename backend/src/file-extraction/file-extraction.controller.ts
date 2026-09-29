@@ -341,7 +341,11 @@ Rules:
 - Respond with ONLY the JSON array, no other text`;
 
       const response = await this.aiGatewayService.complete({
-        userId: userId || 'smart-route-system',
+        // No user context on this system call. A non-UUID value here used to
+        // make the ai_usage_logs insert fail silently — use '' so the row
+        // lands with user_id = NULL and is counted as background traffic.
+        userId: userId || '',
+        action: 'smart_route',
         messages: [
           { role: 'system', content: routingPrompt },
           { role: 'user', content: 'Route the notes to the best matching units.' },

@@ -418,17 +418,22 @@ export class SupabaseService {
     embedding: number[];
     metadata?: any;
   }) {
+    // Upsert: chunk ids are deterministic (`emb_<fileId>_<chunkIndex>`), so a
+    // retried job must overwrite instead of dying on a duplicate PK.
     const { error } = await this.supabase
       .from('document_embeddings')
-      .insert({
-        id: data.id,
-        file_id: data.file_id,
-        unit_id: data.unit_id,
-        chunk_text: data.chunk_text,
-        chunk_index: data.chunk_index,
-        embedding: JSON.stringify(data.embedding),
-      });
-    
+      .upsert(
+        {
+          id: data.id,
+          file_id: data.file_id,
+          unit_id: data.unit_id,
+          chunk_text: data.chunk_text,
+          chunk_index: data.chunk_index,
+          embedding: JSON.stringify(data.embedding),
+        },
+        { onConflict: 'id' },
+      );
+
     if (error) throw error;
     return { success: true };
   }

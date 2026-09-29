@@ -20,18 +20,88 @@ import { Alert } from '@/lib/alert';
 const { width } = Dimensions.get('window');
 const EM = '#10b981';
 
+type WindowKey = 'today' | '7d' | '30d' | 'all';
+
+const WINDOWS: { key: WindowKey; label: string }[] = [
+  { key: 'today', label: 'TODAY' },
+  { key: '7d', label: '7 DAYS' },
+  { key: '30d', label: '30 DAYS' },
+  { key: 'all', label: 'ALL TIME' },
+];
+
+/** Rows produced by background jobs (embedding cron, OCR) — never a person. */
+const SYSTEM_FEATURES = ['embedding', 'ocr_vision', 'smart_route'];
+
+type UsageRow = {
+  user_id: string | null;
+  user_email: string | null;
+  feature: string | null;
+  model: string | null;
+  provider: string | null;
+  total_tokens: number | null;
+  latency_ms: number | null;
+  success: boolean | null;
+  estimated_cost_kes: number | null;
+  created_at: string;
+};
+
+const isSystemRow = (r: UsageRow) =>
+  !r.user_id || SYSTEM_FEATURES.includes(r.feature || '');
+
+/**
+ * The client and the backend both used to log the same AI call, producing two
+ * near-identical rows a few milliseconds apart (same feature, model, provider
+ * and token count). Collapse those bursts into the first row so historical
+ * counts and costs aren't inflated.
+ */
+function dropDuplicateRows(rows: UsageRow[]): UsageRow[] {
+  const sorted = [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const lastByUser = new Map<string, UsageRow>();
+  const kept: UsageRow[] = [];
+  for (const r of sorted) {
+    if (r.user_id) {
+      const prev = lastByUser.get(r.user_id);
+      if (
+        prev &&
+        new Date(r.created_at).getTime() - new Date(prev.created_at).getTime() <= 2000 &&
+        prev.feature === r.feature &&
+        prev.model === r.model &&
+        prev.provider === r.provider &&
+        prev.total_tokens === r.total_tokens
+      ) {
+        continue;
+      }
+      lastByUser.set(r.user_id, r);
+    }
+    kept.push(r);
+  }
+  return kept;
+}
+
+function windowStart(key: WindowKey): string | null {
+  const now = new Date();
+  if (key === 'today') return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())).toISOString();
+  if (key === '7d') return new Date(Date.now() - 7 * 86400000).toISOString();
+  if (key === '30d') return new Date(Date.now() - 30 * 86400000).toISOString();
+  return null;
+}
+
 interface UsageStats {
-  totalRequests: number;
+  aiRequests: number;
+  systemJobs: number;
+  cacheHits: number;
   totalTokens: number;
   totalCostKes: number;
   uniqueUsers: number;
   successRate: number;
+  failedRequests: number;
   avgLatencyMs: number;
   groqRequests: number;
   azureRequests: number;
   topFeatures: { feature: string; count: number; cost: number }[];
+  systemFeatures: { feature: string; count: number; tokens: number }[];
   topUsers: { email: string; requests: number; cost: number }[];
-  dailyCosts: { date: string; cost: number; requests: number }[];
+  daily: { date: string; cost: number; requests: number; system: number }[];
   totalSessions: number;
   totalAppSeconds: number;
   avgSessionMinutes: number;
@@ -55,38 +125,56 @@ export default function AIUsageDashboard() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [stats, setStats] = useState<UsageStats | null>(null);
+  const [windowKey, setWindowKey] = useState<WindowKey>('today');
   const [userSearch, setUserSearch] = useState('');
   const [searchResults, setSearchResults] = useState<{ id: string; email: string; role: string }[]>([]);
   const [searching, setSearching] = useState(false);
 
-  const loadStats = async () => {
+  const loadStats = async (win: WindowKey = windowKey) => {
     try {
-      const { data, error } = await supabase
+      const since = windowStart(win);
+      let usageQuery = supabase
         .from('ai_usage_logs')
-        .select('user_email, feature, model, provider, input_tokens, output_tokens, total_tokens, latency_ms, success, estimated_cost_kes, created_at')
+        .select('user_id, user_email, feature, model, provider, total_tokens, latency_ms, success, estimated_cost_kes, created_at')
         .order('created_at', { ascending: false })
         .limit(5000);
+      if (since) usageQuery = usageQuery.gte('created_at', since);
+      const { data, error } = await usageQuery;
 
       if (error || !data) {
         Alert.alert('Error', 'Failed to load usage data');
         return;
       }
 
-      const totalRequests = data.length;
-      const totalTokens = data.reduce((sum, r) => sum + (r.total_tokens || 0), 0);
-      const totalCostKes = data.reduce((sum, r) => sum + (r.estimated_cost_kes || 0), 0);
-      const uniqueEmails = new Set(data.map((r) => r.user_email).filter(Boolean));
-      const successCount = data.filter((r) => r.success).length;
-      const successRate = totalRequests > 0 ? (successCount / totalRequests) * 100 : 0;
-      const avgLatencyMs = totalRequests > 0
-        ? data.reduce((sum, r) => sum + (r.latency_ms || 0), 0) / totalRequests
-        : 0;
-      const groqRequests = data.filter((r) => r.provider === 'groq').length;
-      const azureRequests = data.filter((r) => r.provider === 'azure').length;
+      const rows = dropDuplicateRows((data || []) as UsageRow[]);
+      const systemRows = rows.filter(isSystemRow);
+      const humanRows = rows.filter((r) => !isSystemRow(r));
+      const cacheRows = humanRows.filter((r) => r.provider === 'cache');
+      const aiRows = humanRows.filter((r) => r.provider !== 'cache');
 
-      // Top features
+      const aiRequests = aiRows.length;
+      const systemJobs = systemRows.length;
+      const cacheHits = cacheRows.length;
+
+      const totalTokens = rows.reduce((sum, r) => sum + (r.total_tokens || 0), 0);
+      const totalCostKes = rows.reduce((sum, r) => sum + (r.estimated_cost_kes || 0), 0);
+
+      const uniqueUsers = new Set(
+        aiRows.map((r) => r.user_id || r.user_email).filter(Boolean),
+      ).size;
+
+      const failedRequests = aiRows.filter((r) => r.success === false).length;
+      const successRate = aiRequests > 0 ? ((aiRequests - failedRequests) / aiRequests) * 100 : 0;
+      const avgLatencyMs = aiRequests > 0
+        ? aiRows.reduce((sum, r) => sum + (r.latency_ms || 0), 0) / aiRequests
+        : 0;
+
+      const groqRequests = aiRows.filter((r) => r.provider === 'groq').length;
+      const azureRequests = aiRows.filter((r) => r.provider === 'azure').length;
+
+      // Top features — billed AI requests only (background jobs shown separately)
       const featureMap: Record<string, { count: number; cost: number }> = {};
-      for (const r of data) {
+      for (const r of aiRows) {
         const f = r.feature || 'unknown';
         if (!featureMap[f]) featureMap[f] = { count: 0, cost: 0 };
         featureMap[f].count++;
@@ -95,12 +183,24 @@ export default function AIUsageDashboard() {
       const topFeatures = Object.entries(featureMap)
         .map(([feature, v]) => ({ feature, count: v.count, cost: v.cost }))
         .sort((a, b) => b.count - a.count)
-        .slice(0, 10);
+        .slice(0, 12);
 
-      // Top users
+      // Background jobs (embedding cron etc.)
+      const systemMap: Record<string, { count: number; tokens: number }> = {};
+      for (const r of systemRows) {
+        const f = r.feature || 'system';
+        if (!systemMap[f]) systemMap[f] = { count: 0, tokens: 0 };
+        systemMap[f].count++;
+        systemMap[f].tokens += r.total_tokens || 0;
+      }
+      const systemFeatures = Object.entries(systemMap)
+        .map(([feature, v]) => ({ feature, ...v }))
+        .sort((a, b) => b.count - a.count);
+
+      // Top users — human requests only, never background/system rows
       const userMap: Record<string, { requests: number; cost: number }> = {};
-      for (const r of data) {
-        const email = r.user_email || 'unknown';
+      for (const r of aiRows) {
+        const email = r.user_email || r.user_id || '(unknown user)';
         if (!userMap[email]) userMap[email] = { requests: 0, cost: 0 };
         userMap[email].requests++;
         userMap[email].cost += r.estimated_cost_kes || 0;
@@ -108,19 +208,20 @@ export default function AIUsageDashboard() {
       const topUsers = Object.entries(userMap)
         .map(([email, v]) => ({ email, requests: v.requests, cost: v.cost }))
         .sort((a, b) => b.requests - a.requests)
-        .slice(0, 10);
+        .slice(0, 12);
 
-      // Daily costs (last 7 days)
-      const dailyMap: Record<string, { cost: number; requests: number }> = {};
-      for (const r of data) {
+      // Daily breakdown — user requests vs background jobs vs spend
+      const dailyMap: Record<string, { cost: number; requests: number; system: number }> = {};
+      for (const r of rows) {
         const date = (r.created_at || '').substring(0, 10);
         if (!date) continue;
-        if (!dailyMap[date]) dailyMap[date] = { cost: 0, requests: 0 };
+        if (!dailyMap[date]) dailyMap[date] = { cost: 0, requests: 0, system: 0 };
         dailyMap[date].cost += r.estimated_cost_kes || 0;
-        dailyMap[date].requests++;
+        if (isSystemRow(r)) dailyMap[date].system++;
+        else dailyMap[date].requests++;
       }
-      const dailyCosts = Object.entries(dailyMap)
-        .map(([date, v]) => ({ date, cost: v.cost, requests: v.requests }))
+      const daily = Object.entries(dailyMap)
+        .map(([date, v]) => ({ date, ...v }))
         .sort((a, b) => b.date.localeCompare(a.date))
         .slice(0, 7);
 
@@ -176,17 +277,21 @@ export default function AIUsageDashboard() {
         .slice(0, 7);
 
       setStats({
-        totalRequests,
+        aiRequests,
+        systemJobs,
+        cacheHits,
         totalTokens,
         totalCostKes,
-        uniqueUsers: uniqueEmails.size,
+        uniqueUsers,
         successRate,
+        failedRequests,
         avgLatencyMs,
         groqRequests,
         azureRequests,
         topFeatures,
+        systemFeatures,
         topUsers,
-        dailyCosts,
+        daily,
         totalSessions,
         totalAppSeconds,
         avgSessionMinutes,
@@ -204,8 +309,8 @@ export default function AIUsageDashboard() {
   };
 
   useEffect(() => {
-    loadStats();
-  }, []);
+    loadStats(windowKey);
+  }, [windowKey]);
 
   const searchUsers = async () => {
     if (!userSearch.trim()) return;
@@ -270,7 +375,7 @@ export default function AIUsageDashboard() {
           refreshControl={
             <RefreshControl
               refreshing={refreshing}
-              onRefresh={() => { setRefreshing(true); loadStats(); }}
+              onRefresh={() => { setRefreshing(true); loadStats(windowKey); }}
               tintColor={EM}
             />
           }
@@ -284,20 +389,29 @@ export default function AIUsageDashboard() {
             <Text style={s.headerTitle}>AI Usage Dashboard</Text>
           </View>
 
+          {/* Time window */}
+          <View style={s.chipRow}>
+            {WINDOWS.map((w) => (
+              <TouchableOpacity
+                key={w.key}
+                style={[s.chip, windowKey === w.key && s.chipActive]}
+                onPress={() => setWindowKey(w.key)}
+              >
+                <Text style={[s.chipText, windowKey === w.key && s.chipTextActive]}>{w.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
           {/* Overview Stats */}
           <Text style={s.sectionLabel}>OVERVIEW</Text>
           <View style={s.statsGrid}>
             <View style={s.statCard}>
-              <Text style={s.statNumber}>{stats?.totalRequests.toLocaleString() || 0}</Text>
-              <Text style={s.statLabel}>Total Requests</Text>
+              <Text style={s.statNumber}>{stats?.aiRequests.toLocaleString() || 0}</Text>
+              <Text style={s.statLabel}>User Requests</Text>
             </View>
             <View style={s.statCard}>
               <Text style={s.statNumber}>{stats?.uniqueUsers || 0}</Text>
               <Text style={s.statLabel}>Unique Users</Text>
-            </View>
-            <View style={s.statCard}>
-              <Text style={s.statNumber}>{(stats?.totalTokens || 0).toLocaleString()}</Text>
-              <Text style={s.statLabel}>Total Tokens</Text>
             </View>
             <View style={s.statCard}>
               <Text style={[s.statNumber, { color: EM }]}>KES {(stats?.totalCostKes || 0).toFixed(2)}</Text>
@@ -308,10 +422,32 @@ export default function AIUsageDashboard() {
               <Text style={s.statLabel}>Success Rate</Text>
             </View>
             <View style={s.statCard}>
+              <Text style={s.statNumber}>{stats?.systemJobs.toLocaleString() || 0}</Text>
+              <Text style={s.statLabel}>Background Jobs</Text>
+            </View>
+            <View style={s.statCard}>
+              <Text style={s.statNumber}>{stats?.cacheHits.toLocaleString() || 0}</Text>
+              <Text style={s.statLabel}>Cache Hits</Text>
+            </View>
+          </View>
+
+          <View style={s.statsGrid}>
+            <View style={s.statCard}>
+              <Text style={s.statNumber}>{(stats?.totalTokens || 0).toLocaleString()}</Text>
+              <Text style={s.statLabel}>Total Tokens</Text>
+            </View>
+            <View style={s.statCard}>
               <Text style={s.statNumber}>{Math.round(stats?.avgLatencyMs || 0)}ms</Text>
               <Text style={s.statLabel}>Avg Latency</Text>
             </View>
+            <View style={s.statCard}>
+              <Text style={[s.statNumber, (stats?.failedRequests || 0) > 0 && { color: '#ef4444' }]}>{stats?.failedRequests || 0}</Text>
+              <Text style={s.statLabel}>Failed Requests</Text>
+            </View>
           </View>
+          <Text style={s.caption}>
+            User Requests exclude background jobs and duplicate client rows. Cache hits served without an AI call. Est. Cost covers AI calls only.
+          </Text>
 
           {/* Provider Split */}
           <Text style={s.sectionLabel}>PROVIDERS</Text>
@@ -320,21 +456,42 @@ export default function AIUsageDashboard() {
               <Text style={s.providerName}>Groq (Free)</Text>
               <Text style={s.providerCount}>{stats?.groqRequests.toLocaleString() || 0}</Text>
             </View>
-            <View style={[s.providerRow, { borderBottomWidth: 0 }]}>
+            <View style={s.providerRow}>
               <Text style={s.providerName}>Azure (Paid)</Text>
               <Text style={s.providerCount}>{stats?.azureRequests.toLocaleString() || 0}</Text>
             </View>
+            <View style={[s.providerRow, { borderBottomWidth: 0 }]}>
+              <Text style={s.providerName}>Cache (no AI call)</Text>
+              <Text style={s.providerCount}>{stats?.cacheHits.toLocaleString() || 0}</Text>
+            </View>
           </View>
 
-          {/* Daily Costs */}
-          {stats && stats.dailyCosts.length > 0 && (
+          {/* Background jobs */}
+          {stats && stats.systemFeatures.length > 0 && (
             <>
-              <Text style={s.sectionLabel}>DAILY COST (LAST 7 DAYS)</Text>
+              <Text style={s.sectionLabel}>BACKGROUND JOBS (NOT USERS)</Text>
               <View style={s.card}>
-                {stats.dailyCosts.map((d, i) => (
-                  <View key={d.date} style={[s.dailyRow, i === stats.dailyCosts.length - 1 && { borderBottomWidth: 0 }]}>
+                {stats.systemFeatures.map((f, i) => (
+                  <View key={f.feature} style={[s.featureRow, i === stats.systemFeatures.length - 1 && { borderBottomWidth: 0 }]}>
+                    <Text style={s.featureName}>{f.feature}</Text>
+                    <Text style={s.featureCount}>{f.count}</Text>
+                    <Text style={[s.featureCost, { color: '#9ca3af' }]}>{f.tokens.toLocaleString()} tok</Text>
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+
+          {/* Daily Costs */}
+          {stats && stats.daily.length > 0 && (
+            <>
+              <Text style={s.sectionLabel}>DAILY BREAKDOWN (LAST 7 DAYS)</Text>
+              <View style={s.card}>
+                {stats.daily.map((d, i) => (
+                  <View key={d.date} style={[s.dailyRow, i === stats.daily.length - 1 && { borderBottomWidth: 0 }]}>
                     <Text style={s.dailyDate}>{d.date}</Text>
-                    <Text style={s.dailyReqs}>{d.requests} reqs</Text>
+                    <Text style={s.dailyReqs}>{d.requests} user</Text>
+                    <Text style={s.dailySystem}>{d.system} bg</Text>
                     <Text style={[s.dailyCost, { color: EM }]}>KES {d.cost.toFixed(2)}</Text>
                   </View>
                 ))}
@@ -345,7 +502,7 @@ export default function AIUsageDashboard() {
           {/* Top Features */}
           {stats && stats.topFeatures.length > 0 && (
             <>
-              <Text style={s.sectionLabel}>TOP FEATURES</Text>
+              <Text style={s.sectionLabel}>TOP FEATURES (USER REQUESTS)</Text>
               <View style={s.card}>
                 {stats.topFeatures.map((f, i) => (
                   <View key={f.feature} style={[s.featureRow, i === stats.topFeatures.length - 1 && { borderBottomWidth: 0 }]}>
@@ -398,6 +555,9 @@ export default function AIUsageDashboard() {
               <Text style={s.statLabel}>Active This Week</Text>
             </View>
           </View>
+          <Text style={s.caption}>
+            Sessions are recorded only from devices running the current app build — older installs do not report.
+          </Text>
 
           {/* Daily Active Users */}
           {stats && stats.dailyActiveUsers.length > 0 && (
@@ -506,6 +666,25 @@ const s = StyleSheet.create({
     letterSpacing: 1.5, marginTop: 20, marginBottom: 8,
   },
 
+  chipRow: {
+    flexDirection: 'row', gap: 8, marginTop: 12, flexWrap: 'wrap',
+  },
+  chip: {
+    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+  },
+  chipActive: {
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderColor: 'rgba(16,185,129,0.5)',
+  },
+  chipText: { color: '#6a6a6a', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  chipTextActive: { color: EM },
+
+  caption: {
+    color: '#4a4a4a', fontSize: 10, lineHeight: 15, marginTop: 8,
+  },
+
   statsGrid: {
     flexDirection: 'row', flexWrap: 'wrap', gap: 8,
   },
@@ -539,8 +718,9 @@ const s = StyleSheet.create({
     borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)',
   },
   dailyDate: { color: '#fff', fontSize: 12, fontWeight: '600', flex: 1 },
-  dailyReqs: { color: '#6a6a6a', fontSize: 11, width: 70, textAlign: 'right' },
-  dailyCost: { fontSize: 12, fontWeight: '700', width: 80, textAlign: 'right' },
+  dailyReqs: { color: '#6a6a6a', fontSize: 11, width: 58, textAlign: 'right' },
+  dailySystem: { color: '#4a4a4a', fontSize: 11, width: 46, textAlign: 'right' },
+  dailyCost: { fontSize: 12, fontWeight: '700', width: 74, textAlign: 'right' },
 
   featureRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,

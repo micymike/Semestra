@@ -94,29 +94,6 @@ async function logAIUsage(params: {
   }
 }
 
-function estimateCostKes(
-  provider: string,
-  model: string,
-  inputTokens: number,
-  outputTokens: number,
-): number {
-  // Groq is free
-  if (provider === "groq") return 0;
-
-  // Azure DeepSeek: ~$0.14/1M tokens (input + output)
-  if (model.includes("deepseek") || model.includes("oss")) {
-    return ((inputTokens + outputTokens) / 1_000_000) * 0.14 * 150;
-  }
-
-  // Azure GPT-4o: ~$0.005/1K input + $0.015/1K output
-  if (model.includes("gpt-4o")) {
-    return (inputTokens / 1000) * 0.005 * 150 + (outputTokens / 1000) * 0.015 * 150;
-  }
-
-  // Default: small estimate
-  return ((inputTokens + outputTokens) / 1_000_000) * 0.01 * 150;
-}
-
 async function completeViaBackend(payload: {
   messages: Array<{ role: string; content: any }>;
   intent?: IntentType;
@@ -181,38 +158,23 @@ async function completeViaBackend(payload: {
     const err: any = new Error(result.message || result.error || "AI request failed");
     err.rawBody = rawText;
 
-    await logAIUsage({
-      feature,
-      latencyMs,
-      success: false,
-      errorMessage: err.message,
-    });
+    // The backend writes its own ai_usage_logs row for every call it handles
+    // (success and failure). Only log here when the request was rejected
+    // *before* reaching the gateway — otherwise the same call is counted twice.
+    const rejectedBeforeGateway = [400, 401, 403, 404, 408, 429].includes(response.status);
+    if (rejectedBeforeGateway) {
+      await logAIUsage({
+        feature,
+        latencyMs,
+        success: false,
+        errorMessage: err.message,
+      });
+    }
 
     throw err;
   }
 
-  // Extract usage data from response
-  const aiResponse = result.response;
-  const usage = aiResponse?.usage;
-  const model = aiResponse?.model || aiResponse?.choices?.[0]?.model || "unknown";
-  const provider = model.includes("gpt-4o") ? "azure" : model.includes("deepseek") || model.includes("oss") ? "azure" : "groq";
-  const inputTokens = usage?.prompt_tokens || usage?.input_tokens || 0;
-  const outputTokens = usage?.completion_tokens || usage?.output_tokens || 0;
-  const totalTokens = usage?.total_tokens || (inputTokens + outputTokens);
-
-  await logAIUsage({
-    feature,
-    model,
-    provider,
-    inputTokens,
-    outputTokens,
-    totalTokens,
-    latencyMs,
-    success: true,
-    estimatedCostKes: estimateCostKes(provider, model, inputTokens, outputTokens),
-  });
-
-  return aiResponse;
+  return result.response;
 }
 
 export class SimpleFreeAI {
