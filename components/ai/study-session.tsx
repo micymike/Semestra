@@ -94,12 +94,24 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
         studentName: user?.user_metadata?.full_name,
       });
 
+      const allMessages = currentSession.messages.map((m) => ({
+        role: m.role === 'tutor' ? 'assistant' : 'user',
+        content: m.content,
+      }));
+
+      const MAX_TOKENS = 8000;
+      const selectedMessages: typeof allMessages = [];
+      let tokenEstimate = 0;
+      for (let i = allMessages.length - 1; i >= 0; i--) {
+        const msgTokens = Math.ceil(allMessages[i].content.length / 4) + 4;
+        if (tokenEstimate + msgTokens > MAX_TOKENS && selectedMessages.length > 0) break;
+        selectedMessages.unshift(allMessages[i]);
+        tokenEstimate += msgTokens;
+      }
+
       const messagesForAI = [
         { role: 'system', content: systemPrompt },
-        ...currentSession.messages.slice(-8).map((m) => ({
-          role: m.role === 'tutor' ? 'assistant' : 'user',
-          content: m.content,
-        })),
+        ...selectedMessages,
       ];
 
       const rawResponse = await simpleFreeAI.chatCompletion(messagesForAI, 'general', {

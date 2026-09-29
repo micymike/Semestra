@@ -40,6 +40,7 @@ export interface QueryContext {
   announcements?: AnnouncementItem[];
   customInstructions?: string;
   conversationHistory?: ConversationTurn[];
+  conversationSummary?: string;
   essayPages?: number;
   searchScope?: string[];
   selectedNoteTitle?: string;
@@ -65,6 +66,9 @@ function isTruncated(response: ModelResponse | undefined): boolean {
 // Max characters we'll forward for the actual query, independent of the
 // context trimming below (which only covers vault/retrieved/history).
 const MAX_QUERY_CHARS = 4000;
+const MAX_HISTORY_TOKENS = 8000;
+const MAX_VAULT_CHARS = 4000;
+const MAX_RETRIEVED_CHARS = 2500;
 
 // ─── Regex fallback classifier (used only when the LLM classifier fails) ─────
 // NOTE ON ORDERING: checks run top-to-bottom, first match wins. This is a
@@ -461,21 +465,42 @@ function estimateTokens(text: string): number {
   return Math.ceil(text.length / 4);
 }
 
-// ─── Trim context to avoid token overflow ────────────────────────────────────
+// ─── Token-budget-aware context windowing ───────────────────────────────────
 function trimContext(context: QueryContext): QueryContext {
   const trimmed: QueryContext = { ...context };
 
   if (trimmed.query && trimmed.query.length > MAX_QUERY_CHARS) {
     trimmed.query = trimmed.query.slice(0, MAX_QUERY_CHARS) + "\n[...truncated — message was too long]";
   }
-  if (trimmed.conversationHistory && trimmed.conversationHistory.length > 6) {
-    trimmed.conversationHistory = trimmed.conversationHistory.slice(-6);
+
+  if (trimmed.conversationHistory && trimmed.conversationHistory.length > 0) {
+    const history = trimmed.conversationHistory;
+    const kept: ConversationTurn[] = [];
+    let tokenCount = 0;
+
+    for (let i = history.length - 1; i >= 0; i--) {
+      const msgTokens = estimateTokens(history[i].content);
+      if (tokenCount + msgTokens > MAX_HISTORY_TOKENS) break;
+      kept.unshift(history[i]);
+      tokenCount += msgTokens;
+    }
+
+    if (kept.length < history.length) {
+      const droppedCount = history.length - kept.length;
+      kept.unshift({
+        role: 'system',
+        content: `[Note: ${droppedCount} earlier message(s) in this conversation are not shown here, but the AI has access to a summary below. Continue naturally.]`,
+      });
+    }
+
+    trimmed.conversationHistory = kept;
   }
-  if (trimmed.vaultContext && trimmed.vaultContext.length > 1500) {
-    trimmed.vaultContext = trimmed.vaultContext.slice(0, 1500) + "\n[...truncated]";
+
+  if (trimmed.vaultContext && trimmed.vaultContext.length > MAX_VAULT_CHARS) {
+    trimmed.vaultContext = trimmed.vaultContext.slice(0, MAX_VAULT_CHARS) + "\n[...truncated]";
   }
-  if (trimmed.retrievedContext && trimmed.retrievedContext.length > 1000) {
-    trimmed.retrievedContext = trimmed.retrievedContext.slice(0, 1000) + "\n[...truncated]";
+  if (trimmed.retrievedContext && trimmed.retrievedContext.length > MAX_RETRIEVED_CHARS) {
+    trimmed.retrievedContext = trimmed.retrievedContext.slice(0, MAX_RETRIEVED_CHARS) + "\n[...truncated]";
   }
   if (trimmed.announcements && trimmed.announcements.length > 3) {
     trimmed.announcements = trimmed.announcements.slice(0, 3);
@@ -485,6 +510,31 @@ function trimContext(context: QueryContext): QueryContext {
   }
 
   return trimmed;
+}
+
+export async function generateConversationSummary(
+  messages: ConversationTurn[],
+  userId?: string,
+): Promise<string> {
+  if (messages.length < 8) return '';
+
+  try {
+    const recentMessages = messages.slice(-20);
+    const summaryPrompt = `Summarize the key topics, concepts, and context from this conversation in 2-3 sentences. Focus on what the student is studying and any important context established:\n\n${recentMessages.map(m => `${m.role}: ${m.content.substring(0, 200)}`).join('\n')}`;
+
+    const result = await simpleFreeAI.chatCompletion(
+      [
+        { role: 'system', content: 'You are a concise conversation summarizer. Output only the summary, nothing else.' },
+        { role: 'user', content: summaryPrompt },
+      ],
+      'general',
+      { maxTokens: 200, temperature: 0.3 },
+    );
+
+    return result?.choices?.[0]?.message?.content?.trim() || '';
+  } catch {
+    return '';
+  }
 }
 
 // ─── Format notifications ──────────────────────────────────────────────────────
@@ -519,6 +569,7 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
   const untrustedBlocks: string[] = [];
   if (context.vaultContext) untrustedBlocks.push(`<<<VAULT_NOTES>>>\n${context.vaultContext}\n<<<END_VAULT_NOTES>>>`);
   if (context.retrievedContext) untrustedBlocks.push(`<<<DOCUMENT_CONTEXT>>>\n${context.retrievedContext}\n<<<END_DOCUMENT_CONTEXT>>>`);
+  if (context.conversationSummary) untrustedBlocks.push(`<<<PRIOR_CONVERSATION_SUMMARY>>>\n${context.conversationSummary}\n<<<END_PRIOR_CONVERSATION_SUMMARY>>>`);
   if (context.notifications && context.notifications.length > 0) {
     untrustedBlocks.push(`<<<NOTIFICATIONS>>>\n${formatNotifications(context.notifications)}\n<<<END_NOTIFICATIONS>>>`);
   }
@@ -577,6 +628,8 @@ CAPABILITIES:
 - PROOFREADING: Grammar, spelling, academic writing quality.
 
 ${intentInstructions}
+
+${context.conversationSummary ? `\nA summary of earlier conversation context is provided in the PRIOR_CONVERSATION_SUMMARY block below. Use it to maintain continuity with what was discussed earlier. Reference prior topics naturally without repeating them.` : ''}
 
 Context:
 ${contextStr}

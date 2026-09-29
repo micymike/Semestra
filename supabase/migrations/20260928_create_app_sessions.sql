@@ -14,6 +14,11 @@ CREATE TABLE IF NOT EXISTS app_sessions (
 -- Enable RLS
 ALTER TABLE app_sessions ENABLE ROW LEVEL SECURITY;
 
+-- Drop existing policies if re-running (idempotent)
+DROP POLICY IF EXISTS "Users can insert own app sessions" ON app_sessions;
+DROP POLICY IF EXISTS "Users can update own app sessions" ON app_sessions;
+DROP POLICY IF EXISTS "Super admins can read all app sessions" ON app_sessions;
+
 -- Any authenticated user can insert their own session logs
 CREATE POLICY "Users can insert own app sessions"
   ON app_sessions FOR INSERT

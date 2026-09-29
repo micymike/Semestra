@@ -306,6 +306,10 @@ export function AITutorModal({
           units: tutorContext.units,
           announcements: tutorContext.announcements,
           notifications: tutorContext.notifications,
+          conversationHistory: messages.map(m => ({
+            role: m.role === 'ai' ? 'assistant' : 'user',
+            content: m.content,
+          })),
           ...extraContext,
         }),
         suggestVideos(content),

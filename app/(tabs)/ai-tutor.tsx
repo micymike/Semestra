@@ -29,6 +29,8 @@ import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-lear
 import { simpleFreeAI } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
 import { AISettingsModal } from "@/components/ai/ai-settings-modal";
+import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
+import { generateConversationSummary } from "@/lib/services/ai-service";
 
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -204,6 +206,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversations, setConversations] = useState<AIConversation[]>([]);
+  const [showConversations, setShowConversations] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -294,15 +299,34 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       try {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return;
-        
-        const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
-        if (cachedMessages && Array.isArray(cachedMessages)) {
-          // Convert timestamp strings back to Date objects
-          const parsedMessages = cachedMessages.map((msg: any) => ({
-            ...msg,
-            timestamp: new Date(msg.timestamp)
-          }));
-          setMessages(parsedMessages);
+
+        // Load conversation list from Supabase
+        const convos = await AIConversationService.listConversations();
+        setConversations(convos);
+
+        // Load most recent conversation's messages from Supabase
+        if (convos.length > 0) {
+          const latest = convos[0];
+          setConversationId(latest.id);
+          const dbMessages = await AIConversationService.loadMessages(latest.id);
+          if (dbMessages.length > 0) {
+            const parsedMessages: Message[] = dbMessages.map((msg) => ({
+              role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
+              content: msg.content,
+              timestamp: new Date(msg.created_at),
+            }));
+            setMessages(parsedMessages);
+          }
+        } else {
+          // Fallback to AsyncStorage for migration
+          const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
+          if (cachedMessages && Array.isArray(cachedMessages)) {
+            const parsedMessages = cachedMessages.map((msg: any) => ({
+              ...msg,
+              timestamp: new Date(msg.timestamp)
+            }));
+            setMessages(parsedMessages);
+          }
         }
 
         // Load available AI tools
@@ -327,6 +351,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user || messages.length === 0) return;
         
+        // Save to AsyncStorage as backup
         await storage.saveData(`ai_tutor_messages_${user.id}`, messages);
       } catch (error) {
         console.error("[AITutor] Error saving messages:", error);
@@ -423,6 +448,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       if (user) {
         await storage.saveData(`ai_tutor_messages_${user.id}`, null);
       }
+      const newConvo = await AIConversationService.createConversation('New Conversation');
+      if (newConvo) {
+        setConversationId(newConvo.id);
+        const convos = await AIConversationService.listConversations();
+        setConversations(convos);
+      }
     } catch (error) {
       console.error("[AITutor] Error clearing messages from storage:", error);
     }
@@ -439,6 +470,91 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setShowModePicker(false);
     setCurrentAIMode("normal");
     essayConfirmedRef.current = false;
+  };
+
+  // ── Ensure a conversation exists, create one if needed ───────────────────
+  const ensureConversation = async (firstMessage?: string): Promise<string | null> => {
+    if (conversationId) return conversationId;
+    const title = firstMessage
+      ? AIConversationService.generateTitle(firstMessage)
+      : 'New Conversation';
+    const convo = await AIConversationService.createConversation(title);
+    if (convo) {
+      setConversationId(convo.id);
+      setConversations(prev => [convo, ...prev]);
+      return convo.id;
+    }
+    return null;
+  };
+
+  // ── Save a message to Supabase (fire-and-forget) ─────────────────────────
+  const saveMessageToSupabase = async (role: 'user' | 'ai', content: string, convoId?: string | null) => {
+    const cid = convoId || conversationId;
+    if (!cid) return;
+    try {
+      await AIConversationService.saveMessage(cid, role, content);
+    } catch (e) {
+      console.error('[AITutor] Failed to save message to Supabase:', e);
+    }
+  };
+
+  // ── Maybe generate and save conversation summary ─────────────────────────
+  const maybeUpdateSummary = async (allMessages: Message[], convoId?: string | null) => {
+    const cid = convoId || conversationId;
+    if (!cid || allMessages.length === 0 || allMessages.length % 10 !== 0) return;
+    try {
+      const turns: { role: string; content: string }[] = allMessages.map(m => ({
+        role: m.role === 'user' ? 'user' : 'assistant',
+        content: m.content,
+      }));
+      const summary = await generateConversationSummary(turns);
+      if (summary) {
+        await AIConversationService.updateSummary(cid, summary);
+      }
+    } catch (e) {
+      console.error('[AITutor] Failed to update summary:', e);
+    }
+  };
+
+  // ── Load a specific conversation ─────────────────────────────────────────
+  const loadConversation = async (convoId: string) => {
+    try {
+      setShowConversations(false);
+      setConversationId(convoId);
+      setMessages([]);
+      const dbMessages = await AIConversationService.loadMessages(convoId);
+      if (dbMessages.length > 0) {
+        const parsedMessages: Message[] = dbMessages.map((msg) => ({
+          role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
+          content: msg.content,
+          timestamp: new Date(msg.created_at),
+        }));
+        setMessages(parsedMessages);
+      }
+      const convos = await AIConversationService.listConversations();
+      setConversations(convos);
+    } catch (e) {
+      console.error('[AITutor] Failed to load conversation:', e);
+    }
+  };
+
+  // ── Delete a conversation ────────────────────────────────────────────────
+  const deleteConversation = async (convoId: string) => {
+    try {
+      await AIConversationService.deleteConversation(convoId);
+      const convos = await AIConversationService.listConversations();
+      setConversations(convos);
+      if (conversationId === convoId) {
+        if (convos.length > 0) {
+          await loadConversation(convos[0].id);
+        } else {
+          setConversationId(null);
+          setMessages([]);
+        }
+      }
+    } catch (e) {
+      console.error('[AITutor] Failed to delete conversation:', e);
+    }
   };
 
   // ── Pick image ────────────────────────────────────────────────────────────
@@ -693,6 +809,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setInput("");
     setSuggestions([]);
 
+    // ── Persist user message to Supabase ──────────────────────────────────────
+    const activeConvoId = await ensureConversation(userText);
+    saveMessageToSupabase('user', userText, activeConvoId);
+
     const imageSnapshot = pendingImage;
     setPendingImage(null);
     setIsLoading(true);
@@ -764,12 +884,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }
 
         const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const context = {
           currentUnit: unitId || "main_dashboard",
           unitName: unitName || selectedCourse?.name || "Main Dashboard",
           courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
+          conversationSummary: currentConvo?.summary,
           vaultContext: tutorContext.vaultContext,
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
@@ -819,6 +941,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         setCompletedEssayText(fullEssayText);
         setCompletedEssayTopic(userText);
+
+        saveMessageToSupabase('ai', fullEssayText, activeConvoId);
+        maybeUpdateSummary([...messages, userMsg, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
       } else if (activeMode === 'guided') {
         // ── Inline Guided Learning flow ────────────────────────────────────
         let session = guidedSession;
@@ -874,12 +999,23 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           studentName: user?.user_metadata?.full_name,
         });
 
+        const allGuidedMsgs = updatedSession.messages.map((m) => ({
+          role: m.role === 'tutor' ? 'assistant' : 'user',
+          content: m.content,
+        }));
+        const MAX_GUIDED_TOKENS = 8000;
+        const selectedGuidedMsgs: typeof allGuidedMsgs = [];
+        let guidedTokenEst = 0;
+        for (let i = allGuidedMsgs.length - 1; i >= 0; i--) {
+          const msgT = Math.ceil(allGuidedMsgs[i].content.length / 4) + 4;
+          if (guidedTokenEst + msgT > MAX_GUIDED_TOKENS && selectedGuidedMsgs.length > 0) break;
+          selectedGuidedMsgs.unshift(allGuidedMsgs[i]);
+          guidedTokenEst += msgT;
+        }
+
         const guidedMessages: { role: string; content: any }[] = [
           { role: 'system', content: guidedSystemPrompt },
-          ...updatedSession.messages.slice(-8).map((m) => ({
-            role: m.role === 'tutor' ? 'assistant' : 'user',
-            content: m.content,
-          })),
+          ...selectedGuidedMsgs,
         ];
 
         // Thread image through guided mode if present
@@ -1007,6 +1143,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         if (user?.id) {
           try { await saveSession(user.id, finalSession); } catch { }
         }
+
+        const guidedResponseText = cleanGuidedText || "I'm here — what would you like to explore?";
+        saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
+        maybeUpdateSummary([...messages, userMsg, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
       } else {
         // Normal (non-essay) flow
         let extraContext: Record<string, any> = {};
@@ -1038,12 +1178,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }
 
         const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const context = {
           currentUnit: unitId || "main_dashboard",
           unitName: unitName || selectedCourse?.name || "Main Dashboard",
           courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
+          conversationSummary: currentConvo?.summary,
           vaultContext: tutorContext.vaultContext,
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
@@ -1092,6 +1234,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
           return updated;
         });
+
+        saveMessageToSupabase('ai', aiResponse, activeConvoId);
+        maybeUpdateSummary([...messages, userMsg, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
@@ -1185,6 +1330,74 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
       {/* AI Settings Modal */}
       <AISettingsModal isVisible={showAISettings} onClose={() => setShowAISettings(false)} />
+
+      {/* Conversation List Modal */}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={showConversations}
+        onRequestClose={() => setShowConversations(false)}
+      >
+        <View style={convoModalStyles.overlay}>
+          <View style={convoModalStyles.modal}>
+            <View style={convoModalStyles.header}>
+              <Text style={convoModalStyles.title}>💬 Conversations</Text>
+              <TouchableOpacity onPress={() => setShowConversations(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
+                <IconSymbol name="xmark" size={18} color="#6b7280" />
+              </TouchableOpacity>
+            </View>
+
+            <TouchableOpacity
+              style={convoModalStyles.newBtn}
+              onPress={async () => {
+                setShowConversations(false);
+                await clearHistory();
+              }}
+            >
+              <IconSymbol name="plus" size={16} color="#10b981" />
+              <Text style={convoModalStyles.newBtnText}>New Conversation</Text>
+            </TouchableOpacity>
+
+            <ScrollView style={convoModalStyles.list} contentContainerStyle={{ paddingBottom: 16 }}>
+              {conversations.length === 0 ? (
+                <Text style={convoModalStyles.emptyText}>No conversations yet. Start chatting! 🚀</Text>
+              ) : (
+                conversations.map((convo) => (
+                  <View key={convo.id} style={convoModalStyles.convoItem}>
+                    <TouchableOpacity
+                      style={convoModalStyles.convoContent}
+                      onPress={() => loadConversation(convo.id)}
+                    >
+                      <Text style={convoModalStyles.convoTitle} numberOfLines={1}>
+                        {convo.title}
+                      </Text>
+                      <Text style={convoModalStyles.convoDate}>
+                        {new Date(convo.last_message_at).toLocaleDateString()} · {new Date(convo.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={convoModalStyles.deleteBtn}
+                      onPress={() => {
+                        Alert.alert(
+                          'Delete Conversation',
+                          `Delete "${convo.title}"? This cannot be undone.`,
+                          [
+                            { text: 'Cancel', style: 'cancel' },
+                            { text: 'Delete', style: 'destructive', onPress: () => deleteConversation(convo.id) },
+                          ]
+                        );
+                      }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <IconSymbol name="trash" size={13} color="#6b7280" />
+                    </TouchableOpacity>
+                  </View>
+                ))
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* Essay Page Count Modal */}
       <Modal
@@ -1442,6 +1655,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 {isWeb && <Text style={styles.iconTooltip}>File</Text>}
               </TouchableOpacity>
             )}
+            <TouchableOpacity
+              style={styles.attachBtn}
+              onPress={() => setShowConversations(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityLabel="Conversation history"
+            >
+              <IconSymbol name="clock.arrow.circlepath" size={14} color="#6b7280" />
+              {isWeb && <Text style={styles.iconTooltip}>Chats</Text>}
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.attachBtn}
               onPress={() => setShowAISettings(true)}
@@ -2298,6 +2520,89 @@ const styles = StyleSheet.create({
   },
   modeBtnText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
   modeBtnTextActive: { color: "#ffffff" },
+});
+
+
+// ── Conversation modal styles ──────────────────────────────────────────────
+const convoModalStyles = StyleSheet.create({
+  overlay: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    padding: 20,
+  },
+  modal: {
+    backgroundColor: '#0a0a0a',
+    borderRadius: 16,
+    width: '100%',
+    maxWidth: 460,
+    maxHeight: '80%',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    overflow: 'hidden',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1a1a1a',
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: '#f9fafb',
+  },
+  newBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: '#1a1a1a',
+  },
+  newBtnText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#10b981',
+  },
+  list: {
+    flex: 1,
+  },
+  emptyText: {
+    textAlign: 'center',
+    color: '#6b7280',
+    fontSize: 14,
+    paddingVertical: 40,
+  },
+  convoItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#1a1a1a',
+  },
+  convoContent: {
+    flex: 1,
+    gap: 2,
+  },
+  convoTitle: {
+    fontSize: 15,
+    fontWeight: '500',
+    color: '#e5e7eb',
+  },
+  convoDate: {
+    fontSize: 12,
+    color: '#6b7280',
+  },
+  deleteBtn: {
+    padding: 8,
+  },
 });
 
 
