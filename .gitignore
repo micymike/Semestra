@@ -29,7 +29,8 @@ yarn-error.*
 pnpm-debug.*
 
 # pnpm
-pnpm-lock.yaml
+# pnpm-lock.yaml is committed on purpose — publish-webapp.sh installs with
+# --frozen-lockfile and the web build fails without a lockfile.
 
 # macOS
 .DS_Store
@@ -46,7 +47,6 @@ app-example
 # generated native folders
 /ios
 /android
-pnpm-lock.yaml
 .env
 scripts/check-tables.js
 scripts/create-courses-table.js

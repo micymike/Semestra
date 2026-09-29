@@ -11,7 +11,9 @@ REPO_DIR="/root/Semestra"
 APP_DOMAIN="app.semestra.co.ke"
 WEB_ROOT="/var/www/semestra-app"
 VHOST="semestra-app"
-PNPM_VERSION="10.18.0"
+# Must match the "packageManager" field in package.json, otherwise pnpm tries
+# to rewrite that field during install and dies under --frozen-lockfile.
+PNPM_VERSION="12.3.4"
 
 echo "[$(date -Is)] WebApp: building Expo web export (node container)..."
 
@@ -42,6 +44,16 @@ fi
 
 # node:22-bookworm (glibc) rather than Alpine: several Expo build deps ship
 # prebuilt glibc binaries and fail to install on musl.
+#
+# pnpm-lock.yaml is gitignored in this repo, so a fresh checkout has no lockfile
+# and --frozen-lockfile aborts with ERR_PNPM_FROZEN_LOCKFILE_WITH_OUTDATED_LOCKFILE.
+# Fall back to a regular install instead of failing the whole publish.
+LOCK_FLAG="--frozen-lockfile"
+if [ ! -f "$REPO_DIR/pnpm-lock.yaml" ]; then
+    LOCK_FLAG=""
+    echo "[$(date -Is)] WebApp: WARNING - pnpm-lock.yaml missing, installing without --frozen-lockfile."
+fi
+
 docker run --rm \
     -v "$REPO_DIR:/app" \
     -w /app \
@@ -49,7 +61,7 @@ docker run --rm \
     -e EXPO_NO_TELEMETRY=1 \
     node:22-bookworm \
     sh -c "npm install -g pnpm@${PNPM_VERSION} >/dev/null 2>&1 && \
-           pnpm install --frozen-lockfile --prefer-offline && \
+           pnpm install ${LOCK_FLAG} --prefer-offline && \
            npx expo export -p web"
 
 if [ ! -f "$REPO_DIR/dist/index.html" ]; then
