@@ -418,7 +418,7 @@ export class SupabaseService {
     embedding: number[];
     metadata?: any;
   }) {
-    // Upsert: chunk ids are deterministic (`emb_<fileId>_<chunkIndex>`), so a
+    // Upsert: chunk id are deterministic (`emb_<fileId>_<chunkIndex>`), so a
     // retried job must overwrite instead of dying on a duplicate PK.
     const { error } = await this.supabase
       .from('document_embeddings')
