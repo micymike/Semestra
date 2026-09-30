@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Semestra — Product Requirements Document</title>
+<style>
+  @page { size: A4; margin: 16mm 14mm 18mm 14mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+    font-size: 10.2pt; line-height: 1.5; color: #16181d; background: #fff;
+  }
+  h1, h2, h3, h4 { color: #0b1210; page-break-after: avoid; }
+  h1 { font-size: 24pt; line-height: 1.15; margin: 0 0 6px; letter-spacing: -0.5px; }
+  h2 { font-size: 14pt; margin: 26px 0 8px; padding-bottom: 5px; border-bottom: 2px solid #10b981; }
+  h3 { font-size: 11.5pt; margin: 16px 0 6px; color: #065f46; }
+  h4 { font-size: 10.4pt; margin: 12px 0 4px; color: #374151; }
+  p { margin: 6px 0; }
+  ul, ol { margin: 6px 0 8px; padding-left: 20px; }
+  li { margin: 2px 0; }
+  code { font-family: Consolas, "SF Mono", Menlo, monospace; font-size: 9pt; background: #f1f3f5; padding: 1px 4px; border-radius: 3px; }
+  a { color: #047857; text-decoration: none; }
+
+  .cover { border-top: 6px solid #10b981; padding-top: 26px; margin-bottom: 6px; }
+  .eyebrow { text-transform: uppercase; letter-spacing: 3px; font-size: 8.5pt; color: #10b981; font-weight: 700; margin-bottom: 8px; }
+  .subtitle { font-size: 12pt; color: #4b5563; margin: 6px 0 18px; }
+  .brandbar { display: flex; gap: 8px; margin: 14px 0 22px; }
+  .brandbar span { font-size: 8.5pt; font-weight: 700; color: #065f46; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 3px 9px; border-radius: 999px; }
+
+  table { width: 100%; border-collapse: collapse; margin: 8px 0 14px; font-size: 9.2pt; page-break-inside: auto; }
+  th, td { border: 1px solid #d8dee4; padding: 5px 7px; text-align: left; vertical-align: top; }
+  th { background: #f4f6f7; font-weight: 700; color: #111827; }
+  tr { page-break-inside: avoid; }
+  td.id { font-family: Consolas, monospace; font-size: 8.6pt; white-space: nowrap; color: #374151; }
+  .num { text-align: right; white-space: nowrap; }
+
+  .meta td:first-child { width: 34%; font-weight: 600; background: #fafbfc; }
+
+  .badge { display: inline-block; font-size: 7.6pt; font-weight: 800; letter-spacing: 0.4px;
+    padding: 1.5px 6px; border-radius: 999px; text-transform: uppercase; white-space: nowrap; }
+  .b-done { background: #d1fae5; color: #065f46; border: 1px solid #6ee7b7; }
+  .b-part { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+  .b-plan { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+  .b-none { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+  .b-p0 { background: #111827; color: #fff; }
+  .b-p1 { background: #4b5563; color: #fff; }
+  .b-p2 { background: #e5e7eb; color: #374151; border: 1px solid #d1d5db; }
+
+  .callout { background: #ecfdf5; border-left: 4px solid #10b981; padding: 9px 12px; margin: 10px 0; border-radius: 0 6px 6px 0; }
+  .callout.warn { background: #fffbeb; border-left-color: #f59e0b; }
+  .callout.info { background: #eff6ff; border-left-color: #3b82f6; }
+  .callout strong { display: block; margin-bottom: 3px; }
+
+  .toc { background: #fafbfc; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 18px; }
+  .toc ol { columns: 2; column-gap: 26px; margin: 0; padding-left: 18px; }
+  .toc li { margin: 3px 0; font-size: 9.4pt; }
+
+  .kv { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+  .kv div { flex: 1 1 150px; background: #f9fafb; border: 1px solid #e5e7eb; border-radius: 6px; padding: 7px 9px; }
+  .kv .k { font-size: 7.8pt; text-transform: uppercase; letter-spacing: 1px; color: #6b7280; font-weight: 700; }
+  .kv .v { font-size: 12pt; font-weight: 700; color: #065f46; }
+
+  .foot { margin-top: 26px; padding-top: 8px; border-top: 1px solid #e5e7eb; font-size: 8.4pt; color: #6b7280; }
+  .pagebreak { page-break-before: always; }
+  .small { font-size: 8.8pt; color: #4b5563; }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="eyebrow">Product Requirements Document</div>
+  <h1>Semestra</h1>
+  <div class="subtitle">Smart academic management for university students — AI tutor, class coordination, and a shared course vault.</div>
+  <div class="brandbar">
+    <span>Android · iOS · PWA · Windows</span>
+    <span>Expo + NestJS + Supabase</span>
+    <span>Kenya-first</span>
+  </div>
+</div>
+
+<table class="meta">
+  <tr><td>Document</td><td>PRD — Semestra Product (v1.0)</td></tr>
+  <tr><td>Date</td><td>30 September 2026</td></tr>
+  <tr><td>Status</td><td>Draft for review — reflects the codebase as of commit <code>27c4a31</code> on <code>prod</code></td></tr>
+  <tr><td>Author / Owner</td><td>Semestra engineering (M. M.)</td></tr>
+  <tr><td>Companion documents</td><td><code>output/HLD-Semestra-Architecture-202609281338.md</code> (High-Level Design), <code>backend/DEPLOYMENT.md</code></td></tr>
+  <tr><td>Replaces</td><td>The stale "Admin/Rep Dashboard — Features Implemented (SEM-006…SEM-009)" section previously in <code>README.md</code></td></tr>
+</table>
+
+<div class="callout">
+  <strong>How to read the status column</strong>
+  <span class="badge b-done">Implemented</span> ships today &nbsp;
+  <span class="badge b-part">Partial</span> ships with gaps &nbsp;
+  <span class="badge b-plan">Planned</span> specified but not built &nbsp;
+  <span class="badge b-none">Not built</span> explicitly out of today's scope.
+  Priority <span class="badge b-p0">P0</span> must-have &nbsp; <span class="badge b-p1">P1</span> should-have &nbsp; <span class="badge b-p2">P2</span> could-have.
+</div>
+
+<div class="toc">
+  <strong>Contents</strong>
+  <ol>
+    <li>Executive summary</li>
+    <li>Problem, audience, and positioning</li>
+    <li>Goals, success metrics, non-goals</li>
+    <li>Users, roles, and access model</li>
+    <li>Information architecture</li>
+    <li>Feature requirements</li>
+    <li>Non-functional requirements</li>
+    <li>Data model &amp; analytics</li>
+    <li>Environments, release &amp; operations</li>
+    <li>Out of scope</li>
+    <li>Risks and open questions</li>
+    <li>Roadmap</li>
+    <li>Appendix A — Legacy ticket mapping</li>
+    <li>Appendix B — Evidence index</li>
+  </ol>
+</div>
+
+<h2>1. Executive summary</h2>
+<p>
+Semestra is a mobile-first academic companion for university students. It combines three products in one app:
+(1) a <strong>class coordination layer</strong> where class representatives publish announcements and share course material with enrolled members;
+(2) a <strong>personal study vault</strong> where students keep notes, PDFs, and lecture files with semantic (vector) search over their content; and
+(3) an <strong>AI study suite</strong> — a streaming tutor, flashcards, exam simulation, graded practice, essay writing, summaries, and an AI weekly planner.
+</p>
+<p>
+The app runs as an Expo mobile app, an installable PWA, a marketing site, and an Electron desktop shell. The backend is a single NestJS service in Docker behind <code>api.semestra.co.ke</code>, backed by Supabase (Postgres + Auth + RLS), Cloudflare R2 for files, and Redis for caching and rate limiting. AI requests route through a gateway that prefers free Groq capacity and falls back to Azure, logging every call for cost control.
+</p>
+<p>
+This PRD states what the product <em>actually does today</em>, what is partial, and what is deliberately planned next. It is the source of truth for scope; the HLD is the source of truth for how.
+</p>
+
+<h2>2. Problem, audience, and positioning</h2>
+<h3>2.1 Problem</h3>
+<ul>
+  <li>Class information is scattered across WhatsApp groups: announcements get buried, files get lost, and new members cannot recover context.</li>
+  <li>Study material exists but is unsearchable — PDFs and notes sit in folders with no way to ask "what did the lecturer say about process scheduling?"</li>
+  <li>Generic AI chat tools are not wired to a student's actual notes, syllabus, or timetable, and students cannot afford per-token AI tools.</li>
+</ul>
+<h3>2.2 Target users</h3>
+<table>
+  <tr><th style="width:24%">Segment</th><th>Need</th></tr>
+  <tr><td>Undergraduate student (primary)</td><td>One place for class updates, notes, revision, and exam practice; free or near-free AI.</td></tr>
+  <tr><td>Class representative</td><td>Publish announcements once to the class, manage members, distribute material in bulk.</td></tr>
+  <tr><td>Lecturer / club lead</td><td>Optional: share material to a unit audience (role exists; delivery is early).</td></tr>
+  <tr><td>Super admin (Semestra team)</td><td>Operate the platform: roles, AI spend, usage analytics.</td></tr>
+</ul>
+<h3>2.3 Positioning</h3>
+<p>Kenya-first, mobile-first, offline-tolerant, and cost-aware: free Groq inference first, Azure fallback second, every call metered in KES on the admin dashboard.</p>
+
+<h2>3. Goals, success metrics, non-goals</h2>
+<table>
+  <tr><th style="width:30%">Goal</th><th style="width:34%">Metric</th><th>Source</th></tr>
+  <tr><td>Students return daily</td><td>DAU / MAU; 7-day retention; average session minutes</td><td><code>app_sessions</code> (dashboard section "App usage")</td></tr>
+  <tr><td>Classes become the unit of adoption</td><td>Classes created; members per class; % of members with ≥1 vault upload</td><td><code>unit_enrollments</code>, <code>files</code></td></tr>
+  <tr><td>AI is genuinely used</td><td>User AI requests per active user per day, split by feature</td><td><code>ai_usage_logs</code></td></tr>
+  <tr><td>AI cost stays bounded</td><td>KES per active user per day; % of calls served free (Groq) or from cache</td><td><code>ai_usage_logs.provider</code>, dashboard providers card</td></tr>
+  <tr><td>Reliability</td><td>Backend health ≥ 99.5%; failed AI requests &lt; 5%</td><td>health endpoint, <code>ai_usage_logs.success</code></td></tr>
+</table>
+<h4>Non-goals (v1)</h4>
+<ul>
+  <li>Becoming a full LMS (grades, attendance, assignments with submissions) — out of scope.</li>
+  <li>Native desktop-first UX — Electron is a wrapper of the same app.</li>
+  <li>Payments in the first release (see FR-14): marketing copy references Free/Pro/Premium but nothing is chargeable yet.</li>
+</ul>
+
+<h2>4. Users, roles, and access model</h2>
+<table>
+  <tr><th style="width:16%">Role</th><th style="width:44%">Capabilities</th><th>Guardrails</th></tr>
+  <tr><td><code>guest</code> (no account)</td><td>Home, Study Hub, AI Tutor in a reduced mode; sees a "GUEST MODE" banner.</td><td><code>unit-dashboard</code> and <code>settings</code> tabs are hidden (<code>href: null</code>); no class or vault access.</td></tr>
+  <tr><td><code>student</code></td><td>Join classes by code, read bulletins, upload to vault, use every study tool, AI tutor.</td><td>RLS scopes reads/writes to enrolled units.</td></tr>
+  <tr><td><code>class_rep</code></td><td>Create classes, generate invite codes, publish/pin bulletins, moderate members (kick), bulk material management.</td><td>Moderation limited to own class; writes audited by RLS policies.</td></tr>
+  <tr><td><code>lecturer</code></td><td>Role reserved and typed; delivery path exists but is not a full teaching surface yet.</td><td>Same RLS as class owner.</td></tr>
+  <tr><td><code>admin</code> / <code>super_admin</code></td><td>Platform administration; <code>super_admin</code> additionally reads all AI usage logs and reaches the AI usage dashboard from Settings.</td><td>DB-enforced: "Super admins can read all AI usage logs" (<code>20260917_create_ai_usage_logs.sql</code>).</td></tr>
+</table>
+<div class="callout info">
+  <strong>Access model note</strong>
+  The AI usage dashboard (<code>app/ai-usage-dashboard.tsx</code>) has no in-screen role check; its link is only rendered for <code>isSuperAdmin</code> in Settings, and data protection is enforced at the database by RLS.
+</div>
+
+<h2>5. Information architecture</h2>
+<table>
+  <tr><th style="width:17%">Tab</th><th style="width:26%">Route</th><th>Contents</th></tr>
+  <tr><td>Home</td><td><code>(tabs)/index.tsx</code></td><td>Units/classes feed, today's classes, Vault AI chat entry.</td></tr>
+  <tr><td>Class Mgmt</td><td><code>(tabs)/unit-dashboard.tsx</code></td><td>Bulletin tab + Vault tab per class, uploads, member tools (hidden from guests).</td></tr>
+  <tr><td>Study Hub</td><td><code>(tabs)/ai-tools.tsx</code></td><td>Notes, flashcards, summaries, exam/practice entry points, study tools.</td></tr>
+  <tr><td>AI Tutor</td><td><code>(tabs)/ai-tutor.tsx</code></td><td>Streaming chat, essay mode, study sessions, video suggestions.</td></tr>
+  <tr><td>Account</td><td><code>(tabs)/settings.tsx</code></td><td>Profile, roles, invite codes, admin panels, AI usage dashboard (super admin).</td></tr>
+</table>
+<p class="small">Secondary routes: <code>auth/</code> (sign-in, forgot/reset password, OAuth callback), <code>class-management/</code> (create class, role selection), <code>unit/</code> (create units, photo import), <code>all-notes</code>, <code>planner</code>, <code>progress</code>, <code>study-timer</code>, <code>explore-courses</code>, <code>course-viewer</code>, <code>profile-edit</code>, <code>ai-usage-dashboard</code>.</p>
+
+<h2 class="pagebreak">6. Feature requirements</h2>
+
+<h3>FR-01 — Accounts &amp; authentication</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-01.1</td><td>Email + password sign-up and sign-in, session persistence across restarts.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>contexts/auth-context.tsx</code></td></tr>
+  <tr><td class="id">FR-01.2</td><td>Google OAuth sign-in (mobile + web callback).</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>login-screen.tsx</code>, <code>app/auth/callback.tsx</code></td></tr>
+  <tr><td class="id">FR-01.3</td><td>Password reset via email link.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>auth/forgot-password</code>, <code>auth/reset-password</code></td></tr>
+  <tr><td class="id">FR-01.4</td><td>OTP verification screen (Resend-powered) available to app flows.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-part">Partial</span></td><td>Built and wired in the Electron shell; component is unreferenced by the mobile app.</td></tr>
+  <tr><td class="id">FR-01.5</td><td>Passwordless magic-link sign-in.</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-none">Not built</span></td><td>Email links currently used only for reset.</td></tr>
+  <tr><td class="id">FR-01.6</td><td>Profile editing with avatar upload.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>profile-edit.tsx</code> (Supabase Storage).</td></tr>
+</table>
+
+<h3>FR-02 — Classes, units, membership &amp; invites</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-02.1</td><td>Create a class; class reps create it, students join.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>class-creation-screen.tsx</code></td></tr>
+  <tr><td class="id">FR-02.2</td><td>Invite codes with copy-to-clipboard; class-rep codes expire (default 24h, user-editable), main class codes do not expire, enhanced-auth codes expire in 7 days.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>ClassRepInviteModal.tsx</code>, <code>admin-service.ts:268</code>, <code>enhanced-auth.ts:319</code></td></tr>
+  <tr><td class="id">FR-02.3</td><td>Role selection on join: student or class rep; join by code.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>role-selection-screen.tsx</code></td></tr>
+  <tr><td class="id">FR-02.4</td><td>Member list with kick (remove from class).</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>AdminPanel.tsx</code> → <code>removeMember</code> deletes <code>unit_enrollments</code></td></tr>
+  <tr><td class="id">FR-02.5</td><td>Member ban (persisted block, survives re-join).</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-plan">Planned</span></td><td>No ban concept exists in schema or services.</td></tr>
+  <tr><td class="id">FR-02.6</td><td>Unit management: create units manually or import them from a timetable photo.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>unit/create-unit.tsx</code>, <code>unit/import-units.tsx</code></td></tr>
+</table>
+
+<h3>FR-03 — Bulletins &amp; announcements</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-03.1</td><td>Publish an announcement to a class.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>lib/channel-service.ts</code>, bulletin tabs</td></tr>
+  <tr><td class="id">FR-03.2</td><td>Pin/unpin announcements to the top of the feed with a pinned indicator.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>is_pinned</code></td></tr>
+  <tr><td class="id">FR-03.3</td><td>New announcements appear for members without a manual refresh (real-time).</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-part">Partial</span></td><td>Supabase Realtime is available and used elsewhere; bulletin feed refreshes on pull/focus.</td></tr>
+  <tr><td class="id">FR-03.4</td><td>Rich-text composer (bold, lists, links, headings).</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-plan">Planned</span></td><td>Composer is a plain <code>TextInput</code>.</td></tr>
+  <tr><td class="id">FR-03.5</td><td>Read vs unread counts and reach % per announcement (analytics).</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-plan">Planned</span></td><td>No read-tracking table exists; <code>unread_count</code> is hardcoded <code>0</code>.</td></tr>
+</table>
+
+<h3>FR-04 — Vault, files &amp; the document pipeline</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-04.1</td><td>Upload lecture files/notes to a class or personal vault via presigned URLs.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td>Cloudflare R2 (<code>lib/r2-file-upload.ts</code>, <code>storage/r2.service.ts</code>)</td></tr>
+  <tr><td class="id">FR-04.2</td><td>Supported inputs: PDF, DOCX, PPTX, TXT, images (vision OCR), audio transcription entry point.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>file-extraction/text-extraction.service.ts</code></td></tr>
+  <tr><td class="id">FR-04.3</td><td>Automatic text extraction → cleaning → chunking on upload, with background retry.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td>Embedding cron with backoff (max 5 failures / 6h) and idempotent upserts.</td></tr>
+  <tr><td class="id">FR-04.4</td><td>Semantic search / RAG answers grounded in the user's own documents.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>embeddings/search</code>, Vault AI chat; see <code>docs/rag-system.md</code></td></tr>
+  <tr><td class="id">FR-04.5</td><td>Mandatory upload metadata modal (Category, Year, Tags) with drag-and-drop.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-part">Partial</span></td><td>Metadata tagging exists in vault flows; the drag-and-drop example component is orphaned (<code>file-upload-example.tsx</code>, imported nowhere).</td></tr>
+  <tr><td class="id">FR-04.6</td><td>File management for reps: list, rename, delete, reindex embeddings.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>/storage/file/:id</code> routes, <code>/file-extraction/reindex-embeddings</code></td></tr>
+  <tr><td class="id">FR-04.7</td><td>Backblaze B2 / Cloudinary as alternative storage backends.</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-none">Not built</span></td><td>Code and docs exist but are unwired; R2 is the production path.</td></tr>
+</table>
+
+<h3>FR-05 — AI Tutor</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-05.1</td><td>Chat with streaming responses (SSE) so answers render token-by-token.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>POST /ai/complete-stream</code>, <code>POST /ai/essay</code></td></tr>
+  <tr><td class="id">FR-05.2</td><td>Provider strategy: Groq (free) primary, Azure fallback; Redis response cache; per-call cost logging.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>ai-gateway.service.ts</code></td></tr>
+  <tr><td class="id">FR-05.3</td><td>Intent-aware features: general chat, explain, quiz, flashcards, study plan, deadline help, missed-content catch-up, vision.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td>Feature labels are written to <code>ai_usage_logs.feature</code>.</td></tr>
+  <tr><td class="id">FR-05.4</td><td>Structured study sessions: plan → diagnose → teach → practice → assess → summary, with topic mastery tracking.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>lib/study-session.ts</code></td></tr>
+  <tr><td class="id">FR-05.5</td><td>Grounded answers using the student's vault notes as context.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>vaultAIContext</code> in <code>ai-tutor.tsx</code></td></tr>
+  <tr><td class="id">FR-05.6</td><td>Curated video suggestions for topics the student is struggling with.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>GET /ai/youtube-search</code>, <code>POST /ai/suggest-videos</code></td></tr>
+  <tr><td class="id">FR-05.7</td><td>Guest mode can try the tutor before signing up, with reduced tabs.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td>3 visible tabs + banner for guests</td></tr>
+  <tr><td class="id">FR-05.8</td><td>Voice input/output and speech practice.</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-plan">Planned</span></td><td><code>expo-speech</code> was removed from the dependency set.</td></tr>
+</table>
+
+<h3>FR-06 — Study Hub: flashcards, notes, exams, practice</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-06.1</td><td>Generate flashcards from text or a file; save them; score attempts.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>flashcards/*</code> routes, <code>flashcard-studio.tsx</code></td></tr>
+  <tr><td class="id">FR-06.2</td><td>Generate a structured summary/notes document from a file or pasted text.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>POST /summary/generate</code></td></tr>
+  <tr><td class="id">FR-06.3</td><td>Exam simulator: generate a paper, grade answers, request a hint, request an explanation.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>exam-simulator/*</code></td></tr>
+  <tr><td class="id">FR-06.4</td><td>Graded practice: generate exercises, grade a written proof/answer.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>practice/generate</code>, <code>practice/grade-proof</code></td></tr>
+  <tr><td class="id">FR-06.5</td><td>Progress surface: flashcard stats, study streaks/goals, exam results history.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>progress.tsx</code></td></tr>
+</table>
+
+<h3>FR-07 — Essay writer</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-07.1</td><td>Streamed essay generation with page/length options and live preview.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>queryEssayStream</code> → <code>POST /ai/essay</code></td></tr>
+  <tr><td class="id">FR-07.2</td><td>Export the finished essay as a multi-page PDF.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td>Client-side PDF writer, <code>lib/essay-export.ts</code></td></tr>
+  <tr><td class="id">FR-07.3</td><td>Export as DOCX.</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-none">Removed</span></td><td>Removed 29 Sep 2026 (uncommitted WIP at time of writing); PDF is the export path.</td></tr>
+</table>
+
+<h3>FR-08 — Planner, timer &amp; study loop</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-08.1</td><td>AI weekly study planner: draft plan → student approves → time blocks.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>planner.tsx</code>, <code>lib/planner/*</code></td></tr>
+  <tr><td class="id">FR-08.2</td><td>Pomodoro-style study timer.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>study-timer.tsx</code></td></tr>
+  <tr><td class="id">FR-08.3</td><td>Calendar integration that writes study blocks to the device calendar.</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-plan">Planned</span></td><td>Blocks are stored in-app today.</td></tr>
+</table>
+
+<h3>FR-09 — Course discovery</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-09.1</td><td>Discover free online courses (AI-recommended + curated list) and open them in-app.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>explore-courses.tsx</code>, <code>course-viewer.tsx</code></td></tr>
+</table>
+
+<h3>FR-10 — Timetable → unit import</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-10.1</td><td>Photograph or upload a timetable; extract units, days and times via AI vision.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>lib/timetable-ai-service.ts</code>; backend vision OCR fallback for scanned PDFs</td></tr>
+  <tr><td class="id">FR-10.2</td><td>Review extracted units before saving (edit/confirm step).</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td>Confirmation screen in <code>import-units.tsx</code></td></tr>
+</table>
+
+<h3>FR-11 — Notifications</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-11.1</td><td>Push notifications for class announcements and platform events.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td>Expo Push API via <code>supabase/functions/send-push-notification</code>; tokens stored in <code>fcm_token</code></td></tr>
+  <tr><td class="id">FR-11.2</td><td>Direct FCM (firebase-admin) delivery instead of Expo push relay.</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-plan">Planned</span></td><td>FCM credentials present but unused in code; see <code>docs/firebase-fcm-setup.md</code></td></tr>
+  <tr><td class="id">FR-11.3</td><td>Notification preferences per event type.</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-none">Not built</span></td><td></td></tr>
+</table>
+
+<h3>FR-12 — Administration, roles &amp; analytics</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-12.1</td><td>Role model with five roles and RLS enforcement across tables.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>20260917_add_super_admin_role.sql</code> etc.</td></tr>
+  <tr><td class="id">FR-12.2</td><td>Promote/demote users from Settings (admin management UI).</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td>Search + "MAKE ADMIN" on the dashboard screen</td></tr>
+  <tr><td class="id">FR-12.3</td><td>AI usage dashboard: time-windowed request counts, unique users, background jobs vs user traffic, provider split, cost in KES, top features/users, DAU, session time.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td>Super-admin only; RLS-backed</td></tr>
+  <tr><td class="id">FR-12.4</td><td>Per-feature billing/entitlement gating for AI calls.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-plan">Planned</span></td><td>Redis rate limiter exists as the enforcement hook.</td></tr>
+  <tr><td class="id">FR-12.5</td><td>Server-side request audit beyond AI (admin action log).</td><td><span class="badge b-p2">P2</span></td><td><span class="badge b-none">Not built</span></td><td></td></tr>
+</table>
+
+<h3>FR-13 — Growth: ads &amp; referrals</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-13.1</td><td>Ad placements in the free tier (banner component + ads table + admin service).</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-done">Implemented</span></td><td><code>20260912_create_ads.sql</code>, <code>components/ads/ad-banner.tsx</code></td></tr>
+  <tr><td class="id">FR-13.2</td><td>Referral system.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-part">Partial</span></td><td><code>20260917_create_referral_system.sql</code> exists; end-to-end reward flow not verified.</td></tr>
+</table>
+
+<h3>FR-14 — Monetisation (specified, not built)</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-14.1</td><td>Plans: Free / Pro / Premium with monthly quotas (marketing copy already claims these tiers).</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-none">Not built</span></td><td>Copy lives in <code>ai-tutor.tsx</code>; no entitlement tables.</td></tr>
+  <tr><td class="id">FR-14.2</td><td>M-Pesa (Daraja STK) checkout + webhook; subscriptions table; paywall UI; per-plan rate limits reusing the Redis limiter.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-plan">Planned</span></td><td>Deferred pending usage data — see §12 Roadmap.</td></tr>
+  <tr><td class="id">FR-14.3</td><td>Revenue reporting on the admin dashboard.</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-plan">Planned</span></td><td></td></tr>
+</table>
+
+<h3>FR-15 — Platforms &amp; distribution</h3>
+<table>
+  <tr><th class="id" style="width:9%">ID</th><th style="width:47%">Requirement</th><th style="width:10%">Priority</th><th style="width:16%">Status</th><th>Notes</th></tr>
+  <tr><td class="id">FR-15.1</td><td>Android &amp; iOS app (Expo, React Native).</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td>Also <code>react-native-windows</code> target</td></tr>
+  <tr><td class="id">FR-15.2</td><td>Installable PWA with service worker, manifest and offline shell at <code>app.semestra.co.ke</code>.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td>Published by <code>deploy/publish-webapp.sh</code></td></tr>
+  <tr><td class="id">FR-15.3</td><td>Marketing/legal site (Home, About, Terms, Privacy) at <code>semestra.co.ke</code>.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td>Vite app in <code>web/</code></td></tr>
+  <tr><td class="id">FR-15.4</td><td>Windows desktop app (Electron shell with its own screens).</td><td><span class="badge b-p1">P1</span></td><td><span class="badge b-part">Partial</span></td><td><code>electron-app/</code>; packaged build present; OTP sign-in wired there</td></tr>
+  <tr><td class="id">FR-15.5</td><td>Auto-deploy pipeline: git pull → rebuild → health check → republish sites.</td><td><span class="badge b-p0">P0</span></td><td><span class="badge b-done">Implemented</span></td><td><code>deploy-pull.timer</code> on the VPS</td></tr>
+</table>
+
+<h2 class="pagebreak">7. Non-functional requirements</h2>
+<table>
+  <tr><th style="width:17%">Area</th><th style="width:41%">Requirement</th><th>Status / evidence</th></tr>
+  <tr><td>Security</td><td>All data access goes through Postgres RLS; the service-role key never ships to clients; HTTPS on all endpoints; secrets in server-side <code>.env</code> only.</td><td><span class="badge b-done">Implemented</span> (RLS migrations; <code>api.semestra.co.ke</code> TLS)</td></tr>
+  <tr><td>AuthN/AuthZ</td><td>Five roles enforced in DB policies; AI usage logs readable by super admins only.</td><td><span class="badge b-done">Implemented</span></td></tr>
+  <tr><td>Availability</td><td>Backend health-checked every 30s in Docker and by the deploy timer; unhealthy deploys do not publish.</td><td><span class="badge b-done">Implemented</span></td></tr>
+  <tr><td>Performance</td><td>Redis cache for repeated AI prompts; response streaming to avoid long TTFB; batch embedding (5 chunks/call); presigned direct-to-R2 uploads (no proxy through the API).</td><td><span class="badge b-done">Implemented</span></td></tr>
+  <tr><td>Cost control</td><td>Prefer free Groq; log tokens + estimated KES per call; background embedding jobs capped (5 failures per 6h window) with idempotent writes.</td><td><span class="badge b-done">Implemented</span> (verified 30 Sep 2026)</td></tr>
+  <tr><td>Reliability of jobs</td><td>Extraction/embedding cron must not hammer a permanently failing file; retries are bounded and logged.</td><td><span class="badge b-done">Implemented</span></td></tr>
+  <tr><td>Observability</td><td><code>ai_usage_logs</code> (tokens, latency, success, cost, error message, provider) and <code>app_sessions</code> feed the admin dashboard.</td><td><span class="badge b-done">Implemented</span></td></tr>
+  <tr><td>Accessibility &amp; UX</td><td>Dark theme, safe-area aware, large tap targets on the custom pill tab bar.</td><td><span class="badge b-part">Partial</span> — no formal a11y audit yet</td></tr>
+  <tr><td>Offline tolerance</td><td>PWA service worker caches the shell; app tolerates flaky networks with pull-to-refresh and cached lists.</td><td><span class="badge b-part">Partial</span></td></tr>
+  <tr><td>Legal</td><td>Terms of service and privacy policy published; structured data / SEO meta on the PWA.</td><td><span class="badge b-done">Implemented</span></td></tr>
+</table>
+
+<h2>8. Data model &amp; analytics</h2>
+<h3>8.1 Core entities (Supabase Postgres)</h3>
+<table>
+  <tr><th style="width:24%">Domain</th><th>Tables (representative)</th></tr>
+  <tr><td>Identity</td><td><code>users</code> (role), Supabase <code>auth.users</code></td></tr>
+  <tr><td>Classes</td><td><code>classes</code>, <code>units</code>, <code>unit_enrollments</code>, <code>invite_codes</code></td></tr>
+  <tr><td>Communication</td><td>announcements/bulletins (<code>is_pinned</code>), channels</td></tr>
+  <tr><td>Content</td><td><code>files</code>, <code>notes</code>, <code>document_embeddings</code>, <code>embedding_jobs</code></td></tr>
+  <tr><td>Study</td><td>flashcard decks &amp; scores, exam results, planner plans/blocks, study sessions &amp; mastery</td></tr>
+  <tr><td>Operations</td><td><code>ai_usage_logs</code>, <code>app_sessions</code>, <code>ads</code>, referral tables</td></tr>
+</table>
+<h3>8.2 Event tracking required for decisions</h3>
+<ul>
+  <li><strong>AI request</strong>: user, feature, provider, model, tokens in/out, latency, success, estimated KES, error message, timestamp — one row per call, system jobs recorded with <code>user_id = NULL</code>.</li>
+  <li><strong>App session</strong>: user, start, end, duration.</li>
+  <li><strong>Not yet tracked</strong>: announcement read events (needed for FR-03.5), feature-level conversion funnels, paywall impressions.</li>
+</ul>
+
+<h2>9. Environments, release &amp; operations</h2>
+<table>
+  <tr><th style="width:26%">Surface</th><th>Production endpoint / path</th></tr>
+  <tr><td>API</td><td><code>https://api.semestra.co.ke</code> (Swagger at <code>/api</code>, health at <code>/file-extraction/health</code>)</td></tr>
+  <tr><td>Marketing site</td><td><code>https://semestra.co.ke</code> (+ <code>www</code>)</td></tr>
+  <tr><td>PWA</td><td><code>https://app.semestra.co.ke</code></td></tr>
+  <tr><td>Database</td><td>Hosted Supabase project (pooled + direct connections); local self-hosted Supabase for dev</td></tr>
+  <tr><td>Files</td><td>Cloudflare R2 via presigned URLs</td></tr>
+  <tr><td>Release</td><td><code>prod</code> branch → <code>deploy-pull.timer</code> → <code>git reset --hard</code> → <code>docker compose build</code> → health gate → site republish. Lockfile <code>pnpm-lock.yaml</code> is tracked so web builds are reproducible.</td></tr>
+</table>
+
+<h2>10. Out of scope (v1)</h2>
+<ul>
+  <li>Grade books, attendance, assignment submission/turnitin-style workflows.</li>
+  <li>Native iOS/Android push through Firebase Admin (currently Expo relay).</li>
+  <li>Payments, invoicing, VAT handling (FR-14, next phase).</li>
+  <li>Lecturer-facing grading portal, multi-tenant university onboarding.</li>
+  <li>End-to-end encrypted vault (files are stored in R2 with presigned access).</li>
+</ul>
+
+<h2>11. Risks and open questions</h2>
+<table>
+  <tr><th style="width:8%">#</th><th style="width:44%">Risk / question</th><th>Handling</th></tr>
+  <tr><td>R1</td><td>AI unit economics: free Groq capacity can change or throttle.</td><td>Azure fallback + per-call KES logging; monitor cost/user/day on the dashboard.</td></tr>
+  <tr><td>R2</td><td>Announcement read receipts (FR-03.5) are claimed by the legacy README but do not exist — stakeholders may believe otherwise.</td><td>This PRD marks it <span class="badge b-plan">Planned</span>; old README section to be removed.</td></tr>
+  <tr><td>R3</td><td>Two lockfiles (<code>package-lock.json</code> and <code>pnpm-lock.yaml</code>) invite drift.</td><td>Standardise on pnpm (<code>packageManager: pnpm@12.3.4</code>); retire npm lockfile.</td></tr>
+  <tr><td>R4</td><td>Dashboard has no in-screen role guard (RLS only).</td><td>Add a client-side guard before wider distribution.</td></tr>
+  <tr><td>R5</td><td>Session tracking only reports from builds that ship <code>app_sessions</code> writes — DAU under-reports during rollout.</td><td>Note on the dashboard; revisit after the next app build.</td></tr>
+  <tr><td>Q1</td><td>Which payment provider first: M-Pesa Daraja or Stripe?</td><td>Open — decision deferred until usage data matures (see roadmap).</td></tr>
+  <tr><td>Q2</td><td>Should guest AI be rate-limited more aggressively than members?</td><td>Open — governed today by the Redis limiter only.</td></tr>
+  <tr><td>Q3</td><td>Is <code>lecturer</code> a real persona for v1 or reserved capacity?</td><td>Open — role exists, product surface does not.</td></tr>
+</table>
+
+<h2>12. Roadmap</h2>
+<table>
+  <tr><th style="width:16%">Horizon</th><th>Items</th></tr>
+  <tr><td>Now (shipped)</td><td>Accuracy fixes: usage dashboard truth (system vs user traffic, dedupe, time windows), embedding-cron backoff + idempotent writes, failure/cache logging, tracked lockfile, reproducible web deploy.</td></tr>
+  <tr><td>Next (0–6 weeks)</td><td>Announcement read tracking + reach analytics (FR-03.5); ban enforcement (FR-02.5); client-side guard on the dashboard (R4); OTP wiring for mobile (FR-01.4); retire orphaned <code>src/screens/</code> and the stale README section.</td></tr>
+  <tr><td>Then (6–12 weeks)</td><td>Payments MVP (FR-14): plans table, M-Pesa STK + webhook, quota guard on AI routes, revenue cards on the dashboard — informed by per-feature usage now being measured accurately.</td></tr>
+  <tr><td>Later</td><td>Direct FCM delivery, notification preferences, calendar export, rich-text composer, referral rewards completion, Windows store packaging.</td></tr>
+</table>
+
+<h2>13. Appendix A — Legacy ticket mapping</h2>
+<p class="small">The previous README described a standalone "Admin/Rep Dashboard" (four screens now orphaned in <code>src/screens/</code> and referenced by no route). This PRD supersedes it.</p>
+<table>
+  <tr><th style="width:14%">Legacy</th><th style="width:44%">Claimed</th><th>Where it lives today</th></tr>
+  <tr><td>SEM-006</td><td>Bulletin management interface (rich text, pin, real-time)</td><td>Replaced by in-app bulletin tabs (FR-03): posting + pinning ship; rich text and read analytics are planned.</td></tr>
+  <tr><td>SEM-007</td><td>Rep dashboard bulk file management (drag &amp; drop, metadata modal)</td><td>Superseded by vault/class uploads over R2 (FR-04); the example component is unreferenced.</td></tr>
+  <tr><td>SEM-008</td><td>Invite system with kick/ban</td><td>Invite codes + kick ship (FR-02); ban is planned.</td></tr>
+  <tr><td>SEM-009</td><td>Announcement analytics (read/unread, reach %)</td><td>Not implemented — planned as FR-03.5.</td></tr>
+</table>
+
+<h2>14. Appendix B — Evidence index</h2>
+<table>
+  <tr><th style="width:34%">Claim area</th><th>Primary evidence</th></tr>
+  <tr><td>Auth &amp; roles</td><td><code>contexts/auth-context.tsx</code>, <code>components/auth/login-screen.tsx</code>, RLS migrations under <code>supabase/migrations/</code></td></tr>
+  <tr><td>AI gateway, cost, cache</td><td><code>backend/src/ai/ai-gateway.service.ts</code>, <code>backend/src/ai/ai.controller.ts</code></td></tr>
+  <tr><td>Usage dashboard</td><td><code>app/ai-usage-dashboard.tsx</code>, <code>supabase/migrations/20260917_create_ai_usage_logs.sql</code></td></tr>
+  <tr><td>Document pipeline</td><td><code>backend/src/file-extraction/*</code>, <code>backend/src/supabase/supabase.service.ts</code>, <code>docs/rag-system.md</code></td></tr>
+  <tr><td>Storage</td><td><code>lib/r2-file-upload.ts</code>, <code>backend/src/storage/r2.service.ts</code>, <code>database/migrations/migrate_to_r2_storage.sql</code></td></tr>
+  <tr><td>Notifications</td><td><code>supabase/functions/send-push-notification/index.ts</code>, <code>lib/notification-service.ts</code></td></tr>
+  <tr><td>Release &amp; ops</td><td><code>backend/deploy/deploy-pull.sh</code>, <code>backend/deploy/publish-webapp.sh</code>, <code>output/HLD-Semestra-Architecture-202609281338.md</code></td></tr>
+</table>
+
+<div class="foot">
+  Semestra — Product Requirements Document v1.0 · 30 September 2026 · Verified against the running production system and the <code>prod</code> branch at commit <code>27c4a31</code>.
+</div>
+
+</body>
+</html>

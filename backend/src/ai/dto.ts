@@ -1,4 +1,4 @@
-import { Allow, IsArray, IsIn, IsObject, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Allow, IsArray, IsIn, IsInt, IsObject, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class AiMessageDto {
   @IsString()
@@ -42,4 +42,16 @@ export class AiCompleteDto {
   @IsString()
   @MaxLength(100)
   model?: string;
+}
+
+export class EssayResearchDto {
+  @IsString()
+  @MaxLength(500)
+  topic: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(3)
+  @Max(8)
+  maxSources?: number;
 }

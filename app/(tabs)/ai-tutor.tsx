@@ -21,12 +21,13 @@ import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
-import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
+import { exportEssayPdf } from "../../lib/essay-export";
+import { EssayCollaboration } from "@/components/essay-collaboration";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
 import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase } from "@/lib/study-session";
 import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
-import { simpleFreeAI } from "@/lib/simple-free-ai";
+import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
 import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
@@ -112,7 +113,7 @@ function TypingDots() {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay' | 'guided';
+type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'guided';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -243,6 +244,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [completedEssayText, setCompletedEssayText] = useState('');
   const [completedEssayTopic, setCompletedEssayTopic] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+  const [showEssayCanvas, setShowEssayCanvas] = useState(false);
+
   const [showModePicker, setShowModePicker] = useState(false);
   const [showAISettings, setShowAISettings] = useState(false);
 
@@ -254,6 +257,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const essayConfirmedRef = useRef(false);
   const pendingEssayQueryRef = useRef<string>("");
+  const selectedEssaySourcesRef = useRef<EssayResearchSource[]>([]);
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -899,6 +903,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           notifications: tutorContext.notifications,
           query: userText,
           essayPages,
+          researchSources: selectedEssaySourcesRef.current,
           ...extraContext,
         };
 
@@ -941,6 +946,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         setCompletedEssayText(fullEssayText);
         setCompletedEssayTopic(userText);
+        setShowEssayCanvas(true);
 
         saveMessageToSupabase('ai', fullEssayText, activeConvoId);
         maybeUpdateSummary([...messages, userMsg, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
@@ -1252,7 +1258,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
 
   // ── Confirm Essay Page Count ───────────────────────────────────────────────
-  const confirmEssay = () => {
+  const confirmEssay = async () => {
     const parsed = parseInt(essayPageInput, 10);
     if (isNaN(parsed) || parsed < 1 || parsed > 12) {
       Alert.alert('Invalid Pages', 'Please enter a number between 1 and 12.');
@@ -1260,22 +1266,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
     setEssayPages(parsed);
     setShowEssayModal(false);
-    essayConfirmedRef.current = true;
+
     const savedQuery = pendingEssayQueryRef.current;
+    try {
+      const sources = await simpleFreeAI.researchEssaySources(savedQuery, 6);
+      selectedEssaySourcesRef.current = sources
+        .filter((source) => source.quality !== 'general')
+        .slice(0, 4);
+    } catch (error) {
+      console.error('[AITutor] Essay source research failed:', error);
+      selectedEssaySourcesRef.current = [];
+    }
+
+    essayConfirmedRef.current = true;
+
     setTimeout(() => sendMessage(savedQuery || undefined), 100);
   };
 
+
   // ── Export Essay ──────────────────────────────────────────────────────────
-  const handleExportEssay = async (format: 'pdf' | 'docx') => {
+  const handleExportEssay = async () => {
     if (!completedEssayText) return;
     setIsExporting(true);
     try {
       const title = completedEssayTopic || 'Semestra Essay';
-      if (format === 'pdf') {
-        await exportEssayPdf(title, completedEssayText, essayPages);
-      } else {
-        await exportEssayDocx(title, completedEssayText, essayPages);
-      }
+      await exportEssayPdf(title, completedEssayText, essayPages);
     } catch (error) {
       console.error('[AITutor] Export failed:', error);
       Alert.alert('Export Failed', 'Could not export the essay. Please try again.');
@@ -1858,8 +1873,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <Text style={essayStreamStyles.downloadLabel}>Essay ready</Text>
                 <View style={essayStreamStyles.downloadBtns}>
                   <TouchableOpacity
+                    style={[essayStreamStyles.downloadBtn, essayStreamStyles.downloadBtnOutline]}
+                    onPress={() => setShowEssayCanvas(true)}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={essayStreamStyles.downloadBtnText}>
+                      EDIT
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
                     style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
-                    onPress={() => handleExportEssay('pdf')}
+                    onPress={() => handleExportEssay()}
                     disabled={isExporting}
                     activeOpacity={0.8}
                   >
@@ -1867,17 +1891,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       {isExporting ? '...' : 'PDF'}
                     </Text>
                   </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
-                    onPress={() => handleExportEssay('docx')}
-                    disabled={isExporting}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={essayStreamStyles.downloadBtnText}>
-                      {isExporting ? '...' : 'DOC'}
-                    </Text>
-                  </TouchableOpacity>
                 </View>
+
               </View>
             )}
 
@@ -2125,7 +2140,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   name={
                     currentAIMode === 'thinking' ? 'brain.head.profile' :
                     currentAIMode === 'guided' ? 'book.fill' :
-                    currentAIMode === 'agents' ? 'person.3.fill' :
+
                     currentAIMode === 'human' ? 'person.fill' :
                     currentAIMode === 'essay' ? 'doc.text.fill' :
                     'sparkles'
@@ -2140,7 +2155,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   {currentAIMode === 'normal' ? 'Mode' : 
                    currentAIMode === 'thinking' ? 'Deep' :
                    currentAIMode === 'guided' ? 'Study' :
-                   currentAIMode === 'agents' ? 'Agents' :
+
                    currentAIMode === 'essay' ? 'Essay' : 'Human'}
                 </Text>
               </TouchableOpacity>
@@ -2159,7 +2174,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
                     { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Teach me — type a topic or attach a note' },
-                    { key: 'agents' as AIMode, label: 'Multi-Agent', desc: 'Professional reports' },
+
                     { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' },
                     { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' },
                   ]).map((mode) => (
@@ -2214,6 +2229,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           </View>
         </View>
       </LinearGradient>
+
+
+      <EssayCollaboration
+        visible={showEssayCanvas}
+        essayText={completedEssayText}
+        essayTopic={completedEssayTopic}
+        essayPages={essayPages}
+        onClose={() => setShowEssayCanvas(false)}
+      />
     </View>
   );
 }
@@ -2798,6 +2822,10 @@ const essayStreamStyles = StyleSheet.create({
   downloadBtnDisabled: {
     opacity: 0.4,
   },
+  downloadBtnOutline: {
+    backgroundColor: 'transparent',
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
   downloadBtnText: {
     fontSize: 11,
     color: '#10b981',
@@ -2923,6 +2951,7 @@ const guidedPhaseStyles = StyleSheet.create({
     fontWeight: '500',
   },
 });
+
 
 
 

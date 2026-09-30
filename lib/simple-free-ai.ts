@@ -30,6 +30,15 @@ export type EssayOptions = {
   documentContext?: string;
 };
 
+export type EssayResearchSource = {
+  id: string;
+  title: string;
+  url: string;
+  domain: string;
+  snippet: string;
+  quality: 'academic' | 'official' | 'reputable' | 'general';
+};
+
 export type EssayChunk = {
   data: string;
   done: boolean;
@@ -178,6 +187,27 @@ async function completeViaBackend(payload: {
 }
 
 export class SimpleFreeAI {
+  async researchEssaySources(topic: string, maxSources = 6): Promise<EssayResearchSource[]> {
+    const response = await fetch(`${API_BASE}/ai/essay-research`, {
+      method: 'POST',
+      headers: {
+        Authorization: await getAuthHeader(),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ topic: topic.slice(0, 500), maxSources }),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success || !Array.isArray(result.sources)) {
+      throw new Error(result.message || result.error || 'Could not find sources');
+    }
+    return result.sources.filter((source: any): source is EssayResearchSource =>
+      typeof source?.id === 'string' &&
+      typeof source?.title === 'string' &&
+      typeof source?.url === 'string' &&
+      typeof source?.snippet === 'string',
+    );
+  }
+
   async callHFModel(
     _model: string,
     messages: Array<{ role: string; content: any }>,

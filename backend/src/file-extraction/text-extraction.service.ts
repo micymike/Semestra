@@ -92,6 +92,9 @@ export class TextExtractionService {
         return await this.extractFromTxt(filePath);
       }
 
+      const detected = await this.detectAndExtract(filePath);
+      if (detected !== null) return detected;
+
       throw new BadRequestException(`Unsupported file type: ${mimeType || ext}`);
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
@@ -99,6 +102,59 @@ export class TextExtractionService {
       this.logger.error(`Text extraction failed for ${filePath}: ${err.message}`, err.stack);
       throw new InternalServerErrorException('Failed to extract text from file');
     }
+  }
+
+  private async detectAndExtract(filePath: string): Promise<string | null> {
+    try {
+      const header = Buffer.alloc(8);
+      const fd = fs.openSync(filePath, 'r');
+      fs.readSync(fd, header, 0, 8, 0);
+      fs.closeSync(fd);
+
+      if (header.subarray(0, 4).toString('ascii') === '%PDF') {
+        return await this.extractFromPDF(filePath);
+      }
+      if (header[0] === 0x50 && header[1] === 0x4b) {
+        const ext = path.extname(filePath).toLowerCase();
+        if (ext === '.pptx') return await this.extractFromPptx(filePath);
+        if (ext === '.docx') return await this.extractFromDocx(filePath);
+
+        const zipData = await fs.promises.readFile(filePath);
+        const zip = await JSZip.loadAsync(zipData);
+        if (zip.file('word/document.xml')) {
+          return await this.extractFromDocx(filePath);
+        }
+        if (zip.file('ppt/presentation.xml')) {
+          return await this.extractFromPptx(filePath);
+        }
+        if (zip.file('xl/workbook.xml')) {
+          throw new BadRequestException('Excel (.xlsx) files are not supported for text extraction.');
+        }
+        const textFile = Object.keys(zip.files).find((name) => name.endsWith('.txt'));
+        if (textFile) {
+          const content = await zip.file(textFile).async('string');
+          return content.replace(/<[^>]*>/g, '').trim();
+        }
+      }
+      if (header[0] === 0xd0 && header[1] === 0xcf && header[2] === 0x11 && header[3] === 0xe0) {
+        throw new BadRequestException('Legacy .doc files are not supported. Please convert to .docx.');
+      }
+      if (header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47) {
+        return await this.extractTextFromImage(filePath);
+      }
+      if (header[0] === 0xff && header[1] === 0xd8) {
+        return await this.extractTextFromImage(filePath);
+      }
+
+      const isPrintable = header.every((b) => b === 0x0a || b === 0x0d || b === 0x09 || (b >= 0x20 && b <= 0x7e));
+      if (isPrintable) {
+        return await this.extractFromTxt(filePath);
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      this.logger.warn(`Magic-byte detection failed for ${filePath}: ${error instanceof Error ? error.message : 'unknown'}`);
+    }
+    return null;
   }
 
   /**

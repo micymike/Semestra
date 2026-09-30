@@ -6,7 +6,8 @@ import { RedisService } from '../common/redis/redis.service';
 import { REDIS_KEYS } from '../common/redis/redis.constants';
 import { AiGatewayService } from './ai-gateway.service';
 import { YouTubeSearchService } from './youtube-search.service';
-import { AiCompleteDto } from './dto';
+import { EssayResearchService } from './essay-research.service';
+import { AiCompleteDto, EssayResearchDto } from './dto';
 
 @ApiTags('ai')
 @Controller('ai')
@@ -15,6 +16,7 @@ export class AiController {
     private readonly supabaseService: SupabaseService,
     private readonly aiGateway: AiGatewayService,
     private readonly youtubeSearch: YouTubeSearchService,
+    private readonly essayResearch: EssayResearchService,
     private readonly redis: RedisService,
   ) {}
 
@@ -32,6 +34,14 @@ export class AiController {
     });
 
     return { success: true, response };
+  }
+
+  @Post('essay-research')
+  @ApiOperation({ summary: 'Find source candidates for an essay topic' })
+  async researchEssay(@Body() dto: EssayResearchDto, @Headers('authorization') auth: string) {
+    const user = await this.supabaseService.getCurrentUser(auth);
+    const sources = await this.essayResearch.findSources(user.id, dto.topic, dto.maxSources);
+    return { success: true, sources };
   }
 
   @Post('quiz-complete')

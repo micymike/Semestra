@@ -1,12 +1,5 @@
 import { deliverFile } from '@/lib/file-delivery';
 
-function escapeHtml(text: string): string {
-  return text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
 
 /**
  * Generate a proper multi-page PDF with correct typography, page breaks,
@@ -208,49 +201,6 @@ function generatePdf(title: string, text: string): Uint8Array {
   return new TextEncoder().encode(fullPdf);
 }
 
-function essayToDocHtml(title: string, text: string): string {
-  const paragraphs = text
-    .split(/\n\n+/)
-    .filter((p) => p.trim().length > 0)
-    .map((p) => `<p style="text-indent:1.5em;margin-bottom:14pt;line-height:1.8;text-align:justify;">${escapeHtml(p.trim())}</p>`)
-    .join('\n');
-
-  return `
-<!DOCTYPE html>
-<html xmlns:o="urn:schemas-microsoft-com:office:office"
-      xmlns:w="urn:schemas-microsoft-com:office:word"
-      xmlns="http://www.w3.org/TR/REC-html40">
-<head>
-  <meta charset="utf-8">
-  <title>${escapeHtml(title)}</title>
-  <style>
-    body {
-      font-family: 'Times New Roman', Times, serif;
-      font-size: 12pt;
-      line-height: 1.8;
-      margin: 2.5cm;
-      color: #000;
-    }
-    h1 {
-      font-size: 16pt;
-      text-align: center;
-      margin-bottom: 28pt;
-      font-weight: bold;
-    }
-    p {
-      text-align: justify;
-      text-indent: 1.5em;
-      margin-bottom: 14pt;
-      line-height: 1.8;
-    }
-  </style>
-</head>
-<body>
-  <h1>${escapeHtml(title)}</h1>
-  ${paragraphs}
-</body>
-</html>`;
-}
 
 /**
  * Extract the title from essay text. The model outputs the title as the
@@ -315,28 +265,3 @@ export async function exportEssayPdf(
   }
 }
 
-export async function exportEssayDocx(
-  title: string,
-  text: string,
-  _pages: number,
-): Promise<string | null> {
-  try {
-    const essayTitle = extractEssayTitle(text, title);
-    const bodyText = stripEssayTitle(text);
-    const html = essayToDocHtml(essayTitle, bodyText);
-
-    const safeName = title.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 50);
-
-    return await deliverFile({
-      kind: 'text',
-      text: html,
-      fileName: `${safeName}.doc`,
-      mimeType: 'application/msword',
-      dialogTitle: 'Save Essay as DOC',
-      uti: 'com.microsoft.word.doc',
-    });
-  } catch (error) {
-    console.error('[EssayExport] DOCX export failed:', error);
-    throw error;
-  }
-}
