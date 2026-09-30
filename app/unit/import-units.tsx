@@ -29,7 +29,7 @@ export default function ImportUnitsScreen() {
   const pickImage = async () => {
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ["image/jpeg", "image/png", "image/webp", "image/jpg"],
+        type: ["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif"],
         copyToCacheDirectory: true,
         multiple: false,
       });

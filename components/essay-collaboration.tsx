@@ -60,8 +60,8 @@ const EDIT_SYSTEM_PROMPT =
   'You decide WHERE to add or insert content based on the essay context — the user does not need to specify a paragraph number.\n' +
   'Only include paragraphs that actually change or need to be added. If no change is needed, return {"edits": [], "message": "<a helpful, natural response>"}.\n' +
   'The message must briefly say what you changed in a warm, professional way and ask one helpful follow-up question. Write it naturally for this specific edit; do not use a fixed template.\n' +
-  'Use clear, simple wording and a professional academic tone. Preserve the student\'s meaning and voice. Do not add unsupported facts, quotations, statistics, or citations.\n' +
-  'For evidence review requests, keep supported claims intact and add [source needed] after a specific claim only when the essay provides no evidence for it. Never invent a source.\n\n' +
+
+  'Use clear, simple wording and a professional academic tone. Preserve the student\'s meaning and voice. Do not add unsupported facts, quotations, statistics, or citations.\n\n' +
   'Example — user says "add a conclusion about LLMs":\n' +
   '{"edits": [{"action": "add", "text": "In conclusion, large language models represent ..."}], "message": "I added a conclusion that links the main argument to the wider impact of LLMs. Would you like it to be more concise or more critical?"}\n\n' +
   'Example — user says "make paragraph 2 more analytical":\n' +
@@ -85,7 +85,7 @@ const SHORTCUTS = [
   { label: 'Fix grammar', instruction: 'Fix any grammar, spelling, or punctuation errors in the essay.' },
   { label: 'Simplify wording', instruction: 'Rewrite only wording that is unnecessarily complex or unclear. Keep the meaning, key terms, and professional academic tone.' },
   { label: 'Review thesis', instruction: 'Review whether the thesis is clear and focused. If needed, revise the thesis and only the paragraphs that must change to support it.' },
-  { label: 'Check evidence', instruction: 'Review the essay for claims that need stronger evidence. Do not create citations or sources. Add [source needed] after a specific unsupported claim, and leave supported text unchanged.' },
+
   { label: 'Shorten', instruction: 'Shorten the essay while keeping all key points and arguments.' },
   { label: 'Polish', instruction: 'Improve clarity, flow, and consistency without adding filler, stock transitions, or inflated wording.' },
 ];
@@ -118,7 +118,7 @@ export function EssayCollaboration({
   const [isExporting, setIsExporting] = useState(false);
   const [undoSnapshot, setUndoSnapshot] = useState<EssaySnapshot | null>(null);
   const [aiEditCount, setAiEditCount] = useState(0);
-  const [showSourceWarning, setShowSourceWarning] = useState(true);
+
 
   const chatScrollRef = useRef<ScrollView>(null);
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -144,21 +144,16 @@ export function EssayCollaboration({
       setHighlightedParagraphs([]);
       setTitleHighlighted(false);
       setShowChangePreview(false);
-      setShowSourceWarning(true);
       setInstruction('');
     }
   }, [visible]);
-
-  useEffect(() => {
-    if (aiEditCount > 0) setShowSourceWarning(true);
-  }, [aiEditCount]);
 
   useEffect(() => () => {
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
   }, []);
 
   const wordCount = (title + ' ' + bodyText).split(/\s+/).filter(Boolean).length;
-  const sourceNeededCount = (bodyText.match(/\[source needed\]/gi) || []).length;
+
 
   const runEdit = useCallback(
     async (userMsg: string) => {
@@ -331,26 +326,13 @@ export function EssayCollaboration({
     const previewParagraphs = bodyText.split(/\n\n+/).filter(Boolean);
     return (
     <View
-      style={s.docContainer}
+      style={[s.docContainer, !isWide && s.docContainerMobile]}
       onStartShouldSetResponder={() => {
         if (isHighlighted || showChangePreview) dismissHighlight();
         return false;
       }}
     >
-      {sourceNeededCount > 0 && showSourceWarning && (
-        <View style={s.sourceWarning}>
-          <Ionicons name="warning-outline" size={16} color="#f59e0b" />
-          <Text style={s.sourceWarningText}>
-            {sourceNeededCount} claim{sourceNeededCount > 1 ? 's' : ''} marked [source needed] — review before submitting.
-          </Text>
-          <TouchableOpacity
-            onPress={() => setShowSourceWarning(false)}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="close" size={14} color={colors.textMuted} />
-          </TouchableOpacity>
-        </View>
-      )}
+
       {showChangePreview ? (
         <ScrollView style={s.changePreview} showsVerticalScrollIndicator={false}>
           <Text style={[s.previewTitle, titleHighlighted && s.previewChanged]}>{title}</Text>
@@ -582,7 +564,7 @@ const s = StyleSheet.create({
     flex: 1,
   },
   docPanelMobile: {
-    flex: 1,
+    flex: 1.5,
   },
   chatPanel: {
     borderRightWidth: 1,
@@ -592,11 +574,11 @@ const s = StyleSheet.create({
     width: 320,
   },
   chatPanelMobile: {
-    flex: 0,
-
+    flex: 1,
     borderRightWidth: 0,
     borderTopWidth: 1,
     borderTopColor: colors.borderDefault,
+    backgroundColor: colors.backgroundSecondary,
   },
   docPanel: {
     flex: 1,
@@ -605,8 +587,7 @@ const s = StyleSheet.create({
     flex: 1,
   },
   chatScrollMobile: {
-    flex: 0,
-    maxHeight: 120,
+    flex: 1,
   },
   chatContent: {
     padding: 16,
@@ -728,6 +709,9 @@ const s = StyleSheet.create({
     flex: 1,
     padding: 24,
   },
+  docContainerMobile: {
+    padding: 16,
+  },
   docTitle: {
     fontSize: 22,
     fontWeight: '900',
@@ -793,23 +777,5 @@ const s = StyleSheet.create({
     borderLeftColor: '#10b981',
     borderRadius: 4,
   },
-  sourceWarning: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(245,158,11,0.4)',
-    backgroundColor: 'rgba(245,158,11,0.12)',
-    marginBottom: 16,
-  },
-  sourceWarningText: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#fbbf24',
-    lineHeight: 17,
-  },
+
 });

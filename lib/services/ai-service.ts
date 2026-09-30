@@ -376,7 +376,7 @@ Formatting:
 Style and accuracy:
 - Make the reasoning specific to this topic; avoid generic claims that could fit any essay.
 - Explain relevant concepts and theories in plain language and connect them to the argument.
-- Use citations only when their source details are supplied. Never invent authors, titles, dates, page numbers, quotations, or statistics. If a factual claim needs evidence and none is supplied, add [source needed]. For claims that may have changed over time, add [verify current source].
+- Use citations only when their source details are supplied. Never invent authors, titles, dates, page numbers, quotations, or statistics.
 - Follow the requested citation style only when specified; otherwise do not invent a style or bibliography.
 - The result should be a useful draft the student can review, verify, and revise in their own voice. Do not claim that it is undetectable or disguise its origin.`;
 
@@ -868,9 +868,9 @@ Critical Rules:
 - Provide analysis, not just description.
 - Use transitions only where they clarify how ideas relate; avoid repeating stock connectors.
 - Address counter-arguments where appropriate.
-- Never invent sources, quotations, statistics, or citations. Use only supplied source details; identify claims that need verification when evidence is missing.
+- Never invent sources, quotations, statistics, or citations. Use only supplied source details.
 - Adapt the depth and structure to the student's stated year, course, and assignment. If no level is stated, write for a general undergraduate reader. Never assume the task is a thesis or dissertation.
-- Use [source needed] for claims that require evidence but have no supplied source, and [verify current source] for time-sensitive details that cannot be confirmed from the provided material. Do not create a references list unless usable source details are supplied.
+- Do not create a references list unless usable source details are supplied.
 - Follow a requested citation style when given; otherwise leave citation style unspecified.
 - When selected research sources are provided, cite the source ID immediately after each factual claim it supports, for example [S1]. Do not cite a source for a claim its excerpt does not support. Include a short "Sources" list at the end with only the selected source IDs, titles, and URLs.
 - Draft for the student to review and revise. Do not claim to hide AI involvement or evade AI detection.

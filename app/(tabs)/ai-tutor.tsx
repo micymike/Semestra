@@ -2256,21 +2256,24 @@ const styles = StyleSheet.create({
 
   // ── Header ────────────────────────────────────────────────────────────────
   header: {
-    flexDirection: "row", alignItems: "center",
-    paddingHorizontal: 16, paddingBottom: 14, gap: 10,
+    flexDirection: "row", flexWrap: "wrap", alignItems: "center",
+    paddingHorizontal: 16, paddingBottom: 14, gap: 10, rowGap: 18,
   },
   backBtn: {
     width: 34, height: 34, borderRadius: 10,
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
-  headerCenter: { flex: 1, gap: 2 },
+  headerCenter: { flexGrow: 1, flexBasis: 150, minWidth: 150, gap: 2 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   brandDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
   brandLabel: { fontSize: 10, color: "#10b981", fontWeight: "700", letterSpacing: 3 },
   headerTitle: { fontSize: 22, fontWeight: "800", color: "#f9fafb", letterSpacing: -0.5 },
   headerContext: { fontSize: 11, color: "#4b5563", fontWeight: "500", letterSpacing: 0.2 },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  headerActions: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    flexGrow: 1, flexShrink: 1, justifyContent: "flex-end",
+  },
   attachBtn: {
     width: 34, height: 34, borderRadius: 10,
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
