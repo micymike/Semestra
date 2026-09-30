@@ -685,7 +685,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setTimeout(() => setExtractionProgress(""), 2000);
     } catch (error: any) {
       console.error("[AITutor] Document extraction failed:", error);
-      Alert.alert("Document Processing Failed", error.message || "Unable to extract text. Please try again.");
+      Alert.alert("Couldn't Read That Document", "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 5 MB, then try again.");
       setPendingFile(null);
       setShowPDFOptions(false);
       setExtractionProgress("");
@@ -747,7 +747,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setExtractedPDFText(null);
     } catch (error: any) {
       console.error("[Flashcards] generateFlashcards error:", error);
-      Alert.alert("Error", error?.message ?? "Failed to generate flashcards. Please try again.");
+      Alert.alert("Couldn't Make Flashcards", "I hit a snag building flashcards from this document. Please try again in a moment.");
     } finally {
       setIsLoading(false);
     }

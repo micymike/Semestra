@@ -81,7 +81,7 @@ export async function extractUnitsFromText(
     return {
       units: [],
       rawResponse: "",
-      error: error?.message || "Failed to analyze document text.",
+      error: "I couldn't analyze that document. Try a different file or a clearer image.",
     };
   }
 }
@@ -155,15 +155,10 @@ export async function extractUnitsFromTimetable(
     };
   } catch (error: any) {
     console.error("[TimetableAI] Extraction error:", error);
-    const raw: string = error?.rawBody || "";
-    const message = error?.message || "Failed to analyze timetable image.";
-    // Attach the raw backend body so the screen can show exactly what came back
-    const err: any = new Error(raw ? `${message} — ${raw.slice(0, 600)}` : message);
-    err.rawBody = raw;
     return {
       units: [],
       rawResponse: "",
-      error: err.message,
+      error: "I couldn't read the units from that image. Try a clearer, well-lit photo of your timetable.",
     };
   }
 }

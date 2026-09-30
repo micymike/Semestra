@@ -164,8 +164,9 @@ async function completeViaBackend(payload: {
   }
 
   if (!response.ok || !result.success) {
-    const err: any = new Error(result.message || result.error || "AI request failed");
+    const err: any = new Error("AI request failed");
     err.rawBody = rawText;
+    err.isBackendError = true;
 
     // The backend writes its own ai_usage_logs row for every call it handles
     // (success and failure). Only log here when the request was rejected
@@ -198,7 +199,7 @@ export class SimpleFreeAI {
     });
     const result = await response.json().catch(() => ({}));
     if (!response.ok || !result.success || !Array.isArray(result.sources)) {
-      throw new Error(result.message || result.error || 'Could not find sources');
+      throw new Error('Could not find research sources');
     }
     return result.sources.filter((source: any): source is EssayResearchSource =>
       typeof source?.id === 'string' &&
@@ -365,7 +366,7 @@ export class SimpleFreeAI {
         } else if (xhr.status >= 200 && xhr.status < 300) {
           resolve("");
         } else {
-          reject(new Error(`Chat stream failed: HTTP ${xhr.status}`));
+          reject(new Error("Chat stream failed"));
         }
       };
 
@@ -473,7 +474,7 @@ export class SimpleFreeAI {
           onChunk({ data: "", done: true });
           resolve(fullText);
         } else {
-          reject(new Error(`Essay stream failed: HTTP ${xhr.status}`));
+          reject(new Error("Essay stream failed"));
         }
       };
 

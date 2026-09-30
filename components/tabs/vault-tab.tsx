@@ -1276,7 +1276,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       setIsSmartRouting(false);
     } catch (err) {
       console.error("Smart upload error:", err);
-      Alert.alert("Error", `Smart upload failed: ${err instanceof Error ? err.message : "Unknown error"}`);
+      Alert.alert("Smart Upload Didn't Work", "I couldn't auto-route your files. You can still upload them manually to a unit.");
       setIsSmartRouting(false);
       setShowSmartUploadModal(false);
     }
@@ -1542,7 +1542,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       return {
         path: "",
         publicUrl: "",
-        error: err instanceof Error ? err.message : "Upload failed",
+        error: "Upload failed. Please try again.",
       };
     }
   };

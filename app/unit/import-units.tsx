@@ -89,7 +89,7 @@ export default function ImportUnitsScreen() {
       setUnits(result.units);
       setStep("review");
     } catch (err: any) {
-      setError(err.message || "Failed to analyze the image.");
+      setError("I couldn't read the units from that image. Try a clearer, well-lit photo of your timetable.");
     } finally {
       setProcessing(false);
     }
@@ -285,7 +285,7 @@ export default function ImportUnitsScreen() {
         },
       ]);
     } catch (err: any) {
-      Alert.alert("Error", err.message || "Failed to create units.");
+      Alert.alert("Couldn't Save Units", "Something went wrong while creating your units. Check your class and semester setup, then try again.");
     } finally {
       setCreating(false);
     }
