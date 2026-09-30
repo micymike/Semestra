@@ -787,7 +787,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  const sendMessage = async (overrideText?: string) => {
+  const sendMessage = async (overrideText?: string, opts?: { skipUserMessage?: boolean }) => {
     const textContent = (overrideText || input).trim();
     const hasImage = !!pendingImage;
     if (!textContent && !hasImage) return;
@@ -808,14 +808,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     // ── Show user message + typing indicator IMMEDIATELY ──────────────────────
     const userText = textContent || "Please analyze this image and describe what you see.";
+    const skipUserMessage = !!opts?.skipUserMessage;
     const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
-    setMessages(prev => [...prev, userMsg]);
+    if (!skipUserMessage) {
+      setMessages(prev => [...prev, userMsg]);
+    }
+    // In the skip path (essay confirm) the user message is already in `messages`
+    const summaryHistory = skipUserMessage ? messages : [...messages, userMsg];
     setInput("");
     setSuggestions([]);
 
     // ── Persist user message to Supabase ──────────────────────────────────────
     const activeConvoId = await ensureConversation(userText);
-    saveMessageToSupabase('user', userText, activeConvoId);
+    if (!skipUserMessage) {
+      saveMessageToSupabase('user', userText, activeConvoId);
+    }
 
     const imageSnapshot = pendingImage;
     setPendingImage(null);
@@ -949,7 +956,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setShowEssayCanvas(true);
 
         saveMessageToSupabase('ai', fullEssayText, activeConvoId);
-        maybeUpdateSummary([...messages, userMsg, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
+        maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
       } else if (activeMode === 'guided') {
         // ── Inline Guided Learning flow ────────────────────────────────────
         let session = guidedSession;
@@ -1152,7 +1159,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         const guidedResponseText = cleanGuidedText || "I'm here — what would you like to explore?";
         saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
-        maybeUpdateSummary([...messages, userMsg, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
+        maybeUpdateSummary([...summaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
       } else {
         // Normal (non-essay) flow
         let extraContext: Record<string, any> = {};
@@ -1242,7 +1249,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         });
 
         saveMessageToSupabase('ai', aiResponse, activeConvoId);
-        maybeUpdateSummary([...messages, userMsg, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
+        maybeUpdateSummary([...summaryHistory, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
@@ -1280,7 +1287,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     essayConfirmedRef.current = true;
 
-    setTimeout(() => sendMessage(savedQuery || undefined), 100);
+    setTimeout(() => sendMessage(savedQuery || undefined, { skipUserMessage: true }), 100);
   };
 
 
@@ -1734,7 +1741,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             )}
 
             {/* Messages */}
-            {messages.map((msg, i) => (
+            {messages.map((msg, i) => {
+              // Skip empty streaming placeholders (rendered by the status indicators below instead)
+              if (msg.role === "ai" && !msg.content?.trim() && !msg.imageUri && !msg.videos?.length) return null;
+              return (
               <View
                 key={i}
                 style={[styles.msgRow, msg.role === "user" ? styles.msgRowUser : styles.msgRowAI]}
@@ -1828,7 +1838,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   </View>
                 </View>
               </View>
-            ))}
+              );
+            })}
 
             {isLoading && !isEssayStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
