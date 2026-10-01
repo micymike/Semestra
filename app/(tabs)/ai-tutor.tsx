@@ -1,5 +1,6 @@
 
 import { BACKEND_URL } from "@/lib/api-config";
+import * as Clipboard from "expo-clipboard";
 import { MarkdownText } from "@/components/markdown-text";
 import { renderLatex } from "@/lib/latex-renderer";
 import { IconSymbol } from "@/components/ui/icon-symbol";
@@ -1271,6 +1272,29 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
+  const retryAIMessage = (aiMessageIndex: number) => {
+    if (isLoading) return;
+    let userText = '';
+    for (let j = aiMessageIndex - 1; j >= 0; j--) {
+      if (messages[j].role === 'user') {
+        userText = messages[j].content;
+        break;
+      }
+    }
+    if (!userText) return;
+    setMessages((prev) => prev.slice(0, aiMessageIndex));
+    setTimeout(() => sendMessage(userText), 100);
+  };
+
+  const copyAIMessage = async (content: string) => {
+    try {
+      await Clipboard.setStringAsync(content);
+      Alert.alert('Copied', 'Response copied to clipboard.');
+    } catch {
+      Alert.alert('Copy Failed', 'Could not copy to clipboard.');
+    }
+  };
+
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
 
@@ -1846,6 +1870,26 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       {formatTime(msg.timestamp)}
                     </Text>
                   </View>
+                  {msg.role === "ai" && msg.content?.trim() && !isLoading && (
+                    <View style={styles.msgActions}>
+                      <TouchableOpacity
+                        style={styles.msgActionBtn}
+                        onPress={() => retryAIMessage(i)}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      >
+                        <IconSymbol name="arrow.clockwise" size={11} color="#6b7280" />
+                        <Text style={styles.msgActionText}>Retry</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.msgActionBtn}
+                        onPress={() => copyAIMessage(msg.content)}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                      >
+                        <IconSymbol name="doc.on.doc" size={11} color="#6b7280" />
+                        <Text style={styles.msgActionText}>Copy</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
               </View>
               );
@@ -2435,6 +2479,22 @@ const styles = StyleSheet.create({
   msgTextUser: { color: "#000000", fontWeight: "500" },
   msgTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
   msgTimeUser: { color: "rgba(0,0,0,0.3)" },
+  msgActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 6,
+    paddingLeft: 2,
+  },
+  msgActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  msgActionText: {
+    fontSize: 10,
+    color: '#6b7280',
+    fontWeight: '600',
+  },
   msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
   videoSuggestions: { marginTop: 12, gap: 8 },
   videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },

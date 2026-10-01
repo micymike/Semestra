@@ -19,27 +19,28 @@ type Block =
   | { type: "list"; ordered: boolean; items: string[] }
   | { type: "quote"; lines: string[] };
 
-function isTableRow(line: string): boolean {
-  const trimmed = line.trim();
-  return trimmed.startsWith("|") && trimmed.endsWith("|") && trimmed.length > 1;
+export type { Block };
+
+function isTableStart(line: string): boolean {
+  return line.trim().startsWith("|");
 }
 
 function isTableSeparator(line: string): boolean {
   const trimmed = line.trim();
-  if (!trimmed.startsWith("|") || !trimmed.endsWith("|")) return false;
-  const cells = trimmed.split("|").filter((c) => c.trim().length > 0);
-  return cells.every((c) => /^:?-+:?$/.test(c.trim()));
+  if (!trimmed.startsWith("|")) return false;
+  const cells = trimmed.slice(1).split("|").map((c) => c.trim()).filter((c) => c.length > 0);
+  if (cells.length === 0) return false;
+  return cells.every((c) => /^:?-+:?$/.test(c));
 }
 
 function parseTableRow(line: string): string[] {
-  return line
-    .trim()
-    .split("|")
-    .map((c) => c.trim())
-    .filter((c) => c.length > 0 || c === "");
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|")) s = s.slice(0, -1);
+  return s.split("|").map((c) => c.trim().replace(/\n\s*\n+/g, "\n"));
 }
 
-function parseBlocks(text: string): Block[] {
+export function parseBlocks(text: string): Block[] {
   const lines = text.split("\n");
   const blocks: Block[] = [];
   let current: string[] = [];
@@ -58,14 +59,56 @@ function parseBlocks(text: string): Block[] {
     const trimmed = line.trim();
 
     // Table detection: current line is a table row, next line is a separator
-    if (isTableRow(line) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
+    if (isTableStart(line) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
       flushText();
       const rows: string[][] = [parseTableRow(line)];
       i += 2; // skip header + separator
-      while (i < lines.length && isTableRow(lines[i])) {
-        rows.push(parseTableRow(lines[i]));
-        i++;
+
+      // Body: rows may be malformed — cell content can spill over multiple
+      // physical lines (and even miss a trailing pipe). A row stays open until
+      // we see a line ending with "|"; lines starting with "|" begin a new row.
+      const numCols = rows[0].length;
+      let pending: string[] = [];
+      const closePending = () => {
+        if (pending.length) {
+          rows.push(parseTableRow(pending.join("\n")));
+          pending = [];
+        }
+      };
+      while (i < lines.length) {
+        const t = lines[i].trim();
+        if (t.length === 0) {
+          let k = i + 1;
+          while (k < lines.length && lines[k].trim().length === 0) k++;
+          if (k < lines.length && isTableStart(lines[k])) {
+            closePending(); // blank line separates rows
+            i++;
+            continue;
+          }
+          if (pending.length && parseTableRow(pending.join("\n")).length < numCols) {
+            pending.push(""); // blank line inside a still-open cell
+            i++;
+            continue;
+          }
+          closePending();
+          break;
+        }
+        if (isTableStart(t)) {
+          closePending(); // previous row was missing its trailing pipe
+          pending.push(lines[i]);
+          i++;
+          if (t.endsWith("|")) closePending();
+          continue;
+        }
+        if (pending.length) {
+          // Continuation of an open row (multi-line cell content)
+          pending.push(lines[i]);
+          i++;
+          continue;
+        }
+        break; // not table content
       }
+      closePending();
       blocks.push({ type: "table", rows });
       continue;
     }
@@ -329,13 +372,25 @@ export function MarkdownText({
 
           case "table": {
             const headerRow = block.rows[0];
-            const dataRows = block.rows.slice(1);
-            const numCols = headerRow.length;
-            const isMobile = Platform.OS !== 'web';
-            const cellMinWidth = Math.max(100, Math.floor(300 / numCols));
-            const cellStyle = isMobile
-              ? { minWidth: cellMinWidth, padding: 10 }
-              : { flex: 1, padding: 8 };
+            const numCols = Math.max(1, headerRow.length);
+            // Content-proportional column widths (capped) so headers/cells don't
+            // collapse into a squashed strip; long content wraps, wide tables scroll
+            const charW = Math.max(4, (fontSize - 1) * 0.55);
+            const colWidths: number[] = [];
+            block.rows.forEach((row) => {
+              row.forEach((cell, c) => {
+                cell.split("\n").forEach((l) => {
+                  colWidths[c] = Math.max(colWidths[c] || 0, l.length);
+                });
+              });
+            });
+            for (let c = 0; c < numCols; c++) {
+              colWidths[c] = Math.min(260, Math.max(64, Math.ceil((colWidths[c] || 8) * charW) + 18));
+            }
+            const cellStyle = { padding: 8 };
+            const colStyle = (c: number) => ({ ...cellStyle, width: colWidths[Math.min(c, colWidths.length - 1)] });
+            const padRow = (row: string[]) =>
+              Array.from({ length: numCols }, (_, c) => row[c] ?? "");
             return (
               <ScrollView
                 key={i}
@@ -353,11 +408,11 @@ export function MarkdownText({
                 >
                   {/* Header */}
                   <View style={{ flexDirection: "row", backgroundColor: "rgba(16,185,129,0.08)" }}>
-                    {headerRow.map((cell, j) => (
+                    {padRow(headerRow).map((cell, j) => (
                       <View
                         key={j}
                         style={{
-                          ...cellStyle,
+                          ...colStyle(j),
                           borderRightWidth: j < numCols - 1 ? 1 : 0,
                           borderRightColor: "rgba(16,185,129,0.15)",
                         }}
@@ -369,7 +424,7 @@ export function MarkdownText({
                     ))}
                   </View>
                   {/* Data rows */}
-                  {dataRows.map((row, r) => (
+                  {block.rows.slice(1).map((row, r) => (
                     <View
                       key={r}
                       style={{
@@ -379,12 +434,12 @@ export function MarkdownText({
                         borderTopColor: "rgba(16,185,129,0.1)",
                       }}
                     >
-                      {row.map((cell, j) => (
+                      {padRow(row).map((cell, j) => (
                         <View
                           key={j}
                           style={{
-                            ...cellStyle,
-                            borderRightWidth: j < row.length - 1 ? 1 : 0,
+                            ...colStyle(j),
+                            borderRightWidth: j < numCols - 1 ? 1 : 0,
                             borderRightColor: "rgba(16,185,129,0.1)",
                           }}
                         >
