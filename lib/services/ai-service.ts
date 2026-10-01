@@ -523,8 +523,15 @@ export async function generateConversationSummary(
   if (messages.length < 8) return '';
 
   try {
-    const recentMessages = messages.slice(-20);
-    const summaryPrompt = `Summarize the key topics, concepts, and context from this conversation in 2-3 sentences. Focus on what the student is studying and any important context established:\n\n${recentMessages.map(m => `${m.role}: ${m.content.substring(0, 200)}`).join('\n')}`;
+    const olderMessages = messages.slice(0, -15);
+    const summaryPrompt = `Summarize this conversation in 4-6 sentences. Include:
+- What the student is studying (topic, subject)
+- Key questions they asked and the answers they received
+- Important formulas, concepts, or problems discussed
+- Where the conversation left off (what was last being discussed)
+
+Conversation:
+${olderMessages.map(m => `${m.role}: ${m.content.substring(0, 300)}`).join('\n')}`;
 
     const result = await simpleFreeAI.chatCompletion(
       [
@@ -532,7 +539,7 @@ export async function generateConversationSummary(
         { role: 'user', content: summaryPrompt },
       ],
       'general',
-      { maxTokens: 200, temperature: 0.3 },
+      { maxTokens: 400, temperature: 0.3 },
     );
 
     return result?.choices?.[0]?.message?.content?.trim() || '';

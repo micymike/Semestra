@@ -389,6 +389,31 @@ const styles = StyleSheet.create({
   },
   noteEmptyTitle: { color: '#ffffff', fontSize: 14, fontWeight: '700', marginBottom: 4 },
   noteEmptyMeta: { color: '#6a6a6a', fontSize: 12, textAlign: 'center' },
+  communityNotesCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginHorizontal: 20,
+    marginBottom: 20,
+    padding: 16,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+    backgroundColor: '#0a0a0a',
+  },
+  communityNotesIconWrap: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 14,
+  },
+  communityNotesIcon: { fontSize: 24 },
+  communityNotesBody: { flex: 1 },
+  communityNotesTitle: { color: '#ffffff', fontSize: 16, fontWeight: '800', marginBottom: 4 },
+  communityNotesSubtitle: { color: '#6a6a6a', fontSize: 12, lineHeight: 17 },
+  communityNotesArrow: { color: '#10b981', fontSize: 20, fontWeight: '700', marginLeft: 12 },
   loadMoreBtn: {
     alignSelf: 'center',
     paddingHorizontal: 20,
@@ -1686,96 +1711,25 @@ Separate each question with a blank line.`;
             )}
           </FadeInView>
 
-          {/* Notes Feed - shown for ALL users (logged-in get extra features) */}
+          {/* Community Notes card */}
           <FadeInView delay={150}>
-            <View style={styles.sectionHeader}>
-                <Text style={styles.sectionLabel}>PUBLIC NOTES</Text>
-                <View style={styles.sectionLine} />
+            <TouchableOpacity
+              style={styles.communityNotesCard}
+              activeOpacity={0.7}
+              onPress={() => router.push('/all-notes')}
+            >
+              <View style={styles.communityNotesIconWrap}>
+                <Text style={styles.communityNotesIcon}>📚</Text>
               </View>
-              <Text style={styles.noCourseSubtitle}>
-                Browse class-tagged notes now. Connect your class to unlock course, year, period, and unit filters.
-              </Text>
-
-              {/* Search */}
-              <View style={styles.guestSearchRow}>
-                <Text style={{ color: '#4a4a4a', fontSize: 14 }}>🔍</Text>
-                <TextInput
-                  style={styles.guestSearchInput}
-                  placeholder="Search notes..."
-                  placeholderTextColor="#4a4a4a"
-                  value={guestSearchQuery}
-                  onChangeText={setGuestSearchQuery}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                />
+              <View style={styles.communityNotesBody}>
+                <Text style={styles.communityNotesTitle}>Community Notes</Text>
+                <Text style={styles.communityNotesSubtitle}>
+                  Browse class-tagged notes, CATs, past papers, and assignments shared by other students.
+                </Text>
               </View>
-
-              {/* Category tabs */}
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.categoryTabsRow} contentContainerStyle={styles.categoryTabsContent}>
-                {CATEGORY_TABS.map(tab => {
-                  const key = tab === 'All' ? 'all' : tab.toUpperCase().replace(' ', '_');
-                  const active = guestCategoryFilter === key;
-                  return (
-                    <TouchableOpacity key={tab} style={[styles.categoryTab, active && styles.categoryTabActive]} onPress={() => setGuestCategoryFilter(key)}>
-                      <Text style={[styles.categoryTabText, active && styles.categoryTabTextActive]}>{tab}</Text>
-                    </TouchableOpacity>
-                  );
-                })}
-              </ScrollView>
-
-              {/* Horizontal note carousel */}
-              {guestNotesPreview.length > 0 ? (
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.noteCarousel} contentContainerStyle={styles.noteCarouselContent}>
-                  {guestNotesPreview.map((note, idx) => (
-                    <TouchableOpacity
-                      key={`${note.id}_${idx}`}
-                      style={styles.notePreviewCard}
-                      activeOpacity={0.7}
-                      onPress={() => { setSelectedGuestNote(note); setShowGuestNoteDetail(true); }}
-                    >
-                      <View style={[styles.noteAccentBar, { backgroundColor: CATEGORY_COLORS[note.category] || '#10b981' }]} />
-                      <View style={styles.notePreviewBody}>
-                        <Text style={styles.notePreviewUnitCode}>{note.unitCode || note.unitName}</Text>
-                        <Text style={styles.notePreviewTitle} numberOfLines={3}>{note.title}</Text>
-                        <View style={styles.notePreviewFooter}>
-                          <View style={[styles.notePreviewBadge, { backgroundColor: (CATEGORY_COLORS[note.category] || '#10b981') + '18' }]}>
-                            <Text style={[styles.notePreviewBadgeText, { color: CATEGORY_COLORS[note.category] || '#10b981' }]}>{note.category}</Text>
-                          </View>
-                          <TouchableOpacity onPress={async (e) => {
-                            e.stopPropagation();
-                            const next = new Set(guestLikedIds);
-                            if (next.has(note.id)) next.delete(note.id);
-                            else next.add(note.id);
-                            setGuestLikedIds(next);
-                            await AsyncStorage.setItem('@guest_liked_notes', JSON.stringify([...next]));
-                          }}>
-                            <Text style={[styles.notePreviewHeart, guestLikedIds.has(note.id) && styles.notePreviewHeartActive]}>
-                              {guestLikedIds.has(note.id) ? '♥' : '♡'}
-                            </Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-                  ))}
-                </ScrollView>
-              ) : (
-                <View style={styles.noteEmptyCard}>
-                  <Text style={styles.noteEmptyTitle}>No public notes yet</Text>
-                  <Text style={styles.noteEmptyMeta}>
-                    {guestSearchQuery.trim()
-                      ? 'No notes match your search.'
-                      : 'Public notes appear when files are marked community-visible.'}
-                  </Text>
-                </View>
-              )}
-
-              {guestNotesLoading && <Text style={styles.noCourseSubtitle}>Loading more notes...</Text>}
-              {guestNotesHasMore && guestNotesPreview.length > 0 && (
-                <TouchableOpacity style={styles.loadMoreBtn} onPress={() => router.push('/all-notes')}>
-                  <Text style={styles.loadMoreBtnText}>View all notes →</Text>
-                </TouchableOpacity>
-              )}
-            </FadeInView>
+              <Text style={styles.communityNotesArrow}>→</Text>
+            </TouchableOpacity>
+          </FadeInView>
 
           {archiveMode && (
             <FadeInView delay={170}>

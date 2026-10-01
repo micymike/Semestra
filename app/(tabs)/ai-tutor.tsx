@@ -25,7 +25,7 @@ import { exportEssayPdf } from "../../lib/essay-export";
 import { EssayCollaboration } from "@/components/essay-collaboration";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
-import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase } from "@/lib/study-session";
+import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
 import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
@@ -340,6 +340,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // Load tool execution history
         const history = aiTutorTools.getExecutionHistory();
         setToolHistory(history);
+
+        // Restore in-progress guided learning session
+        const sessions = await getSessionHistory(user.id);
+        const inProgress = sessions.find(
+          (s) => !s.completed && s.messages.length > 0,
+        );
+        if (inProgress) {
+          setGuidedSession(inProgress);
+          setCurrentAIMode('guided');
+        }
       } catch (error) {
         console.error("[AITutor] Error loading messages:", error);
       }
@@ -505,7 +515,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Maybe generate and save conversation summary ─────────────────────────
   const maybeUpdateSummary = async (allMessages: Message[], convoId?: string | null) => {
     const cid = convoId || conversationId;
-    if (!cid || allMessages.length === 0 || allMessages.length % 10 !== 0) return;
+    if (!cid || allMessages.length === 0 || allMessages.length % 15 !== 0) return;
     try {
       const turns: { role: string; content: string }[] = allMessages.map(m => ({
         role: m.role === 'user' ? 'user' : 'assistant',
@@ -894,7 +904,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
         }
 
-        const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const context = {
           currentUnit: unitId || "main_dashboard",
@@ -1190,7 +1200,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
         }
 
-        const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const context = {
           currentUnit: unitId || "main_dashboard",
