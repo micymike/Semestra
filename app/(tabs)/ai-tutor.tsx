@@ -30,6 +30,7 @@ import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, ge
 import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
+import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { generateConversationSummary } from "@/lib/services/ai-service";
@@ -76,38 +77,6 @@ function buildGuestTutorResponse(content: string) {
   }
 
   return "I can help with Semestra questions and general study guidance in guest mode. Sign in to use the full AI Tutor with your notes, files, class context, and saved chat history.";
-}
-
-
-// ── Typing Indicator ──────────────────────────────────────────────────────────
-function TypingDots() {
-  const dot1 = useRef(new Animated.Value(0.3)).current;
-  const dot2 = useRef(new Animated.Value(0.3)).current;
-  const dot3 = useRef(new Animated.Value(0.3)).current;
-
-  useEffect(() => {
-    const pulse = (dot: Animated.Value, delay: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(dot, { toValue: 1, duration: 500, delay, useNativeDriver: true }),
-          Animated.timing(dot, { toValue: 0.3, duration: 500, useNativeDriver: true }),
-          Animated.delay(300),
-        ]),
-      );
-    const a1 = pulse(dot1, 0);
-    const a2 = pulse(dot2, 200);
-    const a3 = pulse(dot3, 400);
-    a1.start(); a2.start(); a3.start();
-    return () => { a1.stop(); a2.stop(); a3.stop(); };
-  }, []);
-
-  return (
-    <View style={typingStyles.wrap}>
-      {[dot1, dot2, dot3].map((dot, i) => (
-        <Animated.View key={i} style={[typingStyles.dot, { opacity: dot }]} />
-      ))}
-    </View>
-  );
 }
 
 
@@ -1783,12 +1752,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 key={i}
                 style={[styles.msgRow, msg.role === "user" ? styles.msgRowUser : styles.msgRowAI]}
               >
-                {msg.role === "ai" && (
-                  <View style={styles.msgAvatar}>
-                    <IconSymbol name="sparkles" size={10} color="#10b981" />
-                  </View>
-                )}
-                <View style={[styles.msgCard, msg.role === "user" ? styles.msgCardUser : styles.msgCardAI]}>
+                <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI}>
                   {msg.role === "ai" && <View style={styles.msgAccent} />}
                   <View style={styles.msgContent}>
                     {msg.imageUri && (
@@ -1869,27 +1833,27 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
                       {formatTime(msg.timestamp)}
                     </Text>
+                    {msg.role === "ai" && msg.content?.trim() && !isLoading && (
+                      <View style={styles.msgActions}>
+                        <TouchableOpacity
+                          style={styles.msgActionBtn}
+                          onPress={() => retryAIMessage(i)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <IconSymbol name="arrow.clockwise" size={11} color="#6b7280" />
+                          <Text style={styles.msgActionText}>Retry</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.msgActionBtn}
+                          onPress={() => copyAIMessage(msg.content)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <IconSymbol name="doc.on.doc" size={11} color="#6b7280" />
+                          <Text style={styles.msgActionText}>Copy</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                   </View>
-                  {msg.role === "ai" && msg.content?.trim() && !isLoading && (
-                    <View style={styles.msgActions}>
-                      <TouchableOpacity
-                        style={styles.msgActionBtn}
-                        onPress={() => retryAIMessage(i)}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <IconSymbol name="arrow.clockwise" size={11} color="#6b7280" />
-                        <Text style={styles.msgActionText}>Retry</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.msgActionBtn}
-                        onPress={() => copyAIMessage(msg.content)}
-                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                      >
-                        <IconSymbol name="doc.on.doc" size={11} color="#6b7280" />
-                        <Text style={styles.msgActionText}>Copy</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
                 </View>
               </View>
               );
@@ -1903,7 +1867,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={[styles.msgCard, styles.msgCardAI]}>
                   <View style={styles.msgAccent} />
                   <View style={styles.msgContent}>
-                    <TypingDots />
+                    <ThinkingStatus />
                   </View>
                 </View>
               </View>
@@ -2308,11 +2272,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 }
 
 // ── Typing dots styles ────────────────────────────────────────────────────────
-const typingStyles = StyleSheet.create({
-  wrap: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 4, paddingLeft: 2 },
-  dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: "#10b981" },
-});
-
 
 // ── Main styles ───────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
@@ -2469,6 +2428,11 @@ const styles = StyleSheet.create({
     backgroundColor: "#0b0b0b",
     borderWidth: 1, borderColor: "#161616",
     borderTopLeftRadius: 4, borderBottomLeftRadius: 14,
+  },
+  // AI replies: full-width plain text, no bubble (ChatGPT/Gemini style)
+  msgBubbleAI: {
+    flex: 1, maxWidth: "100%",
+    flexDirection: "row", overflow: "hidden",
   },
   msgAccent: {
     width: 3,

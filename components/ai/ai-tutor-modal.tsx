@@ -1,5 +1,6 @@
 import { queryAI } from "@/lib/services/ai-service";
 import { MarkdownText } from "@/components/markdown-text";
+import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { renderLatex } from "@/lib/latex-renderer";
 import { supabase } from "@/lib/supabase-client";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
@@ -57,51 +58,6 @@ function buildGuestTutorResponse(content: string) {
   }
 
   return "I can help you understand how Semestra works and give study guidance in guest mode. For full AI answers using your notes, files, class context, and chat history, sign in and use the AI Tutor inside the app.";
-}
-
-function TypingDots() {
-  const dot1 = useRef(new Animated.Value(0.3)).current;
-  const dot2 = useRef(new Animated.Value(0.3)).current;
-  const dot3 = useRef(new Animated.Value(0.3)).current;
-
-  useEffect(() => {
-    const pulse = (dot: Animated.Value, delay: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(dot, {
-            toValue: 1,
-            duration: 400,
-            delay,
-            useNativeDriver: true,
-          }),
-          Animated.timing(dot, {
-            toValue: 0.3,
-            duration: 400,
-            useNativeDriver: true,
-          }),
-          Animated.delay(400),
-        ]),
-      );
-    const a1 = pulse(dot1, 0);
-    const a2 = pulse(dot2, 150);
-    const a3 = pulse(dot3, 300);
-    a1.start();
-    a2.start();
-    a3.start();
-    return () => {
-      a1.stop();
-      a2.stop();
-      a3.stop();
-    };
-  }, []);
-
-  return (
-    <View style={typingStyles.wrap}>
-      {[dot1, dot2, dot3].map((dot, i) => (
-        <Animated.View key={i} style={[typingStyles.dot, { opacity: dot }]} />
-      ))}
-    </View>
-  );
 }
 
 export function AITutorModal({
@@ -484,7 +440,7 @@ export function AITutorModal({
                       <Text style={styles.aiAvatarText}>◉</Text>
                     </View>
                     <View style={[styles.bubble, styles.bubbleAI]}>
-                      <TypingDots />
+                      <ThinkingStatus />
                     </View>
                   </View>
                 )}
@@ -587,16 +543,6 @@ export function AITutorModal({
     </Modal>
   );
 }
-
-const typingStyles = StyleSheet.create({
-  wrap: {
-    flexDirection: "row",
-    gap: 4,
-    alignItems: "center",
-    paddingVertical: 4,
-  },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
-});
 
 const styles = StyleSheet.create({
   overlay: {

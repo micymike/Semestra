@@ -2,9 +2,10 @@ import { Flashcard, FlashcardSession, FlashcardStep, ReviewRating } from '@/type
 import { queryAI } from '@/lib/services/ai-service';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
+import { ThinkingStatus } from '@/components/ai/thinking-status';
 
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -25,40 +26,6 @@ interface FlashcardViewerProps {
   session: FlashcardSession;
   onClose: () => void;
   onComplete: () => void;
-}
-
-// ── Typing Indicator ──────────────────────────────────────────────────────────
-function TypingDots() {
-  const dot1 = useRef(new Animated.Value(0.2)).current;
-  const dot2 = useRef(new Animated.Value(0.2)).current;
-  const dot3 = useRef(new Animated.Value(0.2)).current;
-
-  useEffect(() => {
-    const pulse = (dot: Animated.Value, delay: number) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(dot, { toValue: 1, duration: 420, delay, useNativeDriver: true }),
-          Animated.timing(dot, { toValue: 0.2, duration: 420, useNativeDriver: true }),
-          Animated.delay(350),
-        ]),
-      );
-    const a1 = pulse(dot1, 0);
-    const a2 = pulse(dot2, 160);
-    const a3 = pulse(dot3, 320);
-    a1.start(); a2.start(); a3.start();
-    return () => { a1.stop(); a2.stop(); a3.stop(); };
-  }, []);
-
-  return (
-    <View style={typingStyles.wrap}>
-      <Text style={typingStyles.label}>Thinking</Text>
-      <View style={typingStyles.dots}>
-        {[dot1, dot2, dot3].map((dot, i) => (
-          <Animated.View key={i} style={[typingStyles.dot, { opacity: dot }]} />
-        ))}
-      </View>
-    </View>
-  );
 }
 
 export function FlashcardViewer({ session, onClose, onComplete }: FlashcardViewerProps) {
@@ -516,7 +483,7 @@ Focus on making the explanation practical and relatable for someone learning thi
               >
                 {isExplaining ? (
                   <View style={fcStyles.explanationLoading}>
-                    <TypingDots />
+                    <ThinkingStatus fontSize={12} />
                   </View>
                 ) : (
                   <View style={fcStyles.explanationBtnContent}>
@@ -608,14 +575,6 @@ Focus on making the explanation practical and relatable for someone learning thi
 }
 
 // ── Typing dots styles ────────────────────────────────────────────────────────
-const typingStyles = StyleSheet.create({
-  wrap: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },
-  label: { fontSize: 10, color: "#4b5563", fontWeight: "600", letterSpacing: 0.5 },
-  dots: { flexDirection: "row", gap: 4, alignItems: "center" },
-  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
-});
-
-// ── Flashcard styles ──────────────────────────────────────────────────────────
 const fcStyles = StyleSheet.create({
   overlay: {
     flex: 1,
