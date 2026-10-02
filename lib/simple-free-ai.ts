@@ -123,9 +123,11 @@ async function completeViaBackend(payload: {
     model: payload.model,
   });
 
-  console.log(
-    `[DEBUG ai] → POST ${API_BASE}${endpoint} | payload ${(body.length / 1024).toFixed(1)}KB`
-  );
+  if (__DEV__) {
+    console.log(
+      `[DEBUG ai] → POST ${API_BASE}${endpoint} | payload ${(body.length / 1024).toFixed(1)}KB`
+    );
+  }
 
   let response: Response;
   try {
@@ -149,12 +151,14 @@ async function completeViaBackend(payload: {
 
   const rawText = await response.text();
   const latencyMs = Date.now() - startTime;
-  console.log(`[DEBUG ai] ← HTTP ${response.status} | body ${(rawText.length / 1024).toFixed(1)}KB`);
-  console.log(
-    rawText.length > 3000
-      ? `[DEBUG ai] raw body (first 3000 chars): ${rawText.slice(0, 3000)}`
-      : `[DEBUG ai] raw body: ${rawText}`
-  );
+  if (__DEV__) {
+    console.log(`[DEBUG ai] ← HTTP ${response.status} | body ${(rawText.length / 1024).toFixed(1)}KB`);
+    console.log(
+      rawText.length > 3000
+        ? `[DEBUG ai] raw body (first 3000 chars): ${rawText.slice(0, 3000)}`
+        : `[DEBUG ai] raw body: ${rawText}`
+    );
+  }
 
   let result: any = {};
   try {
@@ -165,7 +169,7 @@ async function completeViaBackend(payload: {
 
   if (!response.ok || !result.success) {
     const err: any = new Error("AI request failed");
-    err.rawBody = rawText;
+
     err.isBackendError = true;
 
     // The backend writes its own ai_usage_logs row for every call it handles
@@ -412,9 +416,11 @@ export class SimpleFreeAI {
       },
     });
 
-    console.log(
-      `[Essay Stream] → POST ${endpoint} | pages=${options.pages ?? 5} | body ${(body.length / 1024).toFixed(1)}KB`
-    );
+    if (__DEV__) {
+      console.log(
+        `[Essay Stream] → POST ${endpoint} | pages=${options.pages ?? 5} | body ${(body.length / 1024).toFixed(1)}KB`
+      );
+    }
 
     return new Promise<string>((resolve, reject) => {
       let fullText = "";

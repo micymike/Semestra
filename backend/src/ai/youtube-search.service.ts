@@ -2,6 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { exec } from 'child_process';
 import { promisify } from 'util';
 import { AiGatewayService } from './ai-gateway.service';
+import { RedisService } from '../common/redis/redis.service';
+import { createHash } from 'crypto';
 
 const execAsync = promisify(exec);
 
@@ -24,7 +26,10 @@ export class YouTubeSearchService {
   private readonly logger = new Logger(YouTubeSearchService.name);
   private ytdlpBin: string | null = null;
 
-  constructor(private readonly aiGateway: AiGatewayService) {}
+  constructor(
+    private readonly aiGateway: AiGatewayService,
+    private readonly redis: RedisService,
+  ) {}
 
   async judgeAndSearch(question: string): Promise<YouTubeVideo[]> {
     const trimmed = question.trim();
@@ -100,6 +105,14 @@ Student question: "${trimmed.replace(/"/g, '\\"')}"`;
       return { videos: [], query: '' };
     }
 
+    // Redis cache check (1hr TTL)
+    const cacheKey = `yt-search:${createHash('sha256').update(sanitized + maxResults).digest('hex').slice(0, 16)}`;
+    const cached = await this.redis.get<YouTubeSearchResult>(cacheKey);
+    if (cached) {
+      this.logger.debug(`YouTube search cache HIT for "${sanitized}"`);
+      return cached;
+    }
+
     const ytdlp = await this.resolveYtDlp();
 
     try {
@@ -109,7 +122,7 @@ Student question: "${trimmed.replace(/"/g, '\\"')}"`;
       this.logger.log(`Searching YouTube: "${sanitized}"`);
 
       const { stdout } = await execAsync(command, {
-        timeout: 15000,
+        timeout: 8000,
         maxBuffer: 1024 * 1024 * 5,
       });
 
@@ -129,14 +142,16 @@ Student question: "${trimmed.replace(/"/g, '\\"')}"`;
 
       this.logger.log(`Found ${videos.length} YouTube results for "${sanitized}"`);
 
-      return { videos, query: sanitized };
+      const result = { videos, query: sanitized };
+      await this.redis.set(cacheKey, result, 3600);
+      return result;
     } catch (error: any) {
       this.logger.error(`YouTube search failed: ${error.message}`);
 
       try {
         const fallbackCommand = `${ytdlp} "ytsearch${maxResults}:${sanitized}" --flat-playlist --print "%(title)s|||%(url)s|||%(channel)s|||%(duration)s|||%(id)s" --no-download`;
         const { stdout } = await execAsync(fallbackCommand, {
-          timeout: 15000,
+          timeout: 8000,
           maxBuffer: 1024 * 1024 * 5,
         });
 
@@ -153,7 +168,9 @@ Student question: "${trimmed.replace(/"/g, '\\"')}"`;
           };
         }).filter((v) => v.url);
 
-        return { videos, query: sanitized };
+        const result = { videos, query: sanitized };
+        await this.redis.set(cacheKey, result, 3600);
+        return result;
       } catch (fallbackError: any) {
         this.logger.error(`YouTube fallback search also failed: ${fallbackError.message}`);
         return { videos: [], query: sanitized };

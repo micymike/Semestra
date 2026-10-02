@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { createHash } from 'crypto';
@@ -47,6 +47,15 @@ export class AiGatewayService {
   }) {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
 
+    // Per-user rate limiting: 30 AI requests per 60s window
+    const rlCount = await this.redis.incrementRateLimit(`ai-gen:${input.userId}`);
+    if (rlCount > 30) {
+      throw new HttpException(
+        'You are sending requests too quickly. Please wait a moment and try again.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     // Quiz generation sends entire lecture documents. Trim oversized user text
     // to study-dense content (same approach as flashcards) so requests stay far
     // under Azure's TPM limit instead of 429-ing on every attempt.
@@ -67,7 +76,7 @@ export class AiGatewayService {
     const cacheable = !hasImages && (action === 'ai_chat' || action === 'quiz_generator');
 
     if (cacheable) {
-      const key = REDIS_KEYS.AI_RESPONSE + ':' + messagesHash(messages, action);
+      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, action);
       const cached = await this.redis.get<{ response: any }>(key);
       if (cached) {
         this.logger.debug(`Cache HIT for ${action} (${key})`);
@@ -136,7 +145,7 @@ export class AiGatewayService {
 
     // --- Cache the response ---
     if (cacheable) {
-      const key = REDIS_KEYS.AI_RESPONSE + ':' + messagesHash(messages, action);
+      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, action);
       const ttl = action === 'quiz_generator' ? REDIS_TTL.AI_QUIZ : REDIS_TTL.AI_CHAT;
       await this.redis.set(key, { response: result }, ttl);
       this.logger.debug(`Cached ${action} response (${key}, TTL ${ttl}s)`);

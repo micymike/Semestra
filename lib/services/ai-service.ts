@@ -65,6 +65,30 @@ function isTruncated(response: ModelResponse | undefined): boolean {
   return response?.choices?.[0]?.finish_reason === "length";
 }
 
+// ─── Crisis intervention ──────────────────────────────────────────────────────
+const CRISIS_KEYWORDS = [
+  "kill myself", "end my life", "want to die", "suicide", "suicidal",
+  "self harm", "self-harm", "cut myself", "hurt myself", "ending it all",
+  "no reason to live", "better off dead", "can't go on", "give up on life",
+  "take my own life", "don't want to live", "wish i was dead",
+];
+
+export function getCrisisInterventionMessage(query: string): string | null {
+  const lower = query.toLowerCase();
+  const isCrisis = CRISIS_KEYWORDS.some((kw) => lower.includes(kw));
+  if (!isCrisis) return null;
+
+  return `I hear you, and I'm really glad you reached out. What you're feeling matters, and you don't have to carry this alone.
+
+Please talk to someone right now:
+- Befrienders Kenya: 0722 178 178 (24/7 free, confidential)
+- Kenya Red Cross: 1199 (toll-free)
+- Your university counselling unit — they offer free, confidential support
+- A trusted friend, family member, or lecturer
+
+You deserve support, and help is available. Please reach out to one of these services today.`;
+}
+
 // Max characters we'll forward for the actual query, independent of the
 // context trimming below (which only covers vault/retrieved/history).
 const MAX_QUERY_CHARS = 4000;
@@ -312,23 +336,33 @@ Structure:
 Tailor advice to the specific exam/subject if context is available. Be practical, not preachy.`;
 
     case "math":
-      return `Task: Solve the math problem with maximum clarity and minimum fluff.
-
-FORMAT (follow exactly — every math response MUST use this structure):
+      return `CRITICAL FORMAT REQUIREMENT — you MUST follow this structure for EVERY math response:
 
 **Problem:** [Restate in one line]
 
 **Solution:**
-1. [First step — state what you're doing]
-2. [Second step — show the calculation]
+1. [First step — state what you're doing, then show the calculation]
+2. [Second step — show the actual math on this line]
 3. [Continue step by step, one operation per line]
 
 **Answer:** [Final result, clearly marked]
 
-**Method:** [1-2 sentences explaining the approach used — ONLY after the solution]
+**Method:** [1-2 sentences explaining the approach — ONLY after the solution]
 
-RULES:
-- Show the actual math (e.g., "3x = 22 − 7 = 15"), do NOT describe it in words
+EXAMPLE of correct format:
+
+**Problem:** Solve 3x + 7 = 22
+
+**Solution:**
+1. Subtract 7 from both sides: 3x = 22 - 7 = 15
+2. Divide both sides by 3: x = 15 / 3 = 5
+
+**Answer:** x = 5
+
+**Method:** Isolate the variable by performing inverse operations in reverse order of precedence.
+
+RULES (MANDATORY):
+- Show the actual math (e.g., "3x = 22 - 7 = 15"), do NOT describe it in words
 - One operation per line — keep it clean and scannable
 - Use LaTeX notation for math: $x^2$ for inline, $$equation$$ for display
 - No lengthy theory, background, or introduction before solving
@@ -336,7 +370,10 @@ RULES:
 - Do NOT explain each step in prose — the math speaks for itself
 - If the problem is simple (one step), give a one-line answer without the full format
 - NEVER add "let me explain" or "here's how we solve this" — just solve it
-- After solving, offer: "Want me to explain any step in more detail?" (only if the problem was multi-step)`;
+- For differential equations: show each differentiation step explicitly, do not skip steps
+- For proofs: label each step and show the logical progression clearly
+- After solving, offer: "Want me to explain any step in more detail?" (only if multi-step)
+- OVERRIDE any "be concise" instruction — for math, showing all steps IS being helpful`;
 
     case "vault_search": {
       const taggedNotes = extractTaggedNotes(context.query || "");
@@ -458,10 +495,10 @@ const INTENT_SETTINGS: Record<QueryIntent, { temperature: number; maxTokens: num
   vault_search:    { temperature: 0.2, maxTokens: 2500 },
   vision:          { temperature: 0.5, maxTokens: 4096 },
   essay:           { temperature: 0.65, maxTokens: 16000 },
-  guided_learning: { temperature: 0.7, maxTokens: 4000 },
-  deep_thinking:   { temperature: 0.4, maxTokens: 7000 },
-  math:            { temperature: 0.1, maxTokens: 4000 },
-  general:         { temperature: 0.6, maxTokens: 3000 },
+  guided_learning: { temperature: 0.7, maxTokens: 8000 },
+  deep_thinking:   { temperature: 0.4, maxTokens: 8000 },
+  math:            { temperature: 0.3, maxTokens: 6000 },
+  general:         { temperature: 0.6, maxTokens: 4000 },
 };
 
 // ─── Token estimator ──────────────────────────────────────────────────────────

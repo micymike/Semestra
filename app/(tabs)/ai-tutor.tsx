@@ -20,7 +20,7 @@ import { useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent } from "../../lib/services/ai-service";
+import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf } from "../../lib/essay-export";
 import { EssayCollaboration } from "@/components/essay-collaboration";
@@ -1194,6 +1194,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           catch (e) { console.error("[AITutor] Image compression failed:", e); }
         }
 
+        // Crisis intervention check — display support resources before AI response
+        const crisisMsg = getCrisisInterventionMessage(userText);
+        if (crisisMsg) {
+          setMessages(prev => [...prev, { role: "ai", content: crisisMsg, timestamp: new Date() }]);
+        }
+
         // Add placeholder AI message for streaming
         setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
@@ -1754,6 +1760,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               >
                 <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI}>
                   {msg.role === "ai" && <View style={styles.msgAccent} />}
+                  {msg.role === "ai" && msg.content?.trim() && (
+                    <Text style={{ fontSize: 10, color: '#10b981', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
+                  )}
                   <View style={styles.msgContent}>
                     {msg.imageUri && (
                       <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />

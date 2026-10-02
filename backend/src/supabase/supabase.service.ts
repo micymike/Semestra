@@ -1,7 +1,8 @@
 import { Injectable, Logger, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient, AuthResponse } from '@supabase/supabase-js';
-import { randomUUID } from 'crypto';
+import { randomUUID, createHash } from 'crypto';
+import { RedisService } from '../common/redis/redis.service';
 
 export interface FileRecord {
   id: string;
@@ -65,7 +66,10 @@ export class SupabaseService {
   private readonly logger = new Logger(SupabaseService.name);
   private supabase: SupabaseClient;
 
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    private readonly redis: RedisService,
+  ) {
     const supabaseUrl = this.configService.get<string>('SUPABASE_URL');
     const supabaseKey = this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY');
     
@@ -86,11 +90,23 @@ export class SupabaseService {
 
     try {
       const token = authHeader.replace('Bearer ', '');
+
+      // Cache user lookup in Redis (5-min TTL) to avoid ~400ms Supabase round-trip per request
+      const tokenHash = createHash('sha256').update(token).digest('hex').slice(0, 32);
+      const cacheKey = `auth:user:${tokenHash}`;
+      const cachedUser = await this.redis.get<any>(cacheKey);
+      if (cachedUser) {
+        return cachedUser;
+      }
+
       const { data: { user }, error } = await this.supabase.auth.getUser(token);
 
       if (error || !user) {
         throw new UnauthorizedException('Invalid authentication token');
       }
+
+      // Cache for 5 minutes
+      await this.redis.set(cacheKey, user, 300);
 
       return user;
     } catch (error) {
