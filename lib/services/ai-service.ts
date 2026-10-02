@@ -297,13 +297,34 @@ Never dismiss their feelings. Never say "just relax" or "don't worry". Be real.`
 
     case "quiz":
       return `Task: Generate practice questions based on the provided context.
-Requirements:
-- Mix question types: 2-3 multiple choice + 1-2 short answer + 1 application/scenario
-- Multiple choice: 4 options, one clearly correct, plausible distractors
-- Label difficulty: (Easy) / (Medium) / (Hard)
-- After all questions, provide a numbered answer key with brief explanations
+
+CRITICAL FORMAT REQUIREMENT — use EXACTLY this format for multiple choice questions:
+
+Q1: [Question text here]
+A) [option]
+B) [option]
+C) [option]
+D) [option]
+
+Q2: [Question text here]
+A) [option]
+B) [option]
+C) [option]
+D) [option]
+
+Rules:
+- Generate 3-5 multiple choice questions in the Q1/A/B/C/D format above
+- 4 options per question, one clearly correct, plausible distractors
+- Do NOT use markdown tables, do NOT use numbered lists for options
+- Do NOT use emojis or special formatting in the question text
+- After all questions, provide an answer key:
+  Answer Key:
+  Q1: B
+  Q2: D
+  (with brief explanations)
 - Base questions on the vault context or unit material when available
-- Make scenarios realistic and relatable to university students`;
+- Label difficulty in parentheses after the question: (Easy) / (Medium) / (Hard)
+- Make questions realistic and relatable to university students`;
 
     case "study_plan":
       return `Task: Create a realistic, personalized study plan.
@@ -373,7 +394,8 @@ RULES (MANDATORY):
 - For differential equations: show each differentiation step explicitly, do not skip steps
 - For proofs: label each step and show the logical progression clearly
 - After solving, offer: "Want me to explain any step in more detail?" (only if multi-step)
-- OVERRIDE any "be concise" instruction — for math, showing all steps IS being helpful`;
+- OVERRIDE any "be concise" instruction — for math, showing all steps IS being helpful
+- NEVER use substitution shortcuts like "Let u = ..." or "Let v = ...". Differentiate DIRECTLY using product rule, chain rule, etc. Show every derivative explicitly. Do NOT introduce auxiliary variables to simplify the work — the student needs to see the full direct differentiation.`;
 
     case "vault_search": {
       const taggedNotes = extractTaggedNotes(context.query || "");
