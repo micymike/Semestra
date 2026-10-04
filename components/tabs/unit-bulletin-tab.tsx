@@ -219,11 +219,11 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
       const filePath = `announcements/${unitId}/${fileName}`;
       
       // Get upload URL from cloud function
-      const tokenResponse = await fetch('https://xhwpzcqgjfhimxhozzxj.supabase.co/functions/v1/create-upload-url', {
+      const tokenResponse = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/create-upload-url`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhod3B6Y3FnamZoaW14aG96enhqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzExNDQwNzAsImV4cCI6MjA4NjcyMDA3MH0.U6S4n5XDPjh8n3dkWCBTTV6IwH_ttyZlEyQLLJ5sMSg`,
+          'Authorization': `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY}`,
         },
         body: JSON.stringify({
           fileName: fileName,

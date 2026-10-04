@@ -1,0 +1,1 @@
+SELECT rolname FROM pg_roles WHERE rolname LIKE '%realtime%' ORDER BY rolname;

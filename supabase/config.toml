@@ -9,3 +9,26 @@ entrypoint = "./functions/create-upload-url/index.ts"
 # Specifies static files to be bundled with the function. Supports glob patterns.
 # For example, if you want to serve static HTML pages in your function:
 # static_files = [ "./functions/create-upload-url/*.html" ]
+
+[auth]
+additional_redirect_urls = ["semestra://auth", "semestra://auth/callback", "https://app.semestra.co.ke/auth/callback", "https://app.semestra.co.ke/auth/reset-password", "http://localhost:8081/auth/reset-password"]
+site_url = "semestra://auth/callback"
+
+[auth.email]
+max_frequency = "1m0s"
+otp_length = 8
+
+[auth.external.google]
+client_id = "544873523154-huijc4rn2t89qmikudmn758ophivpgbu.apps.googleusercontent.com"
+enabled = true
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
+
+[db.pooler]
+default_pool_size = 15
+max_client_conn = 200
+
+[storage.vector]
+enabled = false

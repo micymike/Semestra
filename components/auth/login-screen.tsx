@@ -136,7 +136,7 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
     console.log('[LoginScreen] Email:', email);
     console.log('[LoginScreen] Full name:', fullName);
     console.log('[LoginScreen] Password length:', password?.length);
-    
+    //to be removed
     if (!email.trim() || !password) {
       console.log('[LoginScreen] Error: Missing email or password');
       Alert.alert('Required', 'Please enter both email and password.');
