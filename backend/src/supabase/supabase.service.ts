@@ -532,13 +532,22 @@ export class SupabaseService {
 
     const fileIds = allFiles.map(f => f.id);
 
-    // Get file_ids that already have embeddings in document_embeddings
-    const { data: existing } = await this.supabase
-      .from('document_embeddings')
-      .select('file_id')
-      .in('file_id', fileIds);
+    // Which of these files already have embeddings?
+    // This used to be `.in('file_id', fileIds)` on document_embeddings, which
+    // failed three ways at scale: (1) the URL grew with the file count and
+    // nginx choked on the echoed response headers (HTTP 502), (2) PostgREST's
+    // 1000-row cap silently truncated the skip set, and (3) query errors were
+    // swallowed, so the cron re-processed the same 10 oldest files forever
+    // and never reached files that genuinely needed embeddings. The RPC posts
+    // the id list in the request body (fixed-size URL) and errors now throw.
+    const { data: existing, error } = await this.supabase.rpc('get_embedded_file_ids', {
+      p_file_ids: fileIds,
+    });
+    if (error) {
+      throw new Error(`getFilesNeedingEmbedding: failed to fetch embedded file ids: ${error.message}`);
+    }
 
-    const skipIds = new Set(existing?.map(e => e.file_id) ?? []);
+    const skipIds = new Set<string>(existing ?? []);
     const needing = allFiles.filter(f => !skipIds.has(f.id));
 
     console.log(
