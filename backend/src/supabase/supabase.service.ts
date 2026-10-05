@@ -532,7 +532,8 @@ export class SupabaseService {
 
     const fileIds = allFiles.map(f => f.id);
 
-    // Which of these files already have embeddings?
+    // Which of these files are FULLY embedded (rows >= latest job total)?
+    // Partially-embedded files come back as "needing" so the cron finishes them.
     // This used to be `.in('file_id', fileIds)` on document_embeddings, which
     // failed three ways at scale: (1) the URL grew with the file count and
     // nginx choked on the echoed response headers (HTTP 502), (2) PostgREST's

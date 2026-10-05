@@ -203,6 +203,12 @@ export class FileExtractionService {
         await this.supabaseService.updateEmbeddingJob(jobId, {
           processed_chunks: processedChunks,
         });
+
+        // Pace batches: the S0 embedding tier rate-limits call bursts. The old
+        // full-speed loop earned 429s that killed files mid-embed.
+        if (i + BATCH_SIZE < chunks.length) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
       }
       
       console.log(`[ReindexEmbeddings] all chunks done — marking job completed`);
@@ -264,14 +270,18 @@ export class FileExtractionService {
       throw new BadRequestException(`File ${fileId} has no extracted text`);
     }
 
-    // Check if file already has embeddings — skip if so
-    const { data: existing } = await this.supabaseService.getClient()
-      .from('document_embeddings')
-      .select('id')
-      .eq('file_id', fileId)
-      .limit(1);
-    if (existing && existing.length > 0) {
-      console.log(`[ReindexEmbeddings] SKIP file=${fileId} — already has ${existing.length}+ embeddings`);
+    // Skip only if the file is FULLY embedded (row count reaches the latest
+    // job's total_chunks). The old check passed any file with >=1 row, so files
+    // that died mid-embed on an Azure 429 were hidden here forever while
+    // retrieval silently only searched their embedded prefix.
+    const { data: fullyEmbedded, error: embedCheckError } = await this.supabaseService
+      .getClient()
+      .rpc('get_embedded_file_ids', { p_file_ids: [fileId] });
+    if (embedCheckError) {
+      throw new Error(`Embedding completeness check failed for ${fileId}: ${embedCheckError.message}`);
+    }
+    if (Array.isArray(fullyEmbedded) && fullyEmbedded.length > 0) {
+      console.log(`[ReindexEmbeddings] SKIP file=${fileId} — fully embedded`);
       return { success: true, fileId, title: file.title, totalChunks: 0, skipped: true };
     }
 

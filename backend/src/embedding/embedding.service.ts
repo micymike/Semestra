@@ -45,16 +45,36 @@ export class EmbeddingService {
       );
     }
 
-    try {
-      // Must be awaited. Returning the promise instead would let a rejection
-      // escape this catch, and Nest would report a bare "Internal server error"
-      // with the actual Azure failure discarded.
-      return await this.generateAzureEmbedding(text);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      this.logger.error(`Embedding generation failed: ${message}`);
-      throw new BadRequestException(`Failed to generate embedding: ${message}`);
+    // Azure S0 rate-limits bursts (429 RateLimitReached) and tells us how long
+    // to wait ("Please retry after 30 seconds"). Honoring that here keeps bulk
+    // embedding jobs from dying mid-file — a single 429 used to reject the whole
+    // Promise.all batch and strand the file as permanently partial.
+    const MAX_ATTEMPTS = 3;
+    let lastMessage = '';
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+      try {
+        // Must be awaited. Returning the promise instead would let a rejection
+        // escape this catch, and Nest would report a bare "Internal server error"
+        // with the actual Azure failure discarded.
+        return await this.generateAzureEmbedding(text);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        lastMessage = message;
+        const isRateLimit = /\b429\b|RateLimit/i.test(message);
+        if (!isRateLimit || attempt === MAX_ATTEMPTS) break;
+
+        const retryAfter = message.match(/retry after (\d+) seconds/i);
+        const waitMs = retryAfter
+          ? parseInt(retryAfter[1], 10) * 1000 + 1000 + Math.floor(Math.random() * 2000)
+          : attempt * 15_000 + Math.floor(Math.random() * 5_000);
+        this.logger.warn(
+          `Embeddings rate-limited (429) — retry ${attempt}/${MAX_ATTEMPTS - 1} in ${Math.round(waitMs / 1000)}s`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, waitMs));
+      }
     }
+    this.logger.error(`Embedding generation failed: ${lastMessage}`);
+    throw new BadRequestException(`Failed to generate embedding: ${lastMessage}`);
   }
 
   private async generateAzureEmbedding(text: string): Promise<number[]> {
