@@ -1,6 +1,7 @@
 import { storage } from './storage';
 import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
+import { apiErrorMessage } from './api-error';
 
 
 export type ExamQuestionType = 'short-answer' | 'long-answer';
@@ -117,9 +118,12 @@ export const ExamSimulatorService = {
     console.log('[ExamSimulator] generateExam: response status =', response.status, response.ok);
 
     if (!response.ok) {
+      // Full body stays in the console for debugging — the thrown message only
+      // carries either our API's sanitized `message` or a friendly status
+      // sentence, so nginx HTML / stack traces never reach an Alert dialog.
       const errText = await response.text().catch(() => '');
       console.error('[ExamSimulator] generateExam: FAILED:', response.status, errText);
-      throw new Error(`Exam generation failed (${response.status}): ${errText || 'No error details from server'}`);
+      throw new Error(apiErrorMessage(errText, response.status, 'Exam generation failed'));
     }
     const data = await response.json();
     console.log('[ExamSimulator] generateExam: got', data.questions?.length ?? 0, 'questions');

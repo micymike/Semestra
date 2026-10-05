@@ -39,9 +39,10 @@ export class EmbeddingService {
 
   async generateEmbedding(text: string, _provider: string = 'azure'): Promise<number[]> {
     if (!this.isConfigured()) {
+      // Config detail belongs in the boot log (see constructor), not in a
+      // response a student may see.
       throw new BadRequestException(
-        'Azure embeddings are not configured on the server ' +
-          '(AZURE_EMBEDDING_API_KEY / AZURE_EMBEDDING_ENDPOINT are missing or still placeholders)',
+        'Document AI is not configured on the server yet. Please contact support.',
       );
     }
 
@@ -73,8 +74,12 @@ export class EmbeddingService {
         await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
     }
+    // Full Azure detail stays in this log line only — the response gets a
+    // friendly message (raw Azure bodies include endpoint/key hints).
     this.logger.error(`Embedding generation failed: ${lastMessage}`);
-    throw new BadRequestException(`Failed to generate embedding: ${lastMessage}`);
+    throw new BadRequestException(
+      'The AI service could not process this request right now. Please try again in a moment.',
+    );
   }
 
   private async generateAzureEmbedding(text: string): Promise<number[]> {

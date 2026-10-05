@@ -2,6 +2,7 @@ import { Controller, Post, Get, Delete, Body, Param, HttpException, HttpStatus, 
 import { ApiTags, ApiOperation, ApiConsumes } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { FlashcardService } from './flashcard.service';
+import { safePublicMessage } from '../common/safe-error';
 
 @ApiTags('flashcards')
 @Controller('flashcards')
@@ -27,7 +28,7 @@ export class FlashcardController {
       return { success: true, flashcards: result };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: error.message },
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -54,7 +55,7 @@ export class FlashcardController {
       return { success: true, flashcards: result };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: error.message },
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -84,7 +85,7 @@ export class FlashcardController {
       return { success: true, data: result };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: error.message },
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -99,7 +100,7 @@ export class FlashcardController {
       return { success: true, data: flashcards };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: error.message },
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -117,7 +118,7 @@ export class FlashcardController {
       return { success: true };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: error.message },
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -145,7 +146,7 @@ export class FlashcardController {
       return { success: true, data: result };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: error.message },
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -160,7 +161,7 @@ export class FlashcardController {
       return { success: true, data: scores };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: error.message },
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
         HttpStatus.BAD_REQUEST,
       );
     }

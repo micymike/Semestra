@@ -6,6 +6,7 @@ import { TextExtractionService } from './text-extraction.service';
 import { AiGatewayService } from '../ai/ai-gateway.service';
 import { IsString, IsNotEmpty, IsUrl, IsOptional } from 'class-validator';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
+import { safePublicMessage } from '../common/safe-error';
 
 class ProcessFileDto {
   @IsString()
@@ -71,7 +72,7 @@ export class FileExtractionController {
         {
           success: false,
           message: 'Failed to process file',
-          error: error.message,
+          error: safePublicMessage(error, 'Something went wrong while processing this file. Please try again.', 'file-extraction'),
         },
         HttpStatus.BAD_REQUEST,
       );
@@ -95,7 +96,7 @@ export class FileExtractionController {
         {
           success: false,
           message: 'Failed to reprocess file',
-          error: error.message,
+          error: safePublicMessage(error, 'Something went wrong while processing this file. Please try again.', 'file-extraction'),
         },
         HttpStatus.BAD_REQUEST,
       );
@@ -116,7 +117,7 @@ export class FileExtractionController {
       };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: 'Failed to reindex embeddings', error: error.message },
+        { success: false, message: 'Failed to reindex embeddings', error: safePublicMessage(error, 'Reindexing failed. Please try again.', 'file-extraction') },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -136,7 +137,7 @@ export class FileExtractionController {
       };
     } catch (error) {
       throw new HttpException(
-        { success: false, message: 'Failed to reindex file', error: error.message },
+        { success: false, message: 'Failed to reindex file', error: safePublicMessage(error, 'Reindexing failed. Please try again.', 'file-extraction') },
         HttpStatus.BAD_REQUEST,
       );
     }
@@ -229,7 +230,7 @@ export class FileExtractionController {
         {
           success: false,
           message: 'Failed to extract text',
-          error: error.message,
+          error: safePublicMessage(error, 'Something went wrong while processing this file. Please try again.', 'file-extraction'),
         },
         HttpStatus.BAD_REQUEST,
       );
@@ -305,7 +306,10 @@ export class FileExtractionController {
             preview,
           });
         } catch (err) {
-          extractionErrors.push({ fileName, error: err.message });
+          extractionErrors.push({
+            fileName,
+            error: safePublicMessage(err, 'Could not extract text from this file.', 'smart-route'),
+          });
         }
       }
 
@@ -396,7 +400,7 @@ Rules:
         {
           success: false,
           message: 'Failed to route notes',
-          error: error.message,
+          error: safePublicMessage(error, 'Something went wrong while processing this file. Please try again.', 'file-extraction'),
         },
         HttpStatus.BAD_REQUEST,
       );

@@ -3,9 +3,15 @@ import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { AllExceptionsFilter } from './common/all-exceptions.filter';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // Single boundary every response passes through: preserves response shapes,
+  // sanitizes all text fields, logs full errors under a correlation id.
+  // Students never see stacks, SQL, or upstream (Azure/nginx) bodies.
+  app.useGlobalFilters(new AllExceptionsFilter());
 
   // Timetable/vision requests carry images as base64 JSON — allow up to 15MB
   // so real camera photos don't hit the default 100KB body limit.

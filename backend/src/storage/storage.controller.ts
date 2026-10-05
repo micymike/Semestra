@@ -18,6 +18,7 @@ import { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { R2Service, R2UploadOptions, R2UploadResult } from './r2.service';
 import { SupabaseService, FileRecord } from '../supabase/supabase.service';
+import { safePublicMessage } from '../common/safe-error';
 
 export interface UploadFileDto {
   unitId: string;
@@ -520,11 +521,14 @@ export class StorageController {
         bucket: bucketInfo,
       };
     } catch (error) {
+      // Full R2/fetch detail stays in the log above — health responses are
+      // consumed by UIs directly (200-status, so the exception filter never
+      // sees them).
       this.logger.error('Storage health check failed', error);
       return {
         success: false,
         accessible: false,
-        error: error.message,
+        error: safePublicMessage(error, 'Storage is unavailable right now. Please try again later.', 'storage-health'),
       };
     }
   }
