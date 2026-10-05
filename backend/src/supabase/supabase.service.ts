@@ -454,6 +454,30 @@ export class SupabaseService {
     return { success: true };
   }
 
+  /**
+   * Chunk indexes already embedded for a file — the resume checkpoint for
+   * processEmbeddings. Paginates: PostgREST caps responses at 1000 rows, and
+   * a many-pages unit easily exceeds that (truncating here is exactly how
+   * partial files got stranded before).
+   */
+  async getEmbeddedChunkIndexes(fileId: string): Promise<number[]> {
+    const indexes: number[] = [];
+    const PAGE = 1000;
+    for (let offset = 0; ; offset += PAGE) {
+      const { data, error } = await this.supabase
+        .from('document_embeddings')
+        .select('chunk_index')
+        .eq('file_id', fileId)
+        .order('chunk_index', { ascending: true })
+        .range(offset, offset + PAGE - 1);
+      if (error) throw new Error(`Failed to fetch embedded chunk indexes: ${error.message}`);
+      const rows = (data ?? []) as { chunk_index: number }[];
+      indexes.push(...rows.map((row) => row.chunk_index));
+      if (rows.length < PAGE) break;
+    }
+    return indexes;
+  }
+
   async updateFileProcessingStatus(fileId: string, status: string, extractedText?: string) {
     const updateData: any = { processing_status: status };
     if (extractedText) {

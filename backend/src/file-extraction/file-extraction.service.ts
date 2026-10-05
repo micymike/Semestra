@@ -100,10 +100,21 @@ export class FileExtractionService {
         processed_chunks: 0,
       });
 
-      // Process embeddings
-      await this.processEmbeddings(fileId, unitId, chunks, jobId);
-      
-      // Clean up temporary file
+      // Embed in the BACKGROUND. Callers only need extraction+chunking
+      // synchronously (VaultAI rebuilds pull `extractedText` from this
+      // response); embedding a many-pages unit can take minutes, and
+      // awaiting it inline used to 504 the request at nginx's timeout
+      // while leaving the file half-processed. The every-30-min cron is the
+      // safety net, and resume logic in processEmbeddings continues partial
+      // work instead of restarting from chunk 0.
+      void this.processEmbeddings(fileId, unitId, chunks, jobId).catch(async (err) => {
+        console.error(`[FileExtraction] background embedding failed file=${fileId}:`, err.message);
+        await this.supabaseService
+          .updateFileProcessingStatus(fileId, 'failed')
+          .catch(() => {});
+      });
+
+      // Clean up temporary file (chunks are already in memory)
       fs.unlinkSync(filePath);
       
       return {
@@ -111,6 +122,7 @@ export class FileExtractionService {
         fileId,
         extractedText: cleanedText,
         totalChunks: chunks.length,
+        embedding: 'processing',
       };
       
     } catch (error) {
@@ -163,19 +175,40 @@ export class FileExtractionService {
     return filePath;
   }
 
+  // One in-flight embedding run per file: an upload's background run and a
+  // cron cycle must never embed the same file simultaneously (duplicate Azure
+  // spend + racing upserts).
+  private readonly embeddingActive = new Set<string>();
+
   private async processEmbeddings(fileId: string, unitId: string, chunks: string[], jobId: string) {
-    const BATCH_SIZE = 5;
-    console.log(`[ReindexEmbeddings] processEmbeddings file=${fileId} total_chunks=${chunks.length} batch_size=${BATCH_SIZE}`);
+    if (this.embeddingActive.has(fileId)) {
+      console.log(`[ReindexEmbeddings] file=${fileId} already embedding — skipping duplicate run`);
+      return;
+    }
+    this.embeddingActive.add(fileId);
     try {
-      let processedChunks = 0;
-      
+      const BATCH_SIZE = 5;
+      // Resume: chunking of the stored text is deterministic, so any index
+      // already in the table is final work. Skipping it lets a many-pages
+      // unit finish across several runs (timeout → cron → again) instead of
+      // restarting from chunk 0 forever — the bug that stranded partial files.
+      const done = new Set(await this.supabaseService.getEmbeddedChunkIndexes(fileId));
+      let processedChunks = done.size;
+      console.log(
+        `[ReindexEmbeddings] processEmbeddings file=${fileId} total_chunks=${chunks.length} already_done=${done.size} batch_size=${BATCH_SIZE}`,
+      );
+
       for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
-        const batch = chunks.slice(i, i + BATCH_SIZE);
         const startIndex = i;
-        console.log(`[ReindexEmbeddings] batch chunks ${startIndex}-${startIndex + batch.length - 1} (${batch.length} chunks)`);
-        
-        const embeddingPromises = batch.map(async (chunk, batchIndex) => {
-          const chunkIdx = startIndex + batchIndex;
+        const batch = chunks
+          .slice(i, i + BATCH_SIZE)
+          .map((chunk, offset) => ({ chunk, chunkIdx: startIndex + offset }))
+          .filter(({ chunkIdx }) => !done.has(chunkIdx));
+        if (batch.length === 0) continue;
+
+        console.log(`[ReindexEmbeddings] batch chunks ${batch[0].chunkIdx}-${batch[batch.length - 1].chunkIdx} (${batch.length} chunks)`);
+
+        const embeddingPromises = batch.map(async ({ chunk, chunkIdx }) => {
           console.log(`[ReindexEmbeddings]   embedding chunk ${chunkIdx} length=${chunk.length}`);
           const embedding = await this.embeddingService.generateEmbedding(chunk);
           console.log(`[ReindexEmbeddings]   embedding done chunk ${chunkIdx} dims=${embedding.length}`);
@@ -205,8 +238,12 @@ export class FileExtractionService {
         });
 
         // Pace batches: the S0 embedding tier rate-limits call bursts. The old
-        // full-speed loop earned 429s that killed files mid-embed.
-        if (i + BATCH_SIZE < chunks.length) {
+        // full-speed loop earned 429s that killed files mid-embed. Only sleep
+        // when more real work remains (trailing all-done batches need none).
+        const hasMoreTodo = chunks
+          .slice(i + BATCH_SIZE)
+          .some((_, offset) => !done.has(i + BATCH_SIZE + offset));
+        if (hasMoreTodo) {
           await new Promise((resolve) => setTimeout(resolve, 500));
         }
       }
@@ -226,6 +263,8 @@ export class FileExtractionService {
         error_message: error.message,
       });
       throw error;
+    } finally {
+      this.embeddingActive.delete(fileId);
     }
   }
 

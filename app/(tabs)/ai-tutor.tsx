@@ -596,8 +596,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const extractDocumentText = async (file: any) => {
     setIsExtracting(true);
     try {
-      if (file.size > 5 * 1024 * 1024) {
-        Alert.alert("File Too Large", "Please use a file under 5MB for best performance.");
+      // Server (multer + text extractor) allows 50MB — big unit PDFs are the
+      // whole point of raising this from 5MB.
+      if (file.size > 50 * 1024 * 1024) {
+        Alert.alert("File Too Large", "Please use a file under 50MB.");
         return;
       }
 
@@ -658,14 +660,25 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         throw new Error("No text could be extracted from this document.");
       }
 
-      setExtractedPDFText(extractedText.trim());
-      setExtractionProgress(`Done! (${result.data?.wordCount || 0} words, ${extractedText.length} chars)`);
-      console.log("[AITutor] Document extracted:", result.data?.wordCount, "words");
+      // Cap what enters chat context: a 50MB unit PDF can extract to hundreds
+      // of thousands of chars — far past what should ride along on every LLM
+      // message (context window + per-message cost). The full text still lives
+      // on the server for RAG/embeddings; only the chat carry-along is capped.
+      const MAX_TUTOR_DOC_CHARS = 40000;
+      const trimmed = extractedText.trim();
+      const isCapped = trimmed.length > MAX_TUTOR_DOC_CHARS;
+      setExtractedPDFText(isCapped ? trimmed.slice(0, MAX_TUTOR_DOC_CHARS) : trimmed);
+      setExtractionProgress(
+        isCapped
+          ? `Done! (${result.data?.wordCount || 0} words) — using the first 40k characters as chat context.`
+          : `Done! (${result.data?.wordCount || 0} words, ${trimmed.length} chars)`,
+      );
+      console.log("[AITutor] Document extracted:", result.data?.wordCount, "words, capped:", isCapped);
 
       setTimeout(() => setExtractionProgress(""), 2000);
     } catch (error: any) {
       console.error("[AITutor] Document extraction failed:", error);
-      Alert.alert("Couldn't Read That Document", "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 5 MB, then try again.");
+      Alert.alert("Couldn't Read That Document", "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 50 MB, then try again.");
       setPendingFile(null);
       setShowPDFOptions(false);
       setExtractionProgress("");

@@ -37,7 +37,7 @@ export class FlashcardController {
   @Post('generate-from-file')
   @ApiOperation({ summary: 'Upload a PDF/DOCX and generate flashcards directly via AI (no JS extraction)' })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } }))
   async generateFromFile(
     @UploadedFile() file: Express.Multer.File,
     @Body('numQuestions') numQuestions: number,
