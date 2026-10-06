@@ -377,6 +377,46 @@ const styles = StyleSheet.create({
     color: "#4b5563",
     fontSize: 13,
   },
+  editInput: {
+    backgroundColor: "#111111",
+    borderWidth: 1,
+    borderColor: "#1f2937",
+    borderRadius: 10,
+    color: "#e5e7eb",
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    minHeight: 80,
+    textAlignVertical: "top",
+    marginTop: 12,
+  },
+  editRow: { flexDirection: "row", gap: 10, marginTop: 14 },
+  editCancelBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: "#1f2937",
+    alignItems: "center",
+  },
+  editCancelText: { color: "#9ca3af", fontSize: 13, fontWeight: "600" },
+  editSaveBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: 10,
+    backgroundColor: "#10b981",
+    alignItems: "center",
+  },
+  editSaveText: { color: "#04120c", fontSize: 13, fontWeight: "700" },
+  clearFilterBtn: {
+    marginTop: 4,
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "#10b981",
+  },
+  clearFilterText: { color: "#10b981", fontSize: 12, fontWeight: "600" },
   emptyState: {
     paddingVertical: 60,
     alignItems: "center",
@@ -691,6 +731,9 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: "#10b981",
   },
+  submitBtnDisabled: {
+    opacity: 0.45,
+  },
   submitBtnText: {
     color: "#ffffff",
     fontSize: 14,
@@ -957,6 +1000,11 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const [aiChatPdfUrl, setAiChatPdfUrl] = useState<string>("");
   const [aiChatPdfTitle, setAiChatPdfTitle] = useState<string>("");
 
+  // Edit description — cross-platform modal (Alert.prompt is iOS-only, so the
+  // old flow was a silent no-op on Android).
+  const [editTarget, setEditTarget] = useState<ResourceItem | null>(null);
+  const [editDesc, setEditDesc] = useState("");
+
   // Smart Upload state
   const [showSmartUploadModal, setShowSmartUploadModal] = useState(false);
   const [isSmartRouting, setIsSmartRouting] = useState(false);
@@ -1158,7 +1206,6 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     () => ({
       total: resources.length,
       starred: resources.filter((r) => r.starred).length,
-      cached: resources.filter((r) => r.cached).length,
     }),
     [resources],
   );
@@ -1659,7 +1706,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         setNewTitle("");
         setNewDescription("");
         setSelectedFile(null);
-        Alert.alert("Success", "Resource uploaded successfully! (using fallback method)");
+        Alert.alert("Success", "Resource uploaded successfully!");
         fetchResources(true);
       } catch (fallbackError) {
         console.error("[VaultTab] Fallback upload also failed:", fallbackError);
@@ -1730,55 +1777,59 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       Alert.alert("Sign in required", "Editing resource details requires an account.");
       return;
     }
-    Alert.prompt(
-      "Edit Description",
-      "Update the description for this resource:",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "Save",
-          onPress: async (newDescription?: string) => {
-            try {
-              if (newDescription === undefined) return;
+    setEditDesc(resource.description || "");
+    setEditTarget(resource);
+  };
 
-              if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
-                throw new Error(
-                  "EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY environment variable is required",
-                );
-              }
-              const serviceRoleClient = createClient(
-                process.env.EXPO_PUBLIC_SUPABASE_URL!,
-                process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
-                { auth: { persistSession: false, autoRefreshToken: false } },
-              );
-              const { error } = await serviceRoleClient
-                .from("files")
-                .update({ description: newDescription })
-                .eq("id", resource.id);
-              if (error) throw error;
-              setResources((prev) =>
-                prev.map((r) =>
-                  r.id === resource.id
-                    ? { ...r, description: newDescription }
-                    : r,
-                ),
-              );
-              const newResources = resources.map((r) =>
-                r.id === resource.id
-                  ? { ...r, description: newDescription }
-                  : r,
-              );
-              storage.saveData(`VAULT_${unitId}`, newResources);
-            } catch (error) {
-              console.error("[VaultTab] Error updating description:", error);
-              Alert.alert("Error", "Could not update description.");
-            }
-          },
-        },
-      ],
-      "plain-text",
-      resource.description || "",
-    );
+  const saveEditDescription = async () => {
+    const resource = editTarget;
+    if (!resource) return;
+    try {
+      if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
+        throw new Error(
+          "EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY environment variable is required",
+        );
+      }
+      const serviceRoleClient = createClient(
+        process.env.EXPO_PUBLIC_SUPABASE_URL!,
+        process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
+        { auth: { persistSession: false, autoRefreshToken: false } },
+      );
+      const { error } = await serviceRoleClient
+        .from("files")
+        .update({ description: editDesc })
+        .eq("id", resource.id);
+      if (error) throw error;
+      setResources((prev) =>
+        prev.map((r) =>
+          r.id === resource.id ? { ...r, description: editDesc } : r,
+        ),
+      );
+      const newResources = resources.map((r) =>
+        r.id === resource.id ? { ...r, description: editDesc } : r,
+      );
+      storage.saveData(`VAULT_${unitId}`, newResources);
+      setEditTarget(null);
+    } catch (error) {
+      console.error("[VaultTab] Error updating description:", error);
+      Alert.alert("Error", "Could not update description.");
+    }
+  };
+
+  // Open the AI chat for a file — used by the visible Ask AI button and the
+  // More menu. Previously the menu path failed silently when no link existed.
+  const openAiChat = (resource: ResourceItem | null) => {
+    if (resource?.downloadUrl) {
+      setAiChatFileId(resource.id);
+      setAiChatPdfUrl(resource.downloadUrl);
+      setAiChatPdfTitle(resource.title);
+      setShowAIChat(true);
+    } else {
+      Alert.alert(
+        "Not ready yet",
+        "This file has no readable link yet, so the AI can't open it. Try opening the file first.",
+      );
+    }
   };
 
   const handleOpenFile = async (resource: ResourceItem) => {
@@ -2108,7 +2159,13 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <Text
                 style={{ fontSize: 10, color: "#a3a300", fontWeight: "600" }}
               >
-                {resource.processingStatus}
+                {(() => {
+                  const s = (resource.processingStatus || "").toLowerCase();
+                  if (s === "pending") return "Getting ready…";
+                  if (s === "processing") return "Processing…";
+                  if (s === "failed") return "Couldn't process this file";
+                  return resource.processingStatus;
+                })()}
               </Text>
             </View>
           )}
@@ -2179,11 +2236,22 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         <View
           style={{
             flexDirection: "row",
+            flexWrap: "wrap",
+            rowGap: 8,
             gap: 8,
             paddingHorizontal: 4,
             paddingTop: 8,
           }}
         >
+          {/* Ask AI button — surfaced on the card, not buried in More */}
+          <TouchableOpacity
+            style={[styles.actionBtn, styles.actionBtnEdit]}
+            onPress={() => openAiChat(resource)}
+          >
+            <IconSymbol name="sparkles" size={12} color="#10b981" />
+            <Text style={styles.actionBtnText}>Ask AI</Text>
+          </TouchableOpacity>
+
           {/* Edit button */}
           <TouchableOpacity
             style={[styles.actionBtn, styles.actionBtnEdit]}
@@ -2193,10 +2261,11 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             <Text style={styles.actionBtnText}>Edit</Text>
           </TouchableOpacity>
 
-          {/* Star button */}
+          {/* Star button — stars for me only; class-wide stars are an
+              explicit choice in the More menu */}
           <TouchableOpacity
             style={[styles.actionBtn, styles.actionBtnStar]}
-            onPress={() => handleStarResource(resource, false)}
+            onPress={() => handleStarResource(resource, true)}
           >
             <IconSymbol
               name={resource.starred ? "star.fill" : "star"}
@@ -2238,6 +2307,9 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       </View>
     );
   };
+
+  const hasActiveFilter =
+    !!searchQuery || showStarredOnly || selectedCategory !== "all";
 
   const ListHeader = (
     <View>
@@ -2329,13 +2401,6 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           <Text style={styles.statNumber}>{stats.starred}</Text>
           <Text style={styles.statLabel}>Starred</Text>
         </View>
-        <View style={styles.statCard}>
-          <View style={styles.statIconWrapper}>
-            <IconSymbol name="arrow.down.circle" size={14} color="#10b981" />
-          </View>
-          <Text style={styles.statNumber}>{stats.cached}</Text>
-          <Text style={styles.statLabel}>Cached</Text>
-        </View>
       </View>
 
       {/* Starred toggle */}
@@ -2413,13 +2478,32 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   />
                 </View>
                 <Text style={styles.emptyTitle}>
-                  {searchQuery ? "No results found" : "No resources yet"}
+                  {searchQuery
+                    ? "No results found"
+                    : hasActiveFilter
+                    ? "Nothing matches these filters"
+                    : "No resources yet"}
                 </Text>
                 <Text style={styles.emptyText}>
                   {searchQuery
                     ? `Nothing matched "${searchQuery}". Try a different search term.`
+                    : hasActiveFilter
+                    ? "No files match your current search, category, or starred filter."
                     : "Resources uploaded by the class rep will appear here."}
                 </Text>
+                {hasActiveFilter && (
+                  <TouchableOpacity
+                    style={styles.clearFilterBtn}
+                    onPress={() => {
+                      setSearchQuery("");
+                      setShowStarredOnly(false);
+                      setSelectedCategory("all");
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.clearFilterText}>Show all files</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             )
           }
@@ -2440,7 +2524,12 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
       {/* ── Add Resource Modal ───────────────────────────────────────────────── */}
 
-      <Modal visible={showAddModal} transparent animationType="slide">
+      <Modal
+        visible={showAddModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowAddModal(false)}
+      >
         <View style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <View style={styles.modalHandle} />
@@ -2579,7 +2668,11 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
-                style={styles.submitBtn}
+                style={[
+                  styles.submitBtn,
+                  (!newTitle.trim() || !selectedFile || isUploading) &&
+                    styles.submitBtnDisabled,
+                ]}
                 onPress={handleAddResource}
                 disabled={!newTitle.trim() || !selectedFile || isUploading}
               >
@@ -2589,6 +2682,60 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             </View>
           </View>
         </View>
+      </Modal>
+
+      {/* ── Edit Description Modal (cross-platform) ───────────────────────── */}
+      <Modal
+        visible={!!editTarget}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditTarget(null)}
+      >
+        <TouchableOpacity
+          style={styles.modalOverlay}
+          activeOpacity={1}
+          onPress={() => setEditTarget(null)}
+        >
+          <TouchableOpacity
+            activeOpacity={1}
+            onPress={(e) => e.stopPropagation()}
+            style={styles.modalContent}
+          >
+            <View style={styles.modalHandle} />
+            <View style={styles.modalTitleRow}>
+              <View style={styles.modalTitleIcon}>
+                <IconSymbol name="pencil" size={20} color="#10b981" />
+              </View>
+              <Text style={styles.modalTitle}>Edit description</Text>
+            </View>
+            <TextInput
+              style={styles.editInput}
+              value={editDesc}
+              onChangeText={setEditDesc}
+              placeholder="What is this file about?"
+              placeholderTextColor="#6b7280"
+              multiline
+              autoFocus
+              maxLength={500}
+            />
+            <View style={styles.editRow}>
+              <TouchableOpacity
+                style={styles.editCancelBtn}
+                onPress={() => setEditTarget(null)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.editCancelText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.editSaveBtn}
+                onPress={saveEditDescription}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.editSaveText}>Save</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableOpacity>
+        </TouchableOpacity>
       </Modal>
 
       {/* Resource Menu Modal */}
@@ -2716,12 +2863,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   <TouchableOpacity
                     style={styles.menuItem}
                     onPress={() => {
-                      if (selectedResource?.downloadUrl) {
-                        setAiChatFileId(selectedResource.id);
-                        setAiChatPdfUrl(selectedResource.downloadUrl);
-                        setAiChatPdfTitle(selectedResource.title);
-                        setShowAIChat(true);
-                      }
+                      openAiChat(selectedResource);
                       setShowResourceMenu(false);
                     }}
                   >
@@ -2776,7 +2918,13 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   <Text style={styles.pdfLoadingText}>Loading document…</Text>
                 </View>
               )}
-              onError={() => {}}
+              onError={() => {
+                Alert.alert(
+                  "Can't preview",
+                  "This document couldn't be loaded. Try downloading it instead.",
+                );
+                setShowPdfViewer(false);
+              }}
             />
           ) : (
             <View style={styles.pdfLoading}>

@@ -57,19 +57,19 @@ const HELP_SECTIONS: HelpSection[] = [
         id: 'stats',
         title: 'Understanding Your Stats',
         content:
-          'The home screen shows three key stats:\n\n• Active Units — The number of units you\'re currently enrolled in.\n• Study Materials — Total files uploaded across all your units.\n• Due Soon — Assignments with deadlines in the next 7 days.\n\nPull down on the home screen to refresh these numbers and update your activity feed.',
+          'The home screen shows two key stats:\n\n• Active Units — The number of units you\'re currently enrolled in.\n• Study Materials — Total files uploaded across all your units.\n\nPull down on the home screen to refresh these numbers and update your activity feed.',
       },
       {
         id: 'activity-feed',
         title: 'Activity Feed',
         content:
-          'Below your stats, the Activity Feed shows recent updates from your classes:\n\n• New announcements from your class rep.\n• Newly uploaded materials or notes.\n• Assignment deadlines approaching.\n\nTap any activity item to jump directly to the relevant unit or announcement.',
+          'Below your stats, the Activity Feed shows recent updates from your classes:\n\n• New announcements from your class rep.\n• Newly uploaded materials or notes.\n• Assignment deadlines approaching.\n\nIf it\'s empty, open your units from the tab bar — updates appear as your class stays active.',
       },
       {
         id: 'quick-actions',
         title: 'Quick Actions',
         content:
-          'The home screen has shortcuts to common tasks:\n\n• Tap "Study" to jump to the Study Hub and start flashcards or quizzes.\n• Tap "AI Tutor" to open the AI chat tutor.\n• Tap any unit card to view its materials and details.\n\nUse the bottom tab bar to navigate between Home, Class Mgmt, Study Hub, AI Tutor, and Account.',
+          'The home screen has three shortcut cards:\n\n• "Class management" opens announcements, units, and class updates.\n• "Study hub" opens flashcards, quizzes, and your notes.\n• "Explore courses" browses open courses from MIT, Coursera, edX, and more.\n\nUse the bottom tab bar to navigate between Home, Class Mgmt, Study Hub, AI Tutor, and Account.',
       },
     ],
   },

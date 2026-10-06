@@ -12,6 +12,7 @@ import { RedisModule } from './common/redis/redis.module';
 import { SummaryModule } from './summary/summary.module';
 import { ExamSimulatorModule } from './exam-simulator/exam-simulator.module';
 import { PracticeModule } from './practice/practice.module';
+import { AuthModule } from './auth/auth.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { PracticeModule } from './practice/practice.module';
     SummaryModule,
     ExamSimulatorModule,
     PracticeModule,
+    AuthModule,
   ],
   providers: [
     {

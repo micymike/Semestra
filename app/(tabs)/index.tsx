@@ -12,6 +12,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Dimensions, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { StyleProp, TextStyle, ViewStyle } from 'react-native';
 import { Alert } from '@/lib/alert';
+import { Share } from '@/lib/share';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
 import { FeatureAnnouncementBanner } from '@/components/ui/feature-announcement-banner';
@@ -274,6 +275,21 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     letterSpacing: 0.5,
     textAlign: 'center',
+  },
+  playStoreShareBtn: {
+    marginTop: 4,
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.4)',
+    backgroundColor: 'rgba(16,185,129,0.08)',
+  },
+  playStoreShareText: {
+    fontSize: 11,
+    color: '#10b981',
+    fontWeight: '600',
   },
   noCourseCard: {
     borderRadius: 2,
@@ -925,15 +941,28 @@ const styles = StyleSheet.create({
   noActivityText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#4a4a4a',
+    color: '#d1d5db',
     marginBottom: 8,
     textAlign: 'center',
   },
   noActivitySubtext: {
     fontSize: 12,
-    color: '#2a2a2a',
+    color: '#9ca3af',
     textAlign: 'center',
     lineHeight: 18,
+  },
+  noActivityCta: {
+    marginTop: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#10b981',
+  },
+  noActivityCtaText: {
+    color: '#10b981',
+    fontSize: 12,
+    fontWeight: '600',
   },
   modalOverlay: {
     flex: 1,
@@ -1038,33 +1067,6 @@ function FadeInView({ delay = 0, children, style }: { delay?: number; children: 
     <Animated.View style={[style, { opacity, transform: [{ translateY }] }]}>
       {children}
     </Animated.View>
-  );
-}
-
-function PulsingDot() {
-  const scale = useRef(new Animated.Value(1)).current;
-  const opacity = useRef(new Animated.Value(0.4)).current;
-
-  useEffect(() => {
-    Animated.loop(
-      Animated.parallel([
-        Animated.sequence([
-          Animated.timing(scale, { toValue: 1.6, duration: 900, useNativeDriver: true }),
-          Animated.timing(scale, { toValue: 1, duration: 900, useNativeDriver: true }),
-        ]),
-        Animated.sequence([
-          Animated.timing(opacity, { toValue: 0, duration: 900, useNativeDriver: true }),
-          Animated.timing(opacity, { toValue: 0.4, duration: 900, useNativeDriver: true }),
-        ]),
-      ])
-    ).start();
-  }, []);
-
-  return (
-    <View style={styles.dotContainer}>
-      <Animated.View style={[styles.dotRing, { transform: [{ scale }], opacity }]} />
-      <View style={styles.dot} />
-    </View>
   );
 }
 
@@ -1373,21 +1375,21 @@ export default function HomeScreen() {
       {
         key: 'class',
         title: 'Class management',
-        desc: 'Announcements, unit work, rep tools, and class coordination.',
+        desc: 'Announcements, units, and updates from your class rep.',
         cta: 'Open class tools',
         onPress: () => router.push('/(tabs)/unit-dashboard'),
       },
       {
         key: 'study',
         title: 'Study hub',
-        desc: 'Offline notes, flashcards, and local organization.',
+        desc: 'Notes, flashcards, quizzes, and study tools — online or offline.',
         cta: 'Open study tools',
         onPress: () => router.push('/(tabs)/ai-tools'),
       },
       {
         key: 'explore',
         title: 'Explore courses',
-        desc: 'Discover open courses from MIT, Coursera, edX and more.',
+        desc: 'Browse open courses from MIT, Coursera, edX, and more.',
         cta: 'Browse courses',
         onPress: () => router.push('/explore-courses' as any),
       },
@@ -1552,7 +1554,13 @@ Separate each question with a blank line.`;
         setGuestStudyData(questions);
       }
     } catch (err: any) {
-      setGuestStudyError(err.message || 'Failed to generate study content');
+      // Don't surface raw parser/network errors to students — translate them.
+      const msg = String(err?.message || '');
+      setGuestStudyError(
+        msg.includes('parse flashcards') || msg.includes('parse quiz')
+          ? "The AI's answer came back in an unexpected format. Try generating again."
+          : "Couldn't generate that right now. Check your connection and try again.",
+      );
     } finally {
       setGuestStudyLoading(false);
     }
@@ -1621,10 +1629,6 @@ Separate each question with a blank line.`;
           {/* Header */}
           <FadeInView delay={0} style={styles.header}>
             <View style={styles.headerTop}>
-              <View style={styles.liveIndicator}>
-                <PulsingDot />
-                <Text style={styles.liveText}>LIVE</Text>
-              </View>
               <Text style={styles.dateText}>
                 {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
               </Text>
@@ -1699,9 +1703,21 @@ Separate each question with a blank line.`;
                   )}
                   {role === 'class_rep' && (
                     <View style={styles.playStoreInfo}>
-                      <Text style={styles.playStoreText}>
-                        Share: https://play.google.com/store/apps/details?id=com.semestra.app&pcampaignid=web_share
-                      </Text>
+                      <TouchableOpacity
+                        style={styles.playStoreShareBtn}
+                        activeOpacity={0.8}
+                        onPress={async () => {
+                          const link =
+                            'https://play.google.com/store/apps/details?id=com.semestra.app&pcampaignid=web_share';
+                          try {
+                            await Share.share({ message: `Study with Semestra: ${link}` });
+                          } catch {
+                            Alert.alert('Share Semestra', link);
+                          }
+                        }}
+                      >
+                        <Text style={styles.playStoreShareText}>Share Semestra with classmates ↗</Text>
+                      </TouchableOpacity>
                     </View>
                   )}
                 </LinearGradient>
@@ -1715,10 +1731,17 @@ Separate each question with a blank line.`;
                 <Text style={styles.noCourseSubtitle}>
                   {isGuest
                     ? 'Log in to connect your class and unlock class filters, notes, and updates.'
-                    : 'Please complete your profile to connect your course'}
+                    : 'Join your class with the class code from your class rep to unlock units, notes, and updates.'}
                 </Text>
-                <TouchableOpacity style={styles.changeButton} onPress={() => router.push('/auth')}>
-                  <Text style={styles.changeButtonText}>{isGuest ? 'Log in / Connect class' : 'Join / Sign in'}</Text>
+                <TouchableOpacity
+                  style={styles.changeButton}
+                  onPress={() =>
+                    isGuest
+                      ? router.push('/auth')
+                      : router.push('/class-management/role-selection-screen')
+                  }
+                >
+                  <Text style={styles.changeButtonText}>{isGuest ? 'Log in / Connect class' : 'Join your class'}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1808,7 +1831,6 @@ Separate each question with a blank line.`;
                         {item.unitName && `${item.unitName} • `}{item.time}
                       </Text>
                     </View>
-                    <Text style={styles.activityArrow}>›</Text>
                   </View>
                 ))
               ) : (
@@ -1819,6 +1841,19 @@ Separate each question with a blank line.`;
                       ? 'New updates will appear when the next semester starts.'
                       : 'Activity from your enrolled units will appear here'}
                   </Text>
+                  {!isHolidayState && (
+                    <TouchableOpacity
+                      style={styles.noActivityCta}
+                      activeOpacity={0.8}
+                      onPress={() =>
+                        router.push(isGuest ? '/(tabs)/ai-tools' : '/(tabs)/unit-dashboard')
+                      }
+                    >
+                      <Text style={styles.noActivityCtaText}>
+                        {isGuest ? 'Try the study tools' : 'Open my units'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               )}
             </View>
@@ -1987,7 +2022,7 @@ Separate each question with a blank line.`;
                               uploadType: 'text',
                             });
                             await NoteOrganizerService.saveLocalNote(note);
-                            Alert.alert('Saved', 'Note added to your Notes Organizer in Study Hub.');
+                            Alert.alert('Saved', 'Added to My Notes in Study Hub — open it there to chat, quiz, or summarize with AI.');
                           }}
                         >
                           <Text style={{ fontSize: 14 }}>📥</Text>
@@ -2389,6 +2424,21 @@ Separate each question with a blank line.`;
     letterSpacing: 0.5,
     textAlign: 'center',
   },
+  playStoreShareBtn: {
+    marginTop: 4,
+    alignSelf: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.4)',
+    backgroundColor: 'rgba(16,185,129,0.08)',
+  },
+  playStoreShareText: {
+    fontSize: 11,
+    color: '#10b981',
+    fontWeight: '600',
+  },
   noCourseCard: {
     borderRadius: 2,
     padding: 32,
@@ -2531,15 +2581,28 @@ Separate each question with a blank line.`;
   noActivityText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#4a4a4a',
+    color: '#d1d5db',
     marginBottom: 8,
     textAlign: 'center',
   },
   noActivitySubtext: {
     fontSize: 12,
-    color: '#2a2a2a',
+    color: '#9ca3af',
     textAlign: 'center',
     lineHeight: 18,
+  },
+  noActivityCta: {
+    marginTop: 14,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: '#10b981',
+  },
+  noActivityCtaText: {
+    color: '#10b981',
+    fontSize: 12,
+    fontWeight: '600',
   },
   modalOverlay: {
     flex: 1,

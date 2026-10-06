@@ -73,6 +73,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const [modalFileId, setModalFileId] = useState('');
   const [modalPdfUrl, setModalPdfUrl] = useState('');
   const [modalPdfTitle, setModalPdfTitle] = useState('');
+  const [modalNoteBody, setModalNoteBody] = useState('');
   const [quizHistory, setQuizHistory] = useState<{ noteId: string; score: number; total: number; date: string }[]>([]);
   const [studyDeckId, setStudyDeckId] = useState<string | null>(null);
   const [mcqSelected, setMcqSelected] = useState(-1);
@@ -222,10 +223,12 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
         asset.mimeType?.includes('openxmlformats') ||
         asset.mimeType?.includes('document');
 
+      let extractedBody: string | null = null;
       if (isExtractableDoc && asset.uri) {
         const extractedText = await extractDocumentContent(asset.uri, asset.name || 'document', asset.mimeType || 'application/pdf');
         if (extractedText) {
           documentBody = extractedText;
+          extractedBody = extractedText;
         }
       }
 
@@ -264,6 +267,30 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
         }
       } catch (uploadErr) {
         console.warn('[NotesOrganizer] R2 upload failed, note saved with extracted text only:', uploadErr);
+      }
+
+      // Persist the text we just extracted into files.extracted_text.
+      // The AI chat loads that column (not the local note body), so without
+      // this every new upload looks EMPTY to the model until an on-demand
+      // rebuild happens to run — this is the "extraction succeeded but the
+      // AI can't read it" bug.
+      if (uploadedFileId && extractedBody) {
+        try {
+          const { error: persistErr } = await supabase
+            .from('files')
+            .update({
+              extracted_text: extractedBody,
+              extraction_status: 'completed',
+              extraction_method: 'client_upload',
+              extracted_char_count: extractedBody.length,
+            })
+            .eq('id', uploadedFileId);
+          if (persistErr) {
+            console.warn('[NotesOrganizer] Could not persist extracted text:', persistErr.message);
+          }
+        } catch (persistErr) {
+          console.warn('[NotesOrganizer] Persist extracted text failed:', persistErr);
+        }
       }
 
       const noteWithFile: OrganizedNote = { ...note, fileId: uploadedFileId, fileUrl: uploadedFileUrl };
@@ -476,24 +503,22 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.headerTitle}>Notes Organizer</Text>
+        <View style={styles.headerTextCol}>
+          <Text style={styles.headerTitle}>My Notes</Text>
           <Text style={styles.headerSub}>
-            {isCloud ? 'Cloud-ready file imports •' : 'Device-only file imports •'} {notes.length} files
+            Upload your notes and let AI do the heavy lifting — chat, quiz &amp; revise anything you drop here. · {notes.length} notes
           </Text>
         </View>
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={styles.uploadBtn} onPress={handleUploadFile} disabled={uploading}>
-            {uploading ? (
-              <ActivityIndicator size="small" color="#10b981" />
-            ) : (
-              <IconSymbol name="folder" size={18} color="#9ca3af" />
-            )}
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.addBtn} onPress={handleUploadFile} disabled={uploading}>
-            <Text style={styles.addBtnText}>⇪</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity style={styles.uploadBtn} onPress={handleUploadFile} disabled={uploading}>
+          {uploading ? (
+            <ActivityIndicator size="small" color="#10b981" />
+          ) : (
+            <>
+              <IconSymbol name="arrow.up" size={14} color="#10b981" />
+              <Text style={styles.uploadBtnText}>Upload notes</Text>
+            </>
+          )}
+        </TouchableOpacity>
       </View>
 
       {/* Extraction progress */}
@@ -546,10 +571,10 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         {filteredNotes.length === 0 ? (
             <View style={styles.emptyState}>
               <IconSymbol name="doc.text" size={36} color="#262626" />
-              <Text style={styles.emptyTitle}>No files imported yet</Text>
-              <Text style={styles.emptySub}>Import a PDF or DOCX from your device to start organizing study material</Text>
+              <Text style={styles.emptyTitle}>Your study shelf is empty</Text>
+              <Text style={styles.emptySub}>Upload a PDF, DOCX, or photo of your notes — AI will read it so you can chat, summarize, and quiz from it.</Text>
               <TouchableOpacity style={styles.emptyBtn} onPress={handleUploadFile}>
-                <Text style={styles.emptyBtnText}>Import a study file</Text>
+                <Text style={styles.emptyBtnText}>Upload your first note</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -594,7 +619,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Import Files</Text>
-            <Text style={styles.emptySub}>Use the folder button to pick PDFs, DOCX, or images from your device.</Text>
+            <Text style={styles.emptySub}>Tap “Upload notes” to pick PDFs, DOCX, or images from your device.</Text>
             <View style={styles.modalActions}>
               <TouchableOpacity style={styles.cancelBtn} onPress={() => setShowCreateModal(false)}>
                 <Text style={styles.cancelBtnText}>Close</Text>
@@ -716,6 +741,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                           setModalFileId(selectedNote.fileId || selectedNote.id);
                           setModalPdfUrl(url);
                           setModalPdfTitle(selectedNote.title);
+                          setModalNoteBody(selectedNote.body || '');
                           setSelectedNote(null);
                           setAiChatVisible(true);
                         }}
@@ -897,6 +923,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         fileId={modalFileId}
         pdfUrl={modalPdfUrl}
         pdfTitle={modalPdfTitle}
+        fallbackContent={modalNoteBody}
       />
       <VaultAIChatModal
         visible={viewerVisible}
@@ -938,14 +965,23 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 10 },
+  headerTextCol: { flex: 1 },
   headerTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
-  headerSub: { fontSize: 11, color: '#4a4a4a', marginTop: 2 },
-  headerActions: { flexDirection: 'row', gap: 8 },
-  uploadBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#0a0a0a', borderWidth: 1, borderColor: '#1e1e1e', alignItems: 'center', justifyContent: 'center' },
-  addBtn: { width: 40, height: 40, borderRadius: 12, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', alignItems: 'center', justifyContent: 'center' },
-  addBtnText: { color: '#10b981', fontSize: 22, fontWeight: '300', marginTop: -2 },
-  uploadBtnText: { fontSize: 18 },
+  headerSub: { fontSize: 11, color: '#6b7280', marginTop: 3, lineHeight: 15 },
+  uploadBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 14,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.4)',
+  },
+  uploadBtnText: { color: '#10b981', fontSize: 12, fontWeight: '800' },
   extractionBanner: {
     flexDirection: 'row',
     alignItems: 'center',

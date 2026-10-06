@@ -17,6 +17,7 @@ import {
 import { Linking, Platform } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { log, warn, error as logError } from '@/lib/logger';
+import { BACKEND_URL } from '@/lib/api-config';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
 
@@ -426,7 +427,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const handleDeepLink = useCallback(async (url: string) => {
     if (!url || processingOAuthRef.current) return;
-    if (!url.includes('auth/callback')) return;
+    // OAuth lands on auth/callback; password-reset links land on
+    // auth/reset-password with recovery tokens in the hash — accept both.
+    if (!url.includes('auth/callback') && !url.includes('auth/reset-password')) return;
 
     processingOAuthRef.current = true;
     safeSetState(setLoading, true);
@@ -665,8 +668,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         ? `${window.location.origin}/auth/reset-password`
         : 'semestra://auth/reset-password';
 
-      const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo });
-      if (error) throw error;
+      // Delivered by our backend (GoTrue has no SMTP — the link is generated
+      // server-side and emailed through Resend).
+      const res = await fetch(`${BACKEND_URL}/auth/forgot-password`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), redirectTo }),
+      });
+      const data = await res.json().catch(() => ({} as any));
+      if (!res.ok || data.success === false) {
+        return {
+          success: false,
+          error: data.message || 'Failed to send reset email. Please try again.',
+        };
+      }
       return { success: true };
     } catch (error: any) {
       return { success: false, error: error.message || 'Failed to send reset email' };
@@ -829,6 +844,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (Platform.OS === 'web') return;
     const subscription = Linking.addEventListener('url', ({ url }: { url: string }) => handleDeepLink(url));
+    // Cold start: app launched BY the reset link (was closed when tapped) —
+    // 'url' only fires for links while running, so pull the initial URL too.
+    Linking.getInitialURL()
+      .then((url) => {
+        if (url) handleDeepLink(url);
+      })
+      .catch(() => { /* no initial url */ });
     return () => subscription?.remove();
   }, [handleDeepLink]);
 

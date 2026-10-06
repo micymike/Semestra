@@ -315,6 +315,7 @@ export class SimpleFreeAI {
       let buffer = "";
       let lineBuffer = "";
       let settled = false;
+      let currentEvent = "";
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint, true);
@@ -335,9 +336,29 @@ export class SimpleFreeAI {
 
         for (const line of lines) {
           const trimmed = line.trim();
-          if (!trimmed || !trimmed.startsWith("data: ")) continue;
+          if (!trimmed) continue;
+          // Track SSE event type: NestJS reports failures as
+          // `event: error` followed by a plain-text (non-JSON) data line.
+          if (trimmed.startsWith("event:")) {
+            currentEvent = trimmed.slice(6).trim();
+            continue;
+          }
+          if (!trimmed.startsWith("data: ")) continue;
 
           const dataStr = trimmed.slice(6);
+
+          if (currentEvent === "error") {
+            // Server-side failure (expired auth, provider down…). Reject so
+            // the caller falls back / surfaces an error — never pretend the
+            // empty stream was a valid answer.
+            if (!settled) {
+              settled = true;
+              reject(new Error(dataStr || "AI stream error"));
+            }
+            return;
+          }
+          currentEvent = "";
+
           if (dataStr === "[DONE]") {
             settled = true;
             onChunk({ data: "", done: true });
@@ -346,6 +367,13 @@ export class SimpleFreeAI {
           }
           try {
             const parsed = JSON.parse(dataStr);
+            if (parsed && parsed.error && !parsed.data) {
+              if (!settled) {
+                settled = true;
+                reject(new Error(String(parsed.error)));
+              }
+              return;
+            }
             if (parsed.data && !parsed.done) {
               fullText += parsed.data;
               onChunk({ data: parsed.data, done: false });
@@ -368,7 +396,10 @@ export class SimpleFreeAI {
           onChunk({ data: "", done: true });
           resolve(fullText);
         } else if (xhr.status >= 200 && xhr.status < 300) {
-          resolve("");
+          // Headers were sent but nothing streamed = a failure happened
+          // server-side after the response opened. Rejecting triggers the
+          // non-streaming fallback instead of showing an empty reply.
+          reject(new Error("AI stream ended without a response"));
         } else {
           reject(new Error("Chat stream failed"));
         }

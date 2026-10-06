@@ -26,7 +26,7 @@ export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.5',
+    version: '1.0.6',
     scheme: 'semestra',
     icon: './assets/images/new_icon.png',
     splash: {

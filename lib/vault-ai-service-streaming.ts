@@ -335,6 +335,9 @@ async function rebuildDocumentText(file: {
         "[VaultAI] Rebuild failed after", (Date.now() - started) + "ms:",
         result?.error || result?.message || `HTTP ${response.status}`,
       );
+      // Failed attempt → don't poison the cooldown; let the next message retry
+      // (a transient backend hiccup would otherwise block for REBUILD_COOLDOWN_MS).
+      rebuiltFiles.delete(file.id);
       return "";
     }
 
@@ -343,6 +346,7 @@ async function rebuildDocumentText(file: {
     return text;
   } catch (error) {
     console.warn("[VaultAI] Rebuild error:", error instanceof Error ? error.message : error);
+    rebuiltFiles.delete(file.id);
     return "";
   }
 }
@@ -360,6 +364,11 @@ export async function extractDocumentContext(resource: {
   description?: string;
   downloadUrl?: string;
   category?: string;
+  /**
+   * Full document text handed in directly (e.g. the note body from a local
+   * upload) — used when the files row has no text and rebuild comes up short.
+   */
+  fallbackText?: string;
 }): Promise<DocumentContext> {
   console.log("[VaultAI] Loading stored extracted content for:", resource.title);
 
@@ -391,6 +400,17 @@ export async function extractDocumentContext(resource: {
     if (rebuilt.length > extractedText.length) {
       extractedText = rebuilt;
       extractionMethod = "rebuilt_on_demand";
+    }
+  }
+
+  // Direct pass: some flows already have the full text in hand (the notes
+  // upload extracts client-side) — use it before giving up entirely.
+  if (extractedText.length < MIN_USABLE_TEXT) {
+    const fallback = (resource.fallbackText || "").trim();
+    if (fallback.length >= MIN_USABLE_TEXT) {
+      extractedText = fallback;
+      extractionMethod = "local_note";
+      console.log("[VaultAI] Using caller-provided text:", fallback.length, "chars");
     }
   }
 

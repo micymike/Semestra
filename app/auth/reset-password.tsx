@@ -27,18 +27,48 @@ export default function ResetPasswordScreen() {
   }, []);
 
   useEffect(() => {
+    // The deep link exchange happens in auth-context asynchronously — a
+    // one-shot getSession() can race it and wrongly show "invalid link".
+    // Listen for the session appearing, with a grace re-check for cold starts.
+    let settled = false;
+    const finish = () => {
+      if (!settled) {
+        settled = true;
+        setVerifying(false);
+      }
+    };
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+      if (session) {
+        setValidSession(true);
+        finish();
+      }
+    });
+
     (async () => {
       try {
         const { data } = await supabase.auth.getSession();
         if (data.session) {
           setValidSession(true);
+          finish();
+          return;
         }
       } catch {
-        // ignore
-      } finally {
-        setVerifying(false);
+        // ignore — fall through to grace re-check
       }
+      // Cold-start: handleDeepLink may still be exchanging tokens.
+      setTimeout(async () => {
+        try {
+          const { data } = await supabase.auth.getSession();
+          if (data.session) setValidSession(true);
+        } catch {
+          // ignore
+        }
+        finish();
+      }, 1500);
     })();
+
+    return () => sub.subscription.unsubscribe();
   }, []);
 
   const handleReset = async () => {

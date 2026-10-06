@@ -42,6 +42,9 @@ interface VaultAIChatModalProps {
   fileId?: string;
   pdfUrl?: string;
   pdfTitle?: string;
+  /** Full document text the caller already has (e.g. local note body) —
+   *  used when files.extracted_text is empty so the AI can still read it. */
+  fallbackContent?: string;
   viewerOnly?: boolean;
   resources?: Array<{
     id: string;
@@ -426,6 +429,7 @@ export function VaultAIChatModal({
   fileId,
   pdfUrl,
   pdfTitle,
+  fallbackContent,
   viewerOnly = false,
   resources = [],
 }: VaultAIChatModalProps) {
@@ -479,6 +483,7 @@ export function VaultAIChatModal({
           description: "",
           downloadUrl: pdfUrl,
           category: "document",
+          fallbackText: fallbackContent,
         });
         setDocumentContext(context);
         console.log("[VaultAI] Document context initialized:", pdfTitle);
@@ -498,7 +503,7 @@ export function VaultAIChatModal({
     };
 
     initializeDocument();
-  }, [visible, fileId, pdfUrl, pdfTitle]);
+  }, [visible, fileId, pdfUrl, pdfTitle, fallbackContent]);
 
   // --- Image attachment ---
 
