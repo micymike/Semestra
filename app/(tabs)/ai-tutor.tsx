@@ -217,6 +217,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [showEssayCanvas, setShowEssayCanvas] = useState(false);
 
   const [showModePicker, setShowModePicker] = useState(false);
+  const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showAISettings, setShowAISettings] = useState(false);
 
 
@@ -668,11 +669,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       const trimmed = extractedText.trim();
       const isCapped = trimmed.length > MAX_TUTOR_DOC_CHARS;
       setExtractedPDFText(isCapped ? trimmed.slice(0, MAX_TUTOR_DOC_CHARS) : trimmed);
-      setExtractionProgress(
-        isCapped
-          ? `Done! (${result.data?.wordCount || 0} words) — using the first 40k characters as chat context.`
-          : `Done! (${result.data?.wordCount || 0} words, ${trimmed.length} chars)`,
-      );
+      setExtractionProgress(`Done! (${result.data?.wordCount || 0} words) — ready to chat, make cards, or summarize.`);
       console.log("[AITutor] Document extracted:", result.data?.wordCount, "words, capped:", isCapped);
 
       setTimeout(() => setExtractionProgress(""), 2000);
@@ -892,6 +889,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
           if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
         }
+        // The attached note/PDF must ride along in normal & essay chat — runs
+        // whether or not anything was @-mentioned. (It previously sat INSIDE
+        // the mentionedFiles block, so an attached note without an @-mention
+        // was silently dropped from the prompt.)
+        if (extractedPDFText) {
+          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
+          extraContext.retrievedContext = extraContext.retrievedContext
+            ? `${extraContext.retrievedContext}\n---\n${docBlock}`
+            : docBlock;
+        }
 
         const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
@@ -1092,6 +1099,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           .replace(/\[CONCEPT:[^\]]*\]/gi, '')
           .trim();
 
+        // An empty response means BOTH the streaming call and the non-stream
+        // fallback produced nothing — that's a failure, not a greeting. Throw
+        // so the user sees an honest error instead of a fake friendly reply.
+        if (!cleanGuidedText) {
+          throw new Error("Guided tutor returned an empty response");
+        }
+
         // Add tutor message to session
         const tutorMsg: StudyMessage = {
           id: `msg_${Date.now()}`,
@@ -1188,6 +1202,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
           if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
         }
+        // The attached note/PDF must ride along in normal & essay chat — runs
+        // whether or not anything was @-mentioned. (It previously sat INSIDE
+        // the mentionedFiles block, so an attached note without an @-mention
+        // was silently dropped from the prompt.)
+        if (extractedPDFText) {
+          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
+          extraContext.retrievedContext = extraContext.retrievedContext
+            ? `${extraContext.retrievedContext}\n---\n${docBlock}`
+            : docBlock;
+        }
 
         const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
@@ -1258,7 +1282,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
-      setMessages(prev => [...prev, { role: "ai", content: "Sorry, I encountered an error. Please try again.", timestamp: new Date() }]);
+      const errorText = "Sorry, I encountered an error. Please try again.";
+      setMessages(prev => {
+        const updated = [...prev];
+        const lastIdx = updated.length - 1;
+        // Replace the empty typing placeholder if it's still the last bubble
+        // (otherwise the user sees an empty bubble followed by the error).
+        if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
+          updated[lastIdx] = { ...updated[lastIdx], content: errorText };
+          return updated;
+        }
+        return [...updated, { role: "ai", content: errorText, timestamp: new Date() }];
+      });
     } finally {
       setIsLoading(false);
       setIsEssayStreaming(false);
@@ -1563,7 +1598,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <TextInput
                   style={styles.notesSearchInput}
                   placeholder="Search notes..."
-                  placeholderTextColor="#2a3744"
+                  placeholderTextColor="#6b7280"
                   value={noteSearchQuery}
                   onChangeText={setNoteSearchQuery}
                 />
@@ -1622,7 +1657,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         </View>
                       ) : null}
                       <View style={styles.noteItemFooter}>
-                        <Text style={styles.noteItemDate}>\u2022 {new Date(note.uploadDate).toLocaleDateString()}</Text>
+                        <Text style={styles.noteItemDate}>• {new Date(note.uploadDate).toLocaleDateString()}</Text>
                         {note.tags && note.tags.length > 0 && (
                           <View style={styles.noteItemTags}>
                             {note.tags.slice(0, 2).map(tag => (
@@ -1672,39 +1707,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           </View>
 
           <View style={styles.headerActions}>
-            {isWeb && (
-              <TouchableOpacity
-                style={[styles.attachBtn, showNotesPanel && styles.attachBtnActive]}
-                onPress={() => setShowNotesPanel(!showNotesPanel)}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityLabel="Toggle notes panel"
-              >
-                <IconSymbol name="doc.text" size={14} color={showNotesPanel ? '#10b981' : '#6b7280'} />
-                {isWeb && <Text style={styles.iconTooltip}>Notes</Text>}
-              </TouchableOpacity>
-            )}
-            {!pendingImage && !pendingFile && (
-              <TouchableOpacity
-                style={styles.attachBtn}
-                onPress={pickImage}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityLabel="Attach image"
-              >
-                <IconSymbol name="photo" size={14} color="#6b7280" />
-                {isWeb && <Text style={styles.iconTooltip}>Image</Text>}
-              </TouchableOpacity>
-            )}
-            {!pendingImage && !pendingFile && (
-              <TouchableOpacity
-                style={styles.attachBtn}
-                onPress={pickDocument}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                accessibilityLabel="Attach document"
-              >
-                <IconSymbol name="doc" size={14} color="#6b7280" />
-                {isWeb && <Text style={styles.iconTooltip}>File</Text>}
-              </TouchableOpacity>
-            )}
+            {/* Photo / File / Notes moved into the input-bar "+" menu — the
+                unlabeled header icons confused users (where am I supposed to
+                click to attach?). */}
             <TouchableOpacity
               style={styles.attachBtn}
               onPress={() => setShowConversations(true)}
@@ -1725,7 +1730,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.clearBtn}
-              onPress={clearHistory}
+              onPress={() =>
+                Alert.alert(
+                  "Clear this chat?",
+                  "The messages on screen will be removed. Your other saved conversations are unaffected.",
+                  [
+                    { text: "Cancel", style: "cancel" },
+                    { text: "Clear", style: "destructive", onPress: clearHistory },
+                  ],
+                )
+              }
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityLabel="Clear chat history"
             >
@@ -1988,20 +2002,27 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             </View>
           )}
 
-          {/* ── Pending image preview ──────────────────────────────────────── */}
-          {pendingImage && (
-            <View style={styles.previewBar}>
-              <Image source={{ uri: pendingImage.uri }} style={styles.previewThumb} />
-              <View style={styles.previewInfo}>
-                <View style={styles.previewLabelRow}>
-                  <IconSymbol name="sparkles" size={10} color="#10b981" />
-                  <Text style={styles.previewLabel}>Vision ready</Text>
+          {/* ── Attachment chips — compact rectangles, never full width.
+                Removal lives on the input "+" which turns into "×". ─────── */}
+          {(pendingImage || (pendingFile && !showPDFOptions)) && (
+            <View style={styles.attachChipRow}>
+              {pendingImage && (
+                <View style={styles.attachChip}>
+                  <Image source={{ uri: pendingImage.uri }} style={styles.attachChipThumb} />
+                  <Text style={styles.attachChipName} numberOfLines={1}>{pendingImage.name}</Text>
                 </View>
-                <Text style={styles.previewName} numberOfLines={1}>{pendingImage.name}</Text>
-              </View>
-              <TouchableOpacity onPress={() => setPendingImage(null)} style={styles.previewClose}>
-                <IconSymbol name="xmark.circle.fill" size={18} color="#374151" />
-              </TouchableOpacity>
+              )}
+              {pendingFile && !showPDFOptions && (
+                <TouchableOpacity
+                  style={styles.attachChip}
+                  activeOpacity={0.8}
+                  onPress={() => setShowPDFOptions(true)}
+                  accessibilityLabel={`Show actions for ${pendingFile.name}`}
+                >
+                  <IconSymbol name="doc" size={13} color="#60a5fa" />
+                  <Text style={styles.attachChipName} numberOfLines={1}>{pendingFile.name}</Text>
+                </TouchableOpacity>
+              )}
             </View>
           )}
 
@@ -2035,8 +2056,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   color: isExtracting ? "#3b82f6" : extractedPDFText ? "#10b981" : "#ef4444"
                 }]}>
                   {isExtracting ? extractionProgress || "Processing..." :
-                   extractedPDFText ? `${extractedPDFText.length.toLocaleString()} chars extracted` :
-                   "Extraction failed"}
+                   extractedPDFText ? "Ready — ask, make cards, or summarize" :
+                   "Couldn't read this file"}
                 </Text>
               </View>
 
@@ -2053,10 +2074,25 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     activeOpacity={0.8}
                   >
                     <Text style={styles.pdfActionEmoji}>📎</Text>
-                    <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Use as Reference</Text>
+                    <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Use as Reference</Text>
                   </TouchableOpacity>
                 ) : (
                   <>
+                    <TouchableOpacity
+                      style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
+                      onPress={() => {
+                        // Start a chat about the attached doc — its text now
+                        // rides along with every message in this conversation.
+                        setShowPDFOptions(false);
+                        setInput("Give me a quick overview of this document");
+                        setTimeout(() => inputRef.current?.focus(), 200);
+                      }}
+                      disabled={!extractedPDFText || isExtracting}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.pdfActionEmoji}>💬</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Ask AI</Text>
+                    </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
                       onPress={generateFlashcards}
@@ -2064,7 +2100,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>🃏</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Flashcards</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Flashcards</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
@@ -2073,7 +2109,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>📝</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Summary</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Summary</Text>
                     </TouchableOpacity>
                   </>
                 )}
@@ -2095,6 +2131,32 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             ]}
           >
             <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
+              {/* ChatGPT-style attach button — "+" opens the menu; when an
+                  attachment is pending it becomes "×" to remove it fast. */}
+              <TouchableOpacity
+                style={[styles.attachPlusBtn, (pendingFile || pendingImage) && styles.attachPlusBtnActive]}
+                onPress={() => {
+                  if (pendingFile || pendingImage) {
+                    setPendingImage(null);
+                    setPendingFile(null);
+                    setExtractedPDFText(null);
+                    setExtractionProgress("");
+                    setIsExtracting(false);
+                    setShowPDFOptions(false);
+                  } else {
+                    setShowAttachMenu(!showAttachMenu);
+                  }
+                }}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityLabel={pendingFile || pendingImage ? "Remove attachment" : "Add attachment"}
+                accessibilityHint={pendingFile || pendingImage ? "Clears the attached photo or file" : "Attach a photo, upload a file, or open your notes"}
+              >
+                <IconSymbol
+                  name={pendingFile || pendingImage ? "xmark" : "plus"}
+                  size={16}
+                  color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
+                />
+              </TouchableOpacity>
               {currentAIMode === 'guided' && guidedSession && (
                 <TouchableOpacity
                   style={styles.hintBtn}
@@ -2123,7 +2185,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   : unitName ? `Ask about ${unitName}…`
                   : "Ask anything…"
                 }
-                placeholderTextColor="#2a3744"
+                placeholderTextColor="#6b7280"
                 value={input}
                 onChangeText={text => { setInput(text); updateSuggestions(text); }}
                 onFocus={() => {
@@ -2187,7 +2249,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             </View>
 
             <View style={styles.inputFooter}>
-              <Text style={styles.inputHint}>@ to mention a file</Text>
+              <Text style={styles.inputHint}>@ to mention · + to attach</Text>
               <TouchableOpacity
                 onPress={() => setShowModePicker(!showModePicker)}
                 style={styles.modeBtn}
@@ -2218,15 +2280,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </TouchableOpacity>
             </View>
 
-            {/* Mode Picker Overlay */}
-            {showModePicker && (
-              <View style={modePickerStyles.overlay}>
+            {/* Mode picker — RN Modal (the old absolute overlay lived inside
+                inputBar: its backdrop collapsed to ~0 height, so taps outside
+                the sheet never closed it) */}
+            <Modal
+              visible={showModePicker}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setShowModePicker(false)}
+            >
+              <View style={sheetModalStyles.backdropWrap}>
                 <TouchableOpacity
-                  style={modePickerStyles.backdrop}
+                  style={StyleSheet.absoluteFill}
                   activeOpacity={1}
                   onPress={() => setShowModePicker(false)}
                 />
-                <View style={modePickerStyles.picker}>
+                <View style={[modePickerStyles.picker, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
@@ -2274,7 +2343,87 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   ))}
                 </View>
               </View>
-            )}
+            </Modal>
+
+            {/* Attach menu — RN Modal: full-screen backdrop that really closes
+                on tap / Android back, plus an explicit × in the header */}
+            <Modal
+              visible={showAttachMenu}
+              transparent
+              animationType="fade"
+              onRequestClose={() => setShowAttachMenu(false)}
+            >
+              <View style={sheetModalStyles.backdropWrap}>
+                <TouchableOpacity
+                  style={StyleSheet.absoluteFill}
+                  activeOpacity={1}
+                  onPress={() => setShowAttachMenu(false)}
+                />
+                <View style={[modePickerStyles.picker, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
+                  <View style={sheetModalStyles.headerRow}>
+                    <Text style={[attachSheetStyles.title, { paddingHorizontal: 0, paddingTop: 0 }]}>ADD TO YOUR MESSAGE</Text>
+                    <TouchableOpacity
+                      style={sheetModalStyles.closeBtn}
+                      onPress={() => setShowAttachMenu(false)}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityLabel="Close attach menu"
+                    >
+                      <IconSymbol name="xmark" size={13} color="#9ca3af" />
+                    </TouchableOpacity>
+                  </View>
+                  <TouchableOpacity
+                    style={modePickerStyles.option}
+                    activeOpacity={0.7}
+                    onPress={() => { setShowAttachMenu(false); pickImage(); }}
+                  >
+                    <View style={attachSheetStyles.rowIcon}>
+                      <IconSymbol name="photo" size={15} color="#9ca3af" />
+                    </View>
+                    <View style={modePickerStyles.optionTextWrap}>
+                      <Text style={modePickerStyles.optionLabel}>Photo</Text>
+                      <Text style={modePickerStyles.optionDesc}>
+                        Attach an image or screenshot
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={modePickerStyles.option}
+                    activeOpacity={0.7}
+                    onPress={() => { setShowAttachMenu(false); pickDocument(); }}
+                  >
+                    <View style={attachSheetStyles.rowIcon}>
+                      <IconSymbol name="doc" size={15} color="#9ca3af" />
+                    </View>
+                    <View style={modePickerStyles.optionTextWrap}>
+                      <Text style={modePickerStyles.optionLabel}>File</Text>
+                      <Text style={modePickerStyles.optionDesc}>
+                        Upload a PDF or DOCX note
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                  {isWeb && (
+                    <TouchableOpacity
+                      style={[modePickerStyles.option, showNotesPanel && modePickerStyles.optionActive]}
+                      activeOpacity={0.7}
+                      onPress={() => { setShowAttachMenu(false); setShowNotesPanel(!showNotesPanel); }}
+                    >
+                      <View style={attachSheetStyles.rowIcon}>
+                        <IconSymbol name="doc.text" size={15} color={showNotesPanel ? "#10b981" : "#9ca3af"} />
+                      </View>
+                      <View style={modePickerStyles.optionTextWrap}>
+                        <Text style={[
+                          modePickerStyles.optionLabel,
+                          showNotesPanel && { color: '#10b981' },
+                        ]}>Notes</Text>
+                        <Text style={modePickerStyles.optionDesc}>
+                          {showNotesPanel ? "Close the saved-notes panel" : "Open your saved notes beside the chat"}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              </View>
+            </Modal>
 
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3, paddingTop: 4, opacity: 0.35 }}>
               <Text style={{ color: "#9ca3af", fontSize: 9, fontStyle: "italic" }}>
@@ -2408,7 +2557,7 @@ const styles = StyleSheet.create({
   },
   noteItemContent: { fontSize: 11, color: "#9ca3af", lineHeight: 17 },
   noteItemFooter: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
-  noteItemDate: { fontSize: 9, color: "#374151" },
+  noteItemDate: { fontSize: 9, color: "#6b7280" },
   noteItemTags: { flexDirection: "row", gap: 4 },
   noteItemTag: {
     fontSize: 9, color: "#10b981", fontWeight: "600",
@@ -2417,7 +2566,7 @@ const styles = StyleSheet.create({
   },
   notesEmpty: { alignItems: "center", paddingVertical: 40, gap: 8 },
   notesEmptyTitle: { fontSize: 13, fontWeight: "700", color: "#4b5563" },
-  notesEmptySub: { fontSize: 11, color: "#374151", textAlign: "center" },
+  notesEmptySub: { fontSize: 11, color: "#6b7280", textAlign: "center" },
 
   // ── Empty state ───────────────────────────────────────────────────────────
   emptyState: { alignItems: "center", paddingTop: 48, paddingBottom: 24, gap: 12 },
@@ -2432,8 +2581,8 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(16,185,129,0.12)",
     alignItems: "center", justifyContent: "center",
   },
-  emptyTitle: { fontSize: 17, fontWeight: "700", color: "#4b5563", letterSpacing: -0.2 },
-  emptySub: { fontSize: 12, color: "#1f2937", lineHeight: 18, textAlign: "center" },
+  emptyTitle: { fontSize: 17, fontWeight: "700", color: "#d1d5db", letterSpacing: -0.2 },
+  emptySub: { fontSize: 12, color: "#9ca3af", lineHeight: 18, textAlign: "center" },
 
   // ── Messages ──────────────────────────────────────────────────────────────
   msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
@@ -2469,7 +2618,7 @@ const styles = StyleSheet.create({
   msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
   msgText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
   msgTextUser: { color: "#000000", fontWeight: "500" },
-  msgTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
+  msgTime: { fontSize: 9, color: "#6b7280", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
   msgTimeUser: { color: "rgba(0,0,0,0.3)" },
   msgActions: {
     flexDirection: 'row',
@@ -2558,7 +2707,7 @@ const styles = StyleSheet.create({
     borderColor: "rgba(59,130,246,0.2)", alignItems: "center", justifyContent: "center",
   },
   pdfPanelTitle: { fontSize: 12, color: "#93c5fd", fontWeight: "700" },
-  pdfPanelSub: { fontSize: 10, color: "#374151", fontWeight: "500", marginTop: 1 },
+  pdfPanelSub: { fontSize: 10, color: "#9ca3af", fontWeight: "500", marginTop: 1 },
   pdfPanelStatus: {
     flexDirection: "row", alignItems: "center", gap: 7,
     paddingHorizontal: 12, paddingVertical: 8,
@@ -2588,7 +2737,7 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center",
     backgroundColor: "#080808", borderRadius: 22,
     borderWidth: 1, borderColor: "#181818",
-    paddingLeft: 16, paddingRight: 4, minHeight: 48,
+    paddingLeft: 8, paddingRight: 4, minHeight: 48,
   },
   inputShellFocused: { borderColor: "rgba(16,185,129,0.35)", backgroundColor: "#090d0a" },
   textInput: {
@@ -2601,6 +2750,33 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center", flexShrink: 0,
     marginRight: 2,
   },
+  attachPlusBtn: {
+    width: 32, height: 32, borderRadius: 16,
+    alignItems: "center", justifyContent: "center", flexShrink: 0,
+    backgroundColor: "#10160f", borderWidth: 1, borderColor: "#1d2a1f",
+    marginRight: 4,
+  },
+  attachPlusBtnActive: {
+    backgroundColor: "#1a1010", borderColor: "#33201d",
+  },
+  // ── Attachment chips: content-width rectangles (never full width) ──────
+  attachChipRow: {
+    flexDirection: "row",
+    gap: 6,
+    paddingHorizontal: 14,
+    flexWrap: "nowrap",
+  },
+  attachChip: {
+    flexDirection: "row", alignItems: "center", gap: 6,
+    backgroundColor: "#0b100d",
+    borderWidth: 1, borderColor: "rgba(16,185,129,0.25)",
+    borderRadius: 10,
+    paddingVertical: 6, paddingHorizontal: 10,
+    maxWidth: "70%",
+    flexShrink: 1,
+  },
+  attachChipThumb: { width: 18, height: 18, borderRadius: 4, backgroundColor: "#1a1a1a" },
+  attachChipName: { fontSize: 11, color: "#d1d5db", fontWeight: "600", flexShrink: 1 },
   sendBtn: {
     width: 38, height: 38, borderRadius: 19,
     backgroundColor: "#10b981",
@@ -2612,7 +2788,7 @@ const styles = StyleSheet.create({
     flexDirection: "row", alignItems: "center",
     justifyContent: "space-between", paddingHorizontal: 4, paddingBottom: 2,
   },
-  inputHint: { fontSize: 10, color: "#1f2937", fontWeight: "500" },
+  inputHint: { fontSize: 10, color: "#9ca3af", fontWeight: "500" },
   modeBtn: {
     flexDirection: "row", alignItems: "center", gap: 4,
     backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
@@ -2911,6 +3087,54 @@ const essayStreamStyles = StyleSheet.create({
 
 
 // ── Mode picker styles ─────────────────────────────────────────────────────
+const sheetModalStyles = StyleSheet.create({
+  backdropWrap: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'flex-end',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 2,
+  },
+  closeBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#151515',
+    borderWidth: 1,
+    borderColor: '#242424',
+  },
+});
+
+const attachSheetStyles = StyleSheet.create({
+  title: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#6b7280',
+    letterSpacing: 0.8,
+    paddingHorizontal: 12,
+    paddingTop: 2,
+    paddingBottom: 4,
+  },
+  rowIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#121212',
+    borderWidth: 1,
+    borderColor: '#1f1f1f',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});
+
 const modePickerStyles = StyleSheet.create({
   overlay: {
     position: 'absolute',

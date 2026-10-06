@@ -22,7 +22,7 @@ const ChevronLeft = ({ size = 16, color = '#10b981' }) => (
 type SectionKey = 'organizer' | 'flashcards' | 'tools';
 
 const SECTIONS: { key: SectionKey; label: string; icon: IconSymbolName }[] = [
-  { key: 'organizer', label: 'Notes', icon: 'doc.text.fill' },
+  { key: 'organizer', label: 'My Notes', icon: 'doc.text.fill' },
   { key: 'flashcards', label: 'Flashcards', icon: 'rectangle.stack.fill' },
   { key: 'tools', label: 'Study Tools', icon: 'wand.and.stars' },
 ];
@@ -80,9 +80,33 @@ export default function StudyHubScreen() {
         <StreakDisplay />
       </View>
 
+      {/* Primary navigation — first thing users see, not buried under tools */}
+      <View style={styles.tabBar}>
+        {SECTIONS.map((section) => {
+          const active = activeSection === section.key;
+          return (
+            <TouchableOpacity
+              key={section.key}
+              style={[styles.tab, active && styles.tabActive]}
+              onPress={() => requireAuthForStudyTool(section.key)}
+              activeOpacity={0.8}
+            >
+              <IconSymbol name={section.icon} size={16} color={active ? '#10b981' : '#7a7a7a'} />
+              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{section.label}</Text>
+            </TouchableOpacity>
+          );
+        })}
+      </View>
+
+      <View style={styles.contentArea}>
+        {renderSection()}
+      </View>
+
+      {/* Quick-access tools — demoted below the active section so My Notes
+          is what users land on instead of a wall of cards */}
       <View style={styles.toolsSection}>
-        <Text style={styles.toolsEyebrow}>STUDY TOOLS</Text>
-        <Text style={styles.toolsTitle}>Keep your study loop moving</Text>
+        <Text style={styles.toolsEyebrow}>QUICK ACCESS</Text>
+        <Text style={styles.toolsTitle}>More tools to keep your study loop moving</Text>
         <View style={styles.toolsGrid}>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/progress')} activeOpacity={0.8}>
             <Text style={styles.toolGlyph}>↗</Text>
@@ -132,27 +156,6 @@ export default function StudyHubScreen() {
             <Text style={styles.toolHint}>Daily goal momentum</Text>
           </TouchableOpacity>
         </View>
-      </View>
-
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.tabScroll} contentContainerStyle={styles.tabContainer}>
-        {SECTIONS.map((section) => {
-          const active = activeSection === section.key;
-          return (
-            <TouchableOpacity
-              key={section.key}
-              style={[styles.tab, active && styles.tabActive]}
-              onPress={() => requireAuthForStudyTool(section.key)}
-              activeOpacity={0.8}
-            >
-              <IconSymbol name={section.icon} size={16} color={active ? '#10b981' : '#7a7a7a'} />
-              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{section.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
-
-      <View style={styles.contentArea}>
-        {renderSection()}
       </View>
 
       <ExamSourcePicker visible={showExamPicker} onClose={() => setShowExamPicker(false)} />
@@ -227,22 +230,20 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(16,185,129,0.2)',
   },
   tierText: { color: '#10b981', fontSize: 9, fontWeight: '800', letterSpacing: 1 },
-  tabScroll: { maxHeight: 40, marginVertical: 8 },
-  tabContainer: { paddingHorizontal: 20, gap: 4, alignItems: 'center' },
+  tabBar: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, marginTop: 14 },
   tab: {
-    flexDirection: 'row',
+    flex: 1,
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 8,
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 11,
+    borderRadius: 10,
     backgroundColor: '#080808',
     borderWidth: 1,
     borderColor: '#161616',
-    marginRight: 4,
   },
-  tabActive: { backgroundColor: 'rgba(16,185,129,0.1)', borderColor: 'rgba(16,185,129,0.3)' },
+  tabActive: { backgroundColor: 'rgba(16,185,129,0.1)', borderColor: 'rgba(16,185,129,0.35)' },
   tabLabel: { color: '#6b7280', fontSize: 10, fontWeight: '700' },
   tabLabelActive: { color: '#10b981' },
-  contentArea: { paddingHorizontal: 16, paddingTop: 8 },
+  contentArea: { paddingHorizontal: 16, paddingTop: 12 },
 });

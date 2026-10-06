@@ -94,7 +94,10 @@ You deserve support, and help is available. Please reach out to one of these ser
 const MAX_QUERY_CHARS = 4000;
 const MAX_HISTORY_TOKENS = 8000;
 const MAX_VAULT_CHARS = 4000;
-const MAX_RETRIEVED_CHARS = 2500;
+// Cap for document context blocks (@-mentioned files + the note/PDF a user
+// attaches in AI Tutor chat). 2500 sliced an attached note down to a useless
+// stub — 12000 (~3k tokens) keeps it genuinely answerable while bounded.
+const MAX_RETRIEVED_CHARS = 12000;
 
 // ─── Regex fallback classifier (used only when the LLM classifier fails) ─────
 // NOTE ON ORDERING: checks run top-to-bottom, first match wins. This is a
