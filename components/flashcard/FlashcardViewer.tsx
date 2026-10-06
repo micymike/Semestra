@@ -3,9 +3,12 @@ import { queryAI } from '@/lib/services/ai-service';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
 import { ThinkingStatus } from '@/components/ai/thinking-status';
+import { GradeButtons, type GradeAward } from '@/components/flashcard/GradeButtons';
+import { GamificationService, gradeCard, levelProgress, type SessionAward } from '@/lib/gamification';
+import * as Haptics from 'expo-haptics';
 
 import { LinearGradient } from 'expo-linear-gradient';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
@@ -41,7 +44,26 @@ export function FlashcardViewer({ session, onClose, onComplete }: FlashcardViewe
   const [mcqSelected, setMcqSelected] = useState(-1);
   const [mcqLocked, setMcqLocked] = useState(false);
   const [typedAnswer, setTypedAnswer] = useState('');
+  // gamification
+  const [sessionXp, setSessionXp] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [popAward, setPopAward] = useState<GradeAward | null>(null);
+  const [sessionAward, setSessionAward] = useState<SessionAward | null>(null);
+  const [showHint, setShowHint] = useState(false);
+  const sessionXpRef = useRef(0);
+  const comboRef = useRef(0);
+  const bestComboRef = useRef(0);
+  const hintSeenRef = useRef(false);
   const insets = useSafeAreaInsets();
+
+  useEffect(() => {
+    GamificationService.wasHintSeen()
+      .then((seen) => {
+        hintSeenRef.current = seen;
+        setShowHint(!seen);
+      })
+      .catch(() => {});
+  }, []);
 
   // animations
   const revealAnim = useRef(new Animated.Value(0)).current;
@@ -60,6 +82,12 @@ export function FlashcardViewer({ session, onClose, onComplete }: FlashcardViewe
     setCurrentIndex(0);
     setRevealed(false);
     setCorrectCount(0);
+    setSessionXp(0);
+    setCombo(0);
+    setSessionAward(null);
+    sessionXpRef.current = 0;
+    comboRef.current = 0;
+    bestComboRef.current = 0;
     revealAnim.setValue(0);
     cardSlide.setValue(0);
     Animated.spring(progressAnim, { toValue: 1 / selectedCount, useNativeDriver: false }).start();
@@ -113,9 +141,49 @@ Focus on making the explanation practical and relatable for someone learning thi
     }
   };
 
-  const handleGrade = (rating: ReviewRating) => {
+  const handleGrade = async (rating: ReviewRating) => {
+    // Gamification: XP + combo bookkeeping (refs are the source of truth for
+    // the final award — state updates are async).
+    const graded = gradeCard(rating, comboRef.current);
+    comboRef.current = graded.newCombo;
+    bestComboRef.current = Math.max(bestComboRef.current, graded.newCombo);
+    sessionXpRef.current += graded.xp;
+    setCombo(graded.newCombo);
+    setSessionXp(sessionXpRef.current);
+    setPopAward({ xp: graded.xp, multiplier: graded.multiplier, nonce: Date.now() });
+    if (graded.multiplier > 1) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
+    if (!hintSeenRef.current) {
+      hintSeenRef.current = true;
+      setShowHint(false);
+      GamificationService.markHintSeen().catch(() => {});
+    }
+
     if (rating >= 2) setCorrectCount(c => c + 1);
     const nextIndex = currentIndex + 1;
+    const finishing = nextIndex >= sessionCards.length;
+
+    if (finishing) {
+      try {
+        const award = await GamificationService.awardSession(
+          sessionXpRef.current,
+          bestComboRef.current,
+        );
+        setSessionAward(award);
+      } catch (e) {
+        console.error('[FlashcardViewer] XP award failed:', e);
+        // Still show the XP/level block with lifetime state unknown (0).
+        setSessionAward({
+          xpEarned: sessionXpRef.current,
+          totalXp: 0,
+          ...levelProgress(0),
+          leveledUp: false,
+          newBestCombo: false,
+          bestCombo: bestComboRef.current,
+        });
+      }
+    }
 
     // Reset explanation and card-specific state when moving to next card
     setExplanation('');
@@ -127,7 +195,7 @@ Focus on making the explanation practical and relatable for someone learning thi
 
     // slide card out
     Animated.timing(cardSlide, { toValue: -400, duration: 240, useNativeDriver: true }).start(() => {
-      if (nextIndex >= sessionCards.length) {
+      if (finishing) {
         // celebrate
         setStep("complete");
         Animated.spring(celebAnim, { toValue: 1, friction: 5, useNativeDriver: true }).start();
@@ -255,6 +323,32 @@ Focus on making the explanation practical and relatable for someone learning thi
             <Text style={fcStyles.completeHeadline}>{headline}</Text>
             <Text style={fcStyles.completeSubline}>{subline}</Text>
 
+            {/* XP + level (gamification) */}
+            {sessionAward && (
+              <View style={fcStyles.completeGamified}>
+                <Text style={fcStyles.completeXp}>+{sessionAward.xpEarned} XP</Text>
+                {sessionAward.leveledUp && (
+                  <View style={fcStyles.levelUpWrap}>
+                    <Text style={fcStyles.levelUpText}>
+                      LEVEL UP! Now Level {sessionAward.level} 🎉
+                    </Text>
+                  </View>
+                )}
+                <View style={fcStyles.levelRow}>
+                  <Text style={fcStyles.levelLabel}>Lv {sessionAward.level}</Text>
+                  <View style={fcStyles.levelTrack}>
+                    <View
+                      style={[
+                        fcStyles.levelFill,
+                        { width: `${Math.max(2, Math.round(sessionAward.progress * 100))}%` },
+                      ]}
+                    />
+                  </View>
+                  <Text style={fcStyles.levelLabel}>{sessionAward.xpToNextLevel} XP left</Text>
+                </View>
+              </View>
+            )}
+
             {/* Score ring */}
             <View style={fcStyles.scoreRow}>
               <View style={[fcStyles.scoreCard, { borderColor: "rgba(16,185,129,0.3)" }]}>
@@ -334,7 +428,10 @@ Focus on making the explanation practical and relatable for someone learning thi
 
           <View style={fcStyles.sessionScorePill}>
             <View style={fcStyles.sessionScoreDot} />
-            <Text style={fcStyles.sessionScoreText}>{correctCount} correct</Text>
+            <Text style={fcStyles.sessionScoreText}>
+              {correctCount} correct{sessionXp > 0 ? `  ·  ⚡${sessionXp} XP` : ''}
+              {combo >= 2 ? `  🔥×${combo}` : ''}
+            </Text>
           </View>
         </View>
 
@@ -527,24 +624,11 @@ Focus on making the explanation practical and relatable for someone learning thi
             </LinearGradient>
           </TouchableOpacity>
         ) : revealed ? (
-          <View style={fcStyles.gradeRow}>
-            <TouchableOpacity style={fcStyles.againBtn} onPress={() => handleGrade(0)} activeOpacity={0.8}>
-              <Text style={fcStyles.againBtnText}>Again</Text>
-              <Text style={fcStyles.gradeSubText}>&lt;1m</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={fcStyles.hardBtn} onPress={() => handleGrade(1)} activeOpacity={0.8}>
-              <Text style={fcStyles.hardBtnText}>Hard</Text>
-              <Text style={fcStyles.gradeSubText}>~6m</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={fcStyles.goodBtn} onPress={() => handleGrade(2)} activeOpacity={0.8}>
-              <Text style={fcStyles.goodBtnText}>Good</Text>
-              <Text style={fcStyles.gradeSubText}>~1d</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={fcStyles.easyBtn} onPress={() => handleGrade(3)} activeOpacity={0.8}>
-              <Text style={fcStyles.easyBtnText}>Easy</Text>
-              <Text style={fcStyles.gradeSubText}>~4d</Text>
-            </TouchableOpacity>
-          </View>
+          <GradeButtons
+            onGrade={handleGrade}
+            award={popAward}
+            showHint={showHint && currentIndex === 0}
+          />
         ) : null}
 
         {/* End Session button — always visible */}
@@ -796,6 +880,24 @@ const fcStyles = StyleSheet.create({
     fontSize: 13, color: "#4b5563", textAlign: "center",
     lineHeight: 20, marginBottom: 24,
   },
+  completeGamified: { alignSelf: "stretch", marginBottom: 20, alignItems: "center" },
+  completeXp: {
+    fontSize: 30, fontWeight: "900", color: "#fbbf24",
+    marginBottom: 8, letterSpacing: -0.5,
+  },
+  levelUpWrap: {
+    backgroundColor: "rgba(251,191,36,0.12)", borderWidth: 1,
+    borderColor: "rgba(251,191,36,0.45)", borderRadius: 10,
+    paddingHorizontal: 14, paddingVertical: 7, marginBottom: 10,
+  },
+  levelUpText: { color: "#fbbf24", fontWeight: "900", fontSize: 13 },
+  levelRow: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "stretch" },
+  levelLabel: { color: "#9ca3af", fontSize: 10, fontWeight: "700", width: 62 },
+  levelTrack: {
+    flex: 1, height: 8, borderRadius: 4, backgroundColor: "#1f2937",
+    overflow: "hidden",
+  },
+  levelFill: { height: "100%", borderRadius: 4, backgroundColor: "#10b981" },
   scoreRow: {
     flexDirection: "row", alignItems: "center",
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",

@@ -4,6 +4,10 @@ import { CramModeService, CramMode, CramSession } from '@/lib/cram-mode-service'
 import { StudyFilterService, StudyFilter, SessionHistoryEntry, DEFAULT_PRESETS } from '@/lib/study-filter-service';
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
 import { StreakDisplay } from '@/components/gamification/streak-display';
+import { GradeButtons, type GradeAward } from '@/components/flashcard/GradeButtons';
+import { SessionCelebration } from '@/components/flashcard/SessionCelebration';
+import { GamificationService, gradeCard, levelProgress, type SessionAward } from '@/lib/gamification';
+import * as Haptics from 'expo-haptics';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
 import { ExamSimulator } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
@@ -62,6 +66,27 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
   const [studySource, setStudySource] = useState<{ id: string; title: string; content: string } | null>(null);
   const [sessionStartTime, setSessionStartTime] = useState<number>(0);
   const [sessionResults, setSessionResults] = useState<Record<string, { cardId: string; rating: ReviewRating; correct: boolean }>>({});
+  // gamification
+  const [sessionXp, setSessionXp] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [popAward, setPopAward] = useState<GradeAward | null>(null);
+  const [sessionAward, setSessionAward] = useState<SessionAward | null>(null);
+  const [showCelebration, setShowCelebration] = useState(false);
+  const [celebrationMeta, setCelebrationMeta] = useState<{ correct: number; total: number }>({ correct: 0, total: 0 });
+  const [showGradeHint, setShowGradeHint] = useState(false);
+  const sessionXpRef = useRef(0);
+  const comboRef = useRef(0);
+  const bestComboRef = useRef(0);
+  const hintSeenRef = useRef(false);
+
+  useEffect(() => {
+    GamificationService.wasHintSeen()
+      .then((seen) => {
+        hintSeenRef.current = seen;
+        setShowGradeHint(!seen);
+      })
+      .catch(() => {});
+  }, []);
 
   const promptGuestSignIn = () => {
     Alert.alert(
@@ -215,6 +240,14 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     setSessionTotal(cards.length);
     setSessionStartTime(Date.now());
     setSessionResults({});
+    setSessionXp(0);
+    setCombo(0);
+    setSessionAward(null);
+    setShowCelebration(false);
+    setPopAward(null);
+    sessionXpRef.current = 0;
+    comboRef.current = 0;
+    bestComboRef.current = 0;
     setStudyMode(true);
     setShowStudyOptions(false);
   };
@@ -255,6 +288,24 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     if (!selectedDeck) return;
     const card = sessionCards[currentCard];
     const isCorrect = rating >= 2;
+
+    // Gamification: XP + combo bookkeeping (refs are the source of truth for
+    // the final award — state updates are async).
+    const graded = gradeCard(rating, comboRef.current);
+    comboRef.current = graded.newCombo;
+    bestComboRef.current = Math.max(bestComboRef.current, graded.newCombo);
+    sessionXpRef.current += graded.xp;
+    setCombo(graded.newCombo);
+    setSessionXp(sessionXpRef.current);
+    setPopAward({ xp: graded.xp, multiplier: graded.multiplier, nonce: Date.now() });
+    if (graded.multiplier > 1) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    }
+    if (!hintSeenRef.current) {
+      hintSeenRef.current = true;
+      setShowGradeHint(false);
+      GamificationService.markHintSeen().catch(() => {});
+    }
 
     if (isCorrect) setSessionCorrect((p) => p + 1);
     setSessionResults((prev) => ({
@@ -334,14 +385,57 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
           ]
         );
       } else {
-        setStudyMode(false);
-        setSelectedDeck(null);
-        Alert.alert(
-          'Session Complete!',
-          `Score: ${Math.round(session.score)}%\n${finalCorrect}/${sessionCards.length} correct`
-        );
+        // Regular session: full-screen celebration (XP, level, stats) instead
+        // of a plain alert. Deck stays selected so "Study Again" can restart.
+        try {
+          const award = await GamificationService.awardSession(
+            sessionXpRef.current,
+            bestComboRef.current,
+          );
+          setSessionAward(award);
+        } catch (e) {
+          console.error('[FlashcardStudio] XP award failed:', e);
+          // Fallback so the celebration still renders (never strand the session).
+          setSessionAward({
+            xpEarned: sessionXpRef.current,
+            totalXp: 0,
+            ...levelProgress(0),
+            leveledUp: false,
+            newBestCombo: false,
+            bestCombo: bestComboRef.current,
+          });
+        }
+        setCelebrationMeta({ correct: finalCorrect, total: sessionCards.length });
+        setShowCelebration(true);
       }
     }
+  };
+
+  const handleCelebrationAgain = () => {
+    setShowCelebration(false);
+    setSessionAward(null);
+    setCurrentCard(0);
+    setRevealed(false);
+    setSessionCorrect(0);
+    setSessionResults({});
+    setSessionXp(0);
+    setCombo(0);
+    setPopAward(null);
+    setMcqSelected(-1);
+    setMcqLocked(false);
+    setTypedAnswer('');
+    sessionXpRef.current = 0;
+    comboRef.current = 0;
+    bestComboRef.current = 0;
+    setSessionStartTime(Date.now());
+  };
+
+  const handleCelebrationDone = async () => {
+    setShowCelebration(false);
+    setSessionAward(null);
+    setStudyMode(false);
+    setSelectedDeck(null);
+    await loadData();
   };
 
   const totalReviews = decks.reduce((s, d) => s + d.totalReviews, 0);
@@ -429,6 +523,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
               <>
                 <Text style={styles.studyProgress}>
                   {activeCram ? 'CRAM • ' : ''}{currentCard + 1} / {sessionCards.length} • {Math.round((sessionCorrect / Math.max(1, currentCard)) * 100) || 0}%
+                  {sessionXp > 0 ? ` • ⚡${sessionXp} XP` : ''}{combo >= 2 ? ` • 🔥×${combo}` : ''}
                 </Text>
                 <View style={styles.cardArea}>
                   <MarkdownText
@@ -526,26 +621,13 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   )}
                 </View>
 
-                {/* Graded Review Buttons (Anki-style) */}
+                {/* Graded Review Buttons — friendly labels + XP feedback */}
                 {revealed ? (
-                  <View style={styles.gradeRow}>
-                    <TouchableOpacity style={styles.againBtn} onPress={() => handleAnswer(0)}>
-                      <Text style={styles.againBtnText}>Again</Text>
-                      <Text style={styles.gradeSubText}>&lt;1m</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.hardBtn} onPress={() => handleAnswer(1)}>
-                      <Text style={styles.hardBtnText}>Hard</Text>
-                      <Text style={styles.gradeSubText}>~6m</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.goodBtn} onPress={() => handleAnswer(2)}>
-                      <Text style={styles.goodBtnText}>Good</Text>
-                      <Text style={styles.gradeSubText}>~1d</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.easyBtn} onPress={() => handleAnswer(3)}>
-                      <Text style={styles.easyBtnText}>Easy</Text>
-                      <Text style={styles.gradeSubText}>~4d</Text>
-                    </TouchableOpacity>
-                  </View>
+                  <GradeButtons
+                    onGrade={handleAnswer}
+                    award={popAward}
+                    showHint={showGradeHint && currentCard === 0}
+                  />
                 ) : (!sessionCards[currentCard]?.cardType || sessionCards[currentCard]?.cardType === 'basic') ? (
                   <TouchableOpacity style={styles.revealBtn} onPress={() => setRevealed(true)}>
                     <Text style={styles.revealBtnText}>Reveal Answer</Text>
@@ -912,6 +994,21 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
           sourceContent={studySource.content}
         />
       )}
+
+      {/* Session celebration — XP, level, stats (own Modal, stacks correctly) */}
+      <SessionCelebration
+        visible={showCelebration}
+        award={sessionAward}
+        correct={celebrationMeta.correct}
+        total={celebrationMeta.total}
+        sessionCombo={bestComboRef.current}
+        onStudyAgain={handleCelebrationAgain}
+        onDone={() => {
+          handleCelebrationDone().catch((e) =>
+            console.error('[FlashcardStudio] cleanup after session failed:', e),
+          );
+        }}
+      />
     </View>
   );
 }
