@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiGatewayService } from '../ai/ai-gateway.service';
 
@@ -41,9 +41,15 @@ export class SummaryService {
     style: SummaryStyle,
     targetPages?: number,
   ): Promise<SummaryResult> {
+    if (!sourceContent || sourceContent.trim().length < 50) {
+      throw new BadRequestException(
+        'No readable content was provided for summarization. The document text could not be extracted — please re-open the file from the Study Hub or re-upload it.',
+      );
+    }
+
     const pages = Math.max(1, Math.min(targetPages || 1, 10));
     const targetWords = pages * 500;
-    const maxTokens = Math.min(pages * 2000 + 1024, 16000);
+    const maxTokens = Math.min(pages * 3000 + 2048, 8192);
     const wantsDetailed = pages > 1;
 
     const lengthInstruction = pages === 1
@@ -84,7 +90,7 @@ Rules:
           { role: 'user', content: userPrompt },
         ],
         action: 'ai_chat',
-        options: { temperature: 0.3, maxTokens },
+        options: { temperature: 0.3, maxTokens, reasoningEffort: 'low' },
       });
 
       const content: string = result?.choices?.[0]?.message?.content || '';
@@ -96,7 +102,11 @@ Rules:
       const parsingFailed = !parsed.mainIdea || looksLikeJson || parsed.keyPoints.length === 0;
 
       if (parsingFailed) {
-        console.warn('[SummaryService] JSON parsing failed, trying plain-text fallback');
+        console.warn('[SummaryService] JSON parsing failed, trying plain-text fallback', {
+          contentLength: content.length,
+          contentPreview: content.substring(0, 300),
+          contentTail: content.substring(Math.max(0, content.length - 200)),
+        });
         const fallbackResult = await this.generatePlainTextSummary(
           userId, sourceContent, sourceTitle, style, pages, targetWords,
         );
@@ -153,7 +163,7 @@ ${sourceContent}`;
         { role: 'user', content: fallbackPrompt },
       ],
       action: 'summary_fallback',
-      options: { temperature: 0.3, maxTokens: Math.min(pages * 2000 + 1024, 16000) },
+      options: { temperature: 0.3, maxTokens: Math.min(pages * 3000 + 2048, 8192), reasoningEffort: 'low' },
     });
 
     const text: string = result?.choices?.[0]?.message?.content || '';
@@ -223,6 +233,14 @@ ${sourceContent}`;
   private parseSummaryJson(content: string): { mainIdea: string; keyPoints: string[]; definitions: Record<string, string>; detailedSummary?: string } {
     let jsonStr = content.trim();
 
+    // Reasoning models (gpt-oss) may wrap output in <think>...</think> or emit
+    // reasoning before the JSON. Strip everything before the first '{' that
+    // looks like the start of the JSON object.
+    const thinkMatch = jsonStr.match(/<\/think>\s*([\s\S]*)/i);
+    if (thinkMatch) {
+      jsonStr = thinkMatch[1].trim();
+    }
+
     const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
     if (fenceMatch) {
       jsonStr = fenceMatch[1].trim();
@@ -230,7 +248,7 @@ ${sourceContent}`;
 
     const firstBrace = jsonStr.indexOf('{');
     const lastBrace = jsonStr.lastIndexOf('}');
-    if (firstBrace !== -1 && lastBrace !== -1) {
+    if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
       jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
     }
 
@@ -244,6 +262,35 @@ ${sourceContent}`;
           : {},
         detailedSummary: parsed.detailedSummary ? String(parsed.detailedSummary) : undefined,
       };
+    }
+
+    // Truncated JSON recovery: if the model hit max_tokens mid-output, try to
+    // close unclosed strings/brackets/braces and parse again.
+    if (firstBrace !== -1) {
+      let partial = jsonStr.substring(firstBrace);
+      // Close an unterminated string value
+      const quoteCount = (partial.match(/"/g) || []).length;
+      if (quoteCount % 2 !== 0) {
+        partial += '"';
+      }
+      // Close unclosed arrays and objects
+      const openSq = (partial.match(/\[/g) || []).length;
+      const closeSq = (partial.match(/\]/g) || []).length;
+      const openBr = (partial.match(/\{/g) || []).length;
+      const closeBr = (partial.match(/\}/g) || []).length;
+      partial += ']'.repeat(Math.max(0, openSq - closeSq));
+      partial += '}'.repeat(Math.max(0, openBr - closeBr));
+      const recovered = this.safeJsonParse(partial);
+      if (recovered && (recovered.mainIdea || recovered.detailedSummary)) {
+        return {
+          mainIdea: String(recovered.mainIdea || ''),
+          keyPoints: Array.isArray(recovered.keyPoints) ? recovered.keyPoints.map(String) : [],
+          definitions: typeof recovered.definitions === 'object' && recovered.definitions !== null
+            ? Object.fromEntries(Object.entries(recovered.definitions).map(([k, v]) => [String(k), String(v)]))
+            : {},
+          detailedSummary: recovered.detailedSummary ? String(recovered.detailedSummary) : undefined,
+        };
+      }
     }
 
     // All parsing failed — return empty so generate() triggers the plain-text fallback

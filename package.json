@@ -7,6 +7,7 @@
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "seed-courses": "node ./scripts/seed-courses.js",
+    "send-maintenance-notification": "node ./scripts/send-maintenance-notification.js",
     "test-db": "node __tests__/database-test-node.js",
     "typecheck": "npx tsc --noEmit --skipLibCheck --excludeDirectories 'backend'",
     "test": "jest",

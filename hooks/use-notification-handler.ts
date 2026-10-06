@@ -74,6 +74,9 @@ export function useNotificationHandler(user?: { id: string; email?: string } | n
           case 'member_joined':
             router.push('/(tabs)/settings' as any);
             break;
+          case 'maintenance':
+            router.push('/(tabs)/settings' as any);
+            break;
           default:
             router.push('/(tabs)' as any);
         }

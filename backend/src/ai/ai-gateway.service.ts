@@ -42,7 +42,7 @@ export class AiGatewayService {
     action?: string;
     /** Label written to ai_usage_logs (e.g. the client's intent). Falls back to `action`. */
     feature?: string;
-    options?: { temperature?: number; maxTokens?: number };
+    options?: { temperature?: number; maxTokens?: number; reasoningEffort?: 'low' | 'medium' | 'high' };
     model?: string;
   }) {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
@@ -513,7 +513,7 @@ export class AiGatewayService {
     });
   }
 
-  private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, modelOverride?: string) {
+  private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number; reasoningEffort?: 'low' | 'medium' | 'high' }, modelOverride?: string) {
     const apiKey = this.config.get<string>('GROQ_API_KEY');
     const model = modelOverride || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
 
@@ -525,7 +525,8 @@ export class AiGatewayService {
       [tokenLimitParam]: Math.min(options?.maxTokens ?? 4096, 8192),
     };
     if (isGptOss) {
-      body.reasoning_effort = options?.temperature !== undefined && options.temperature <= 0.2 ? 'low' : 'medium';
+      body.reasoning_effort = options?.reasoningEffort
+        ?? (options?.temperature !== undefined && options.temperature <= 0.2 ? 'low' : 'medium');
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
     } else {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
@@ -543,7 +544,7 @@ export class AiGatewayService {
     return res.data;
   }
 
-  private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {
+  private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number; reasoningEffort?: 'low' | 'medium' | 'high' }) {
     const apiKey = this.config.get<string>('AZURE_API_KEY') || this.config.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
     const baseUrl = this.config.get<string>('AZURE_BASE_URL') || this.config.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
     const deployment = this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME');
@@ -570,6 +571,9 @@ export class AiGatewayService {
       messages,
       [tokenLimitParam]: Math.min(options?.maxTokens ?? 4096, 8192),
     };
+    if (isNewModelFamily && options?.reasoningEffort) {
+      body.reasoning_effort = options.reasoningEffort;
+    }
     if (!isNewModelFamily) {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
     }

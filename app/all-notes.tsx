@@ -9,6 +9,7 @@ import {
   RefreshControl,
   Dimensions,
   Modal,
+  Platform,
   StyleSheet,
 } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -24,6 +25,9 @@ import { Alert } from '@/lib/alert';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
 import { ExamSimulator } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
+import * as FileSystem from 'expo-file-system/legacy';
+import { BACKEND_URL } from '@/lib/api-config';
+import { appendFileToFormData } from '@/lib/form-data-file';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CARD_GAP = 10;
@@ -76,6 +80,8 @@ export default function AllNotesScreen() {
   const [showSummary, setShowSummary] = useState(false);
   const [showExam, setShowExam] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
+  const [summaryContent, setSummaryContent] = useState('');
+  const [resolvingContent, setResolvingContent] = useState(false);
 
   useEffect(() => {
     const loadLiked = async () => {
@@ -96,7 +102,7 @@ export default function AllNotesScreen() {
       const to = from + 19;
       const { data: fileRows, error } = await supabase
         .from('files')
-        .select('id, title, description, created_at, unit_id, class_id, course_id, ownership_scope, category, file_url, tags')
+        .select('id, title, description, extracted_text, created_at, unit_id, class_id, course_id, ownership_scope, category, file_url, tags')
         .eq('ownership_scope', 'community')
         .neq('category', 'OTHER')
         .not('category', 'is', null)
@@ -133,6 +139,7 @@ export default function AllNotesScreen() {
         id: item.id,
         title: item.title,
         description: item.description || '',
+        extractedText: item.extracted_text || '',
         downloadUrl: item.file_url || '',
         tags: Array.isArray(item.tags) ? item.tags.filter(Boolean) : [],
         category: item.category || 'NOTES',
@@ -175,6 +182,74 @@ export default function AllNotesScreen() {
     setHasMore(true);
     await fetchNotes(1, true);
     setRefreshing(false);
+  };
+
+  const resolveNoteContent = async (note: any): Promise<string> => {
+    if (note.extractedText && note.extractedText.trim().length >= 200) {
+      return note.extractedText;
+    }
+    if (!note.downloadUrl) {
+      Alert.alert('Cannot read file', 'This note has no downloadable file attached. Try opening it from the Study Hub instead.');
+      return note.description || note.title || '';
+    }
+    setResolvingContent(true);
+    try {
+      const fileName = note.title.toLowerCase().endsWith('.pdf') ? note.title : `${note.title}.pdf`;
+      const formData = new FormData();
+
+      if (Platform.OS === 'web') {
+        const fileRes = await fetch(note.downloadUrl);
+        if (!fileRes.ok) {
+          Alert.alert('Download failed', `Could not download the file (status ${fileRes.status}). The file URL may be private or blocked by CORS.`);
+          return note.description || note.title || '';
+        }
+        const blob = await fileRes.blob();
+        formData.append('file', blob, fileName);
+      } else {
+        const downloadRes = await FileSystem.downloadAsync(
+          note.downloadUrl,
+          `${FileSystem.cacheDirectory}${Date.now()}-${fileName}`,
+        );
+        if (downloadRes.status >= 400) {
+          Alert.alert('Download failed', `Could not download the file (status ${downloadRes.status}).`);
+          return note.description || note.title || '';
+        }
+        await appendFileToFormData(
+          formData, 'file', downloadRes.uri, fileName,
+          downloadRes.headers['content-type'] || 'application/pdf',
+        );
+      }
+
+      const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
+        method: 'POST',
+        body: formData,
+      });
+      if (!response.ok) {
+        let errMsg = `Extraction failed (status ${response.status})`;
+        try { const errBody = await response.json(); errMsg = errBody?.error?.message || errBody?.message || errMsg; } catch {}
+        Alert.alert('Could not read PDF', errMsg);
+        return note.description || note.title || '';
+      }
+      const data = await response.json();
+      const extracted = data.data?.extractedText || '';
+      if (extracted.trim().length >= 200) return extracted;
+      Alert.alert('No readable text', 'The PDF appears to contain no extractable text (it may be a scanned image). Text-based PDFs work best.');
+      return note.description || note.title || '';
+    } catch (e: any) {
+      Alert.alert('Error reading file', e?.message || 'Could not extract text from the file.');
+      return note.description || note.title || '';
+    } finally {
+      setResolvingContent(false);
+    }
+  };
+
+  const handleStudyAction = async (mode: 'summary' | 'exam' | 'practice') => {
+    if (!selectedNote) return;
+    const content = await resolveNoteContent(selectedNote);
+    setSummaryContent(content);
+    if (mode === 'summary') setShowSummary(true);
+    else if (mode === 'exam') setShowExam(true);
+    else setShowPractice(true);
   };
 
   const handleLoadMore = () => {
@@ -478,15 +553,15 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       </View>
                     )}
                     <View style={styles.detailActions}>
-                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowSummary(true)}>
-                        <Text style={{ fontSize: 16 }}>📝</Text>
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleStudyAction('summary')} disabled={resolvingContent}>
+                        <Text style={{ fontSize: 16 }}>{resolvingContent ? '⏳' : '📝'}</Text>
                         <Text style={styles.detailActionText}>Summary</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowExam(true)}>
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleStudyAction('exam')} disabled={resolvingContent}>
                         <Text style={{ fontSize: 16 }}>🎓</Text>
                         <Text style={styles.detailActionText}>Exam</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowPractice(true)}>
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleStudyAction('practice')} disabled={resolvingContent}>
                         <Text style={{ fontSize: 16 }}>🔢</Text>
                         <Text style={styles.detailActionText}>Practice</Text>
                       </TouchableOpacity>
@@ -704,21 +779,21 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
             onClose={() => setShowSummary(false)}
             sourceId={selectedNote.id}
             sourceTitle={selectedNote.title}
-            sourceContent={selectedNote.description || selectedNote.title}
+            sourceContent={summaryContent}
           />
           <ExamSimulator
             visible={showExam}
             onClose={() => setShowExam(false)}
             sourceId={selectedNote.id}
             sourceTitle={selectedNote.title}
-            sourceContent={selectedNote.description || selectedNote.title}
+            sourceContent={summaryContent}
           />
           <PracticeSession
             visible={showPractice}
             onClose={() => setShowPractice(false)}
             sourceId={selectedNote.id}
             sourceTitle={selectedNote.title}
-            sourceContent={selectedNote.description || selectedNote.title}
+            sourceContent={summaryContent}
           />
         </>
       )}
