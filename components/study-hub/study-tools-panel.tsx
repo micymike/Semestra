@@ -373,19 +373,19 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
                   </View>
                   <View style={styles.actionRow}>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleSummary(source)}>
-                      <Text style={styles.actionEmoji}>📝</Text>
+                      <IconSymbol name="doc.text.fill" size={16} color="#10b981" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Summary</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleNotesSummary(source)}>
-                      <Text style={styles.actionEmoji}>📄</Text>
+                      <IconSymbol name="doc.fill" size={16} color="#10b981" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Notes</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleExam(source)}>
-                      <Text style={styles.actionEmoji}>🎓</Text>
+                      <IconSymbol name="graduationcap.fill" size={16} color="#10b981" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Exam</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handlePractice(source)}>
-                      <Text style={styles.actionEmoji}>🔢</Text>
+                      <IconSymbol name="book.fill" size={16} color="#10b981" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Practice</Text>
                     </TouchableOpacity>
                     {source.type === 'deck' && (
@@ -393,7 +393,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
                         style={[styles.actionBtn, styles.cramBtn]}
                         onPress={() => handleCram(source, 'cram-all')}
                       >
-                        <Text style={styles.actionEmoji}>🔥</Text>
+                        <IconSymbol name="flame.fill" size={16} color="#f59e0b" style={{ marginBottom: 4 }} />
                         <Text style={styles.actionLabel}>Cram</Text>
                       </TouchableOpacity>
                     )}

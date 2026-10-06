@@ -51,6 +51,12 @@ const MAPPING = {
   'thumb.down.fill': 'thumb-down',
   'arrow.clockwise': 'refresh',
   'gearshape': 'settings',
+  'graduationcap.fill': 'school',
+  'eye.fill': 'visibility',
+  'checklist': 'fact-check',
+  'book.fill': 'menu-book',
+  'doc.fill': 'description',
+  'flame.fill': 'whatshot',
 } as unknown as IconMapping;
 
 /**

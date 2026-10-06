@@ -20,6 +20,8 @@ import { extractDocumentContext, queryVaultAI } from '@/lib/vault-ai-service-str
 import { getMemoryContext } from '@/lib/ai-memory-import';
 import { MarkdownText } from '@/components/markdown-text';
 import { renderLatex } from '@/lib/latex-renderer';
+import { r2FileUploadService } from '@/lib/r2-file-upload';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 
 
 const { width } = Dimensions.get('window');
@@ -446,18 +448,19 @@ const styles = StyleSheet.create({
   noteDetailOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.85)',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   noteDetailCard: {
     backgroundColor: '#080808',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: '#1b1b1b',
-    borderBottomWidth: 0,
     padding: 24,
-    paddingBottom: 40,
-    maxHeight: '80%',
+    paddingBottom: 30,
+    width: '92%',
+    maxWidth: 520,
+    maxHeight: '88%',
   },
   noteDetailHandle: {
     width: 36,
@@ -1103,6 +1106,16 @@ export default function HomeScreen() {
   const [guestLikedIds, setGuestLikedIds] = useState<Set<string>>(new Set());
   const [selectedGuestNote, setSelectedGuestNote] = useState<any | null>(null);
   const [showGuestNoteDetail, setShowGuestNoteDetail] = useState(false);
+
+  const resolveFileUrl = async (note: any): Promise<string> => {
+    if (note.downloadUrl) return note.downloadUrl;
+    try {
+      const { downloadUrl } = await r2FileUploadService.getDownloadUrl(note.id);
+      return downloadUrl || '';
+    } catch {
+      return '';
+    }
+  };
   const [guestStudyMode, setGuestStudyMode] = useState<'flashcards' | 'quiz' | null>(null);
   const [guestStudyData, setGuestStudyData] = useState<any[]>([]);
   const [guestStudyLoading, setGuestStudyLoading] = useState(false);
@@ -1947,14 +1960,14 @@ Separate each question with a blank line.`;
                             style={[styles.studyBtn, styles.studyBtnFlashcards]}
                             onPress={() => { setGuestStudyPicking('flashcards' as any); setGuestStudyCount(5); }}
                           >
-                            <Text style={{ fontSize: 16 }}>🃏</Text>
+                            <IconSymbol name="rectangle.stack.fill" size={16} color="#10b981" />
                             <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Flashcards</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={[styles.studyBtn, styles.studyBtnQuiz]}
                             onPress={() => { setGuestStudyPicking('quiz' as any); setGuestStudyCount(5); }}
                           >
-                            <Text style={{ fontSize: 16 }}>✍️</Text>
+                            <IconSymbol name="checklist" size={16} color="#3b82f6" />
                             <Text style={[styles.studyBtnText, { color: '#3b82f6' }]}>Quiz</Text>
                           </TouchableOpacity>
                         </View>
@@ -1983,30 +1996,34 @@ Separate each question with a blank line.`;
                       )}
                       <TouchableOpacity
                         style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
-                        onPress={() => {
+                        onPress={async () => {
+                          const url = await resolveFileUrl(selectedGuestNote);
+                          if (!url) { Alert.alert('Error', 'Could not load document.'); return; }
                           setShowGuestNoteDetail(false);
                           setSelectedGuestNote(null);
                           setViewerFileId(selectedGuestNote.id);
-                          setViewerPdfUrl(selectedGuestNote.downloadUrl);
+                          setViewerPdfUrl(url);
                           setViewerPdfTitle(selectedGuestNote.title);
                           setViewerVisible(true);
                         }}
                       >
-                        <Text style={{ fontSize: 14 }}>📄</Text>
+                        <IconSymbol name="doc.fill" size={16} color="#10b981" />
                         <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Open Notes</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
-                        onPress={() => {
+                        onPress={async () => {
+                          const url = await resolveFileUrl(selectedGuestNote);
+                          if (!url) { Alert.alert('Error', 'Could not load document.'); return; }
                           setShowGuestNoteDetail(false);
                           setSelectedGuestNote(null);
                           setGuestAIChatFileId(selectedGuestNote.id);
-                          setGuestAIChatPdfUrl(selectedGuestNote.downloadUrl);
+                          setGuestAIChatPdfUrl(url);
                           setGuestAIChatPdfTitle(selectedGuestNote.title);
                           setShowGuestAIChat(true);
                         }}
                       >
-                        <Text style={{ fontSize: 14 }}>✦</Text>
+                        <IconSymbol name="sparkles" size={16} color="#10b981" />
                         <Text style={[styles.studyBtnText, { color: '#10b981' }]}>AI Chat</Text>
                       </TouchableOpacity>
                     </View>
@@ -2095,7 +2112,7 @@ Separate each question with a blank line.`;
                               disabled={guestQuizAnswered}
                               onPress={() => setGuestStudySelectedAnswer(oi)}
                             >
-                              <Text style={textStyle}>{String.fromCharCode(65 + oi)}) {renderLatex(opt)}</Text>
+                              <Text style={textStyle}>{String.fromCharCode(65 + oi)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
                             </TouchableOpacity>
                           );
                         })}

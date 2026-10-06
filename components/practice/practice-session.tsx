@@ -6,6 +6,8 @@ import { renderLatex } from '@/lib/latex-renderer';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
+import { AnimatedProgressBar } from '@/components/ui/animated-progress-bar';
+import { FeedbackToast } from '@/components/ui/feedback-toast';
 
 interface PracticeSessionProps {
   visible: boolean;
@@ -30,6 +32,10 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   const [feedback, setFeedback] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [points, setPoints] = useState(0);
+  const [quizFeedback, setQuizFeedback] = useState('');
 
   const toggleType = (t: ProblemType) => {
     setTypes(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
@@ -55,6 +61,10 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       setProblems(generated);
       setCurrentIdx(0);
       setResults({});
+      setStreak(0);
+      setBestStreak(0);
+      setPoints(0);
+      setQuizFeedback('');
       setPhase('study');
     } catch (e: any) {
       setError(e.message || 'Failed to generate problems');
@@ -75,6 +85,22 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
     setFeedback(fb);
     setShowSolution(true);
     await GoalTrackerService.onCardStudied(sourceId, correct ? 3 : 0);
+
+    if (correct) {
+      const nextStreak = streak + 1;
+      const earned = 10 + streak * 2;
+      setStreak(nextStreak);
+      setBestStreak(b => Math.max(b, nextStreak));
+      setPoints(p => p + earned);
+      if (nextStreak >= 5) setQuizFeedback(`🔥🔥🔥 On fire! +${earned} pts`);
+      else if (nextStreak >= 3) setQuizFeedback(`🔥🔥 ${nextStreak} streak! +${earned} pts`);
+      else if (nextStreak === 2) setQuizFeedback(`🔥 2 in a row! +${earned} pts`);
+      else setQuizFeedback(`✅ Correct! +${earned} pts`);
+    } else {
+      if (streak >= 3) setQuizFeedback(`💔 Streak broken at ${streak}`);
+      else setQuizFeedback(`😅 Not quite — keep going!`);
+      setStreak(0);
+    }
   };
 
   const handleNext = () => {
@@ -85,6 +111,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       setShowSolution(false);
       setShowHint(0);
       setFeedback('');
+      setQuizFeedback('');
     } else {
       setPhase('done');
     }
@@ -108,10 +135,9 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   const correctCount = Object.values(results).filter(r => r).length;
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={handleClose}>
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={handleClose}>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
-          <View style={styles.handle} />
 
           {phase === 'config' && (
             <>
@@ -188,6 +214,10 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
               feedback={feedback}
               loading={loading}
               results={results}
+              streak={streak}
+              points={points}
+              quizFeedback={quizFeedback}
+              progress={(currentIdx + (showSolution ? 1 : 0)) / problems.length}
               onSubmit={handleSubmit}
               onNext={handleNext}
               onHint={() => setShowHint(h => Math.min(h + 1, problems[currentIdx].hints.length))}
@@ -201,6 +231,22 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
               <Text style={styles.doneTitle}>Session Complete!</Text>
               <Text style={styles.doneScore}>{correctCount} / {problems.length} correct</Text>
               <Text style={styles.donePct}>{Math.round((correctCount / problems.length) * 100)}%</Text>
+              <View style={styles.doneStatsRow}>
+                <View style={styles.doneStat}>
+                  <Text style={styles.doneStatValue}>{points}</Text>
+                  <Text style={styles.doneStatLabel}>Points</Text>
+                </View>
+                <View style={styles.doneStat}>
+                  <Text style={styles.doneStatValue}>🔥 {bestStreak}</Text>
+                  <Text style={styles.doneStatLabel}>Best Streak</Text>
+                </View>
+              </View>
+              <Text style={styles.donePerfLabel}>
+                {correctCount === problems.length ? '🏆 Perfect score!'
+                  : correctCount / problems.length >= 0.8 ? '🔥 Excellent!'
+                  : correctCount / problems.length >= 0.6 ? '💪 Great effort!'
+                  : '📚 Keep practicing!'}
+              </Text>
               <TouchableOpacity style={styles.startBtn} onPress={handleGenerate}>
                 <Text style={styles.startBtnText}>Generate More</Text>
               </TouchableOpacity>
@@ -215,20 +261,23 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   );
 }
 
-function PracticeView({ problem, index, total, correctCount, userAnswer, setUserAnswer, selectedOption, setSelectedOption, showSolution, showHint, feedback, loading, results, onSubmit, onNext, onHint, onClose }: any) {
+function PracticeView({ problem, index, total, correctCount, userAnswer, setUserAnswer, selectedOption, setSelectedOption, showSolution, showHint, feedback, loading, results, streak, points, quizFeedback, progress, onSubmit, onNext, onHint, onClose }: any) {
   return (
     <>
+      <AnimatedProgressBar progress={progress || 0} />
       <View style={styles.examTopBar}>
         <TouchableOpacity onPress={onClose}>
           <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
         </TouchableOpacity>
-        <Text style={styles.counterText}>{index + 1} / {total} • {correctCount} correct</Text>
+        <Text style={styles.counterText}>{index + 1} / {total} • {correctCount} correct{streak >= 2 ? ` • 🔥${streak}` : ''}</Text>
         <View style={[styles.diffBadge, { backgroundColor: PracticeService.getDifficultyColor(problem.difficulty) + '20', borderColor: PracticeService.getDifficultyColor(problem.difficulty) + '40' }]}>
           <Text style={[styles.diffBadgeText, { color: PracticeService.getDifficultyColor(problem.difficulty) }]}>
             {problem.difficulty}
           </Text>
         </View>
       </View>
+
+      <FeedbackToast message={quizFeedback} correct={!!results?.[problem.id]} visible={showSolution} />
 
       <ScrollView style={styles.examScroll}>
         <View style={styles.questionBox}>
@@ -243,7 +292,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
             {problem.options.map((opt: string, i: number) => (
               <TouchableOpacity key={i} style={[styles.optionBtn, selectedOption === i && styles.optionBtnSelected]} onPress={() => setSelectedOption(i)} disabled={showSolution}>
                 <Text style={[styles.optionText, selectedOption === i && styles.optionTextSelected]}>
-                  {String.fromCharCode(65 + i)}) {opt}
+                  {String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}
                 </Text>
               </TouchableOpacity>
             ))}
@@ -275,7 +324,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
         {showHint > 0 && problem.hints && (
           <View style={styles.hintBox}>
             <Text style={styles.hintLabel}>💡 Hint {showHint}</Text>
-            <Text style={styles.hintText}>{problem.hints[showHint - 1]}</Text>
+            <Text style={styles.hintText}>{renderLatex(problem.hints[showHint - 1])}</Text>
           </View>
         )}
 
@@ -317,12 +366,15 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
   sheet: {
     backgroundColor: '#0a0a0a',
-    borderTopLeftRadius: 20, borderTopRightRadius: 20,
-    borderWidth: 1, borderColor: '#1b1b1b', borderBottomWidth: 0,
-    padding: 20, paddingBottom: 40, maxHeight: '90%',
+    borderRadius: 20,
+    borderWidth: 1, borderColor: '#1b1b1b',
+    padding: 20, paddingBottom: 30,
+    width: '92%',
+    maxWidth: 520,
+    maxHeight: '88%',
   },
   handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
@@ -374,4 +426,10 @@ const styles = StyleSheet.create({
   examActions: { marginTop: 8 },
   nextBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
   nextBtnText: { color: '#04130d', fontSize: 15, fontWeight: '900' },
+
+  doneStatsRow: { flexDirection: 'row', gap: 24, marginTop: 12 },
+  doneStat: { alignItems: 'center' },
+  doneStatValue: { fontSize: 20, fontWeight: '900', color: '#ffffff' },
+  doneStatLabel: { fontSize: 11, color: '#6b7280', fontWeight: '600', marginTop: 2 },
+  donePerfLabel: { fontSize: 15, fontWeight: '700', color: '#10b981', marginTop: 10 },
 });
