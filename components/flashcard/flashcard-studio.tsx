@@ -515,7 +515,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       </ScrollView>
 
       {/* Study Modal */}
-      <Modal transparent visible={studyMode} animationType="slide" onRequestClose={handleEndSession}>
+      <Modal transparent visible={studyMode} animationType="fade" onRequestClose={handleEndSession}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
@@ -551,7 +551,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                             onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setRevealed(true); } }}
                           >
                             <Text style={[{ color: '#d1d5db', fontSize: 13 }, mcqLocked && isCorrect && { color: '#10b981' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>
-                              {String.fromCharCode(65 + i)}) {opt}
+                              {String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}
                             </Text>
                           </TouchableOpacity>
                         );
@@ -656,7 +656,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       </Modal>
 
       {/* Create Deck Modal - Upload File Directly */}
-      <Modal transparent visible={createModal} animationType="slide" onRequestClose={() => setCreateModal(false)}>
+      <Modal transparent visible={createModal} animationType="fade" onRequestClose={() => setCreateModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
@@ -738,7 +738,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       </Modal>
 
       {/* Study Options Modal */}
-      <Modal transparent visible={showStudyOptions} animationType="slide" onRequestClose={() => setShowStudyOptions(false)}>
+      <Modal transparent visible={showStudyOptions} animationType="fade" onRequestClose={() => setShowStudyOptions(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
@@ -838,7 +838,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       </Modal>
 
       {/* Filter Modal */}
-      <Modal transparent visible={showFilterModal} animationType="slide" onRequestClose={() => setShowFilterModal(false)}>
+      <Modal transparent visible={showFilterModal} animationType="fade" onRequestClose={() => setShowFilterModal(false)}>
         <View style={styles.modalOverlay}>
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
@@ -1040,8 +1040,8 @@ const styles = StyleSheet.create({
   deckStatDue: { color: '#10b981', fontSize: 11, fontWeight: '600' },
   studyBtn: { paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.1)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)', alignItems: 'center' },
   studyBtnText: { color: '#10b981', fontSize: 12, fontWeight: '800' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#0a0a0a', borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', borderBottomWidth: 0, padding: 24, paddingBottom: 40, maxHeight: '85%' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
+  modalCard: { backgroundColor: '#0a0a0a', borderRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
   modalHandle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
   modalTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 6 },
   modalSub: { fontSize: 12, color: '#6b7280', marginBottom: 16, lineHeight: 17 },

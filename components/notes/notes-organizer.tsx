@@ -22,6 +22,9 @@ import { Linking } from 'react-native';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
 import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
+import { useQuizGamification } from '@/lib/use-quiz-gamification';
+import { AnimatedProgressBar } from '@/components/ui/animated-progress-bar';
+import { FeedbackToast } from '@/components/ui/feedback-toast';
 interface SectionProps {
   isGuest: boolean;
   showPremiumFeatures?: boolean;
@@ -79,6 +82,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const [showSummary, setShowSummary] = useState(false);
   const [showExam, setShowExam] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
+  const gamification = useQuizGamification();
 
   const isCloud = true;
 
@@ -368,6 +372,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
     setMcqSelected(-1);
     setMcqLocked(false);
     setTypedAnswer('');
+    gamification.reset();
     try {
       const prompt = mode === 'flashcards'
         ? `Generate 5 flashcards from this note using VARIED card types. Output ONLY a JSON array.
@@ -474,6 +479,19 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
     } finally {
       setOpeningFile(false);
     }
+  };
+
+  const resolveFileUrl = async (note: OrganizedNote): Promise<string> => {
+    if (note.fileUrl) return note.fileUrl;
+    if (note.fileId) {
+      try {
+        const { downloadUrl } = await r2FileUploadService.getDownloadUrl(note.fileId);
+        return downloadUrl || '';
+      } catch {
+        return '';
+      }
+    }
+    return '';
   };
 
   const folderCounts: Record<string, number> = {};
@@ -671,26 +689,26 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowSummary(true)}>
-                        <Text style={{ fontSize: 16 }}>📝</Text>
+                        <IconSymbol name="doc.text.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Summary</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowExam(true)}>
-                        <Text style={{ fontSize: 16 }}>🎓</Text>
+                        <IconSymbol name="graduationcap.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Exam</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowPractice(true)}>
-                        <Text style={{ fontSize: 16 }}>🔢</Text>
+                        <IconSymbol name="book.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Practice</Text>
                       </TouchableOpacity>
                     </View>
 
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGenerateStudy('flashcards')}>
-                        <Text style={{ fontSize: 16 }}>🃏</Text>
+                        <IconSymbol name="rectangle.stack.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Flashcards</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGenerateStudy('quiz')}>
-                        <Text style={{ fontSize: 16 }}>✍️</Text>
+                        <IconSymbol name="checklist" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Quiz</Text>
                       </TouchableOpacity>
                     </View>
@@ -698,46 +716,37 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       {selectedNote.fileId && (
                         <TouchableOpacity
                           style={[styles.detailActionBtn, { flex: 1 }]}
-                          onPress={() => handleOpenFile(selectedNote)}
-                          disabled={openingFile}
-                        >
-                          {openingFile ? <ActivityIndicator size="small" color="#10b981" /> : (
-                            <>
-                              <Text style={{ fontSize: 16 }}>📄</Text>
-                              <Text style={styles.detailActionText}>Open File</Text>
-                            </>
-                          )}
-                        </TouchableOpacity>
-                      )}
-                      {selectedNote.fileId && (
-                        <TouchableOpacity
-                          style={[styles.detailActionBtn, { flex: 1 }]}
-                          onPress={() => {
+                          onPress={async () => {
+                            const url = await resolveFileUrl(selectedNote);
+                            if (!url) { Alert.alert('Error', 'Could not load document. The file may have been moved or deleted.'); return; }
                             setModalFileId(selectedNote.fileId || selectedNote.id);
-                            setModalPdfUrl(selectedNote.fileUrl || '');
+                            setModalPdfUrl(url);
                             setModalPdfTitle(selectedNote.title);
                             setSelectedNote(null);
                             setViewerVisible(true);
                           }}
                         >
-                          <Text style={{ fontSize: 16 }}>👁️</Text>
-                          <Text style={styles.detailActionText}>View</Text>
+                          <IconSymbol name="doc.fill" size={16} color="#10b981" />
+                          <Text style={styles.detailActionText}>Open File</Text>
                         </TouchableOpacity>
                       )}
+
                     </View>
                     <View style={{ flexDirection: 'row', gap: 8 }}>
                       <TouchableOpacity
                         style={[styles.detailActionBtn, { flex: 1 }]}
-                        onPress={() => {
+                        onPress={async () => {
+                          const url = await resolveFileUrl(selectedNote);
+                          if (!url) { Alert.alert('Error', 'Could not load document. The file may have been moved or deleted.'); return; }
                           setModalFileId(selectedNote.fileId || selectedNote.id);
-                          setModalPdfUrl(selectedNote.fileUrl || '');
+                          setModalPdfUrl(url);
                           setModalPdfTitle(selectedNote.title);
                           setModalNoteBody(selectedNote.body || '');
                           setSelectedNote(null);
                           setAiChatVisible(true);
                         }}
                       >
-                        <Text style={{ fontSize: 14 }}>✦</Text>
+                        <IconSymbol name="sparkles" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>AI Chat</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -747,7 +756,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                           setSelectedNote(null);
                         }}
                       >
-                        <Text style={{ fontSize: 14 }}>🗑️</Text>
+                        <IconSymbol name="trash" size={16} color="#ef4444" />
                         <Text style={[styles.detailActionText, { color: '#ef4444' }]}>Delete</Text>
                       </TouchableOpacity>
 
@@ -782,7 +791,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                               style={[styles.quizOption, mcqLocked && isCorrect && { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' }, mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' }]}
                               onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setStudyRevealed(true); } }}
                             >
-                              <Text style={[{ color: '#d1d5db', fontSize: 13 }, mcqLocked && isCorrect && { color: '#10b981' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {opt}</Text>
+                              <Text style={[{ color: '#d1d5db', fontSize: 13 }, mcqLocked && isCorrect && { color: '#10b981' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -863,6 +872,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                   </View>
                 ) : (
                   <View>
+                    <AnimatedProgressBar progress={(studyCurrent + (quizAnswered ? 1 : 0)) / studyData.length} />
                     <ScrollView style={{ maxHeight: 200 }}>
                       <MarkdownText text={renderLatex(studyData[studyCurrent]?.q || '')} fontSize={14} color="#d1d5db" />
                     </ScrollView>
@@ -870,25 +880,27 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       <TouchableOpacity
                         key={i}
                         style={[styles.quizOption, quizAnswered && i === studyData[studyCurrent].correct && { backgroundColor: 'rgba(16,185,129,0.1)', borderColor: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { backgroundColor: 'rgba(239,68,68,0.1)', borderColor: '#ef4444' }]}
-                        onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); if (i === studyData[studyCurrent].correct) setQuizScore(s => s + 1); } }}
+                        onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); const correct = i === studyData[studyCurrent].correct; if (correct) setQuizScore(s => s + 1); gamification.handleAnswer(correct); } }}
                       >
-                        <Text style={[{ color: '#d1d5db', fontSize: 13, paddingVertical: 8 }, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {opt}</Text>
+                        <Text style={[{ color: '#d1d5db', fontSize: 13, paddingVertical: 8 }, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
                       </TouchableOpacity>
                     ))}
+                    <FeedbackToast message={gamification.feedback} correct={gamification.feedbackCorrect} visible={quizAnswered} />
                     {quizAnswered && (
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                         {studyCurrent < studyData.length - 1 ? (
-                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => { setStudyCurrent(p => p + 1); setQuizAnswered(false); setSelectedAnswer(-1); }}>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => { setStudyCurrent(p => p + 1); setQuizAnswered(false); setSelectedAnswer(-1); gamification.clearFeedback(); }}>
                             <Text style={styles.detailActionText}>Next</Text>
                           </TouchableOpacity>
                         ) : (
                           <View style={{ flex: 1, alignItems: 'center' }}>
                             <Text style={{ color: '#10b981', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
+                            <Text style={{ color: '#f59e0b', fontSize: 13, fontWeight: '700' }}>{gamification.points} pts • 🔥 {gamification.bestStreak}</Text>
                             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                               <TouchableOpacity onPress={() => { saveQuizScore(selectedNote.id, quizScore, studyData.length); setStudyMode(null); }}>
                                 <Text style={{ color: '#10b981', fontSize: 13 }}>Save & Close</Text>
                               </TouchableOpacity>
-                              <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); }}>
+                              <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); gamification.reset(); }}>
                                 <Text style={{ color: '#6b7280', fontSize: 13 }}>Retry</Text>
                               </TouchableOpacity>
                             </View>
@@ -896,7 +908,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         )}
                       </View>
                     )}
-                    <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}</Text>
+                    <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}{gamification.streak >= 2 ? ` • 🔥${gamification.streak}` : ''}</Text>
                   </View>
                 )}
               </>
@@ -1016,8 +1028,8 @@ const styles = StyleSheet.create({
   tag: { backgroundColor: 'rgba(16,185,129,0.1)', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
   tagText: { color: '#10b981', fontSize: 9, fontWeight: '600' },
   noteMeta: { color: '#4a4a4a', fontSize: 10 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'flex-end' },
-  modalCard: { backgroundColor: '#0a0a0a', borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', borderBottomWidth: 0, padding: 24, paddingBottom: 40, maxHeight: '85%' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center' },
+  modalCard: { backgroundColor: '#0a0a0a', borderRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
   modalHandle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
   modalTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 16 },
   modalInput: { backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff', marginBottom: 12 },
@@ -1034,7 +1046,7 @@ const styles = StyleSheet.create({
   cancelBtnText: { color: '#7a7a7a', fontSize: 13, fontWeight: '700' },
   saveBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
   saveBtnText: { color: '#04130d', fontSize: 13, fontWeight: '900' },
-  detailCard: { backgroundColor: '#0a0a0a', borderTopLeftRadius: 20, borderTopRightRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', borderBottomWidth: 0, padding: 24, paddingBottom: 32, maxHeight: '90%' },
+  detailCard: { backgroundColor: '#0a0a0a', borderRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
   detailHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
   detailFolderRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
   detailMeta: { color: '#4a4a4a', fontSize: 10, fontWeight: '600' },

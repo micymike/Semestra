@@ -334,7 +334,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
   }
 
   return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={handleClose}>
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={handleClose}>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.handle} />
@@ -892,14 +892,14 @@ function ExamResults({ result, questions, isPage, onRetake, onClose }: {
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
   pageRoot: { flex: 1, backgroundColor: '#0a0a0a', paddingTop: 24, paddingHorizontal: 18, paddingBottom: 20 },
   pageInner: { flex: 1 },
   pageScroll: { paddingBottom: 40 },
   sheet: {
-    backgroundColor: '#0a0a0a', borderTopLeftRadius: 20, borderTopRightRadius: 20,
-    borderWidth: 1, borderColor: '#1b1b1b', borderBottomWidth: 0,
-    padding: 20, paddingBottom: 40, maxHeight: '90%',
+    backgroundColor: '#0a0a0a', borderRadius: 20,
+    borderWidth: 1, borderColor: '#1b1b1b',
+    padding: 20, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '90%',
   },
   handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },

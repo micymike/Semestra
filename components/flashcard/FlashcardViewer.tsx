@@ -504,7 +504,7 @@ Focus on making the explanation practical and relatable for someone learning thi
                       mcqLocked && isCorrect && { color: '#10b981' },
                       mcqLocked && isSelected && !isCorrect && { color: '#ef4444' },
                     ]}>
-                      {String.fromCharCode(65 + i)}) {opt}
+                      {String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}
                     </Text>
                   </TouchableOpacity>
                 );
@@ -663,7 +663,8 @@ const fcStyles = StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.85)",
-    justifyContent: "flex-end",
+    justifyContent: "center",
+    alignItems: "center",
   },
   handle: {
     width: 36, height: 4, borderRadius: 2,
@@ -674,13 +675,14 @@ const fcStyles = StyleSheet.create({
   // ── Picker ───────────────────────────────────────────────────────────────
   sheet: {
     backgroundColor: "#060606",
-    borderTopLeftRadius: 26,
-    borderTopRightRadius: 26,
+    borderRadius: 26,
     paddingHorizontal: 20,
     paddingTop: 14,
     borderWidth: 1,
     borderColor: "#141414",
-    borderBottomWidth: 0,
+    width: '92%',
+    maxWidth: 520,
+    maxHeight: '88%',
   },
   pickerHeader: {
     flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 16,
@@ -725,9 +727,12 @@ const fcStyles = StyleSheet.create({
   // ── Session ──────────────────────────────────────────────────────────────
   sessionSheet: {
     backgroundColor: "#060606",
-    borderTopLeftRadius: 26, borderTopRightRadius: 26,
+    borderRadius: 26,
     paddingHorizontal: 20, paddingTop: 14,
-    borderWidth: 1, borderColor: "#141414", borderBottomWidth: 0,
+    borderWidth: 1, borderColor: "#141414",
+    width: '92%',
+    maxWidth: 520,
+    maxHeight: '88%',
     minHeight: 480,
   },
   sessionTopBar: {

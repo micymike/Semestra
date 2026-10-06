@@ -24,6 +24,11 @@ import { Alert } from '@/lib/alert';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
 import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
+import { useQuizGamification } from '@/lib/use-quiz-gamification';
+import { AnimatedProgressBar } from '@/components/ui/animated-progress-bar';
+import { FeedbackToast } from '@/components/ui/feedback-toast';
+import { r2FileUploadService } from '@/lib/r2-file-upload';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CARD_GAP = 10;
@@ -76,6 +81,17 @@ export default function AllNotesScreen() {
   const [showSummary, setShowSummary] = useState(false);
   const [showExam, setShowExam] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
+  const gamification = useQuizGamification();
+
+  const resolveFileUrl = async (note: any): Promise<string> => {
+    if (note.downloadUrl) return note.downloadUrl;
+    try {
+      const { downloadUrl } = await r2FileUploadService.getDownloadUrl(note.id);
+      return downloadUrl || '';
+    } catch {
+      return '';
+    }
+  };
 
   useEffect(() => {
     const loadLiked = async () => {
@@ -250,6 +266,7 @@ export default function AllNotesScreen() {
     setMcqSelected(-1);
     setMcqLocked(false);
     setTypedAnswer('');
+    gamification.reset();
     try {
       const prompt = mode === 'flashcards'
         ? `Generate 5 flashcards from this note using VARIED card types. Output ONLY a JSON array.
@@ -479,47 +496,51 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                     )}
                     <View style={styles.detailActions}>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowSummary(true)}>
-                        <Text style={{ fontSize: 16 }}>📝</Text>
+                        <IconSymbol name="doc.text.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Summary</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowExam(true)}>
-                        <Text style={{ fontSize: 16 }}>🎓</Text>
+                        <IconSymbol name="graduationcap.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Exam</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowPractice(true)}>
-                        <Text style={{ fontSize: 16 }}>🔢</Text>
+                        <IconSymbol name="book.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Practice</Text>
                       </TouchableOpacity>
                     </View>
                     <View style={styles.detailActions}>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleGenerateStudy('flashcards')}>
-                        <Text style={{ fontSize: 16 }}>🃏</Text>
+                        <IconSymbol name="rectangle.stack.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Flashcards</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleGenerateStudy('quiz')}>
-                        <Text style={{ fontSize: 16 }}>✍️</Text>
+                        <IconSymbol name="checklist" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Quiz</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => {
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={async () => {
+                        const url = await resolveFileUrl(selectedNote);
+                        if (!url) { Alert.alert('Error', 'Could not load document.'); return; }
                         setShowDetail(false);
                         setViewerFileId(selectedNote.id);
-                        setViewerPdfUrl(selectedNote.downloadUrl);
+                        setViewerPdfUrl(url);
                         setViewerPdfTitle(selectedNote.title);
                         setViewerVisible(true);
                       }}>
-                        <Text style={{ fontSize: 16 }}>📄</Text>
+                        <IconSymbol name="doc.fill" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>Open Notes</Text>
                       </TouchableOpacity>
                     </View>
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => {
+                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={async () => {
+                        const url = await resolveFileUrl(selectedNote);
+                        if (!url) { Alert.alert('Error', 'Could not load document.'); return; }
                         setShowDetail(false);
                         setAiChatFileId(selectedNote.id);
-                        setAiChatPdfUrl(selectedNote.downloadUrl);
+                        setAiChatPdfUrl(url);
                         setAiChatPdfTitle(selectedNote.title);
                         setAiChatVisible(true);
                       }}>
-                        <Text style={{ fontSize: 14 }}>✦</Text>
+                        <IconSymbol name="sparkles" size={16} color="#10b981" />
                         <Text style={styles.detailActionText}>AI Chat</Text>
                       </TouchableOpacity>
                     </View>
@@ -639,6 +660,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                   </View>
                 ) : (
                   <View>
+                    <AnimatedProgressBar progress={(studyCurrent + (quizAnswered ? 1 : 0)) / studyData.length} />
                     <ScrollView style={{ maxHeight: 200 }}>
                       <MarkdownText text={renderLatex(studyData[studyCurrent]?.q || '')} fontSize={14} color="#d1d5db" />
                     </ScrollView>
@@ -646,25 +668,27 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       <TouchableOpacity
                         key={i}
                         style={[styles.quizOption, quizAnswered && i === studyData[studyCurrent].correct && styles.quizOptionCorrect, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && styles.quizOptionWrong]}
-                        onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); if (i === studyData[studyCurrent].correct) setQuizScore(s => s + 1); } }}
+                        onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); const correct = i === studyData[studyCurrent].correct; if (correct) setQuizScore(s => s + 1); gamification.handleAnswer(correct); } }}
                       >
-                        <Text style={[styles.quizOptionText, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt)}</Text>
+                        <Text style={[styles.quizOptionText, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
                       </TouchableOpacity>
                     ))}
+                    <FeedbackToast message={gamification.feedback} correct={gamification.feedbackCorrect} visible={quizAnswered} />
                     {quizAnswered && (
                       <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
                         {studyCurrent < studyData.length - 1 ? (
-                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => { setStudyCurrent(p => p + 1); setQuizAnswered(false); setSelectedAnswer(-1); }}>
+                          <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => { setStudyCurrent(p => p + 1); setQuizAnswered(false); setSelectedAnswer(-1); gamification.clearFeedback(); }}>
                             <Text style={styles.detailActionText}>Next</Text>
                           </TouchableOpacity>
                         ) : (
                           <View style={{ flex: 1, alignItems: 'center' }}>
                             <Text style={{ color: '#10b981', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
+                            <Text style={{ color: '#f59e0b', fontSize: 13, fontWeight: '700' }}>{gamification.points} pts • 🔥 {gamification.bestStreak}</Text>
                             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                               <TouchableOpacity onPress={() => { saveQuizScore(selectedNote.id, quizScore, studyData.length); setStudyMode(null); }}>
                                 <Text style={{ color: '#10b981', fontSize: 13 }}>Save & Close</Text>
                               </TouchableOpacity>
-                              <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); }}>
+                              <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); gamification.reset(); }}>
                                 <Text style={{ color: '#6b7280', fontSize: 13 }}>Retry</Text>
                               </TouchableOpacity>
                             </View>
@@ -672,7 +696,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         )}
                       </View>
                     )}
-                    <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}</Text>
+                    <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}{gamification.streak >= 2 ? ` • 🔥${gamification.streak}` : ''}</Text>
                   </View>
                 )}
               </>
@@ -791,17 +815,18 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: 'center', marginTop: 60 },
   emptyTitle: { color: '#ffffff', fontSize: 16, fontWeight: '700', marginBottom: 6 },
   emptyMeta: { color: '#6a6a6a', fontSize: 13 },
-  detailOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'flex-end' },
+  detailOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
   detailCard: {
     backgroundColor: '#080808',
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: '#1b1b1b',
-    borderBottomWidth: 0,
     padding: 24,
-    paddingBottom: 40,
-    maxHeight: '80%',
+    paddingBottom: 30,
+    width: '92%',
+    maxWidth: 520,
+    maxHeight: '88%',
+
   },
   detailHandle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
   detailCourse: { color: '#10b981', fontSize: 10, fontWeight: '800', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 6 },
