@@ -6,13 +6,14 @@ import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-servic
 import { CramModeService, CramMode } from '@/lib/cram-mode-service';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
 import { NotesSummaryGenerator } from '@/components/summary/notes-summary-generator';
-import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase-client';
 import { BACKEND_URL } from '@/lib/api-config';
+import { apiErrorMessage } from '@/lib/api-error';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 
@@ -180,7 +181,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
         if (!response.ok) {
           const errText = await response.text().catch(() => '');
           console.error('[StudyToolsPanel] Extraction failed:', response.status, errText);
-          throw new Error(`Text extraction failed (${response.status})`);
+          throw new Error(apiErrorMessage(errText, response.status, 'Text extraction failed'));
         }
         const data = await response.json();
         content = data.data?.extractedText || '';
@@ -420,7 +421,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
             sourceTitle={selectedSource.title}
             sourceContent={selectedSource.content}
           />
-          <ExamSimulator
+          <ExamSimulatorLauncher
             visible={showExam}
             onClose={() => setShowExam(false)}
             sourceId={selectedSource.id}

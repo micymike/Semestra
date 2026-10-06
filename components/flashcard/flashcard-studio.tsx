@@ -9,7 +9,7 @@ import { SessionCelebration } from '@/components/flashcard/SessionCelebration';
 import { GamificationService, gradeCard, levelProgress, type SessionAward } from '@/lib/gamification';
 import * as Haptics from 'expo-haptics';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
-import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { renderLatex } from '@/lib/latex-renderer';
@@ -975,7 +975,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
 
       {/* Exam Simulator */}
       {studySource && (
-        <ExamSimulator
+        <ExamSimulatorLauncher
           visible={showExam}
           onClose={() => setShowExam(false)}
           sourceId={studySource.id}

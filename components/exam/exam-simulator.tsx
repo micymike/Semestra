@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { ExamSimulatorService, ExamSessionState, ExamResult, ExamQuestionType, ExamQuestion } from '@/lib/exam-simulator-service';
+import { stashExamSource } from '@/lib/exam-source-stash';
 import { MarkdownText } from '@/components/markdown-text';
 import { renderLatex } from '@/lib/latex-renderer';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -14,9 +16,12 @@ interface ExamSimulatorProps {
   sourceId: string;
   sourceTitle: string;
   sourceContent: string;
+  /** 'modal' = bottom sheet (legacy), 'page' = full-screen route */
+  variant?: 'modal' | 'page';
 }
 
-export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceContent }: ExamSimulatorProps) {
+export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceContent, variant = 'modal' }: ExamSimulatorProps) {
+  const isPage = variant === 'page';
   const [phase, setPhase] = useState<'config' | 'generating' | 'exam' | 'grading' | 'results'>('config');
   const [questionCount, setQuestionCount] = useState(4);
   const [durationMin, setDurationMin] = useState(120);
@@ -189,12 +194,8 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
   const sectionBQuestions = examState?.questions.filter(q => q.section === 'B') ?? [];
   const instructions = `Answer question ONE${sectionBQuestions.length > 0 ? ` and any other ${Math.min(2, sectionBQuestions.length)} questions` : ''}`;
 
-  return (
-    <Modal transparent visible={visible} animationType="slide" onRequestClose={handleClose}>
-      <View style={styles.overlay}>
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-
+  const body = (
+    <>
           {phase === 'config' && (
             <>
               <View style={styles.header}>
@@ -296,6 +297,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
               currentAnswer={currentAnswer}
               setCurrentAnswer={setCurrentAnswer}
               markingMode={markingMode}
+              isPage={isPage}
               onNext={handleNext}
               onSubmit={() => handleSubmit()}
               onExit={handleExit}
@@ -307,22 +309,68 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
             <ExamResults
               result={result}
               questions={examState.questions}
+              isPage={isPage}
               onRetake={() => { setResult(null); setPhase('config'); }}
               onClose={handleClose}
             />
           )}
+    </>
+  );
+
+  if (isPage) {
+    // config/generating/grading scroll; exam + results manage their own layout
+    const scrollable = phase === 'config' || phase === 'generating' || phase === 'grading';
+    return (
+      <View style={styles.pageRoot}>
+        {scrollable ? (
+          <ScrollView contentContainerStyle={styles.pageScroll} keyboardShouldPersistTaps="handled">
+            {body}
+          </ScrollView>
+        ) : (
+          <View style={styles.pageInner}>{body}</View>
+        )}
+      </View>
+    );
+  }
+
+  return (
+    <Modal transparent visible={visible} animationType="slide" onRequestClose={handleClose}>
+      <View style={styles.overlay}>
+        <View style={styles.sheet}>
+          <View style={styles.handle} />
+          {body}
         </View>
       </View>
     </Modal>
   );
 }
 
-function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markingMode, onNext, onSubmit, onExit, onFlag }: {
+/**
+ * Entry-point shim: drops the source into the in-memory stash and routes to
+ * the full-page /exam-simulator screen. Lets existing callers keep their
+ * `setShowExam(true)` logic untouched.
+ */
+export function ExamSimulatorLauncher({ visible, onClose, sourceId, sourceTitle, sourceContent }: ExamSimulatorProps) {
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!visible) return;
+    stashExamSource({ sourceId, sourceTitle, sourceContent });
+    router.push('/exam-simulator');
+    onClose();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible]);
+
+  return null;
+}
+
+function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markingMode, isPage, onNext, onSubmit, onExit, onFlag }: {
   state: ExamSessionState;
   instructions: string;
   currentAnswer: string | number;
   setCurrentAnswer: (v: string | number) => void;
   markingMode: 'per-question' | 'full-paper';
+  isPage: boolean;
   onNext: () => void;
   onSubmit: () => void;
   onExit: () => void;
@@ -343,6 +391,7 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
   const [explanations, setExplanations] = useState<Record<number, string>>({});
   const [showModelAnswer, setShowModelAnswer] = useState(false);
   const [questionFeedback, setQuestionFeedback] = useState<{ earnedMarks: number; feedback: string; correctWording: string; encouragement: string } | null>(null);
+  const [subFeedback, setSubFeedback] = useState<Record<number, { earnedMarks: number; feedback: string; correctWording: string; encouragement: string }>>({});
   const [loadingIdx, setLoadingIdx] = useState<number | null>(null);
   const [loadingAction, setLoadingAction] = useState<'grading' | 'hint' | 'explain' | ''>('');
 
@@ -352,6 +401,7 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
     setExplanations({});
     setShowModelAnswer(false);
     setQuestionFeedback(null);
+    setSubFeedback({});
     setLoadingIdx(null);
     setLoadingAction('');
   }, [state.currentQuestionIndex]);
@@ -381,6 +431,30 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
       setQuestionFeedback(result);
     } catch {
       setQuestionFeedback({ earnedMarks: 0, feedback: 'Unable to grade. Try again.', correctWording: '', encouragement: '' });
+    } finally {
+      setLoadingIdx(null);
+      setLoadingAction('');
+    }
+  };
+
+  // Grade one sub-part (individual question) on its own: uses only that part's
+  // question + that part's answer, out of that part's marks.
+  const handleGradeSubPart = async (i: number) => {
+    const sp = q.subParts![i];
+    const answer = (subAnswers[i] || '').trim();
+    if (!answer) return;
+    setLoadingIdx(i);
+    setLoadingAction('grading');
+    try {
+      const result = await ExamSimulatorService.gradeQuestionViaAI(
+        `${sp.label} ${sp.question}`,
+        answer,
+        q.correctAnswer,
+        sp.marks,
+      );
+      setSubFeedback(prev => ({ ...prev, [i]: result }));
+    } catch {
+      setSubFeedback(prev => ({ ...prev, [i]: { earnedMarks: 0, feedback: 'Unable to grade. Try again.', correctWording: '', encouragement: '' } }));
     } finally {
       setLoadingIdx(null);
       setLoadingAction('');
@@ -461,7 +535,7 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
         </View>
       )}
 
-      <ScrollView style={styles.examScroll}>
+      <ScrollView style={isPage ? styles.examScrollPage : styles.examScroll}>
         {showSectionHeader && (
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionTitle}>
@@ -504,47 +578,92 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
                     multiline
                     textAlignVertical="top"
                   />
+
+                  {/* Per individual-question actions — attached to THIS part,
+                      not a shared bar at the end of the whole question */}
                   {markingMode === 'per-question' && (
-                    <View style={styles.aiActionRow}>
-                      <TouchableOpacity
-                        style={[styles.aiActionBtn, styles.hintBtn]}
-                        onPress={() => handleGetHint(i, `${sp.label} ${sp.question}`)}
-                        disabled={loadingIdx !== null}
-                      >
-                        <Text style={styles.aiActionBtnText}>{hints[i] ? '✕ Hint' : '💡 Hint'}</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.aiActionBtn, styles.explainBtn]}
-                        onPress={() => handleExplain(i, `${sp.label} ${sp.question}`)}
-                        disabled={loadingIdx !== null}
-                      >
-                        <Text style={styles.aiActionBtnText}>{explanations[i] ? '✕ Explain' : '📖 Explain'}</Text>
-                      </TouchableOpacity>
-                    </View>
-                  )}
-                  {loadingIdx === i && loadingAction === 'hint' && (
-                    <View style={styles.aiLoadingBox}>
-                      <ActivityIndicator size="small" color="#fbbf24" />
-                      <Text style={styles.aiLoadingText}>Generating hint...</Text>
-                    </View>
-                  )}
-                  {hints[i] && loadingIdx !== i && (
-                    <View style={styles.hintBox}>
-                      <Text style={styles.hintLabel}>💡 HINT</Text>
-                      <MarkdownText text={renderLatex(hints[i])} fontSize={12} color="#fbbf24" lineHeight={17} />
-                    </View>
-                  )}
-                  {loadingIdx === i && loadingAction === 'explain' && (
-                    <View style={styles.aiLoadingBox}>
-                      <ActivityIndicator size="small" color="#3b82f6" />
-                      <Text style={styles.aiLoadingText}>Explaining...</Text>
-                    </View>
-                  )}
-                  {explanations[i] && loadingIdx !== i && (
-                    <View style={styles.explainBox}>
-                      <Text style={styles.explainLabel}>📖 EXPLANATION</Text>
-                      <MarkdownText text={renderLatex(explanations[i])} fontSize={12} color="#93c5fd" lineHeight={17} />
-                    </View>
+                    <>
+                      <View style={styles.aiActionRow}>
+                        <TouchableOpacity
+                          style={[styles.aiActionBtn, styles.hintBtn]}
+                          onPress={() => handleGetHint(i, `${sp.label} ${sp.question}`)}
+                          disabled={loadingIdx !== null}
+                        >
+                          <Text style={styles.aiActionBtnText}>{hints[i] ? '✕ Hint' : '💡 Hint'}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.aiActionBtn, styles.explainBtn]}
+                          onPress={() => handleExplain(i, `${sp.label} ${sp.question}`)}
+                          disabled={loadingIdx !== null}
+                        >
+                          <Text style={styles.aiActionBtnText}>{explanations[i] ? '✕ Explain' : '📖 Explain'}</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.aiActionBtn, styles.submitSubBtn]}
+                          onPress={() => handleGradeSubPart(i)}
+                          disabled={loadingIdx !== null || !(subAnswers[i] || '').trim()}
+                        >
+                          <Text style={styles.aiActionBtnText}>
+                            {loadingIdx === i && loadingAction === 'grading' ? 'Grading...' : '✓ Submit'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+
+                      {loadingIdx === i && loadingAction === 'hint' && (
+                        <View style={styles.aiLoadingBox}>
+                          <ActivityIndicator size="small" color="#fbbf24" />
+                          <Text style={styles.aiLoadingText}>Generating hint...</Text>
+                        </View>
+                      )}
+                      {hints[i] && loadingIdx !== i && (
+                        <View style={styles.hintBox}>
+                          <Text style={styles.hintLabel}>💡 HINT</Text>
+                          <MarkdownText text={renderLatex(hints[i])} fontSize={12} color="#fbbf24" lineHeight={17} />
+                        </View>
+                      )}
+                      {loadingIdx === i && loadingAction === 'explain' && (
+                        <View style={styles.aiLoadingBox}>
+                          <ActivityIndicator size="small" color="#3b82f6" />
+                          <Text style={styles.aiLoadingText}>Explaining...</Text>
+                        </View>
+                      )}
+                      {explanations[i] && loadingIdx !== i && (
+                        <View style={styles.explainBox}>
+                          <Text style={styles.explainLabel}>📖 EXPLANATION</Text>
+                          <MarkdownText text={renderLatex(explanations[i])} fontSize={12} color="#93c5fd" lineHeight={17} />
+                        </View>
+                      )}
+
+                      {loadingIdx === i && loadingAction === 'grading' && !subFeedback[i] && (
+                        <View style={styles.aiLoadingBox}>
+                          <ActivityIndicator size="small" color="#10b981" />
+                          <Text style={styles.aiLoadingText}>Grading your answer...</Text>
+                        </View>
+                      )}
+                      {subFeedback[i] && (
+                        <View style={styles.questionFeedbackBox}>
+                          <View style={styles.feedbackHeader}>
+                            <Text style={styles.feedbackMarks}>{subFeedback[i].earnedMarks}/{sp.marks} marks</Text>
+                            <Text style={styles.feedbackPct}>{Math.round((subFeedback[i].earnedMarks / sp.marks) * 100)}%</Text>
+                          </View>
+                          {subFeedback[i].encouragement ? (
+                            <Text style={styles.feedbackEncouragement}>{subFeedback[i].encouragement}</Text>
+                          ) : null}
+                          {subFeedback[i].feedback ? (
+                            <View style={styles.feedbackSection}>
+                              <Text style={styles.feedbackSectionLabel}>Feedback</Text>
+                              <MarkdownText text={renderLatex(subFeedback[i].feedback)} fontSize={12} color="#d1d5db" lineHeight={17} />
+                            </View>
+                          ) : null}
+                          {subFeedback[i].correctWording ? (
+                            <View style={styles.feedbackSection}>
+                              <Text style={styles.feedbackSectionLabel}>Correct Wording</Text>
+                              <MarkdownText text={renderLatex(subFeedback[i].correctWording)} fontSize={12} color="#10b981" lineHeight={17} />
+                            </View>
+                          ) : null}
+                        </View>
+                      )}
+                    </>
                   )}
                 </View>
               ))}
@@ -560,24 +679,38 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
                 multiline
                 textAlignVertical="top"
               />
-              {markingMode === 'per-question' && (
-                <View style={styles.aiActionRow}>
-                  <TouchableOpacity
-                    style={[styles.aiActionBtn, styles.hintBtn]}
-                    onPress={() => handleGetHint(0, buildFullQuestionText())}
-                    disabled={loadingIdx !== null}
-                  >
-                    <Text style={styles.aiActionBtnText}>{hints[0] ? '✕ Hint' : '💡 Hint'}</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.aiActionBtn, styles.explainBtn]}
-                    onPress={() => handleExplain(0, buildFullQuestionText())}
-                    disabled={loadingIdx !== null}
-                  >
-                    <Text style={styles.aiActionBtnText}>{explanations[0] ? '✕ Explain' : '📖 Explain'}</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
+            </View>
+          )}
+
+          {!hasSubParts && markingMode === 'per-question' && (
+            <>
+              {/* Single-question action bar (no sub-parts → this IS the individual question) */}
+              <View style={styles.aiActionRow}>
+                <TouchableOpacity
+                  style={[styles.aiActionBtn, styles.hintBtn]}
+                  onPress={() => handleGetHint(0, buildFullQuestionText())}
+                  disabled={loadingIdx !== null}
+                >
+                  <Text style={styles.aiActionBtnText}>{hints[0] ? '✕ Hint' : '💡 Hint'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.aiActionBtn, styles.explainBtn]}
+                  onPress={() => handleExplain(0, buildFullQuestionText())}
+                  disabled={loadingIdx !== null}
+                >
+                  <Text style={styles.aiActionBtnText}>{explanations[0] ? '✕ Explain' : '📖 Explain'}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.aiActionBtn, styles.submitSubBtn]}
+                  onPress={handleGradeQuestion}
+                  disabled={loadingIdx !== null || !hasAnswer}
+                >
+                  <Text style={styles.aiActionBtnText}>
+                    {loadingIdx === -1 && loadingAction === 'grading' ? 'Grading...' : '✓ Submit'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
               {loadingIdx === 0 && loadingAction === 'hint' && (
                 <View style={styles.aiLoadingBox}>
                   <ActivityIndicator size="small" color="#fbbf24" />
@@ -602,26 +735,13 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
                   <MarkdownText text={renderLatex(explanations[0])} fontSize={12} color="#93c5fd" lineHeight={17} />
                 </View>
               )}
-            </View>
-          )}
 
-          {markingMode === 'per-question' && (
-            <>
-              <View style={styles.aiActionRow}>
-                <TouchableOpacity
-                  style={[styles.aiActionBtn, styles.modelAnsBtn]}
-                  onPress={() => setShowModelAnswer(!showModelAnswer)}
-                >
-                  <Text style={styles.aiActionBtnText}>{showModelAnswer ? '✕ Hide Answer' : '✓ Model Answer'}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.aiActionBtn, styles.submitSubBtn]}
-                  onPress={handleGradeQuestion}
-                  disabled={loadingIdx !== null || !hasAnswer}
-                >
-                  <Text style={styles.aiActionBtnText}>{loadingIdx === -1 && loadingAction === 'grading' ? 'Grading...' : '✓ Submit for Marking'}</Text>
-                </TouchableOpacity>
-              </View>
+              <TouchableOpacity
+                style={styles.modelAnsWide}
+                onPress={() => setShowModelAnswer(!showModelAnswer)}
+              >
+                <Text style={styles.modelAnsWideText}>{showModelAnswer ? '✕ Hide Model Answer' : '✓ Show Model Answer'}</Text>
+              </TouchableOpacity>
 
               {showModelAnswer && (
                 <View style={styles.modelAnswerBox}>
@@ -662,6 +782,26 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
               )}
             </>
           )}
+
+          {/* Whole-question model answer stays at the end for sub-part questions
+              (parts share one model answer) — actions themselves are per part */}
+          {hasSubParts && markingMode === 'per-question' && (
+            <>
+              <TouchableOpacity
+                style={styles.modelAnsWide}
+                onPress={() => setShowModelAnswer(!showModelAnswer)}
+              >
+                <Text style={styles.modelAnsWideText}>{showModelAnswer ? '✕ Hide Model Answer' : '✓ Show Model Answer'}</Text>
+              </TouchableOpacity>
+
+              {showModelAnswer && (
+                <View style={styles.modelAnswerBox}>
+                  <Text style={styles.modelAnswerLabel}>✓ MODEL ANSWER</Text>
+                  <MarkdownText text={renderLatex(q.correctAnswer)} fontSize={12} color="#10b981" lineHeight={17} />
+                </View>
+              )}
+            </>
+          )}
         </View>
       </ScrollView>
 
@@ -680,9 +820,10 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
   );
 }
 
-function ExamResults({ result, questions, onRetake, onClose }: {
+function ExamResults({ result, questions, isPage, onRetake, onClose }: {
   result: ExamResult;
   questions: ExamQuestion[];
+  isPage: boolean;
   onRetake: () => void;
   onClose: () => void;
 }) {
@@ -695,7 +836,7 @@ function ExamResults({ result, questions, onRetake, onClose }: {
   const sectionBTotal = sectionBBreakdown.reduce((sum, b) => sum + b.marks, 0);
 
   return (
-    <ScrollView style={styles.resultScroll}>
+    <ScrollView style={isPage ? styles.resultScrollPage : styles.resultScroll}>
       <View style={styles.resultHeader}>
         <Text style={styles.resultTitle}>Exam Complete!</Text>
         <Text style={styles.resultScore}>{pct}%</Text>
@@ -752,6 +893,9 @@ function ExamResults({ result, questions, onRetake, onClose }: {
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'flex-end' },
+  pageRoot: { flex: 1, backgroundColor: '#0a0a0a', paddingTop: 24, paddingHorizontal: 18, paddingBottom: 20 },
+  pageInner: { flex: 1 },
+  pageScroll: { paddingBottom: 40 },
   sheet: {
     backgroundColor: '#0a0a0a', borderTopLeftRadius: 20, borderTopRightRadius: 20,
     borderWidth: 1, borderColor: '#1b1b1b', borderBottomWidth: 0,
@@ -795,6 +939,7 @@ const styles = StyleSheet.create({
   instructionsLabel: { fontSize: 9, color: '#fbbf24', fontWeight: '800', letterSpacing: 1.5, marginBottom: 4 },
   instructionsText: { fontSize: 13, color: '#fbbf24', fontWeight: '600' },
   examScroll: { maxHeight: 400 },
+  examScrollPage: { flex: 1 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, paddingHorizontal: 4 },
   sectionTitle: { fontSize: 14, fontWeight: '900', color: '#10b981', letterSpacing: 1 },
   sectionSub: { fontSize: 11, color: '#6b7280', fontWeight: '600' },
@@ -821,6 +966,7 @@ const styles = StyleSheet.create({
   submitBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#fbbf24', alignItems: 'center' },
   submitBtnText: { color: '#1a1300', fontSize: 15, fontWeight: '900' },
   resultScroll: { maxHeight: 500 },
+  resultScrollPage: { flex: 1 },
   resultHeader: { alignItems: 'center', marginBottom: 20 },
   resultTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 8 },
   resultScore: { fontSize: 48, fontWeight: '900', color: '#10b981' },
@@ -853,7 +999,8 @@ const styles = StyleSheet.create({
   aiActionBtn: { flex: 1, paddingVertical: 7, borderRadius: 6, alignItems: 'center', borderWidth: 1 },
   hintBtn: { backgroundColor: 'rgba(251,191,36,0.06)', borderColor: 'rgba(251,191,36,0.2)' },
   explainBtn: { backgroundColor: 'rgba(59,130,246,0.06)', borderColor: 'rgba(59,130,246,0.2)' },
-  modelAnsBtn: { backgroundColor: 'rgba(16,185,129,0.06)', borderColor: 'rgba(16,185,129,0.2)' },
+  modelAnsWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 9, borderRadius: 8, backgroundColor: 'rgba(16,185,129,0.05)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.18)', marginTop: 8, marginBottom: 2 },
+  modelAnsWideText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
   submitSubBtn: { backgroundColor: 'rgba(251,191,36,0.12)', borderColor: 'rgba(251,191,36,0.4)' },
   aiActionBtnText: { fontSize: 11, color: '#d1d5db', fontWeight: '600' },
   aiLoadingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.03)', marginTop: 8 },

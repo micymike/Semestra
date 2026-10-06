@@ -1,4 +1,5 @@
 import { BACKEND_URL } from '@/lib/api-config';
+import { apiErrorMessage } from '@/lib/api-error';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { useAuth } from '@/contexts/auth-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -19,7 +20,7 @@ import { ActivityIndicator, Animated, Modal, Platform, ScrollView, StyleSheet, T
 import { Alert } from '@/lib/alert';
 import { Linking } from 'react-native';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
-import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
 interface SectionProps {
   isGuest: boolean;
@@ -154,6 +155,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
    * Extract text from a document via the backend extraction service
    */
   const extractDocumentContent = async (fileUri: string, fileName: string, mimeType: string): Promise<string> => {
+    let httpRejected = false;
     try {
       setExtractionProgress('Extracting text from document...');
 
@@ -170,8 +172,11 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.warn('[NotesOrganizer] Extraction failed:', response.status, errorText);
-        return '';
+        console.warn('[NotesOrganizer] Extraction rejected:', response.status, errorText);
+        // Reject the upload outright (e.g. password-protected PDF) instead of
+        // silently saving a placeholder note — handled below by rethrowing.
+        httpRejected = true;
+        throw new Error(apiErrorMessage(errorText, response.status, 'Text extraction failed'));
       }
 
       const result = await response.json();
@@ -185,6 +190,10 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
 
       return '';
     } catch (error) {
+      if (httpRejected) {
+        setExtractionProgress('');
+        throw error;
+      }
       console.warn('[NotesOrganizer] Extraction error:', error);
       setExtractionProgress('');
       return '';
@@ -260,7 +269,10 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       Alert.alert('Uploaded', `"${asset.name}" saved to your notes.`);
     } catch (e) {
       console.error('[NotesOrganizer] Upload failed:', e);
-      Alert.alert('Error', 'Failed to upload file.');
+      Alert.alert(
+        'Upload failed',
+        e instanceof Error && e.message ? e.message : 'Failed to upload file.',
+      );
     } finally {
       setUploading(false);
       setExtractionProgress('');
@@ -892,7 +904,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
             sourceTitle={selectedNote.title}
             sourceContent={selectedNote.body || selectedNote.title}
           />
-          <ExamSimulator
+          <ExamSimulatorLauncher
             visible={showExam}
             onClose={() => setShowExam(false)}
             sourceId={selectedNote.id}

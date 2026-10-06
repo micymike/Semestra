@@ -3,7 +3,7 @@ import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacit
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
-import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
@@ -387,9 +387,9 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
       </Modal>
 
       {selectedSource && (
-        <ExamSimulator
+        <ExamSimulatorLauncher
           visible={showExam}
-          onClose={() => { setShowExam(false); reset(); }}
+          onClose={handleClose}
           sourceId={selectedSource.id}
           sourceTitle={selectedSource.title}
           sourceContent={selectedSource.content}

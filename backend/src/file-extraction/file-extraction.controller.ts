@@ -68,11 +68,16 @@ export class FileExtractionController {
         data: result,
       };
     } catch (error) {
+      const safeError = safePublicMessage(
+        error,
+        'Something went wrong while processing this file. Please try again.',
+        'file-extraction',
+      );
       throw new HttpException(
         {
           success: false,
-          message: 'Failed to process file',
-          error: safePublicMessage(error, 'Something went wrong while processing this file. Please try again.', 'file-extraction'),
+          message: safeError,
+          error: safeError,
         },
         HttpStatus.BAD_REQUEST,
       );
@@ -227,11 +232,19 @@ export class FileExtractionController {
         },
       };
     } catch (error) {
+      // `message` carries the specific, already-sanitized cause (e.g.
+      // "This PDF is password-protected...") — clients surface it via
+      // apiErrorMessage, which reads `message` before `error`.
+      const safeError = safePublicMessage(
+        error,
+        'Something went wrong while processing this file. Please try again.',
+        'file-extraction',
+      );
       throw new HttpException(
         {
           success: false,
-          message: 'Failed to extract text',
-          error: safePublicMessage(error, 'Something went wrong while processing this file. Please try again.', 'file-extraction'),
+          message: safeError,
+          error: safeError,
         },
         HttpStatus.BAD_REQUEST,
       );

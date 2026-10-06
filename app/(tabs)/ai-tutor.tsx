@@ -678,7 +678,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setTimeout(() => setExtractionProgress(""), 2000);
     } catch (error: any) {
       console.error("[AITutor] Document extraction failed:", error);
-      Alert.alert("Couldn't Read That Document", "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 50 MB, then try again.");
+      // Prefer the backend's specific, sanitized reason (e.g.
+      // "This PDF is password-protected...") over a generic retry hint.
+      const reason =
+        typeof error?.message === "string" && error.message.trim().length > 0
+          ? error.message
+          : "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 50 MB, then try again.";
+      Alert.alert("Couldn't Read That Document", reason);
       setPendingFile(null);
       setShowPDFOptions(false);
       setExtractionProgress("");

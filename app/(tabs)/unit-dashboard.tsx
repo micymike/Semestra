@@ -583,8 +583,14 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       if (!data.success) {
         throw new Error(data.error || "Routing failed");
       }
+      if (Array.isArray(data.errors) && data.errors.length > 0) {
+        const detail = data.errors
+          .map((e: any) => `• ${e.fileName || "file"}: ${e.error || "extraction failed"}`)
+          .join("\n");
+        Alert.alert("Some files were rejected", detail);
+      }
 
-      const routesWithFiles = data.routes.map((r: any, i: number) => ({
+      const routesWithFiles = (data.routes || []).map((r: any, i: number) => ({
         ...r,
         fileUri: Platform.OS === "web" ? result.assets[i]?.file : result.assets[i]?.uri,
         fileType: result.assets[i]?.mimeType,

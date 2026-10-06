@@ -1,4 +1,4 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { BadRequestException, Injectable, InternalServerErrorException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AiGatewayService } from '../ai/ai-gateway.service';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -135,7 +135,13 @@ RULES:
             if (extracted && extracted.trim().length > 200) {
               sourceContent = extracted;
               console.log(`[ExamSimulatorService] Extracted text from download: ${sourceContent.length} chars`);
+            } else {
+              console.warn(
+                `[ExamSimulatorService] Extraction produced only ${extracted?.length ?? 0} chars for ${sourceId} — likely password-protected, scanned, or corrupt`,
+              );
             }
+          } else {
+            console.warn(`[ExamSimulatorService] file_url fetch failed: ${response.status} ${response.statusText}`);
           }
         }
       } catch (e) {
@@ -144,8 +150,10 @@ RULES:
     }
 
     if (sourceContent.trim().length < 200) {
-      throw new InternalServerErrorException(
-        'The selected study material does not contain enough content to generate an exam. Please choose a source with more detailed notes or upload a document.',
+      // 400, not 500: this is an input problem (thin note, password-protected or
+      // scanned PDF), and the global filter masks all 5xx messages as generic.
+      throw new BadRequestException(
+        'The selected study material does not contain enough readable content to generate an exam. It may be a password-protected or scanned PDF, or a note with very little text. Please choose a source with more detailed notes or upload a different document.',
       );
     }
 
@@ -196,12 +204,20 @@ RULES:
     } catch (error) {
       console.error('[ExamSimulatorService] Generation failed:', error?.message || error, '| stack:', error?.stack);
       const msg = error?.message || String(error);
-      const userFriendly = msg.includes('escape') || msg.includes('JSON') || msg.includes('parse')
-        ? 'The AI had trouble formatting the exam questions. Please try again.'
-        : msg.includes('enough content')
-          ? 'The selected study material does not contain enough content to generate an exam. Please choose a source with more detailed notes.'
-          : 'Something went wrong while generating the exam. Please try again.';
-      throw new InternalServerErrorException(userFriendly);
+      // Known, user-actionable failures → 400 so the authored message survives
+      // the global filter (it masks every 5xx as generic + errorId).
+      if (msg.includes('escape') || msg.includes('JSON') || msg.includes('parse')) {
+        throw new BadRequestException('The AI had trouble formatting the exam questions. Please try again.');
+      }
+      if (msg.includes('enough content')) {
+        throw new BadRequestException('The selected study material does not contain enough readable content to generate an exam. Please choose a source with more detailed notes.');
+      }
+      if (/429|rate.?limit|quota|timed? ?out|timeout|busy/i.test(msg)) {
+        throw new BadRequestException('The AI service is busy right now. Please try again in a moment.');
+      }
+      // Unknown failure: keep it a 500 — the filter returns a generic message
+      // plus an errorId and logs the real stack under that id.
+      throw new InternalServerErrorException('Something went wrong while generating the exam. Please try again.');
     }
   }
 

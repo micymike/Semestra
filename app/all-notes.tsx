@@ -22,7 +22,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FlashcardService, ReviewRating } from '@/lib/flashcard-service';
 import { Alert } from '@/lib/alert';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
-import { ExamSimulator } from '@/components/exam/exam-simulator';
+import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
@@ -706,7 +706,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
             sourceTitle={selectedNote.title}
             sourceContent={selectedNote.description || selectedNote.title}
           />
-          <ExamSimulator
+          <ExamSimulatorLauncher
             visible={showExam}
             onClose={() => setShowExam(false)}
             sourceId={selectedNote.id}

@@ -220,6 +220,24 @@ export class TextExtractionService {
   // PDF extraction (tiered: pdf-parse -> pdfjs -> vision OCR on rasterized pages)
   // ---------------------------------------------------------------------
 
+  /**
+   * Encrypted PDFs can't be read by ANY tier (pdf-parse, pdfjs, OCR all need
+   * decryption), so we fail fast with a message the uploader can act on —
+   * otherwise the file silently lands in the library as an unreadable note.
+   * (Empty-user-password "permissions-only" PDFs decrypt transparently and
+   * never hit this path — they extract normally.)
+   */
+  private assertNotPasswordProtected(err: unknown): void {
+    const name = (err as any)?.name || '';
+    const message = err instanceof Error ? err.message : String(err ?? '');
+    if (name === 'PasswordException' || /password|encrypt/i.test(message)) {
+      this.logger.warn(`Rejecting password-protected PDF: ${message}`);
+      throw new BadRequestException(
+        'This PDF is password-protected, so its text cannot be read. Please remove the password from the PDF and upload it again.',
+      );
+    }
+  }
+
   private async extractFromPDF(filePath: string): Promise<string> {
     const dataBuffer = fs.readFileSync(filePath);
 
@@ -231,6 +249,7 @@ export class TextExtractionService {
       text1 = parsed?.text ?? '';
       if (text1.trim().length >= 100) return text1;
     } catch (err) {
+      this.assertNotPasswordProtected(err);
       // Corrupt/edge-case PDFs make pdf-parse throw (e.g. bad XRef). Don't 500 —
       // fall through to pdfjs-dist, which may still salvage the file.
       this.logger.warn(`pdf-parse failed (${err instanceof Error ? err.message : String(err)}), trying pdfjs-dist...`);
@@ -273,6 +292,7 @@ export class TextExtractionService {
       }
       this.logger.log(`pdfjs-dist returned short text (${text2.length} chars) — likely a scanned PDF, trying vision OCR...`);
     } catch (err) {
+      this.assertNotPasswordProtected(err);
       this.logger.warn(`pdfjs-dist failed: ${err instanceof Error ? err.message : String(err)}`);
     }
 

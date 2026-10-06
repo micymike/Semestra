@@ -8,6 +8,7 @@ import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase-client';
 import { BACKEND_URL } from '@/lib/api-config';
+import { apiErrorMessage } from '@/lib/api-error';
 import { useAuth } from '@/contexts/auth-context';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -153,7 +154,10 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
           body: formData,
         });
 
-        if (!response.ok) throw new Error(`Text extraction failed (${response.status})`);
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          throw new Error(apiErrorMessage(errText, response.status, 'Text extraction failed'));
+        }
         const data = await response.json();
         content = data.data?.extractedText || '';
       }
