@@ -187,7 +187,7 @@ export function FloatingHelpButton() {
         </TouchableOpacity>
       </View>
 
-      <Modal visible={isOpen} transparent animationType="fade" onRequestClose={handleClose}>
+      <Modal visible={isOpen} transparent animationType="fade" presentationStyle="overFullScreen" onRequestClose={handleClose}>
         <View style={styles.overlay}>
           <View style={styles.card}>
             {/* Header */}
@@ -268,11 +268,12 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0, 0, 0, 0.6)',
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 16,
   },
   card: {
-    width: '92%',
+    width: '100%',
     maxWidth: 480,
-    maxHeight: '82%',
+    height: '80%',
     backgroundColor: '#0a0a0a',
     borderRadius: 20,
     borderWidth: 1,
