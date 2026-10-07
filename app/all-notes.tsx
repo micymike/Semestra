@@ -29,6 +29,7 @@ import { AnimatedProgressBar } from '@/components/ui/animated-progress-bar';
 import { FeedbackToast } from '@/components/ui/feedback-toast';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { GoalTrackerService } from '@/lib/goal-tracker-service';
 
 const SCREEN_WIDTH = Dimensions.get('window').width;
 const CARD_GAP = 10;
@@ -78,6 +79,7 @@ export default function AllNotesScreen() {
   const [viewerPdfUrl, setViewerPdfUrl] = useState('');
   const [viewerPdfTitle, setViewerPdfTitle] = useState('');
   const loadingRef = useRef(false);
+  const studySessionStart = useRef<number | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [showExam, setShowExam] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
@@ -234,6 +236,7 @@ export default function AllNotesScreen() {
     if (studyDeckId && card?.id) {
       try {
         await FlashcardService.reviewCard(studyDeckId, card.id, rating);
+        await GoalTrackerService.onCardStudied(studyDeckId || selectedNote.id, rating);
       } catch (e) {
         console.warn('[AllNotes] SM-2 review failed:', e);
       }
@@ -248,6 +251,11 @@ export default function AllNotesScreen() {
     } else {
       const finalCorrect = quizScore + (rating >= 2 ? 1 : 0);
       Alert.alert('Session Complete!', `Score: ${Math.round((finalCorrect / studyData.length) * 100)}%\n${finalCorrect}/${studyData.length} correct`);
+      if (studySessionStart.current) {
+        const minutes = Math.max(1, Math.round((Date.now() - studySessionStart.current) / 60000));
+        GoalTrackerService.onMinutesStudied(minutes, selectedNote.id).catch(() => {});
+        studySessionStart.current = null;
+      }
       setStudyMode(null);
       setStudyDeckId(null);
     }
@@ -256,6 +264,7 @@ export default function AllNotesScreen() {
   const handleGenerateStudy = async (mode: 'flashcards' | 'quiz') => {
     if (!selectedNote) return;
     setStudyMode(mode);
+    studySessionStart.current = Date.now();
     setStudyLoading(true);
     setStudyError('');
     setStudyData([]);
@@ -394,7 +403,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
     <View style={styles.container}>
       {/* Header */}
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={styles.backBtn}>
           <Text style={styles.backText}>← Back</Text>
         </TouchableOpacity>
         <Text style={styles.headerTitle}>All Notes</Text>
@@ -668,7 +677,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       <TouchableOpacity
                         key={i}
                         style={[styles.quizOption, quizAnswered && i === studyData[studyCurrent].correct && styles.quizOptionCorrect, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && styles.quizOptionWrong]}
-                        onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); const correct = i === studyData[studyCurrent].correct; if (correct) setQuizScore(s => s + 1); gamification.handleAnswer(correct); } }}
+                        onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); const correct = i === studyData[studyCurrent].correct; if (correct) setQuizScore(s => s + 1); gamification.handleAnswer(correct); GoalTrackerService.onCardStudied(selectedNote.id, correct ? 3 : 0); } }}
                       >
                         <Text style={[styles.quizOptionText, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
                       </TouchableOpacity>
@@ -685,7 +694,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                             <Text style={{ color: '#10b981', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
                             <Text style={{ color: '#f59e0b', fontSize: 13, fontWeight: '700' }}>{gamification.points} pts • 🔥 {gamification.bestStreak}</Text>
                             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                              <TouchableOpacity onPress={() => { saveQuizScore(selectedNote.id, quizScore, studyData.length); setStudyMode(null); }}>
+                              <TouchableOpacity onPress={() => { saveQuizScore(selectedNote.id, quizScore, studyData.length); if (studySessionStart.current) { const m = Math.max(1, Math.round((Date.now() - studySessionStart.current) / 60000)); GoalTrackerService.onMinutesStudied(m, selectedNote.id).catch(() => {}); studySessionStart.current = null; } setStudyMode(null); }}>
                                 <Text style={{ color: '#10b981', fontSize: 13 }}>Save & Close</Text>
                               </TouchableOpacity>
                               <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); gamification.reset(); }}>
@@ -732,7 +741,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
           />
           <ExamSimulatorLauncher
             visible={showExam}
-            onClose={() => setShowExam(false)}
+            onClose={() => { setShowExam(false); setShowDetail(false); setSelectedNote(null); }}
             sourceId={selectedNote.id}
             sourceTitle={selectedNote.title}
             sourceContent={selectedNote.description || selectedNote.title}

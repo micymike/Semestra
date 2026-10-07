@@ -34,6 +34,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
   const [showResumePrompt, setShowResumePrompt] = useState(false);
   const [savedExam, setSavedExam] = useState<ExamSessionState | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const sessionStart = useRef<number | null>(null);
 
   useEffect(() => {
     if (visible && phase === 'config') {
@@ -89,6 +90,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
       );
       const started = ExamSimulatorService.startExam(state);
       setExamState(started);
+      sessionStart.current = Date.now();
       setPhase('exam');
       await ExamSimulatorService.saveActiveExam(started);
     } catch (e: any) {
@@ -180,6 +182,11 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
 
   const handleClose = () => {
     if (timerRef.current) clearInterval(timerRef.current);
+    if (sessionStart.current) {
+      const minutes = Math.max(1, Math.round((Date.now() - sessionStart.current) / 60000));
+      GoalTrackerService.onMinutesStudied(minutes, sourceId).catch(() => {});
+      sessionStart.current = null;
+    }
     setPhase('config');
     setExamState(null);
     setResult(null);

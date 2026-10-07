@@ -42,6 +42,9 @@ const STREAK_KEY = '@semestra_streak_state';
 const DAILY_RECORDS_KEY = '@semestra_daily_records';
 const BADGES_KEY = '@semestra_badges';
 
+type StudyActivityListener = () => void;
+const listeners = new Set<StudyActivityListener>();
+
 const DEFAULT_CONFIG: DailyGoalConfig = {
   cardsPerDay: 20,
   minutesPerDay: 30,
@@ -71,12 +74,22 @@ function daysBetween(date1: string, date2: string): number {
 }
 
 export const GoalTrackerService = {
+  addListener(listener: StudyActivityListener): () => void {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  },
+
+  notifyListeners() {
+    listeners.forEach((l) => { try { l(); } catch {} });
+  },
+
   async getConfig(): Promise<DailyGoalConfig> {
     return (await storage.getRawData<DailyGoalConfig>(GOAL_CONFIG_KEY)) ?? DEFAULT_CONFIG;
   },
 
   async saveConfig(config: DailyGoalConfig): Promise<void> {
     await storage.saveRawData(GOAL_CONFIG_KEY, config);
+    this.notifyListeners();
   },
 
   async getStreakState(): Promise<StreakState> {
@@ -121,6 +134,7 @@ export const GoalTrackerService = {
 
     const wasGoalMet = record.goalMet;
     record.cardsStudied += 1;
+    record.minutesStudied += 1;
     if (!record.decksStudied.includes(deckId)) record.decksStudied.push(deckId);
     record.goalMet = record.cardsStudied >= config.cardsPerDay || record.minutesStudied >= config.minutesPerDay;
     record.timestamp = new Date().toISOString();
@@ -128,12 +142,10 @@ export const GoalTrackerService = {
     records[today] = record;
     await storage.saveRawData(DAILY_RECORDS_KEY, records);
 
-    let goalJustMet = false;
-    if (record.goalMet && !wasGoalMet) {
-      goalJustMet = true;
-      await this.updateStreak(record);
-    }
+    await this.updateStreak(record);
 
+    const goalJustMet = record.goalMet && !wasGoalMet;
+    this.notifyListeners();
     return { goalJustMet, record };
   },
 
@@ -161,12 +173,10 @@ export const GoalTrackerService = {
     records[today] = record;
     await storage.saveRawData(DAILY_RECORDS_KEY, records);
 
-    let goalJustMet = false;
-    if (record.goalMet && !wasGoalMet) {
-      goalJustMet = true;
-      await this.updateStreak(record);
-    }
+    await this.updateStreak(record);
 
+    const goalJustMet = record.goalMet && !wasGoalMet;
+    this.notifyListeners();
     return { goalJustMet, record };
   },
 
@@ -179,32 +189,30 @@ export const GoalTrackerService = {
       return state;
     }
 
-    if (todayRecord.goalMet) {
-      if (state.lastStudyDate === yesterday) {
-        state.currentStreak += 1;
-      } else if (state.lastStudyDate === null) {
-        state.currentStreak = 1;
-      } else {
-        const lastDate = state.lastStudyDate;
-        if (lastDate < today) {
-          const gapDays = daysBetween(lastDate, today) - 1;
-          if (gapDays > 0 && gapDays <= state.streakFreezesRemaining) {
-            state.streakFreezesUsed += gapDays;
-            state.streakFreezesRemaining -= gapDays;
-            state.currentStreak += 1;
-          } else if (gapDays === 0) {
-            state.currentStreak += 1;
-          } else {
-            state.currentStreak = 1;
-          }
+    if (state.lastStudyDate === yesterday) {
+      state.currentStreak += 1;
+    } else if (state.lastStudyDate === null) {
+      state.currentStreak = 1;
+    } else {
+      const lastDate = state.lastStudyDate;
+      if (lastDate < today) {
+        const gapDays = daysBetween(lastDate, today) - 1;
+        if (gapDays > 0 && gapDays <= state.streakFreezesRemaining) {
+          state.streakFreezesUsed += gapDays;
+          state.streakFreezesRemaining -= gapDays;
+          state.currentStreak += 1;
+        } else if (gapDays === 0) {
+          state.currentStreak += 1;
         } else {
           state.currentStreak = 1;
         }
+      } else {
+        state.currentStreak = 1;
       }
+    }
 
-      if (state.currentStreak > 0 && state.currentStreak % 5 === 0 && state.streakFreezesRemaining < 5) {
-        state.streakFreezesRemaining += 1;
-      }
+    if (state.currentStreak > 0 && state.currentStreak % 5 === 0 && state.streakFreezesRemaining < 5) {
+      state.streakFreezesRemaining += 1;
     }
 
     state.lastStudyDate = today;
@@ -216,6 +224,7 @@ export const GoalTrackerService = {
 
     await storage.saveRawData(STREAK_KEY, state);
     await this.checkBadges(state.currentStreak);
+    this.notifyListeners();
 
     return state;
   },
@@ -272,5 +281,15 @@ export const GoalTrackerService = {
     }
     const state = await this.getStreakState();
     return { totalCards, totalMinutes, daysStudied, streak: state.currentStreak };
+  },
+
+  async getTotalStudyTime(): Promise<{ totalMinutes: number; totalCards: number }> {
+    const records = (await storage.getRawData<Record<string, DailyStudyRecord>>(DAILY_RECORDS_KEY)) ?? {};
+    let totalMinutes = 0, totalCards = 0;
+    for (const date of Object.keys(records)) {
+      totalMinutes += records[date].minutesStudied || 0;
+      totalCards += records[date].cardsStudied || 0;
+    }
+    return { totalMinutes, totalCards };
   },
 };

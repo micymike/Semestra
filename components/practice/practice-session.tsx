@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { PracticeService, PracticeProblem, ProblemType, DifficultyLevel, GenerationConfig } from '@/lib/practice-service';
 import { MarkdownText } from '@/components/markdown-text';
@@ -36,6 +36,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   const [bestStreak, setBestStreak] = useState(0);
   const [points, setPoints] = useState(0);
   const [quizFeedback, setQuizFeedback] = useState('');
+  const sessionStart = useRef<number | null>(null);
 
   const toggleType = (t: ProblemType) => {
     setTypes(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
@@ -65,6 +66,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       setBestStreak(0);
       setPoints(0);
       setQuizFeedback('');
+      sessionStart.current = Date.now();
       setPhase('study');
     } catch (e: any) {
       setError(e.message || 'Failed to generate problems');
@@ -118,6 +120,11 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   };
 
   const handleClose = () => {
+    if (sessionStart.current) {
+      const minutes = Math.max(1, Math.round((Date.now() - sessionStart.current) / 60000));
+      GoalTrackerService.onMinutesStudied(minutes, sourceId).catch(() => {});
+      sessionStart.current = null;
+    }
     setPhase('config');
     setProblems([]);
     setCurrentIdx(0);

@@ -183,7 +183,7 @@ export default function ExploreCoursesScreen() {
     <SafeAreaView style={styles.container}>
       <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={10}>
+          <TouchableOpacity style={styles.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} hitSlop={10}>
             <Text style={styles.backBtnText}>← BACK</Text>
           </TouchableOpacity>
           <View style={styles.headerText}>

@@ -90,6 +90,7 @@ export default function ProgressScreen() {
   const [badges, setBadges] = useState<Badge[]>([]);
   const [weeklyActivity, setWeeklyActivity] = useState<WeeklyActivity[]>([]);
   const [weeklyRecap, setWeeklyRecap] = useState<{ totalCards: number; totalMinutes: number; daysStudied: number; streak: number } | null>(null);
+  const [totalStudyTime, setTotalStudyTime] = useState<{ totalMinutes: number; totalCards: number } | null>(null);
   const [examHistory, setExamHistory] = useState<ExamResult[]>([]);
 
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
@@ -99,17 +100,25 @@ export default function ProgressScreen() {
     Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
   }, []);
 
+  useEffect(() => {
+    const unsubscribe = GoalTrackerService.addListener(() => {
+      loadGoalTrackerData();
+    });
+    return unsubscribe;
+  }, []);
+
   const loadAll = async () => {
-    if (!user?.id) return;
     try {
-      await Promise.all([
-        loadAcademicInfo(),
-        loadUnits(),
+      const loaders: Promise<void>[] = [
         loadFlashcardStats(),
         loadLocalStudyData(),
         loadGoalTrackerData(),
         loadExamHistory(),
-      ]);
+      ];
+      if (user?.id) {
+        loaders.push(loadAcademicInfo(), loadUnits());
+      }
+      await Promise.all(loaders);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -190,30 +199,22 @@ export default function ProgressScreen() {
   };
 
   const loadFlashcardStats = async () => {
-    if (!user?.id) return;
     try {
-      const { data: cards } = await supabase
-        .from('student_flashcards')
-        .select('id')
-        .eq('user_id', user.id);
+      const [localDecks, localSessions] = await Promise.all([
+        FlashcardService.getDecks(),
+        FlashcardService.getStudySessions(),
+      ]);
 
-      const { data: scores } = await supabase
-        .from('flashcard_scores')
-        .select('score, num_questions, correct_count')
-        .eq('user_id', user.id);
-
-      if (!cards && !scores) return;
-
-      const totalCards = cards?.length || 0;
-      const totalScores = scores?.length || 0;
+      const totalCards = localDecks.reduce((sum, d) => sum + d.cards.length, 0);
+      const totalScores = localSessions.length;
       const avgScore = totalScores > 0
-        ? Math.round((scores || []).reduce((a, b) => a + b.score, 0) / totalScores)
+        ? Math.round(localSessions.reduce((a, b) => a + b.score, 0) / totalScores)
         : 0;
       const bestScore = totalScores > 0
-        ? Math.max(...(scores || []).map((s) => s.score))
+        ? Math.max(...localSessions.map((s) => s.score))
         : 0;
-      const totalQuestions = (scores || []).reduce((a, b) => a + b.num_questions, 0);
-      const totalCorrect = (scores || []).reduce((a, b) => a + b.correct_count, 0);
+      const totalQuestions = localSessions.reduce((a, b) => a + b.cardsStudied, 0);
+      const totalCorrect = localSessions.reduce((a, b) => a + b.correctAnswers, 0);
       const avgAccuracy = totalQuestions > 0 ? Math.round((totalCorrect / totalQuestions) * 100) : 0;
 
       setFlashcardStats({
@@ -245,18 +246,20 @@ export default function ProgressScreen() {
 
   const loadGoalTrackerData = async () => {
     try {
-      const [state, today, config, badgeList, recap] = await Promise.all([
+      const [state, today, config, badgeList, recap, totalTime] = await Promise.all([
         GoalTrackerService.getStreakState(),
         GoalTrackerService.getTodayRecord(),
         GoalTrackerService.getConfig(),
         GoalTrackerService.getBadges(),
         GoalTrackerService.getWeeklyRecap(),
+        GoalTrackerService.getTotalStudyTime(),
       ]);
       setStreakState(state);
       setTodayRecord(today);
       setGoalConfig(config);
       setBadges(badgeList);
       setWeeklyRecap(recap);
+      setTotalStudyTime(totalTime);
       setWeeklyActivity(buildWeeklyActivity(state.history));
     } catch {
       // silent
@@ -319,7 +322,7 @@ export default function ProgressScreen() {
       <LinearGradient colors={['#000', '#050f05', '#000']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
-          <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
+          <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={s.backBtn}>
             <Ionicons name="chevron-back" size={22} color="#fff" />
           </TouchableOpacity>
           <Text style={s.headerTitle}>My Progress</Text>
@@ -439,6 +442,12 @@ export default function ProgressScreen() {
                     <Text style={s.statNumber}>{streakState.totalDaysStudied}</Text>
                     <Text style={s.statLabel}>Total Days</Text>
                   </View>
+                  {totalStudyTime && (
+                    <View style={s.statCard}>
+                      <Text style={s.statNumber}>{totalStudyTime.totalMinutes >= 60 ? `${Math.floor(totalStudyTime.totalMinutes / 60)}h ${totalStudyTime.totalMinutes % 60}m` : `${totalStudyTime.totalMinutes}m`}</Text>
+                      <Text style={s.statLabel}>Total Time</Text>
+                    </View>
+                  )}
                 </View>
               )}
 
@@ -465,7 +474,7 @@ export default function ProgressScreen() {
                     <Text style={s.statLabel}>Cards This Week</Text>
                   </View>
                   <View style={s.statCard}>
-                    <Text style={s.statNumber}>{weeklyRecap.totalMinutes}m</Text>
+                    <Text style={s.statNumber}>{weeklyRecap.totalMinutes >= 60 ? `${Math.floor(weeklyRecap.totalMinutes / 60)}h ${weeklyRecap.totalMinutes % 60}m` : `${weeklyRecap.totalMinutes}m`}</Text>
                     <Text style={s.statLabel}>Time This Week</Text>
                   </View>
                   <View style={s.statCard}>
@@ -744,7 +753,7 @@ const s = StyleSheet.create({
   },
   unitCode: { color: EM, fontSize: 13, fontWeight: '700' },
   unitName: { color: '#d1d5db', fontSize: 13, marginTop: 2 },
-  statsGrid: { flexDirection: 'row', gap: 8, marginBottom: 8 },
+  statsGrid: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   statCard: {
     flex: 1,
     backgroundColor: 'rgba(255,255,255,0.04)',
@@ -793,7 +802,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: 8,
+    marginBottom: 14,
   },
   streakLeft: { flexDirection: 'row', alignItems: 'center' },
   streakRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end' },
@@ -823,6 +832,8 @@ const s = StyleSheet.create({
     borderRadius: 14,
     padding: 16,
     height: 100,
+    marginTop: 4,
+    marginBottom: 14,
   },
   weeklyBarWrap: { alignItems: 'center', flex: 1 },
   weeklyBar: { width: 18, borderRadius: 4, marginBottom: 6 },

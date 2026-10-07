@@ -423,7 +423,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
           />
           <ExamSimulatorLauncher
             visible={showExam}
-            onClose={() => setShowExam(false)}
+            onClose={() => { setShowExam(false); setSelectedSource(null); }}
             sourceId={selectedSource.id}
             sourceTitle={selectedSource.title}
             sourceContent={selectedSource.content}

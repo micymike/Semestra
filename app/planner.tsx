@@ -278,7 +278,7 @@ export default function PlannerScreen() {
   return (
     <SafeAreaView style={styles.root} edges={['top']}>
       <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={10}>
+        <TouchableOpacity style={styles.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} hitSlop={10}>
           <Ionicons name="chevron-back" size={18} color={EM} />
         </TouchableOpacity>
         <View style={styles.headerText}>

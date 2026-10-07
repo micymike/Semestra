@@ -115,6 +115,7 @@ function AppContent() {
           <Stack.Screen name="all-notes" options={{ headerShown: false }} />
           <Stack.Screen name="exam-simulator" options={{ headerShown: false }} />
           <Stack.Screen name="planner" options={{ headerShown: false }} />
+          <Stack.Screen name="progress" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         </Stack>
         <StatusBar style="light" />

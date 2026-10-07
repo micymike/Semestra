@@ -28,7 +28,7 @@ export default function ExamSimulatorScreen() {
     return () => clearStashedExamSource();
   }, []);
 
-  const handleBack = () => router.back();
+  const handleBack = () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); };
 
   if (!ready) {
     return (
