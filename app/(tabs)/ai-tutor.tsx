@@ -2152,8 +2152,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 accessibilityHint={pendingFile || pendingImage ? "Clears the attached photo or file" : "Attach a photo, upload a file, or open your notes"}
               >
                 <IconSymbol
-                  name={pendingFile || pendingImage ? "xmark" : "plus"}
-                  size={16}
+                  name={pendingFile || pendingImage ? "xmark" : "paperclip"}
+                  size={18}
                   color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
                 />
               </TouchableOpacity>
