@@ -132,7 +132,17 @@ export class FileExtractionService {
       
     } catch (error) {
       console.error('File processing error:', error);
-      await this.supabaseService.updateFileProcessingStatus(fileId, 'failed');
+      // Oct 10: images/unsupported types are SKIPPED (permanent), not FAILED
+      // (which the cron retries every 30min forever).
+      const msg = error instanceof Error ? error.message : String(error);
+      const status = msg.includes('UNSUPPORTED_FILE_TYPE') ? 'skipped' : 'failed';
+      await this.supabaseService.updateFileProcessingStatus(fileId, status);
+      // Rewrite to a student-friendly message for skipped files.
+      if (status === 'skipped') {
+        throw new BadRequestException(
+          'This file type has no readable text to study from (e.g. photos). Upload a PDF, DOCX, or PPTX instead.',
+        );
+      }
       throw error;
     }
   }
@@ -149,23 +159,35 @@ export class FileExtractionService {
         this.logger.warn(
           `Downloaded content for ${fileName} is not a supported file type (content-type=${response.headers.get('content-type') || 'unknown'}, first-bytes=${buffer.subarray(0, 32).toString('utf8').replace(/\s+/g, ' ')})`,
         );
+        // Oct 10: return a sentinel instead of null so the caller can mark
+        // the file SKIPPED (permanent, never retried) instead of FAILED
+        // (retried every 30min forever — the TIMETABLE/image loop).
+        (download as any).unsupportedType = true;
         return null;
       }
       return buffer;
     };
 
     let buffer = await download(fileUrl);
+    let unsupported = (download as any).unsupportedType === true;
     if (!buffer && fallbackKey) {
+      (download as any).unsupportedType = false;
       this.logger.warn(`Public download failed for ${fileName}; trying presigned R2 key ${fallbackKey}`);
       try {
         const presigned = await this.r2Service.generatePresignedDownloadUrl(fallbackKey);
         buffer = await download(presigned);
+        unsupported = (download as any).unsupportedType === true;
       } catch (err) {
         this.logger.warn(`Presigned download also failed: ${err.message}`);
       }
     }
 
     if (!buffer) {
+      // Unsupported types (images, etc.) are not failures — they can never
+      // extract text. Throw a distinct error so processFile marks skipped.
+      if (unsupported) {
+        throw new BadRequestException('UNSUPPORTED_FILE_TYPE: image/audio/video has no extractable text');
+      }
       throw new BadRequestException('Failed to download file');
     }
 

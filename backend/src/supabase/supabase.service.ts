@@ -479,9 +479,20 @@ export class SupabaseService {
   }
 
   async updateFileProcessingStatus(fileId: string, status: string, extractedText?: string) {
-    const updateData: any = { processing_status: status };
+    // Oct 10 fix: mirror to extraction_status too. The old version only wrote
+    // processing_status, so 158 files sat as completed/pending forever even
+    // with 36k+ chars extracted — dashboards + reindex looked broken.
+    // Mapping: processing→processing, completed→completed, failed→failed,
+    // skipped→skipped (images / unsupported types, never retry).
+    const updateData: any = { processing_status: status, extraction_status: status };
     if (extractedText) {
       updateData.extracted_text = extractedText;
+      updateData.extracted_char_count = extractedText.length;
+      // Text present means extraction succeeded even if caller said processing.
+      updateData.extraction_status = 'completed';
+      if (status === 'processing') {
+        // Still embedding — keep processing as-is, extraction is done.
+      }
     }
 
     const { error } = await this.supabase
