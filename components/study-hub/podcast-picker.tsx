@@ -69,7 +69,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
     setPhase('list');
     try {
       const localNotes = await NoteOrganizerService.getLocalNotes();
-      let notes = localNotes;
+      let notes: any[] = localNotes;
       if (notes.length === 0) {
         const { data: { session } } = await supabase.auth.getSession();
         if (session?.user?.id) {
