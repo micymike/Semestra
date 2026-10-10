@@ -1,0 +1,320 @@
+import { BadRequestException, Injectable, Logger, ConflictException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { estimateCostKes } from '../ai/model-pricing';
+import { SupabaseService } from '../supabase/supabase.service';
+import { R2Service } from '../storage/r2.service';
+import { AiGatewayService } from '../ai/ai-gateway.service';
+
+/**
+ * Audio generation (Oct 10) — Gemini TTS behind a provider seam.
+ *
+ * Beta rules (user's call): one podcast at a time per user, 10 min max,
+ * natural multi-speaker delivery. Single-voice /speak is uncapped except by
+ * input length. Everything lands in R2 + ai_usage_logs (attributed — the
+ * embedding NULL-user lesson).
+ *
+ * Cost: Flash Preview TTS $0.50/$10.00 per 1M tokens, audio ≈ 25 tok/sec,
+ * so a 10-min podcast ≈ 15k output tokens ≈ $0.15. Free-tier key covers
+ * testing; paid key before real student data (training-use rule).
+ */
+@Injectable()
+export class AudioService {
+  private readonly logger = new Logger(AudioService.name);
+  private readonly apiKey: string;
+  private readonly ttsModel: string;
+  private readonly speakVoice: string;
+  private readonly hostVoice: string;
+  private readonly tutorVoice: string;
+
+  /** One podcast at a time per user (single instance; fine for beta). */
+  private readonly podcastActive = new Set<string>();
+
+  /** ~850 chars/min spoken → 10 min ≈ 8,500 chars of script. */
+  private static readonly MAX_PODCAST_SCRIPT_CHARS = 9000;
+  private static readonly MAX_PODCAST_SOURCE_CHARS = 12000;
+  private static readonly MAX_SPEAK_CHARS = 5000;
+
+  constructor(
+    private readonly config: ConfigService,
+    private readonly supabase: SupabaseService,
+    private readonly r2: R2Service,
+    private readonly aiGateway: AiGatewayService,
+  ) {
+    this.apiKey = this.config.get<string>('GEMINI_API_KEY') ?? '';
+    this.ttsModel =
+      this.config.get<string>('GEMINI_TTS_MODEL') ?? 'gemini-2.5-flash-preview-tts';
+    // Sulafat = warm, Laomedeia = upbeat (Gemini prebuilt voices). Override
+    // via env after the listening test picks the Semestra voice.
+    this.speakVoice = this.config.get<string>('GEMINI_TTS_VOICE') ?? 'Sulafat';
+    this.hostVoice = this.config.get<string>('GEMINI_PODCAST_HOST_VOICE') ?? 'Laomedeia';
+    this.tutorVoice = this.config.get<string>('GEMINI_PODCAST_TUTOR_VOICE') ?? 'Sulafat';
+
+    if (!this.apiKey) {
+      this.logger.error(
+        'GEMINI_API_KEY is missing — /audio/* will 400 until it is set (server .env only, never git).',
+      );
+    } else {
+      this.logger.log(`Gemini TTS ready — model "${this.ttsModel}", speak voice "${this.speakVoice}"`);
+    }
+  }
+
+  // ─── Public: single voice ──────────────────────────────────────────────
+
+  async speak(input: {
+    text: string;
+    userId?: string | null;
+    unitId?: string;
+    voice?: string;
+  }): Promise<{ audioUrl: string; key: string; seconds: number }> {
+    const text = (input.text || '').trim();
+    if (!text) throw new BadRequestException('Text is required');
+    if (text.length > AudioService.MAX_SPEAK_CHARS) {
+      throw new BadRequestException(
+        `Text too long (${text.length} chars, max ${AudioService.MAX_SPEAK_CHARS}). Split it or use the podcast endpoint.`,
+      );
+    }
+    this.assertConfigured();
+
+    const styled = `Say in a warm, cheerful, natural tone, like a friendly Kenyan tutor (never robotic): ${text}`;
+    const audio = await this.synthesizeSingle(styled, input.voice || this.speakVoice);
+
+    const seconds = this.estimateSeconds(text);
+    const fileName = `speak_${Date.now()}.wav`;
+    const uploaded = await this.r2.uploadFile(audio.buffer, {
+      unitId: input.unitId || 'audio',
+      fileName,
+      contentType: audio.mimeType,
+    });
+
+    await this.logUsage({
+      feature: 'tts_speak',
+      inputTokens: Math.ceil(text.length / 4),
+      outputTokens: seconds * 25,
+      latencyMs: audio.latencyMs,
+      userId: input.userId,
+    });
+
+    return { audioUrl: uploaded.publicUrl, key: uploaded.key, seconds };
+  }
+
+  // ─── Public: podcast beta (1 at a time, 10 min) ────────────────────────
+
+  async podcastBeta(input: {
+    userId: string;
+    text?: string;
+    fileId?: string;
+    unitId?: string;
+  }): Promise<{ audioUrl: string; key: string; seconds: number; scriptChars: number }> {
+    if (!input.userId) throw new BadRequestException('userId is required (beta tracks one podcast per user)');
+    if (this.podcastActive.has(input.userId)) {
+      throw new ConflictException(
+        'Your podcast is still cooking — one at a time in beta. Try again in a couple of minutes.',
+      );
+    }
+    this.assertConfigured();
+    this.podcastActive.add(input.userId);
+    const startTime = Date.now();
+
+    try {
+      // Resolve source text: direct text wins, else the file's extracted text.
+      let source = (input.text || '').trim();
+      if (!source && input.fileId) {
+        const file = await this.supabase.getFileById(input.fileId);
+        source = ((file as any)?.extracted_text || '').trim();
+        if (!source) {
+          throw new BadRequestException(
+            'That file has no extracted text yet — wait for processing to finish, then retry.',
+          );
+        }
+      }
+      if (!source) throw new BadRequestException('Provide text or a processed fileId');
+      if (source.length > AudioService.MAX_PODCAST_SOURCE_CHARS) {
+        source = source.slice(0, AudioService.MAX_PODCAST_SOURCE_CHARS);
+        this.logger.warn(
+          `Podcast source truncated to ${AudioService.MAX_PODCAST_SOURCE_CHARS} chars (10-min beta cap)`,
+        );
+      }
+
+      // Script via the cheap text path (Groq first, Azure fallback — free tier).
+      const script = await this.buildScript(input.userId, source);
+      const scriptCapped =
+        script.length > AudioService.MAX_PODCAST_SCRIPT_CHARS
+          ? script.slice(0, AudioService.MAX_PODCAST_SCRIPT_CHARS)
+          : script;
+      const seconds = this.estimateSeconds(scriptCapped);
+      if (seconds > 660) {
+        this.logger.warn(`Podcast script estimates ${seconds}s — over the 10-min beta cap, trimming`);
+      }
+
+      const audio = await this.synthesizeDialogue(scriptCapped);
+      const fileName = `podcast_${Date.now()}.wav`;
+      const uploaded = await this.r2.uploadFile(audio.buffer, {
+        unitId: input.unitId || 'audio',
+        fileName,
+        contentType: audio.mimeType,
+      });
+
+      await this.logUsage({
+        feature: 'podcast_beta',
+        inputTokens: Math.ceil((source.length + scriptCapped.length) / 4),
+        outputTokens: seconds * 25,
+        latencyMs: Date.now() - startTime,
+        userId: input.userId,
+      });
+
+      return { audioUrl: uploaded.publicUrl, key: uploaded.key, seconds, scriptChars: scriptCapped.length };
+    } finally {
+      this.podcastActive.delete(input.userId);
+    }
+  }
+
+  // ─── Script ────────────────────────────────────────────────────────────
+
+  private async buildScript(userId: string, source: string): Promise<string> {
+    const prompt =
+      'Turn these study notes into a natural 2-speaker podcast script (Host + Tutor), ' +
+      'cheerful Kenyan tutor energy, conversational, never robotic. ' +
+      'Rules: lines ONLY as "Host: ..." or "Tutor: ..." (nothing else), ' +
+      'Host asks and reacts, Tutor explains with one concrete example per idea, ' +
+      'end with a 3-point recap. Keep it tight — this must fit ~10 minutes spoken.\n\n' +
+      `NOTES:\n${source}`;
+    const res: any = await this.aiGateway.complete({
+      userId,
+      messages: [{ role: 'user', content: prompt }],
+      action: 'podcast_script',
+      feature: 'podcast_script',
+      options: { temperature: 0.7, maxTokens: 4000 },
+    });
+    const script: string =
+      res?.choices?.[0]?.message?.content?.trim() ||
+      res?.response?.trim() ||
+      '';
+    if (!script) throw new BadRequestException('Could not draft the podcast script — try again in a moment.');
+    return script;
+  }
+
+  // ─── Gemini REST ───────────────────────────────────────────────────────
+
+  private async synthesizeSingle(
+    text: string,
+    voice: string,
+  ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number }> {
+    const startTime = Date.now();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.ttsModel}:generateContent`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': this.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
+        },
+      }),
+      signal: AbortSignal.timeout(120000),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new BadRequestException(`TTS failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+    return { ...(await this.extractAudio(await res.json())), latencyMs: Date.now() - startTime };
+  }
+
+  private async synthesizeDialogue(
+    script: string,
+  ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number }> {
+    const startTime = Date.now();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.ttsModel}:generateContent`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'x-goog-api-key': this.apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              {
+                text:
+                  'Speak EXACTLY this script, matching Host/Tutor lines to their voices, ' +
+                  'warm and natural:\n\n' + script,
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            multiSpeakerVoiceConfig: {
+              speakerVoiceConfigs: [
+                { speaker: 'Host', voiceConfig: { prebuiltVoiceConfig: { voiceName: this.hostVoice } } },
+                { speaker: 'Tutor', voiceConfig: { prebuiltVoiceConfig: { voiceName: this.tutorVoice } } },
+              ],
+            },
+          },
+        },
+      }),
+      signal: AbortSignal.timeout(600000),
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new BadRequestException(`Podcast TTS failed (${res.status}): ${body.slice(0, 200)}`);
+    }
+    return { ...(await this.extractAudio(await res.json())), latencyMs: Date.now() - startTime };
+  }
+
+  private async extractAudio(json: any): Promise<{ buffer: Buffer; mimeType: string }> {
+    const parts: any[] = json?.candidates?.[0]?.content?.parts ?? [];
+    const inline = parts.find((p) => p?.inlineData?.data);
+    if (!inline) throw new BadRequestException('TTS returned no audio — try again in a moment.');
+    return {
+      buffer: Buffer.from(inline.inlineData.data, 'base64'),
+      mimeType: inline.inlineData.mimeType || 'audio/wav',
+    };
+  }
+
+  // ─── Helpers ───────────────────────────────────────────────────────────
+
+  private assertConfigured(): void {
+    if (!this.apiKey) {
+      throw new BadRequestException('Audio is not configured on the server yet. Please try again later.');
+    }
+  }
+
+  /** ~850 chars/min spoken English. */
+  private estimateSeconds(text: string): number {
+    return Math.max(1, Math.round((text.length / 850) * 60));
+  }
+
+  private async logUsage(params: {
+    feature: string;
+    inputTokens: number;
+    outputTokens: number;
+    latencyMs: number;
+    userId?: string | null;
+  }): Promise<void> {
+    try {
+      const total = params.inputTokens + params.outputTokens;
+      const costKes = estimateCostKes({
+        provider: 'gemini',
+        model: this.ttsModel,
+        inputTokens: params.inputTokens,
+        outputTokens: params.outputTokens,
+      });
+      await this.supabase.getClient().from('ai_usage_logs').insert({
+        user_id: params.userId ?? null,
+        user_email: null,
+        feature: params.feature,
+        model: this.ttsModel,
+        provider: 'gemini',
+        input_tokens: params.inputTokens,
+        output_tokens: params.outputTokens,
+        total_tokens: total,
+        latency_ms: params.latencyMs,
+        success: true,
+        fallback_used: false,
+        estimated_cost_kes: costKes,
+      });
+    } catch (err) {
+      this.logger.debug(`audio logUsage failed (non-critical): ${err}`);
+    }
+  }
+}

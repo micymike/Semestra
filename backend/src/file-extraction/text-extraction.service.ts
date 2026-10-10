@@ -6,6 +6,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as JSZip from 'jszip';
 import { createCanvas } from '@napi-rs/canvas'; // npm install canvas (needs native build deps, see notes)
+import { estimateCostKes } from '../ai/model-pricing';
 import { SupabaseService } from '../supabase/supabase.service';
 
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50MB — tune to your real ceiling
@@ -446,9 +447,11 @@ export class TextExtractionService {
       }
 
       // GPT-5 / o-series reject `max_tokens`; older multimodal models reject `max_completion_tokens`.
-      const tokenLimitParam = /^gpt-5|^o[1-4]/i.test(this.azureVisionDeployment)
-        ? 'max_completion_tokens'
-        : 'max_tokens';
+      // Oct 10: nano needs ~10k (reasoning eats ~3k before emitting — verified
+      // on prod). Older vision models stay at 4k.
+      const isNanoFamily = /^gpt-5|^o[1-4]/i.test(this.azureVisionDeployment);
+      const tokenLimitParam = isNanoFamily ? 'max_completion_tokens' : 'max_tokens';
+      const tokenBudget = isNanoFamily ? 10000 : 4096;
 
       const response = await fetch(`${this.azureEndpoint.replace(/\/$/, '')}/chat/completions`, {
         signal: controller.signal,
@@ -460,7 +463,7 @@ export class TextExtractionService {
         body: JSON.stringify({
           model: this.azureVisionDeployment,
           messages: [{ role: 'user', content }],
-          [tokenLimitParam]: 4096,
+          [tokenLimitParam]: tokenBudget,
         }),
       });
 
@@ -480,7 +483,7 @@ export class TextExtractionService {
       const inputTokens = json?.usage?.prompt_tokens || 0;
       const outputTokens = json?.usage?.completion_tokens || Math.ceil(text.length / 4);
       const totalTokens = json?.usage?.total_tokens || (inputTokens + outputTokens);
-      const costKes = ((totalTokens / 1_000_000) * 0.14 * 150);
+      const costKes = estimateCostKes({ provider: 'azure', model: this.azureVisionDeployment, inputTokens, outputTokens });
       this.logVisionUsage(this.azureVisionDeployment, inputTokens, outputTokens, totalTokens, latencyMs, true, costKes).catch(() => {});
 
       return text;

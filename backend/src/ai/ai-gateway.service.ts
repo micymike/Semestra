@@ -7,6 +7,7 @@ import { RedisService } from '../common/redis/redis.service';
 import { REDIS_KEYS, REDIS_TTL } from '../common/redis/redis.constants';
 import { selectStudyDenseContent } from '../common/study-content';
 import { SupabaseService } from '../supabase/supabase.service';
+import { estimateCostKes } from './model-pricing';
 
 type AiMessage = { role: 'system' | 'user' | 'assistant'; content: unknown };
 
@@ -111,7 +112,7 @@ export class AiGatewayService {
       try {
         result = await this.callAzure(messages, input.options);
         provider = 'azure';
-        modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
+        modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
       } catch (err: any) {
         success = false;
         // Failures used to vanish from ai_usage_logs — log them so success
@@ -139,7 +140,7 @@ export class AiGatewayService {
     const inputTokens = usage?.prompt_tokens || 0;
     const outputTokens = usage?.completion_tokens || 0;
     const totalTokens = usage?.total_tokens || (inputTokens + outputTokens);
-    const costKes = provider === 'groq' ? 0 : ((totalTokens / 1_000_000) * 0.14 * 150);
+    const costKes = estimateCostKes({ provider, model: modelUsed, inputTokens, outputTokens });
 
     this.logUsage(input.userId, feature, provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
 
@@ -185,7 +186,7 @@ export class AiGatewayService {
           const outputTokens = Math.ceil(collectedText.length / 4);
           const inputTokens = Math.ceil(JSON.stringify(input.messages).length / 4);
           const totalTokens = inputTokens + outputTokens;
-          const costKes = provider === 'groq' ? 0 : ((totalTokens / 1_000_000) * 0.14 * 150);
+          const costKes = estimateCostKes({ provider, model: modelUsed, inputTokens, outputTokens });
           this.logUsage(input.userId, 'ai_chat_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
         };
 
@@ -220,7 +221,7 @@ export class AiGatewayService {
           // Azure fallback — try streaming first
           try {
             provider = 'azure';
-            modelUsed = this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
+            modelUsed = this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
             await this.streamAzure(input.messages, input.options, trackingObserver);
             return;
           } catch (err: any) {
@@ -233,7 +234,7 @@ export class AiGatewayService {
           const result = await this.callAzure(input.messages, input.options);
           const content = result?.choices?.[0]?.message?.content ?? '';
           provider = 'azure';
-          modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
+          modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
           collectedText = content;
           observer.next({ data: content, done: true });
           logStreamUsage(true);
@@ -269,10 +270,18 @@ export class AiGatewayService {
     const isNewModelFamily = /^gpt-5|^o[1-4]/i.test(model);
     const tokenLimitParam = isNewModelFamily ? 'max_completion_tokens' : 'max_tokens';
 
+    // Oct 10: gpt-5-nano burns ~3k reasoning tokens before emitting (verified
+    // on prod: 2,944 reasoning + 396 text). Vision on the new family gets a
+    // 10k default (cap 16k) or replies come back EMPTY.
+    const tokenBudget =
+      hasImages && isNewModelFamily
+        ? Math.min(options?.maxTokens ?? 10000, 16000)
+        : Math.min(options?.maxTokens ?? 4096, 8192);
+
     const body: Record<string, unknown> = {
       model,
       messages,
-      [tokenLimitParam]: Math.min(options?.maxTokens ?? 4096, 8192),
+      [tokenLimitParam]: tokenBudget,
       stream: true,
     };
     if (!isNewModelFamily) {
@@ -373,7 +382,7 @@ export class AiGatewayService {
           const outputTokens = Math.ceil(collectedText.length / 4);
           const inputTokens = Math.ceil(JSON.stringify(input.messages).length / 4);
           const totalTokens = inputTokens + outputTokens;
-          const costKes = provider === 'groq' ? 0 : ((totalTokens / 1_000_000) * 0.14 * 150);
+          const costKes = estimateCostKes({ provider, model: modelUsed, inputTokens, outputTokens });
           this.logUsage(input.userId, 'essay_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
         };
 
@@ -408,7 +417,7 @@ export class AiGatewayService {
         const result = await this.callAzure(input.messages, input.options);
         const content = result?.choices?.[0]?.message?.content ?? '';
         provider = 'azure';
-        modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || 'unknown';
+        modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
         collectedText = content;
         observer.next({ data: content, done: true });
         logStreamUsage(true);
@@ -557,7 +566,7 @@ export class AiGatewayService {
     const hasImages = messages.some((m) => containsImagePart(m.content));
     if (hasImages && !visionDeployment) {
       throw new InternalServerErrorException(
-        'Vision requests require AZURE_VISION_DEPLOYMENT_NAME to point at a multimodal deployment (e.g. gpt-4o-mini, gpt-5-mini).',
+        'Vision requests require AZURE_VISION_DEPLOYMENT_NAME to point at a multimodal deployment (e.g. gpt-5-nano, gpt-4o-mini, gpt-5-mini).',
       );
     }
     const model = hasImages ? (visionDeployment as string) : deployment;
@@ -565,10 +574,16 @@ export class AiGatewayService {
     const isNewModelFamily = /^gpt-5|^o[1-4]/i.test(model);
     const tokenLimitParam = isNewModelFamily ? 'max_completion_tokens' : 'max_tokens';
 
+    // Oct 10: same reasoning-budget rule as streamAzure — nano needs 10k.
+    const tokenBudget =
+      hasImages && isNewModelFamily
+        ? Math.min(options?.maxTokens ?? 10000, 16000)
+        : Math.min(options?.maxTokens ?? 4096, 8192);
+
     const body: Record<string, unknown> = {
       model,
       messages,
-      [tokenLimitParam]: Math.min(options?.maxTokens ?? 4096, 8192),
+      [tokenLimitParam]: tokenBudget,
     };
     if (!isNewModelFamily) {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
