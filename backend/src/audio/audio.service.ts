@@ -265,10 +265,38 @@ export class AudioService {
     const parts: any[] = json?.candidates?.[0]?.content?.parts ?? [];
     const inline = parts.find((p) => p?.inlineData?.data);
     if (!inline) throw new BadRequestException('TTS returned no audio — try again in a moment.');
-    return {
-      buffer: Buffer.from(inline.inlineData.data, 'base64'),
-      mimeType: inline.inlineData.mimeType || 'audio/wav',
-    };
+    const raw = Buffer.from(inline.inlineData.data, 'base64');
+    const mime = (inline.inlineData.mimeType || '').toLowerCase();
+    // Oct 10 fix: Gemini returns RAW PCM (L16 @ 24kHz, mono) — no RIFF header.
+    // Saving it as .wav produced unplayable files (21MB that nothing opens).
+    // Wrap in a WAV container so browsers + expo-av play it.
+    if (mime.includes('l16') || mime.includes('pcm') || (!mime.includes('wav') && !mime.includes('mpeg'))) {
+      return { buffer: this.pcmToWav(raw, 24000, 1, 16), mimeType: 'audio/wav' };
+    }
+    return { buffer: raw, mimeType: inline.inlineData.mimeType || 'audio/wav' };
+  }
+
+  /**
+   * Wrap raw 16-bit PCM in a 44-byte WAV (RIFF) header.
+   * Gemini TTS emits mono 24kHz — params default to that.
+   */
+  private pcmToWav(pcm: Buffer, sampleRate = 24000, channels = 1, bitsPerSample = 16): Buffer {
+    const header = Buffer.alloc(44);
+    const dataSize = pcm.length;
+    header.write('RIFF', 0);
+    header.writeUInt32LE(36 + dataSize, 4);
+    header.write('WAVE', 8);
+    header.write('fmt ', 12);
+    header.writeUInt32LE(16, 16); // fmt chunk size
+    header.writeUInt16LE(1, 20); // PCM
+    header.writeUInt16LE(channels, 22);
+    header.writeUInt32LE(sampleRate, 24);
+    header.writeUInt32LE((sampleRate * channels * bitsPerSample) / 8, 28); // byte rate
+    header.writeUInt16LE((channels * bitsPerSample) / 8, 32); // block align
+    header.writeUInt16LE(bitsPerSample, 34);
+    header.write('data', 36);
+    header.writeUInt32LE(dataSize, 40);
+    return Buffer.concat([header, pcm]);
   }
 
   // ─── Helpers ───────────────────────────────────────────────────────────
