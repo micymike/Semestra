@@ -29,6 +29,8 @@ export class FileExtractionService {
     fileUrl: string;
     unitId: string;
     mimeType: string;
+    uploaderId?: string | null;
+    uploaderEmail?: string | null;
   }) {
     const { fileId, fileName, fileUrl, unitId, mimeType } = fileData;
     
@@ -107,7 +109,10 @@ export class FileExtractionService {
       // while leaving the file half-processed. The every-30-min cron is the
       // safety net, and resume logic in processEmbeddings continues partial
       // work instead of restarting from chunk 0.
-      void this.processEmbeddings(fileId, unitId, chunks, jobId).catch(async (err) => {
+      // Oct 10: attribute cost to the uploader (falls back to the file row).
+      const uploaderId = fileData.uploaderId ?? (existingFile as any)?.uploader_id ?? null;
+      const uploaderEmail = fileData.uploaderEmail ?? (existingFile as any)?.uploader_email ?? null;
+      void this.processEmbeddings(fileId, unitId, chunks, jobId, { userId: uploaderId, userEmail: uploaderEmail }).catch(async (err) => {
         console.error(`[FileExtraction] background embedding failed file=${fileId}:`, err.message);
         await this.supabaseService
           .updateFileProcessingStatus(fileId, 'failed')
@@ -180,14 +185,22 @@ export class FileExtractionService {
   // spend + racing upserts).
   private readonly embeddingActive = new Set<string>();
 
-  private async processEmbeddings(fileId: string, unitId: string, chunks: string[], jobId: string) {
+  private async processEmbeddings(
+    fileId: string,
+    unitId: string,
+    chunks: string[],
+    jobId: string,
+    userContext?: { userId?: string | null; userEmail?: string | null },
+  ) {
     if (this.embeddingActive.has(fileId)) {
       console.log(`[ReindexEmbeddings] file=${fileId} already embedding — skipping duplicate run`);
       return;
     }
     this.embeddingActive.add(fileId);
     try {
-      const BATCH_SIZE = 5;
+      // Oct 10 fix: 3-wide (was 5) + 2s pacing. S0 429s killed 34% of jobs
+      // (12.3k failed) during backfill bursts. Slower here is faster overall.
+      const BATCH_SIZE = 3;
       // Resume: chunking of the stored text is deterministic, so any index
       // already in the table is final work. Skipping it lets a many-pages
       // unit finish across several runs (timeout → cron → again) instead of
@@ -210,7 +223,7 @@ export class FileExtractionService {
 
         const embeddingPromises = batch.map(async ({ chunk, chunkIdx }) => {
           console.log(`[ReindexEmbeddings]   embedding chunk ${chunkIdx} length=${chunk.length}`);
-          const embedding = await this.embeddingService.generateEmbedding(chunk);
+          const embedding = await this.embeddingService.generateEmbedding(chunk, 'azure', userContext);
           console.log(`[ReindexEmbeddings]   embedding done chunk ${chunkIdx} dims=${embedding.length}`);
           
           await this.supabaseService.insertEmbedding({
@@ -229,8 +242,28 @@ export class FileExtractionService {
           return 1;
         });
         
-        await Promise.all(embeddingPromises);
-        processedChunks += batch.length;
+        // One chunk 429-ing must not nuke the whole batch (the old
+        // Promise.all did — a single failure rejected 5 good embeddings and
+        // stranded the file). allSettled keeps successes; failures stay
+        // un-done so the next cron resumes them instead of restarting.
+        const settled = await Promise.allSettled(embeddingPromises);
+        const failures = settled.filter((r) => r.status === 'rejected') as PromiseRejectedResult[];
+        const batchSucceeded = settled.length - failures.length;
+        if (failures.length > 0) {
+          console.error(
+            `[ReindexEmbeddings] batch chunks ${batch[0].chunkIdx}-${batch[batch.length - 1].chunkIdx} had ${failures.length}/${settled.length} failures:`,
+            failures[0]?.reason?.message ?? failures[0]?.reason,
+          );
+        }
+        if (batchSucceeded === 0) {
+          // Whole batch failed (likely sustained 429) — stop this run, keep
+          // progress, let the cron resume. Throwing here marks the job failed
+          // with a clear message instead of silently spinning.
+          throw new Error(
+            `All ${settled.length} embeddings in batch starting at chunk ${batch[0].chunkIdx} failed: ${failures[0]?.reason?.message ?? 'unknown'}`,
+          );
+        }
+        processedChunks += batchSucceeded;
         console.log(`[ReindexEmbeddings] batch done — ${processedChunks}/${chunks.length} chunks processed`);
         
         await this.supabaseService.updateEmbeddingJob(jobId, {
@@ -240,11 +273,13 @@ export class FileExtractionService {
         // Pace batches: the S0 embedding tier rate-limits call bursts. The old
         // full-speed loop earned 429s that killed files mid-embed. Only sleep
         // when more real work remains (trailing all-done batches need none).
+        // Oct 10: 2s + jitter (was 500ms) — matches the embedding service's
+        // gentler rhythm so backfills stop tripping the S0 call-rate limit.
         const hasMoreTodo = chunks
           .slice(i + BATCH_SIZE)
           .some((_, offset) => !done.has(i + BATCH_SIZE + offset));
         if (hasMoreTodo) {
-          await new Promise((resolve) => setTimeout(resolve, 500));
+          await new Promise((resolve) => setTimeout(resolve, 2000 + Math.floor(Math.random() * 1000)));
         }
       }
       
@@ -292,6 +327,8 @@ export class FileExtractionService {
       fileUrl: file.file_url,
       unitId: file.unit_id,
       mimeType,
+      uploaderId: (file as any).uploader_id ?? null,
+      uploaderEmail: (file as any).uploader_email ?? null,
     });
   }
 
@@ -352,7 +389,11 @@ export class FileExtractionService {
     console.log(`[ReindexEmbeddings] created job jobId=${jobId} total_chunks=${chunks.length}`);
 
     // Process embeddings (reuses the same batch logic)
-    await this.processEmbeddings(fileId, file.unit_id, chunks, jobId);
+    // Oct 10: attribute to the uploader so ai_usage_logs stops being 95% NULL.
+    await this.processEmbeddings(fileId, file.unit_id, chunks, jobId, {
+      userId: (file as any).uploader_id ?? null,
+      userEmail: (file as any).uploader_email ?? null,
+    });
 
     console.log(`[ReindexEmbeddings] DONE file=${fileId} title="${file.title}" chunks=${chunks.length}`);
     return {

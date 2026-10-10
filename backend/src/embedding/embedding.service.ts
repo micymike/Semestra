@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { estimateCostKes } from '../ai/model-pricing';
 import { SupabaseService } from '../supabase/supabase.service';
 
 @Injectable()
@@ -37,7 +38,11 @@ export class EmbeddingService {
     return Boolean(this.azureKey && this.azureEndpoint);
   }
 
-  async generateEmbedding(text: string, _provider: string = 'azure'): Promise<number[]> {
+  async generateEmbedding(
+    text: string,
+    _provider: string = 'azure',
+    userContext?: { userId?: string | null; userEmail?: string | null },
+  ): Promise<number[]> {
     if (!this.isConfigured()) {
       // Config detail belongs in the boot log (see constructor), not in a
       // response a student may see.
@@ -50,26 +55,40 @@ export class EmbeddingService {
     // to wait ("Please retry after 30 seconds"). Honoring that here keeps bulk
     // embedding jobs from dying mid-file — a single 429 used to reject the whole
     // Promise.all batch and strand the file as permanently partial.
-    const MAX_ATTEMPTS = 3;
+    // Oct 10 fix: 5 attempts (was 3), backoff honors server retry-after up to
+    // 60s, otherwise exponential 5s → 10s → 20s → 40s + jitter. S0 bursts die
+    // on aggressive retries, so we back off harder instead of hammering.
+    const MAX_ATTEMPTS = 5;
     let lastMessage = '';
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         // Must be awaited. Returning the promise instead would let a rejection
         // escape this catch, and Nest would report a bare "Internal server error"
         // with the actual Azure failure discarded.
-        return await this.generateAzureEmbedding(text);
+        const embedding = await this.generateAzureEmbedding(
+          text,
+          userContext?.userId ?? null,
+          userContext?.userEmail ?? null,
+        );
+        return embedding;
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         lastMessage = message;
         const isRateLimit = /\b429\b|RateLimit/i.test(message);
         if (!isRateLimit || attempt === MAX_ATTEMPTS) break;
 
-        const retryAfter = message.match(/retry after (\d+) seconds/i);
-        const waitMs = retryAfter
-          ? parseInt(retryAfter[1], 10) * 1000 + 1000 + Math.floor(Math.random() * 2000)
-          : attempt * 15_000 + Math.floor(Math.random() * 5_000);
+        const retryAfter = message.match(/retry after (\d+) seconds?/i);
+        let waitMs: number;
+        if (retryAfter) {
+          // Honor the server's ask, capped at 60s + jitter so a "retry after 30s"
+          // doesn't pile every worker back onto the same second.
+          waitMs = Math.min(parseInt(retryAfter[1], 10), 60) * 1000 + 1000 + Math.floor(Math.random() * 2000);
+        } else {
+          // Exponential: 5s, 10s, 20s, 40s + up to 3s jitter.
+          waitMs = Math.min(5000 * 2 ** (attempt - 1), 40000) + Math.floor(Math.random() * 3000);
+        }
         this.logger.warn(
-          `Embeddings rate-limited (429) — retry ${attempt}/${MAX_ATTEMPTS - 1} in ${Math.round(waitMs / 1000)}s`,
+          `Embeddings rate-limited (429) — retry ${attempt}/${MAX_ATTEMPTS} in ${Math.round(waitMs / 1000)}s`,
         );
         await new Promise((resolve) => setTimeout(resolve, waitMs));
       }
@@ -82,7 +101,11 @@ export class EmbeddingService {
     );
   }
 
-  private async generateAzureEmbedding(text: string): Promise<number[]> {
+  private async generateAzureEmbedding(
+    text: string,
+    userId?: string | null,
+    userEmail?: string | null,
+  ): Promise<number[]> {
     if (!this.azureKey || !this.azureEndpoint) throw new Error('Azure embedding configuration is incomplete');
     const startTime = Date.now();
 
@@ -113,8 +136,8 @@ export class EmbeddingService {
     const latencyMs = Date.now() - startTime;
     const inputTokens = json?.usage?.prompt_tokens || Math.ceil(text.length / 4);
     const totalTokens = json?.usage?.total_tokens || inputTokens;
-    const costKes = ((totalTokens / 1_000_000) * 0.14 * 150);
-    this.logUsage('embedding', 'azure', this.azureDeployment, inputTokens, 0, totalTokens, latencyMs, true, costKes).catch(() => {});
+    const costKes = estimateCostKes({ provider: 'azure', model: this.azureDeployment, inputTokens, outputTokens: 0 });
+    this.logUsage('embedding', 'azure', this.azureDeployment, inputTokens, 0, totalTokens, latencyMs, true, costKes, userId ?? null, userEmail ?? null).catch(() => {});
 
     return embedding;
   }
@@ -129,12 +152,14 @@ export class EmbeddingService {
     latencyMs: number,
     success: boolean,
     estimatedCostKes: number,
+    userId?: string | null,
+    userEmail?: string | null,
   ): Promise<void> {
     try {
       const client = this.supabaseService.getClient();
       await client.from('ai_usage_logs').insert({
-        user_id: null,
-        user_email: null,
+        user_id: userId ?? null,
+        user_email: userEmail ?? null,
         feature,
         model: model || null,
         provider: provider || null,
@@ -151,18 +176,24 @@ export class EmbeddingService {
     }
   }
 
-  async generateBatchEmbeddings(texts: string[], provider: string = 'azure'): Promise<number[][]> {
+  async generateBatchEmbeddings(
+    texts: string[],
+    provider: string = 'azure',
+    userContext?: { userId?: string | null; userEmail?: string | null },
+  ): Promise<number[][]> {
     const embeddings: number[][] = [];
-    const batchSize = 10;
+    // Oct 10 fix: 3-wide (was 10) — S0 429s came from burst concurrency during
+    // backfills (Sep 30: 8.3k/day). 2s pacing + jitter between batches.
+    const batchSize = 3;
 
     for (let i = 0; i < texts.length; i += batchSize) {
       const batch = texts.slice(i, i + batchSize);
-      const batchPromises = batch.map(text => this.generateEmbedding(text, provider));
+      const batchPromises = batch.map((text) => this.generateEmbedding(text, provider, userContext));
       const batchEmbeddings = await Promise.all(batchPromises);
       embeddings.push(...batchEmbeddings);
 
       if (i + batchSize < texts.length) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, 2000 + Math.floor(Math.random() * 1000)));
       }
     }
 

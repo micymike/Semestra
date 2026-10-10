@@ -28,6 +28,14 @@ class ProcessFileDto {
   @IsString()
   @IsNotEmpty()
   mimeType: string;
+
+  @IsString()
+  @IsOptional()
+  uploaderId?: string;
+
+  @IsString()
+  @IsOptional()
+  uploaderEmail?: string;
 }
 
 class ExtractTextDto {

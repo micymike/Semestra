@@ -63,7 +63,7 @@ export class EmbeddingCronService {
       // Find files with status 'failed' or NULL (never processed)
       const { data: failedFiles, error } = await this.supabaseService.getClient()
         .from('files')
-        .select('id, title, file_url, unit_id, file_type, processing_status')
+        .select('id, title, file_url, unit_id, file_type, processing_status, uploader_id')
         .or('processing_status.is.null,processing_status.eq.failed')
         .not('file_url', 'is', null)
         .order('created_at', { ascending: false })
@@ -124,6 +124,7 @@ export class EmbeddingCronService {
             fileUrl: file.file_url,
             unitId: file.unit_id,
             mimeType: file.file_type || 'application/pdf',
+            uploaderId: (file as any).uploader_id ?? null,
           });
 
           processed++;
