@@ -19,6 +19,7 @@ const ChevronLeft = ({ size = 16, color = '#10b981' }) => (
   </Svg>
 );
 
+
 type SectionKey = 'organizer' | 'flashcards' | 'tools';
 
 const SECTIONS: { key: SectionKey; label: string; icon: IconSymbolName }[] = [
