@@ -500,6 +500,10 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
   notes.forEach((n) => {
     folderCounts[n.folder] = (folderCounts[n.folder] || 0) + 1;
   });
+  // Oct 10 declutter: empty library gets one hero block — search, chips and
+  // the header upload button only render once notes exist. Two upload CTAs
+  // competing on one screen was the core of the crowded feel.
+  const hasNotes = notes.length > 0;
 
   return (
     <View style={styles.container}>
@@ -507,20 +511,24 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
       <View style={styles.headerRow}>
         <View style={styles.headerTextCol}>
           <Text style={styles.headerTitle}>My Notes</Text>
-          <Text style={styles.headerSub}>
-            Upload your notes and let AI do the heavy lifting — chat, quiz &amp; revise anything you drop here. · {notes.length} notes
-          </Text>
-        </View>
-        <TouchableOpacity style={styles.uploadBtn} onPress={handleUploadFile} disabled={uploading}>
-          {uploading ? (
-            <ActivityIndicator size="small" color="#10b981" />
-          ) : (
-            <>
-              <IconSymbol name="arrow.up" size={14} color="#10b981" />
-              <Text style={styles.uploadBtnText}>Upload notes</Text>
-            </>
+          {hasNotes && (
+            <Text style={styles.headerSub}>
+              {notes.length} note{notes.length === 1 ? '' : 's'}
+            </Text>
           )}
-        </TouchableOpacity>
+        </View>
+        {hasNotes && (
+          <TouchableOpacity style={styles.uploadBtn} onPress={handleUploadFile} disabled={uploading}>
+            {uploading ? (
+              <ActivityIndicator size="small" color="#10b981" />
+            ) : (
+              <>
+                <IconSymbol name="arrow.up" size={14} color="#10b981" />
+                <Text style={styles.uploadBtnText}>Upload</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Extraction progress */}
@@ -531,46 +539,70 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         </View>
       ) : null}
 
-      {/* Search */}
-      <View style={styles.searchRow}>
-        <IconSymbol name="magnifyingglass" size={16} color="#4a4a4a" />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search notes..."
-          placeholderTextColor="#4a4a4a"
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-        />
-        {searchQuery ? (
-          <TouchableOpacity onPress={() => setSearchQuery('')}>
-            <Text style={{ color: '#6a6a6a', fontSize: 16 }}>✕</Text>
-          </TouchableOpacity>
-        ) : null}
-      </View>
-
-      {/* Folder tabs */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.folderScroll}>
-        <View style={styles.folderRow}>
-          {['All', ...FOLDERS].map((f) => {
-            const count = f === 'All' ? notes.length : folderCounts[f] || 0;
-            const active = activeFolder === f;
-            return (
-              <TouchableOpacity
-                key={f}
-                style={[styles.folderChip, active && styles.folderChipActive]}
-                onPress={() => setActiveFolder(f)}
-              >
-                <Text style={[styles.folderChipText, active && styles.folderChipTextActive]}>{f}</Text>
-                <Text style={[styles.folderChipCount, active && styles.folderChipCountActive]}>{count}</Text>
-              </TouchableOpacity>
-            );
-          })}
+      {/* Search — only when there's something to search */}
+      {hasNotes && (
+        <View style={styles.searchRow}>
+          <IconSymbol name="magnifyingglass" size={16} color="#4a4a4a" />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search notes..."
+            placeholderTextColor="#4a4a4a"
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+          />
+          {searchQuery ? (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <Text style={{ color: '#6a6a6a', fontSize: 16 }}>✕</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
-      </ScrollView>
+      )}
+
+      {/* Folder tabs — only when there's something to filter */}
+      {hasNotes && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.folderScroll}>
+          <View style={styles.folderRow}>
+            {['All', ...FOLDERS].map((f) => {
+              const count = f === 'All' ? notes.length : folderCounts[f] || 0;
+              const active = activeFolder === f;
+              return (
+                <TouchableOpacity
+                  key={f}
+                  style={[styles.folderChip, active && styles.folderChipActive]}
+                  onPress={() => setActiveFolder(f)}
+                >
+                  <Text style={[styles.folderChipText, active && styles.folderChipTextActive]}>{f}</Text>
+                  <Text style={[styles.folderChipCount, active && styles.folderChipCountActive]}>{count}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </ScrollView>
+      )}
 
       {/* Notes List */}
       <ScrollView style={styles.notesList} showsVerticalScrollIndicator={false}>
         {filteredNotes.length === 0 ? (
+          hasNotes ? (
+            <View style={styles.emptyState}>
+              <IconSymbol name="magnifyingglass" size={32} color="#262626" />
+              <Text style={styles.emptyTitle}>
+                {searchQuery ? `No matches for “${searchQuery}”` : 'Nothing in this folder yet'}
+              </Text>
+              <Text style={styles.emptySub}>
+                {searchQuery ? 'Try different words, or browse another folder.' : 'Upload a note to get this shelf started.'}
+              </Text>
+              {searchQuery ? (
+                <TouchableOpacity style={styles.emptyBtn} onPress={() => { setSearchQuery(''); setActiveFolder('All'); }}>
+                  <Text style={styles.emptyBtnText}>Clear search</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity style={styles.emptyBtn} onPress={handleUploadFile}>
+                  <Text style={styles.emptyBtnText}>Upload a note</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : (
             <View style={styles.emptyState}>
               <IconSymbol name="doc.text" size={36} color="#262626" />
               <Text style={styles.emptyTitle}>Your study shelf is empty</Text>
@@ -579,6 +611,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                 <Text style={styles.emptyBtnText}>Upload your first note</Text>
               </TouchableOpacity>
             </View>
+          )
           ) : (
             filteredNotes.map((note) => (
               <FadeIn key={note.id}>
