@@ -10,6 +10,8 @@ import { SessionCelebration } from '@/components/flashcard/SessionCelebration';
 import { GamificationService, gradeCard, levelProgress, type SessionAward } from '@/lib/gamification';
 import * as Haptics from 'expo-haptics';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
+import { supabase } from '@/lib/supabase-client';
+import { NoteOrganizerService } from '@/lib/note-organizer-service';
 import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -77,9 +79,18 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
   const [showGradeHint, setShowGradeHint] = useState(false);
   // Oct 10: global queue (cross-deck due) + match race state.
   const [matchPlay, setMatchPlay] = useState<{ deckName: string; storageKey: string; cards: Flashcard[] } | null>(null);
-  const [createTab, setCreateTab] = useState<'file' | 'text'>('file');
+  const [createTab, setCreateTab] = useState<'file' | 'text' | 'notes'>('file');
   const [pastedText, setPastedText] = useState('');
   const [pastedTitle, setPastedTitle] = useState('');
+  // Oct 10: notes selector (same 3-source logic as podcast/notes-summary).
+  const [noteKind, setNoteKind] = useState<'mine' | 'semestra'>('mine');
+  const [noteQuery, setNoteQuery] = useState('');
+  const [noteSources, setNoteSources] = useState<{ id: string; title: string; meta: string; body?: string; fileId?: string }[]>([]);
+  const [notePage, setNotePage] = useState(0);
+  const [noteHasMore, setNoteHasMore] = useState(false);
+  const [noteLoading, setNoteLoading] = useState(false);
+  const noteTimer = useRef<any>(null);
+  const NOTE_PAGE = 20;
   const sessionXpRef = useRef(0);
   const comboRef = useRef(0);
   const bestComboRef = useRef(0);
@@ -125,8 +136,135 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     setPastedText('');
     setPastedTitle('');
     setCreateTab('file');
+    setNoteKind('mine');
+    setNoteQuery('');
+    setNoteSources([]);
+    setNotePage(0);
+    setNoteHasMore(false);
     setCardCount(Math.min(10, countConfig.max));
     setCreateModal(true);
+  };
+
+  const loadNoteSources = async (kind: 'mine' | 'semestra', q: string, p: number, append = false) => {
+    setNoteLoading(true);
+    try {
+      if (kind === 'mine') {
+        const localNotes = await NoteOrganizerService.getLocalNotes();
+        if (localNotes.length > 0) {
+          const qq = q.trim().toLowerCase();
+          const filtered = localNotes.filter((n: any) => !qq || (n.title || '').toLowerCase().includes(qq));
+          const next = filtered.slice(0, (p + 1) * NOTE_PAGE);
+          setNoteSources(append
+            ? [...noteSources, ...next.slice(p * NOTE_PAGE).map((n: any) => ({ id: n.id, title: n.title, meta: n.folder || 'Note', body: n.body || '' }))]
+            : next.map((n: any) => ({ id: n.id, title: n.title, meta: n.folder || 'Note', body: n.body || '' })));
+          setNotePage(p);
+          setNoteHasMore(filtered.length > next.length);
+          return;
+        }
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!session?.user?.id) {
+          setNoteSources([]);
+          setNoteHasMore(false);
+          return;
+        }
+        let req = supabase
+          .from('organized_notes')
+          .select('id, title, body, folder')
+          .eq('user_id', session.user.id)
+          .order('created_at', { ascending: false });
+        if (q.trim()) req = req.ilike('title', `%${q.trim()}%`);
+        const from = p * NOTE_PAGE;
+        const { data, error } = await req.range(from, from + NOTE_PAGE - 1);
+        if (error) throw error;
+        const rows = (data || []).map((n: any) => ({ id: n.id, title: n.title || 'Untitled', meta: n.folder || 'Note', body: n.body || '' }));
+        setNoteSources(append ? [...noteSources, ...rows] : rows);
+        setNotePage(p);
+        setNoteHasMore(rows.length === NOTE_PAGE);
+        return;
+      }
+      let req = supabase
+        .from('files')
+        .select('id, title, category')
+        .eq('ownership_scope', 'community')
+        .neq('category', 'OTHER')
+        .not('category', 'is', null)
+        .order('created_at', { ascending: false });
+      if (q.trim()) req = req.ilike('title', `%${q.trim()}%`);
+      const from = p * NOTE_PAGE;
+      const { data, error } = await req.range(from, from + NOTE_PAGE - 1);
+      if (error) throw error;
+      const rows = (data || []).map((f: any) => ({ id: f.id, title: f.title || 'Untitled', meta: f.category || 'Semestra', fileId: f.id }));
+      setNoteSources(append ? [...noteSources, ...rows] : rows);
+      setNotePage(p);
+      setNoteHasMore(rows.length === NOTE_PAGE);
+    } catch {
+      Alert.alert('Error', 'Failed to load notes.', [{ text: 'OK' }]);
+    } finally {
+      setNoteLoading(false);
+    }
+  };
+
+  const handleGenerateFromNoteSource = async (s: { id: string; title: string; body?: string; fileId?: string }) => {
+    if (isGuest) {
+      promptGuestSignIn();
+      return;
+    }
+    setGenerating(true);
+    try {
+      const safeCardCount = Math.min(cardCount, countConfig.max);
+      let raw: any[];
+      let deckName: string;
+      if (s.fileId) {
+        const res = await FlashcardApi.generateFromVault(s.fileId, safeCardCount);
+        raw = res.flashcards;
+        deckName = `${res.title.replace(/\.(pdf|docx)$/i, '')} - Flashcards`;
+      } else {
+        if (!s.body || s.body.trim().length < 200) {
+          Alert.alert('Too short', 'This note has too little text for good cards (need 200+ characters).', [{ text: 'OK' }]);
+          return;
+        }
+        raw = await FlashcardApi.generateFromCloud(s.body, safeCardCount, s.title);
+        deckName = `${s.title} - Flashcards`;
+      }
+      const tag = s.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      const cards = raw.map((c) => ({
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        front: c.front,
+        back: c.back,
+        cardType: (c.cardType === 'cloze' || c.cardType === 'mcq' || c.cardType === 'type') ? c.cardType : 'basic',
+        options: c.options || undefined,
+        correctIndex: c.correctIndex ?? undefined,
+        clozeText: c.clozeText || undefined,
+        difficulty: (c.difficulty === 'easy' || c.difficulty === 'medium' || c.difficulty === 'hard')
+          ? c.difficulty as 'easy' | 'medium' | 'hard'
+          : 'medium',
+        reviewCount: 0,
+        correctCount: 0,
+        ease: 2.5,
+        interval: 0,
+        repetitions: 0,
+        createdAt: new Date().toISOString(),
+        tags: [tag],
+      }));
+      const deck: FlashcardDeck = {
+        id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: deckName,
+        description: `Generated from: ${s.title}`,
+        cards,
+        createdAt: new Date().toISOString(),
+        totalReviews: 0,
+        averageScore: 0,
+      };
+      await FlashcardService.saveDeck(deck);
+      await FlashcardService.incrementTodayDeckCount();
+      setDecks((prev) => [...prev, deck]);
+      setCreateModal(false);
+    } catch (e: any) {
+      console.error('[FlashcardStudio] Note generation failed:', e);
+      Alert.alert('Error', e?.message || 'Failed to generate flashcards.', [{ text: 'OK' }]);
+    } finally {
+      setGenerating(false);
+    }
   };
 
   // Oct 10: paste-notes → deck. Same AI as file generation, zero upload.
@@ -817,14 +955,19 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
 
             {/* Source tabs */}
             <View style={styles.srcTabs}>
-              {(['file', 'text'] as const).map((t) => (
+              {(['file', 'text', 'notes'] as const).map((t) => (
                 <TouchableOpacity
                   key={t}
                   style={[styles.srcTab, createTab === t && styles.srcTabActive]}
-                  onPress={() => setCreateTab(t)}
+                  onPress={() => {
+                    setCreateTab(t);
+                    if (t === 'notes' && noteSources.length === 0 && !noteLoading) {
+                      loadNoteSources(noteKind, noteQuery, 0);
+                    }
+                  }}
                 >
                   <Text style={[styles.srcTabText, createTab === t && styles.srcTabTextActive]}>
-                    {t === 'file' ? 'PDF / DOCX' : 'Paste notes'}
+                    {t === 'file' ? 'PDF / DOCX' : t === 'text' ? 'Paste' : 'Notes'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -905,10 +1048,85 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
               </>
             )}
 
+            {/* From notes: tap a note to generate (uses card count above) */}
+            {createTab === 'notes' && (
+              <>
+                <View style={styles.srcTabs}>
+                  {(['mine', 'semestra'] as const).map((k) => (
+                    <TouchableOpacity
+                      key={k}
+                      style={[styles.srcTab, noteKind === k && styles.srcTabActive]}
+                      onPress={() => {
+                        setNoteKind(k);
+                        setNoteQuery('');
+                        setNotePage(0);
+                        loadNoteSources(k, '', 0);
+                      }}
+                    >
+                      <Text style={[styles.srcTabText, noteKind === k && styles.srcTabTextActive]}>
+                        {k === 'mine' ? 'My Notes' : 'Semestra'}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <View style={styles.noteSearchRow}>
+                  <IconSymbol name="magnifyingglass" size={14} color="#4a4a4a" />
+                  <TextInput
+                    style={styles.noteSearchInput}
+                    placeholder="Search titles…"
+                    placeholderTextColor="#4a4a4a"
+                    value={noteQuery}
+                    onChangeText={(t) => {
+                      setNoteQuery(t);
+                      if (noteTimer.current) clearTimeout(noteTimer.current);
+                      const k = noteKind;
+                      noteTimer.current = setTimeout(() => loadNoteSources(k, t, 0), 450);
+                    }}
+                  />
+                </View>
+                {noteLoading && noteSources.length === 0 ? (
+                  <ActivityIndicator size="small" color="#10b981" style={{ marginVertical: 12 }} />
+                ) : noteSources.length === 0 ? (
+                  <Text style={styles.noteEmpty}>No notes here — try the other tab or upload first.</Text>
+                ) : (
+                  <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
+                    {noteSources.map((s) => (
+                      <TouchableOpacity
+                        key={s.id}
+                        style={styles.noteRow}
+                        onPress={() => handleGenerateFromNoteSource(s)}
+                        disabled={generating}
+                      >
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.noteRowTitle} numberOfLines={1}>{s.title}</Text>
+                          <Text style={styles.noteRowMeta}>{s.meta}</Text>
+                        </View>
+                        <Text style={styles.noteRowGo}>Make cards</Text>
+                      </TouchableOpacity>
+                    ))}
+                    {noteHasMore && (
+                      <TouchableOpacity
+                        style={styles.noteMore}
+                        onPress={() => loadNoteSources(noteKind, noteQuery, notePage + 1, true)}
+                        disabled={noteLoading}
+                      >
+                        {noteLoading ? (
+                          <ActivityIndicator size="small" color="#10b981" />
+                        ) : (
+                          <Text style={styles.noteMoreText}>Show more</Text>
+                        )}
+                      </TouchableOpacity>
+                    )}
+                  </ScrollView>
+                )}
+                {generating && <Text style={styles.noteBusy}>AI is building your deck…</Text>}
+              </>
+            )}
+
             <TouchableOpacity
-              style={[styles.generateBtn, (generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200)) && { opacity: 0.5 }]}
+              style={[styles.generateBtn, (generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200) || createTab === 'notes') && { opacity: 0.5 }]}
               onPress={createTab === 'file' ? handleGenerate : handleGenerateFromText}
-              disabled={generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200)}
+              disabled={generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200) || createTab === 'notes'}
             >
               {generating ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -1271,6 +1489,24 @@ const styles = StyleSheet.create({
     backgroundColor: '#080b09', color: '#e5e7eb', padding: 12, fontSize: 14,
   },
   pasteCount: { color: '#4b5563', fontSize: 11, textAlign: 'right', marginTop: 4, marginBottom: 8 },
+  noteSearchRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10,
+    borderWidth: 1, borderColor: '#1b2b25', backgroundColor: '#080b09', marginBottom: 8,
+  },
+  noteSearchInput: { flex: 1, color: '#e5e7eb', fontSize: 13, padding: 0 },
+  noteEmpty: { color: '#6b7280', fontSize: 12, textAlign: 'center', marginVertical: 12 },
+  noteRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    padding: 11, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25',
+    backgroundColor: '#080b09', marginBottom: 6,
+  },
+  noteRowTitle: { color: '#e5e7eb', fontSize: 13, fontWeight: '600' },
+  noteRowMeta: { color: '#4b5563', fontSize: 10, marginTop: 2 },
+  noteRowGo: { color: '#10b981', fontSize: 12, fontWeight: '800' },
+  noteMore: { borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', borderRadius: 10, padding: 10, alignItems: 'center', marginBottom: 6 },
+  noteMoreText: { color: '#10b981', fontWeight: '800', fontSize: 13 },
+  noteBusy: { color: '#10b981', fontSize: 12, textAlign: 'center', marginTop: 8 },
   headerTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
   createBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
   createBtnText: { color: '#10b981', fontSize: 11, fontWeight: '800' },

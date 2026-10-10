@@ -61,6 +61,30 @@ export class FlashcardController {
     }
   }
 
+  @Post('generate-from-vault')
+  @ApiOperation({ summary: 'Generate flashcards from an already-processed vault file (no upload)' })
+  async generateFromVault(
+    @Body('fileId') fileId: string,
+    @Body('numQuestions') numQuestions: number,
+    @Headers('authorization') auth: string,
+  ) {
+    try {
+      if (!fileId) throw new BadRequestException('fileId is required');
+      const userId = await this.flashcardService.getUserIdFromAuth(auth);
+      const result = await this.flashcardService.generateFromVault(
+        userId,
+        fileId,
+        numQuestions || 10,
+      );
+      return { success: true, title: result.title, flashcards: result.flashcards };
+    } catch (error) {
+      throw new HttpException(
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
   @Post('save')
   @ApiOperation({ summary: 'Save a flashcard to the database' })
   async saveFlashcard(

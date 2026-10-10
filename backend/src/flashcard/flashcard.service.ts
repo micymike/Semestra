@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
@@ -40,6 +40,34 @@ export class FlashcardService {
     const prompt = this.buildExamReadyFlashcardPrompt(text, requestedCount);
 
     return this.callAIAndParse(userId, prompt, requestedCount, 'text generation');
+  }
+
+  /**
+   * Oct 10: vault files generate without re-uploading. Reads the already
+   * extracted text server-side (service key) — same source the podcast uses.
+   */
+  async generateFromVault(
+    userId: string,
+    fileId: string,
+    numQuestions: number,
+  ): Promise<{ title: string; flashcards: any[] }> {
+    const { data, error } = await this.supabase
+      .from('files')
+      .select('title, extracted_text')
+      .eq('id', fileId)
+      .single();
+    if (error || !data?.extracted_text || data.extracted_text.trim().length < 50) {
+      throw new BadRequestException(
+        'That file has no readable text yet — wait for processing to finish, then retry.',
+      );
+    }
+    const cards = await this.generateFlashcards(
+      userId,
+      data.extracted_text,
+      numQuestions,
+      data.title || 'Study Material',
+    );
+    return { title: data.title || 'Study Material', flashcards: cards };
   }
 
   async generateFromFile(

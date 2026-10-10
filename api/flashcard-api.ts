@@ -70,6 +70,18 @@ export const FlashcardApi = {
     return result.flashcards as any[];
   },
 
+  async generateFromVault(fileId: string, numQuestions: number = 10) {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${API_BASE}/flashcards/generate-from-vault`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ fileId, numQuestions }),
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Vault generation failed');
+    return { title: result.title as string, flashcards: result.flashcards as any[] };
+  },
+
   async save(front: string, back: string, options?: {
     difficulty?: string;
     tags?: string[];
