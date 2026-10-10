@@ -4,8 +4,8 @@ import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 
-const DISMISS_KEY = 'feature_banner_memory_import';
-const EXPIRY_DAYS = 7;
+const DISMISS_KEY = 'feature_banner_podcast_beta';
+const EXPIRY_DAYS = 14;
 
 export function FeatureAnnouncementBanner() {
   const [visible, setVisible] = useState(false);
@@ -21,8 +21,8 @@ export function FeatureAnnouncementBanner() {
       const dismissed = await AsyncStorage.getItem(DISMISS_KEY);
       if (dismissed) return;
 
-      // Check if banner was created within last 7 days
-      const createdKey = 'feature_banner_memory_import_created';
+      // Check if banner was created within the campaign window
+      const createdKey = 'feature_banner_podcast_beta_created';
       let createdAt = await AsyncStorage.getItem(createdKey);
       if (!createdAt) {
         createdAt = Date.now().toString();
@@ -56,8 +56,7 @@ export function FeatureAnnouncementBanner() {
   const handleCTA = async () => {
     await AsyncStorage.setItem(DISMISS_KEY, '1');
     setVisible(false);
-    // Navigate to AI Tutor where the settings gear icon is
-    router.push('/(tabs)/ai-tutor');
+    router.push('/podcast');
   };
 
   if (!visible) return null;
@@ -67,22 +66,22 @@ export function FeatureAnnouncementBanner() {
       <View style={s.card}>
         <View style={s.iconRow}>
           <View style={s.iconBox}>
-            <IconSymbol name="sparkles" size={16} color="#10b981" />
+            <IconSymbol name="mic.fill" size={16} color="#10b981" />
           </View>
-          <Text style={s.badge}>NEW</Text>
+          <Text style={s.badge}>NEW • BETA</Text>
           <TouchableOpacity onPress={handleDismiss} style={s.closeBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={s.closeBtnText}>✕</Text>
           </TouchableOpacity>
         </View>
 
-        <Text style={s.title}>Your AI Now Remembers You</Text>
+        <Text style={s.title}>Turn notes into a podcast</Text>
         <Text style={s.body}>
-          Import your personality from ChatGPT or Gemini. The AI will know your name,
-          learning style, and preferences.
+          Your notes, as a 10-minute Host + Tutor episode. Pick any note,
+          we cook it — 2 free episodes a day in beta.
         </Text>
 
         <TouchableOpacity style={s.ctaBtn} onPress={handleCTA} activeOpacity={0.8}>
-          <Text style={s.ctaText}>Try It Now</Text>
+          <Text style={s.ctaText}>Cook my episode</Text>
           <IconSymbol name="chevron.right" size={12} color="#000" />
         </TouchableOpacity>
       </View>
