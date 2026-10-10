@@ -1,4 +1,4 @@
-import { Body, Controller, HttpException, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, MaxLength } from 'class-validator';
 import { AudioService } from './audio.service';
@@ -40,6 +40,11 @@ class PodcastDto {
   @IsString()
   @IsOptional()
   unitId?: string;
+
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  title?: string;
 }
 
 @ApiTags('audio')
@@ -81,6 +86,34 @@ export class AudioController {
           message: safePublicMessage(error, 'Could not cook your podcast. Please try again.', 'audio'),
         },
         status,
+      );
+    }
+  }
+
+  @Get('podcasts')
+  @ApiOperation({ summary: 'BETA library: list my saved episodes' })
+  async list(@Query('userId') userId: string) {
+    try {
+      const data = await this.audioService.listPodcasts(userId);
+      return { success: true, data };
+    } catch (error) {
+      throw new HttpException(
+        { success: false, message: safePublicMessage(error, 'Could not load episodes.', 'audio') },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  @Delete('podcasts/:id')
+  @ApiOperation({ summary: 'BETA library: delete my episode' })
+  async remove(@Param('id') id: string, @Query('userId') userId: string) {
+    try {
+      await this.audioService.deletePodcast(userId, id);
+      return { success: true, message: 'Deleted' };
+    } catch (error) {
+      throw new HttpException(
+        { success: false, message: safePublicMessage(error, 'Could not delete.', 'audio') },
+        HttpStatus.BAD_REQUEST,
       );
     }
   }

@@ -8,7 +8,6 @@ import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
-import { PodcastPicker } from '@/components/study-hub/podcast-picker';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -35,7 +34,6 @@ export default function StudyHubScreen() {
   const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
   const [showExamPicker, setShowExamPicker] = useState(false);
   const [showNotesSummaryPicker, setShowNotesSummaryPicker] = useState(false);
-  const [showPodcastPicker, setShowPodcastPicker] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
 
   const requireAuthForStudyTool = (section: SectionKey) => {
@@ -147,7 +145,7 @@ export default function StudyHubScreen() {
             <Text style={styles.toolLabel}>NOTES SUMMARY</Text>
             <Text style={styles.toolHint}>Summarize to any length</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => setShowPodcastPicker(true)} activeOpacity={0.8}>
+          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/podcast')} activeOpacity={0.8}>
             <Text style={styles.toolGlyph}>🎙️</Text>
             <Text style={styles.toolLabel}>PODCAST • BETA</Text>
             <Text style={styles.toolHint}>Notes → 10-min episode</Text>
@@ -167,7 +165,6 @@ export default function StudyHubScreen() {
 
       <ExamSourcePicker visible={showExamPicker} onClose={() => setShowExamPicker(false)} />
       <NotesSummaryPicker visible={showNotesSummaryPicker} onClose={() => setShowNotesSummaryPicker(false)} />
-      <PodcastPicker visible={showPodcastPicker} onClose={() => setShowPodcastPicker(false)} />
 
     </ScrollView>
   );

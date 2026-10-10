@@ -104,7 +104,8 @@ export class AudioService {
     text?: string;
     fileId?: string;
     unitId?: string;
-  }): Promise<{ audioUrl: string; key: string; seconds: number; scriptChars: number }> {
+    title?: string;
+  }): Promise<{ audioUrl: string; key: string; seconds: number; scriptChars: number; id: string }> {
     if (!input.userId) throw new BadRequestException('userId is required (beta tracks one podcast per user)');
     if (this.podcastActive.has(input.userId)) {
       throw new ConflictException(
@@ -118,9 +119,11 @@ export class AudioService {
     try {
       // Resolve source text: direct text wins, else the file's extracted text.
       let source = (input.text || '').trim();
+      let sourceTitle = (input.title || '').trim() || 'Untitled episode';
       if (!source && input.fileId) {
         const file = await this.supabase.getFileById(input.fileId);
         source = ((file as any)?.extracted_text || '').trim();
+        sourceTitle = (file as any)?.title || sourceTitle;
         if (!source) {
           throw new BadRequestException(
             'That file has no extracted text yet — wait for processing to finish, then retry.',
@@ -162,21 +165,77 @@ export class AudioService {
         userId: input.userId,
       });
 
-      return { audioUrl: uploaded.publicUrl, key: uploaded.key, seconds, scriptChars: scriptCapped.length };
+      // Save to the library so the episode survives (beta keeps everything).
+      let savedId = '';
+      try {
+        const { data } = await this.supabase
+          .getClient()
+          .from('podcasts')
+          .insert({
+            user_id: input.userId,
+            title: sourceTitle.slice(0, 120),
+            source_file_id: input.fileId ?? null,
+            source_title: sourceTitle.slice(0, 120),
+            audio_url: uploaded.publicUrl,
+            r2_key: uploaded.key,
+            duration_seconds: seconds,
+            script_chars: scriptCapped.length,
+            status: 'ready',
+          })
+          .select('id')
+          .single();
+        savedId = (data as any)?.id ?? '';
+      } catch (err) {
+        this.logger.warn(`podcast library save failed (non-critical): ${err}`);
+      }
+
+      return { audioUrl: uploaded.publicUrl, key: uploaded.key, seconds, scriptChars: scriptCapped.length, id: savedId };
     } finally {
       this.podcastActive.delete(input.userId);
     }
   }
 
+  // ─── Library ───────────────────────────────────────────────────────────
+
+  async listPodcasts(userId: string): Promise<any[]> {
+    if (!userId) throw new BadRequestException('userId is required');
+    const { data, error } = await this.supabase
+      .getClient()
+      .from('podcasts')
+      .select('id, title, source_title, audio_url, duration_seconds, script_chars, status, created_at')
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) throw new BadRequestException('Could not load your episodes.');
+    return data ?? [];
+  }
+
+  async deletePodcast(userId: string, id: string): Promise<void> {
+    if (!userId || !id) throw new BadRequestException('userId and id are required');
+    const { error } = await this.supabase
+      .getClient()
+      .from('podcasts')
+      .delete()
+      .eq('id', id)
+      .eq('user_id', userId);
+    if (error) throw new BadRequestException('Could not delete that episode.');
+  }
+
   // ─── Script ────────────────────────────────────────────────────────────
 
   private async buildScript(userId: string, source: string): Promise<string> {
+    // Oct 10: jokes brief — one clean, campus-flavored aside per segment max.
+    // Never forced, never at the student's expense, never in the recap.
     const prompt =
       'Turn these study notes into a natural 2-speaker podcast script (Host + Tutor), ' +
       'cheerful Kenyan tutor energy, conversational, never robotic. ' +
+      'Humor: at most one short, clean, campus-flavored joke or playful aside per segment ' +
+      '(matatu, chama, exam-season life), reacting to the MATERIAL — never tease the listener, ' +
+      'never force it, keep every joke one line so teaching stays the point. ' +
       'Rules: lines ONLY as "Host: ..." or "Tutor: ..." (nothing else), ' +
       'Host asks and reacts, Tutor explains with one concrete example per idea, ' +
-      'end with a 3-point recap. Keep it tight — this must fit ~10 minutes spoken.\n\n' +
+      'end with a 3-point recap (no jokes in the recap). ' +
+      'Keep it tight — this must fit ~10 minutes spoken.\n\n' +
       `NOTES:\n${source}`;
     const res: any = await this.aiGateway.complete({
       userId,
