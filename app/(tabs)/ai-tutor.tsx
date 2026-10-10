@@ -183,10 +183,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const MAX_ATTACHMENTS = 5;
   const [pendingImage, setPendingImage] = useState<UploadedFile | null>(null);
-  const [pendingFile, setPendingFile] = useState<UploadedFile | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<UploadedFile[]>([]);
   const [showPDFOptions, setShowPDFOptions] = useState(false);
-  const [extractedPDFText, setExtractedPDFText] = useState<string | null>(null);
+  const [extractedTexts, setExtractedTexts] = useState<{ name: string; text: string }[]>([]);
   const [isExtracting, setIsExtracting] = useState(false);
   const [extractionProgress, setExtractionProgress] = useState<string>("");
   const [inputFocused, setInputFocused] = useState(false);
@@ -452,7 +453,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     
     setMessages([]);
     setPendingImage(null);
-    setPendingFile(null);
+    setPendingFiles([]);
+    setExtractedTexts([]);
     setInput("");
     setFlashcardSession(null);
     setCompletedEssayText("");
@@ -573,27 +575,37 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
-  // ── Pick Document (PDF or DOCX) ─────────────────────────────────────────
+  // ── Pick Document (PDF or DOCX) — supports up to MAX_ATTACHMENTS ─────────
   const pickDocument = async () => {
     if (!requireAuth("Uploading documents", router, isGuest)) return;
+    const remaining = MAX_ATTACHMENTS - pendingFiles.length;
+    if (remaining <= 0) {
+      Alert.alert("Limit Reached", `You can attach up to ${MAX_ATTACHMENTS} files at a time.`);
+      return;
+    }
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
         copyToCacheDirectory: true,
-        multiple: false,
+        multiple: true,
       });
-      if (!result.canceled && result.assets[0]) {
-        const asset = result.assets[0];
-        const isDocx = asset.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
-          || asset.name?.toLowerCase().endsWith('.docx');
-        setPendingFile({
-          uri: asset.uri,
-          name: asset.name || `document_${Date.now()}.${isDocx ? 'docx' : 'pdf'}`,
-          size: asset.size || 0,
-          mimeType: asset.mimeType || (isDocx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf"),
+      if (!result.canceled && result.assets?.length > 0) {
+        const newFiles: UploadedFile[] = result.assets.slice(0, remaining).map((asset) => {
+          const isDocx = asset.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            || asset.name?.toLowerCase().endsWith('.docx');
+          return {
+            uri: asset.uri,
+            name: asset.name || `document_${Date.now()}.${isDocx ? 'docx' : 'pdf'}`,
+            size: asset.size || 0,
+            mimeType: asset.mimeType || (isDocx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf"),
+          };
         });
+        if (newFiles.length === 0) return;
+        setPendingFiles(prev => [...prev, ...newFiles]);
         setShowPDFOptions(true);
-        await extractDocumentText(asset);
+        for (const file of newFiles) {
+          await extractDocumentText(file);
+        }
       }
     } catch {
       Alert.alert("Error", "Failed to pick document. Please try again.");
@@ -675,7 +687,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       const MAX_TUTOR_DOC_CHARS = 40000;
       const trimmed = extractedText.trim();
       const isCapped = trimmed.length > MAX_TUTOR_DOC_CHARS;
-      setExtractedPDFText(isCapped ? trimmed.slice(0, MAX_TUTOR_DOC_CHARS) : trimmed);
+      const finalText = isCapped ? trimmed.slice(0, MAX_TUTOR_DOC_CHARS) : trimmed;
+      setExtractedTexts(prev => [...prev, { name: file.name, text: finalText }]);
       setExtractionProgress(`Done! (${result.data?.wordCount || 0} words) — ready to chat, make cards, or summarize.`);
       console.log("[AITutor] Document extracted:", result.data?.wordCount, "words, capped:", isCapped);
 
@@ -689,8 +702,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           ? error.message
           : "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 50 MB, then try again.";
       Alert.alert("Couldn't Read That Document", reason);
-      setPendingFile(null);
-      setShowPDFOptions(false);
+      setPendingFiles(prev => prev.filter(f => f.name !== file.name));
+      if (pendingFiles.length <= 1) {
+        setShowPDFOptions(false);
+      }
       setExtractionProgress("");
     } finally {
       setIsExtracting(false);
@@ -707,13 +722,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Generate Flashcards ────────────────────────────────────────────────────
   const generateFlashcards = async () => {
     if (!requireAuth("Generating flashcards", router, isGuest)) return;
-    if (!extractedPDFText || !pendingFile) return;
+    if (extractedTexts.length === 0 || pendingFiles.length === 0) return;
 
     setIsLoading(true);
     try {
+      const combinedText = extractedTexts.map(t => t.text).join("\n\n");
+      const fileNames = pendingFiles.map(f => f.name).join(", ");
       const result = await FlashcardService.generateFlashcards(
-        extractedPDFText,
-        pendingFile.name,
+        combinedText,
+        fileNames,
         unitName,
         unitId
       );
@@ -726,7 +743,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       // Create FlashcardSession object
       const session: FlashcardSession = {
         cards: result.cards,
-        sourceFileName: pendingFile.name,
+        sourceFileName: fileNames,
       };
 
       setFlashcardSession(session);
@@ -735,19 +752,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         ...prev,
         {
           role: "user",
-          content: `Generate flashcards from ${pendingFile.name}`,
+          content: `Generate flashcards from ${fileNames}`,
           timestamp: new Date(),
         },
         {
           role: "ai",
-          content: `📚 Generated **${result.cards.length} flashcards** from "${pendingFile.name}". Tap the cards to start your session!`,
+          content: `📚 Generated **${result.cards.length} flashcards** from ${pendingFiles.length > 1 ? `${pendingFiles.length} documents` : `"${pendingFiles[0].name}"`}. Tap the cards to start your session!`,
           timestamp: new Date(),
         },
       ]);
 
-      setPendingFile(null);
+      setPendingFiles([]);
       setShowPDFOptions(false);
-      setExtractedPDFText(null);
+      setExtractedTexts([]);
     } catch (error: any) {
       console.error("[Flashcards] generateFlashcards error:", error);
       Alert.alert("Couldn't Make Flashcards", "I hit a snag building flashcards from this document. Please try again in a moment.");
@@ -758,12 +775,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // ── Generate Summary ───────────────────────────────────────────────────────
   const generateSummary = async () => {
-    if (!extractedPDFText || !pendingFile) return;
+    if (extractedTexts.length === 0 || pendingFiles.length === 0) return;
     setIsLoading(true);
     try {
+      const combinedText = extractedTexts.map(t => t.text).join("\n\n");
+      const fileNames = pendingFiles.map(f => f.name).join(", ");
       const result = await FlashcardService.generateSummary(
-        extractedPDFText,
-        pendingFile.name,
+        combinedText,
+        fileNames,
         unitName,
         unitId
       );
@@ -775,13 +794,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
       setMessages(prev => [
         ...prev,
-        { role: "user", content: `Summarize ${pendingFile.name}`, timestamp: new Date() },
+        { role: "user", content: `Summarize ${fileNames}`, timestamp: new Date() },
         { role: "ai", content: result.summary, timestamp: new Date() },
       ]);
 
-      setPendingFile(null);
+      setPendingFiles([]);
       setShowPDFOptions(false);
-      setExtractedPDFText(null);
+      setExtractedTexts([]);
     } catch {
       Alert.alert("Error", "Failed to generate summary. Please try again.");
     } finally {
@@ -829,6 +848,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     const imageSnapshot = pendingImage;
     setPendingImage(null);
+    setPendingFiles([]);
+    setExtractedTexts([]);
+    setShowPDFOptions(false);
     setIsLoading(true);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
@@ -900,11 +922,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // whether or not anything was @-mentioned. (It previously sat INSIDE
         // the mentionedFiles block, so an attached note without an @-mention
         // was silently dropped from the prompt.)
-        if (extractedPDFText) {
-          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
+        if (extractedTexts.length > 0) {
+          const docBlocks = extractedTexts.map(t => `File: ${t.name}\nContent:\n${t.text}`).join("\n---\n");
           extraContext.retrievedContext = extraContext.retrievedContext
-            ? `${extraContext.retrievedContext}\n---\n${docBlock}`
-            : docBlock;
+            ? `${extraContext.retrievedContext}\n---\n${docBlocks}`
+            : docBlocks;
         }
 
         const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
@@ -992,10 +1014,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           setGuidedSession(session);
 
           // Capture uploaded note as reference material
-          if (extractedPDFText) {
-            setGuidedReferenceMaterial(extractedPDFText);
-            setExtractedPDFText(null);
-            setPendingFile(null);
+          if (extractedTexts.length > 0) {
+            const combinedText = extractedTexts.map(t => t.text).join("\n\n");
+            setGuidedReferenceMaterial(combinedText);
+            setExtractedTexts([]);
+            setPendingFiles([]);
             setShowPDFOptions(false);
           }
         }
@@ -1020,7 +1043,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const guidedSystemPrompt = buildGuidedLearningPrompt(updatedSession, {
           unitContext: unitName,
           vaultContext: undefined,
-          referenceMaterial: guidedReferenceMaterial || extractedPDFText || undefined,
+          referenceMaterial: guidedReferenceMaterial || (extractedTexts.length > 0 ? extractedTexts.map(t => t.text).join("\n\n") : undefined),
           requestedHintLevel: guidedHintLevel > 0 ? guidedHintLevel : undefined,
           studentName: user?.user_metadata?.full_name,
         });
@@ -1213,11 +1236,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // whether or not anything was @-mentioned. (It previously sat INSIDE
         // the mentionedFiles block, so an attached note without an @-mention
         // was silently dropped from the prompt.)
-        if (extractedPDFText) {
-          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
+        if (extractedTexts.length > 0) {
+          const docBlocks = extractedTexts.map(t => `File: ${t.name}\nContent:\n${t.text}`).join("\n---\n");
           extraContext.retrievedContext = extraContext.retrievedContext
-            ? `${extraContext.retrievedContext}\n---\n${docBlock}`
-            : docBlock;
+            ? `${extraContext.retrievedContext}\n---\n${docBlocks}`
+            : docBlocks;
         }
 
         const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
@@ -1332,7 +1355,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   const hasMessages = messages.length > 0;
-  const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
+  const canSend = (input.trim().length > 0 || !!pendingImage || pendingFiles.length > 0) && !isLoading;
 
   // ── Confirm Essay Page Count ───────────────────────────────────────────────
   const confirmEssay = async () => {
@@ -2009,32 +2032,41 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             </View>
           )}
 
-          {/* ── Attachment chips — compact rectangles, never full width.
-                Removal lives on the input "+" which turns into "×". ─────── */}
-          {(pendingImage || (pendingFile && !showPDFOptions)) && (
+          {/* ── Attachment chips — compact rectangles with per-chip remove. ── */}
+          {(pendingImage || (pendingFiles.length > 0 && !showPDFOptions)) && (
             <View style={styles.attachChipRow}>
               {pendingImage && (
                 <View style={styles.attachChip}>
                   <Image source={{ uri: pendingImage.uri }} style={styles.attachChipThumb} />
                   <Text style={styles.attachChipName} numberOfLines={1}>{pendingImage.name}</Text>
+                  <TouchableOpacity
+                    onPress={() => setPendingImage(null)}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <IconSymbol name="xmark.circle.fill" size={14} color="#6b7280" />
+                  </TouchableOpacity>
                 </View>
               )}
-              {pendingFile && !showPDFOptions && (
-                <TouchableOpacity
-                  style={styles.attachChip}
-                  activeOpacity={0.8}
-                  onPress={() => setShowPDFOptions(true)}
-                  accessibilityLabel={`Show actions for ${pendingFile.name}`}
-                >
+              {pendingFiles.filter(() => !showPDFOptions).map((file, idx) => (
+                <View key={idx} style={styles.attachChip}>
                   <IconSymbol name="doc" size={13} color="#60a5fa" />
-                  <Text style={styles.attachChipName} numberOfLines={1}>{pendingFile.name}</Text>
-                </TouchableOpacity>
-              )}
+                  <Text style={styles.attachChipName} numberOfLines={1}>{file.name}</Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setPendingFiles(prev => prev.filter((_, i) => i !== idx));
+                      setExtractedTexts(prev => prev.filter((_, i) => i !== idx));
+                    }}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                  >
+                    <IconSymbol name="xmark.circle.fill" size={14} color="#6b7280" />
+                  </TouchableOpacity>
+                </View>
+              ))}
             </View>
           )}
 
           {/* ── PDF Options ────────────────────────────────────────────────── */}
-          {showPDFOptions && pendingFile && (
+          {showPDFOptions && pendingFiles.length > 0 && (
             <View style={styles.pdfPanel}>
               <View style={styles.pdfPanelHeader}>
                 <View style={styles.pdfPanelTitleRow}>
@@ -2042,11 +2074,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     <IconSymbol name="doc.fill" size={12} color="#3b82f6" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.pdfPanelTitle}>Document ready</Text>
-                    <Text style={styles.pdfPanelSub} numberOfLines={1}>{pendingFile.name}</Text>
+                    <Text style={styles.pdfPanelTitle}>
+                      {pendingFiles.length > 1 ? `${pendingFiles.length} documents ready` : "Document ready"}
+                    </Text>
+                    <Text style={styles.pdfPanelSub} numberOfLines={1}>
+                      {pendingFiles.map(f => f.name).join(", ")}
+                    </Text>
                   </View>
                 </View>
-                <TouchableOpacity onPress={() => { setShowPDFOptions(false); setPendingFile(null); setExtractedPDFText(null); }}>
+                <TouchableOpacity onPress={() => { setShowPDFOptions(false); setPendingFiles([]); setExtractedTexts([]); }}>
                   <IconSymbol name="xmark.circle.fill" size={18} color="#374151" />
                 </TouchableOpacity>
               </View>
@@ -2054,16 +2090,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <View style={styles.pdfPanelStatus}>
                 {isExtracting ? (
                   <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#3b82f6" }]} /></View>
-                ) : extractedPDFText ? (
+                ) : extractedTexts.length > 0 ? (
                   <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#10b981" }]} /></View>
                 ) : (
                   <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#ef4444" }]} /></View>
                 )}
                 <Text style={[styles.pdfStatusTxt, {
-                  color: isExtracting ? "#3b82f6" : extractedPDFText ? "#10b981" : "#ef4444"
+                  color: isExtracting ? "#3b82f6" : extractedTexts.length > 0 ? "#10b981" : "#ef4444"
                 }]}>
                   {isExtracting ? extractionProgress || "Processing..." :
-                   extractedPDFText ? "Ready — ask, make cards, or summarize" :
+                   extractedTexts.length > 0 ? `Ready (${extractedTexts.length} file${extractedTexts.length > 1 ? 's' : ''}) — ask, make cards, or summarize` :
                    "Couldn't read this file"}
                 </Text>
               </View>
@@ -2071,52 +2107,50 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <View style={styles.pdfPanelActions}>
                 {currentAIMode === 'guided' ? (
                   <TouchableOpacity
-                    style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
+                    style={[styles.pdfPanelAction, (extractedTexts.length === 0 || isExtracting) && styles.pdfActionDisabled]}
                     onPress={() => {
-                      setGuidedReferenceMaterial(extractedPDFText);
+                      setGuidedReferenceMaterial(extractedTexts.map(t => t.text).join("\n\n"));
                       setShowPDFOptions(false);
                       setTimeout(() => inputRef.current?.focus(), 200);
                     }}
-                    disabled={!extractedPDFText || isExtracting}
+                    disabled={extractedTexts.length === 0 || isExtracting}
                     activeOpacity={0.8}
                   >
                     <Text style={styles.pdfActionEmoji}>📎</Text>
-                    <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Use as Reference</Text>
+                    <Text style={[styles.pdfActionLabel, (extractedTexts.length === 0 || isExtracting) && { color: "#6b7280" }]}>Use as Reference</Text>
                   </TouchableOpacity>
                 ) : (
                   <>
                     <TouchableOpacity
-                      style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
+                      style={[styles.pdfPanelAction, (extractedTexts.length === 0 || isExtracting) && styles.pdfActionDisabled]}
                       onPress={() => {
-                        // Start a chat about the attached doc — its text now
-                        // rides along with every message in this conversation.
                         setShowPDFOptions(false);
-                        setInput("Give me a quick overview of this document");
+                        setInput("Give me a quick overview of these documents");
                         setTimeout(() => inputRef.current?.focus(), 200);
                       }}
-                      disabled={!extractedPDFText || isExtracting}
+                      disabled={extractedTexts.length === 0 || isExtracting}
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>💬</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Ask AI</Text>
+                      <Text style={[styles.pdfActionLabel, (extractedTexts.length === 0 || isExtracting) && { color: "#6b7280" }]}>Ask AI</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
+                      style={[styles.pdfPanelAction, (extractedTexts.length === 0 || isExtracting) && styles.pdfActionDisabled]}
                       onPress={generateFlashcards}
-                      disabled={!extractedPDFText || isExtracting}
+                      disabled={extractedTexts.length === 0 || isExtracting}
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>🃏</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Flashcards</Text>
+                      <Text style={[styles.pdfActionLabel, (extractedTexts.length === 0 || isExtracting) && { color: "#6b7280" }]}>Flashcards</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                      style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
+                      style={[styles.pdfPanelAction, (extractedTexts.length === 0 || isExtracting) && styles.pdfActionDisabled]}
                       onPress={generateSummary}
-                      disabled={!extractedPDFText || isExtracting}
+                      disabled={extractedTexts.length === 0 || isExtracting}
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>📝</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Summary</Text>
+                      <Text style={[styles.pdfActionLabel, (extractedTexts.length === 0 || isExtracting) && { color: "#6b7280" }]}>Summary</Text>
                     </TouchableOpacity>
                   </>
                 )}
@@ -2138,15 +2172,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             ]}
           >
             <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
-              {/* ChatGPT-style attach button — "+" opens the menu; when an
-                  attachment is pending it becomes "×" to remove it fast. */}
+              {/* ChatGPT-style attach button — paperclip opens the menu; when
+                  attachments are pending it becomes "×" to remove all fast. */}
               <TouchableOpacity
-                style={[styles.attachPlusBtn, (pendingFile || pendingImage) && styles.attachPlusBtnActive]}
+                style={[styles.attachPlusBtn, (pendingFiles.length > 0 || pendingImage) && styles.attachPlusBtnActive]}
                 onPress={() => {
-                  if (pendingFile || pendingImage) {
+                  if (pendingFiles.length > 0 || pendingImage) {
                     setPendingImage(null);
-                    setPendingFile(null);
-                    setExtractedPDFText(null);
+                    setPendingFiles([]);
+                    setExtractedTexts([]);
                     setExtractionProgress("");
                     setIsExtracting(false);
                     setShowPDFOptions(false);
@@ -2155,13 +2189,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   }
                 }}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel={pendingFile || pendingImage ? "Remove attachment" : "Add attachment"}
-                accessibilityHint={pendingFile || pendingImage ? "Clears the attached photo or file" : "Attach a photo, upload a file, or open your notes"}
+                accessibilityLabel={pendingFiles.length > 0 || pendingImage ? "Remove all attachments" : "Add attachment"}
+                accessibilityHint={pendingFiles.length > 0 || pendingImage ? "Clears all attached photos or files" : "Attach a photo, upload a file, or open your notes"}
               >
                 <IconSymbol
-                  name={pendingFile || pendingImage ? "xmark" : "paperclip"}
+                  name={pendingFiles.length > 0 || pendingImage ? "xmark" : "paperclip"}
                   size={18}
-                  color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
+                  color={pendingFiles.length > 0 || pendingImage ? "#f87171" : "#9ca3af"}
                 />
               </TouchableOpacity>
               {currentAIMode === 'guided' && guidedSession && (
@@ -2184,7 +2218,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 placeholder={
                   pendingImage ? "Ask about this image…"
                   : currentAIMode === 'guided' && !guidedSession
-                    ? (guidedReferenceMaterial || extractedPDFText
+                    ? (guidedReferenceMaterial || extractedTexts.length > 0
                       ? "Tell me what you want to learn from this note, or just ask a question…"
                       : "Tell me what you want to learn — a topic, a question, or attach a note…")
                   : currentAIMode === 'guided' && guidedSession
@@ -2256,7 +2290,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             </View>
 
             <View style={styles.inputFooter}>
-              <Text style={styles.inputHint}>@ to mention · + to attach</Text>
+              <Text style={styles.inputHint}>@ to mention · 📎 to attach (up to {MAX_ATTACHMENTS})</Text>
               <TouchableOpacity
                 onPress={() => setShowModePicker(!showModePicker)}
                 style={styles.modeBtn}
@@ -2404,7 +2438,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     <View style={modePickerStyles.optionTextWrap}>
                       <Text style={modePickerStyles.optionLabel}>File</Text>
                       <Text style={modePickerStyles.optionDesc}>
-                        Upload a PDF or DOCX note
+                        Upload PDF or DOCX notes (up to {MAX_ATTACHMENTS})
                       </Text>
                     </View>
                   </TouchableOpacity>
@@ -2771,7 +2805,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     gap: 6,
     paddingHorizontal: 14,
-    flexWrap: "nowrap",
+    flexWrap: "wrap",
   },
   attachChip: {
     flexDirection: "row", alignItems: "center", gap: 6,
