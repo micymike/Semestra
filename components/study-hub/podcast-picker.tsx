@@ -234,6 +234,10 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           Alert.alert('Still cooking', 'Your podcast is already being made — one at a time in beta.', [
             { text: 'OK' },
           ]);
+        } else if (res.status === 429) {
+          Alert.alert('Daily limit reached', '2 episodes per day in beta — failed cooks never count. Come back tomorrow.', [
+            { text: 'OK' },
+          ]);
         } else {
           Alert.alert(
             'Podcast failed',
@@ -271,7 +275,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           <View style={styles.handle} />
           <View style={styles.head}>
             <View>
-              <Text style={styles.eyebrow}>BETA • 1 AT A TIME • ~10 MIN MAX</Text>
+              <Text style={styles.eyebrow}>BETA • 2/DAY • 1 AT A TIME • ~10 MIN MAX</Text>
               <Text style={styles.title}>Study Podcast</Text>
             </View>
             <TouchableOpacity onPress={close} hitSlop={10} style={styles.x}>

@@ -81,7 +81,7 @@ export default function PodcastScreen() {
           <Text style={styles.backGlyph}>‹</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>BETA • 1 AT A TIME • ~10 MIN MAX</Text>
+          <Text style={styles.eyebrow}>BETA • 2/DAY • 1 AT A TIME • ~10 MIN MAX</Text>
           <Text style={styles.title}>Study Podcasts</Text>
         </View>
         <TouchableOpacity style={styles.newBtn} onPress={() => setComposerOpen(true)} activeOpacity={0.85}>

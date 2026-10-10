@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, ConflictException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, ConflictException, HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { estimateCostKes } from '../ai/model-pricing';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -28,6 +28,39 @@ export class AudioService {
 
   /** One podcast at a time per user (single instance; fine for beta). */
   private readonly podcastActive = new Set<string>();
+
+  /** Beta quota: 2 SUCCESSFUL episodes per user per day (EAT). Failures
+   *  never write rows, so they never consume quota — only `ready` counts. */
+  private static readonly DAILY_LIMIT = 2;
+
+  /** Midnight Nairobi (UTC+3, no DST) as an ISO instant for created_at >= . */
+  private nairobiDayStartISO(): string {
+    const now = new Date();
+    const eat = new Date(now.getTime() + 3 * 3600 * 1000);
+    const startUtcMs =
+      Date.UTC(eat.getUTCFullYear(), eat.getUTCMonth(), eat.getUTCDate()) - 3 * 3600 * 1000;
+    return new Date(startUtcMs).toISOString();
+  }
+
+  private async assertDailyQuota(userId: string): Promise<void> {
+    const { count, error } = await this.supabase
+      .getClient()
+      .from('podcasts')
+      .select('id', { count: 'exact', head: true })
+      .eq('user_id', userId)
+      .eq('status', 'ready')
+      .gte('created_at', this.nairobiDayStartISO());
+    if (error) {
+      this.logger.warn(`quota check failed (fail-open): ${error.message}`);
+      return;
+    }
+    if ((count ?? 0) >= AudioService.DAILY_LIMIT) {
+      throw new HttpException(
+        'Daily limit reached — 2 episodes per day in beta. Come back tomorrow.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
 
   /** ~850 chars/min spoken → 10 min ≈ 8,500 chars of script. */
   private static readonly MAX_PODCAST_SCRIPT_CHARS = 9000;
@@ -107,6 +140,9 @@ export class AudioService {
     title?: string;
   }): Promise<{ audioUrl: string; key: string; seconds: number; scriptChars: number; id: string }> {
     if (!input.userId) throw new BadRequestException('userId is required (beta tracks one podcast per user)');
+    // Quota first (cheap DB check), then the concurrency lock. Only `ready`
+    // rows count — a failed cook writes nothing, so it costs nothing.
+    await this.assertDailyQuota(input.userId);
     if (this.podcastActive.has(input.userId)) {
       throw new ConflictException(
         'Your podcast is still cooking — one at a time in beta. Try again in a couple of minutes.',
@@ -117,6 +153,9 @@ export class AudioService {
     const startTime = Date.now();
 
     try {
+      // Re-check under the lock: two taps at once both pass the first check,
+      // the lock serializes them, and the loser sees the winner's row here.
+      await this.assertDailyQuota(input.userId);
       // Resolve source text: direct text wins, else the file's extracted text.
       let source = (input.text || '').trim();
       let sourceTitle = (input.title || '').trim() || 'Untitled episode';
