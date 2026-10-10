@@ -88,6 +88,8 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
   const [noteHasMore, setNoteHasMore] = useState(false);
   const [noteLoading, setNoteLoading] = useState(false);
   const noteTimer = useRef<any>(null);
+  const [moreCount, setMoreCount] = useState(10);
+  const [addingMore, setAddingMore] = useState(false);
   const NOTE_PAGE = 20;
   const sessionXpRef = useRef(0);
   const comboRef = useRef(0);
@@ -225,25 +227,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
         deckName = `${s.title} - Flashcards`;
       }
       const tag = s.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-      const cards = raw.map((c) => ({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        front: c.front,
-        back: c.back,
-        cardType: (c.cardType === 'cloze' || c.cardType === 'mcq' || c.cardType === 'type') ? c.cardType : 'basic',
-        options: c.options || undefined,
-        correctIndex: c.correctIndex ?? undefined,
-        clozeText: c.clozeText || undefined,
-        difficulty: (c.difficulty === 'easy' || c.difficulty === 'medium' || c.difficulty === 'hard')
-          ? c.difficulty as 'easy' | 'medium' | 'hard'
-          : 'medium',
-        reviewCount: 0,
-        correctCount: 0,
-        ease: 2.5,
-        interval: 0,
-        repetitions: 0,
-        createdAt: new Date().toISOString(),
-        tags: [tag],
-      }));
+      const cards = toDeckCards(raw, tag);
       const deck: FlashcardDeck = {
         id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
         name: deckName,
@@ -334,25 +318,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       );
 
       const tag = selectedFile.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
-      const cards = aiCards.map(c => ({
-        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        front: c.front,
-        back: c.back,
-        cardType: (c.cardType === 'cloze' || c.cardType === 'mcq' || c.cardType === 'type') ? c.cardType : 'basic',
-        options: c.options || undefined,
-        correctIndex: c.correctIndex ?? undefined,
-        clozeText: c.clozeText || undefined,
-        difficulty: (c.difficulty === 'easy' || c.difficulty === 'medium' || c.difficulty === 'hard')
-          ? c.difficulty as 'easy' | 'medium' | 'hard'
-          : 'medium',
-        reviewCount: 0,
-        correctCount: 0,
-        ease: 2.5,
-        interval: 0,
-        repetitions: 0,
-        createdAt: new Date().toISOString(),
-        tags: [tag],
-      }));
+      const cards = toDeckCards(aiCards, tag);
 
       const deck: FlashcardDeck = {
         id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -382,6 +348,64 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     await FlashcardService.deleteDeck(deckId);
     setDecks((prev) => prev.filter((d) => d.id !== deckId));
   };
+
+  // Oct 10: grow an existing deck — new cards seeded from current ones so
+  // they stay on-topic without needing the original source.
+  const handleAddMore = async () => {
+    if (!deckForOptions) return;
+    if (isGuest) {
+      promptGuestSignIn();
+      return;
+    }
+    setAddingMore(true);
+    try {
+      const seed = deckForOptions.cards
+        .map((c) => `Q: ${String(c.front || '').slice(0, 200)}\nA: ${String(c.back || '').slice(0, 200)}`)
+        .join('\n\n')
+        .slice(0, 6000);
+      const context =
+        `Study material so far (create NEW cards on the same topics — do NOT repeat these, go deeper or cover gaps):\n\n${seed}`;
+      const raw = await FlashcardApi.generateFromCloud(context, moreCount, deckForOptions.name);
+      const tag = deckForOptions.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      const fresh = await FlashcardService.getDecks();
+      const live = fresh.find((d) => d.id === deckForOptions.id);
+      if (!live) throw new Error('Deck no longer exists');
+      const additions = toDeckCards(raw, tag).filter(
+        (c) => !live.cards.some((e: any) => e.front === c.front),
+      );
+      const updated: FlashcardDeck = { ...live, cards: [...live.cards, ...additions] };
+      await FlashcardService.saveDeck(updated);
+      setDecks((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+      setDeckForOptions(updated);
+      Alert.alert('Added', `${additions.length} new cards added to “${live.name}”.`, [{ text: 'OK' }]);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Could not add cards.', [{ text: 'OK' }]);
+    } finally {
+      setAddingMore(false);
+    }
+  };
+
+  // Oct 10: single mapper so file/paste/notes/more flows build identical cards.
+  const toDeckCards = (raw: any[], tag: string) =>
+    raw.map((c) => ({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      front: c.front,
+      back: c.back,
+      cardType: (c.cardType === 'cloze' || c.cardType === 'mcq' || c.cardType === 'type') ? c.cardType : 'basic',
+      options: c.options || undefined,
+      correctIndex: c.correctIndex ?? undefined,
+      clozeText: c.clozeText || undefined,
+      difficulty: (c.difficulty === 'easy' || c.difficulty === 'medium' || c.difficulty === 'hard')
+        ? c.difficulty as 'easy' | 'medium' | 'hard'
+        : 'medium',
+      reviewCount: 0,
+      correctCount: 0,
+      ease: 2.5,
+      interval: 0,
+      repetitions: 0,
+      createdAt: new Date().toISOString(),
+      tags: [tag],
+    }));
 
   const handleStartStudy = async (deck: FlashcardDeck, cramMode?: CramMode, filter?: StudyFilter | null) => {
     setSelectedDeck(deck);
@@ -1155,6 +1179,36 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
               </View>
             </TouchableOpacity>
 
+            {/* Oct 10: grow the deck — N new cards seeded from existing ones. */}
+            <View style={styles.moreBox}>
+              <View style={styles.moreHead}>
+                <IconSymbol name="plus" size={16} color="#10b981" />
+                <Text style={styles.moreTitle}>Add more cards</Text>
+              </View>
+              <View style={styles.moreRow}>
+                {[5, 10, 20].map((n) => (
+                  <TouchableOpacity
+                    key={n}
+                    style={[styles.moreChip, moreCount === n && styles.moreChipActive]}
+                    onPress={() => setMoreCount(n)}
+                  >
+                    <Text style={[styles.moreChipText, moreCount === n && styles.moreChipTextActive]}>{n}</Text>
+                  </TouchableOpacity>
+                ))}
+                <TouchableOpacity
+                  style={[styles.moreGo, addingMore && { opacity: 0.5 }]}
+                  onPress={handleAddMore}
+                  disabled={addingMore}
+                >
+                  {addingMore ? (
+                    <ActivityIndicator size="small" color="#04110b" />
+                  ) : (
+                    <Text style={styles.moreGoText}>Add {moreCount}</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+
             <View style={styles.optionDivider} />
 
             <TouchableOpacity
@@ -1430,6 +1484,22 @@ const styles = StyleSheet.create({
     backgroundColor: '#080b09', color: '#e5e7eb', padding: 12, fontSize: 14,
   },
   pasteCount: { color: '#4b5563', fontSize: 11, textAlign: 'right', marginTop: 4, marginBottom: 8 },
+  moreBox: {
+    borderWidth: 1, borderColor: '#1b2b25', borderRadius: 12, backgroundColor: '#080b09',
+    padding: 12, marginTop: 4, marginBottom: 8,
+  },
+  moreHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
+  moreTitle: { color: '#e5e7eb', fontSize: 14, fontWeight: '800' },
+  moreRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  moreChip: {
+    paddingVertical: 8, paddingHorizontal: 14, borderRadius: 9,
+    borderWidth: 1, borderColor: '#1b2b25',
+  },
+  moreChipActive: { borderColor: 'rgba(16,185,129,0.5)', backgroundColor: 'rgba(16,185,129,0.08)' },
+  moreChipText: { color: '#6b7280', fontSize: 13, fontWeight: '700' },
+  moreChipTextActive: { color: '#10b981' },
+  moreGo: { flex: 1, backgroundColor: '#10b981', borderRadius: 9, paddingVertical: 9, alignItems: 'center' },
+  moreGoText: { color: '#04110b', fontWeight: '900', fontSize: 13 },
   noteSearchRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10,
