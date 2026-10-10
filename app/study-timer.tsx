@@ -1,12 +1,14 @@
 import { useAuth } from '@/contexts/auth-context';
 import { supabase } from '@/lib/supabase-client';
 import { storage } from '@/lib/storage';
+import { StudyTimerService } from '@/lib/study-timer-service';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  AppState,
   Dimensions,
   ScrollView,
   StyleSheet,
@@ -61,11 +63,51 @@ export default function StudyTimerScreen() {
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
+  // Oct 10: deadline-driven countdown — endsAt is truth, the interval only
+  // repaints. Backgrounding/locking the phone can't drift it; the OS alarm
+  // (see StudyTimerService) fires even with the app killed.
+  const [endsAt, setEndsAt] = useState<number | null>(null);
+  const endsAtRef = useRef<number | null>(null);
+  const modeRef = useRef<TimerMode>(mode);
+  const completedForEndsAt = useRef<number | null>(null);
+  endsAtRef.current = endsAt;
+  modeRef.current = mode;
+
+  const durations: Record<TimerMode, number> = {
+    work: WORK_DURATION,
+    break: SHORT_BREAK,
+    longBreak: LONG_BREAK,
+  };
 
   useEffect(() => {
     loadUnits();
     loadTodayStats();
     Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
+    // Reconcile a timer that outlived the screen (background, lock, kill).
+    StudyTimerService.read().then((stored) => {
+      if (!stored) return;
+      const left = StudyTimerService.remainingSec(stored.endsAt);
+      if (left > 2) {
+        setMode(stored.mode);
+        setRound(stored.round);
+        setEndsAt(stored.endsAt);
+        setSecondsLeft(left);
+        setRunning(true);
+        if (stored.unitId) {
+          // Restore attribution directly — no need to wait on the units list.
+          setSelectedUnit({ id: stored.unitId, unit_code: '', unit_name: stored.unitName });
+        }
+      } else if (stored.mode === 'work') {
+        // Finished while away: the alarm fired, credit the session.
+        logSession(stored.durationSec);
+        setTotalFocusSec((s) => s + stored.durationSec);
+        advanceAfterWork();
+      } else {
+        advanceAfterBreak();
+      }
+      // Re-arm state for whatever comes next; stale deadline cleared.
+      StudyTimerService.cancel().catch(() => {});
+    }).catch(() => {});
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
@@ -134,70 +176,113 @@ export default function StudyTimerScreen() {
     }
   };
 
+  // Repaint loop: recompute from the deadline every second. Completion fires
+  // once per deadline (guarded) even if the tick was throttled in background.
   useEffect(() => {
-    if (running) {
-      intervalRef.current = setInterval(() => {
-        setSecondsLeft((prev) => {
-          if (prev <= 1) {
-            handleTimerComplete();
-            return 0;
-          }
-          return prev - 1;
-        });
-      }, 1000);
-    } else {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-        intervalRef.current = null;
+    intervalRef.current = setInterval(() => {
+      const ea = endsAtRef.current;
+      if (ea == null) return;
+      const left = StudyTimerService.remainingSec(ea);
+      setSecondsLeft(left);
+      if (left <= 0 && completedForEndsAt.current !== ea) {
+        completedForEndsAt.current = ea;
+        handleTimerComplete();
       }
-    }
+    }, 1000);
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') {
+        const ea = endsAtRef.current;
+        if (ea != null) {
+          const left = StudyTimerService.remainingSec(ea);
+          setSecondsLeft(left);
+          if (left <= 0 && completedForEndsAt.current !== ea) {
+            completedForEndsAt.current = ea;
+            handleTimerComplete();
+          }
+        }
+      }
+    });
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
+      sub.remove();
     };
-  }, [running]);
+  }, []);
 
-  const handleTimerComplete = () => {
-    setRunning(false);
-    Vibration.vibrate([400, 200, 400]);
-
-    if (mode === 'work') {
-      setTotalFocusSec((s) => s + WORK_DURATION);
-      logSession(WORK_DURATION);
-
-      if (round % ROUNDS_BEFORE_LONG_BREAK === 0) {
-        setMode('longBreak');
-        setSecondsLeft(LONG_BREAK);
-      } else {
-        setMode('break');
-        setSecondsLeft(SHORT_BREAK);
-      }
+  const advanceAfterWork = () => {
+    if (round % ROUNDS_BEFORE_LONG_BREAK === 0) {
+      setMode('longBreak');
+      setSecondsLeft(LONG_BREAK);
     } else {
-      setMode('work');
-      setSecondsLeft(WORK_DURATION);
-      setRound((r) => r + 1);
+      setMode('break');
+      setSecondsLeft(SHORT_BREAK);
     }
   };
 
-  const handleStartPause = () => {
-    if (secondsLeft === 0) {
-      setMode('work');
-      setSecondsLeft(WORK_DURATION);
-      setRound(1);
-      setRunning(true);
+  const advanceAfterBreak = () => {
+    setMode('work');
+    setSecondsLeft(WORK_DURATION);
+    setRound((r) => r + 1);
+  };
+
+  const handleTimerComplete = () => {
+    // Kill the scheduled OS alarm first — handled in-app, no double alert.
+    StudyTimerService.cancel().catch(() => {});
+    setRunning(false);
+    setEndsAt(null);
+    Vibration.vibrate([400, 200, 400]);
+
+    if (modeRef.current === 'work') {
+      setTotalFocusSec((s) => s + WORK_DURATION);
+      logSession(WORK_DURATION);
+      advanceAfterWork();
     } else {
-      setRunning((r) => !r);
+      advanceAfterBreak();
     }
+  };
+
+  const handleStartPause = async () => {
+    if (endsAtRef.current != null && running) {
+      // Pause: freeze remaining, drop the OS alarm + sticky note.
+      const left = await StudyTimerService.pause(endsAtRef.current);
+      setSecondsLeft(left);
+      setEndsAt(null);
+      setRunning(false);
+      return;
+    }
+    const full = durations[modeRef.current];
+    const fresh = secondsLeft === 0;
+    const useSecs = fresh ? WORK_DURATION : secondsLeft > 0 && secondsLeft < full ? secondsLeft : full;
+    const useMode = fresh ? 'work' : modeRef.current;
+    if (fresh) {
+      setMode('work');
+      setRound(1);
+    }
+    const state = await StudyTimerService.start({
+      durationSec: useSecs,
+      mode: useMode,
+      round,
+      unitId: selectedUnit?.id || null,
+      unitName: selectedUnit?.unit_name || 'General Study',
+    });
+    completedForEndsAt.current = null;
+    setEndsAt(state.endsAt);
+    setSecondsLeft(useSecs);
+    setRunning(true);
   };
 
   const handleReset = () => {
+    StudyTimerService.cancel().catch(() => {});
     setRunning(false);
+    setEndsAt(null);
     setMode('work');
     setSecondsLeft(WORK_DURATION);
     setRound(1);
   };
 
   const handleSkip = () => {
+    StudyTimerService.cancel().catch(() => {});
     setRunning(false);
+    setEndsAt(null);
     if (mode === 'work') {
       if (round % ROUNDS_BEFORE_LONG_BREAK === 0) {
         setMode('longBreak');
