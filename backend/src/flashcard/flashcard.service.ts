@@ -117,7 +117,31 @@ export class FlashcardService {
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
       try {
         const response = await this.callAI(userId, prompt);
-        return this.parseCards(response, numQuestions);
+        const cards = this.parseCards(response, numQuestions);
+        if (cards.length >= numQuestions) return cards;
+        // Oct 10: models chronically short-deliver ("exactly 10" → 7) and the
+        // quality filter trims more. Near-complete batches get ONE top-up for
+        // the remainder instead of failing or shipping short.
+        if (cards.length >= Math.ceil(numQuestions * 0.5)) {
+          const need = numQuestions - cards.length + 3; // buffer for filter
+          const topUpPrompt =
+            `${prompt}\n\nThe previous batch came up short. Generate ${need} MORE ` +
+            `flashcards, all different from anything above, same schema. ` +
+            `Output ONLY the JSON array.`;
+          try {
+            const more = await this.callAI(userId, topUpPrompt);
+            const extra = this.parseCards(more, need).filter(
+              (c) => !cards.some((e) => e.front === c.front),
+            );
+            const merged = [...cards, ...extra].slice(0, numQuestions);
+            if (merged.length >= numQuestions) return merged;
+            if (merged.length > cards.length) return merged; // partial beats error
+          } catch {
+            return cards; // top-up failed — ship what we have, not an error
+          }
+          return cards;
+        }
+        throw new Error(`AI returned only ${cards.length}/${numQuestions} cards`);
       } catch (error) {
         lastError = error instanceof Error ? error : new Error(String(error));
         this.logger.warn(
@@ -141,7 +165,7 @@ export class FlashcardService {
 
 Your task is to create high-quality exam revision flashcards from lecture notes using VARIED card types for active recall.
 
-Generate exactly ${numQuestions} flashcards using a MIX of these card types:
+Generate exactly ${numQuestions} flashcards using a MIX of these card types (count the array before replying — it MUST contain exactly ${numQuestions} objects):
 
 1. "basic" (40%) — front/back question-answer pair
 2. "cloze" (20%) — fill-in-the-blank. Use {{c1::answer}} to mark the hidden text in clozeText

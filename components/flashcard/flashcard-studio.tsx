@@ -5,7 +5,6 @@ import { StudyFilterService, StudyFilter, SessionHistoryEntry, DEFAULT_PRESETS }
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
 import { StreakDisplay } from '@/components/gamification/streak-display';
 import { GradeButtons, type GradeAward } from '@/components/flashcard/GradeButtons';
-import { MatchGame } from '@/components/flashcard/match-game';
 import { SessionCelebration } from '@/components/flashcard/SessionCelebration';
 import { GamificationService, gradeCard, levelProgress, type SessionAward } from '@/lib/gamification';
 import * as Haptics from 'expo-haptics';
@@ -78,7 +77,6 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
   const [celebrationMeta, setCelebrationMeta] = useState<{ correct: number; total: number }>({ correct: 0, total: 0 });
   const [showGradeHint, setShowGradeHint] = useState(false);
   // Oct 10: global queue (cross-deck due) + match race state.
-  const [matchPlay, setMatchPlay] = useState<{ deckName: string; storageKey: string; cards: Flashcard[] } | null>(null);
   const [createTab, setCreateTab] = useState<'file' | 'text' | 'notes'>('file');
   const [pastedText, setPastedText] = useState('');
   const [pastedTitle, setPastedTitle] = useState('');
@@ -479,13 +477,6 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     setShowStudyOptions(false);
   };
 
-  const openMatch = (deckName: string, storageKey: string, cards: Flashcard[]) => {
-    if (cards.length < 4) {
-      Alert.alert('Not enough cards', 'Match race needs at least 4 cards in this set.');
-      return;
-    }
-    setMatchPlay({ deckName, storageKey, cards });
-  };
 
   const handleStartFiltered = () => {
     if (!deckForOptions) return;
@@ -714,23 +705,6 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
             <TouchableOpacity style={styles.heroGo} onPress={handleReviewAllDue} activeOpacity={0.85}>
               <Text style={styles.heroGoText}>Review</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.heroMatch}
-              onPress={() => {
-                const q: Flashcard[] = [];
-                for (const d of decks) {
-                  for (const c of d.cards.filter((x) => !x.nextReview || new Date(x.nextReview) <= new Date())) {
-                    if (q.length >= 12) break;
-                    q.push(c);
-                  }
-                  if (q.length >= 12) break;
-                }
-                openMatch('All decks', 'all', q);
-              }}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.heroMatchText}>Match</Text>
-            </TouchableOpacity>
           </View>
         </View>
       )}
@@ -786,20 +760,9 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                     <Text style={styles.deckStatDue}>{dueCount} due</Text>
                     <Text style={styles.deckStat}>Score: {Math.round(deck.averageScore * 100)}%</Text>
                   </View>
-                  <View style={styles.deckBtnRow}>
-                    <TouchableOpacity style={[styles.studyBtn, { flex: 1 }]} onPress={() => { setDeckForOptions(deck); setShowStudyOptions(true); }}>
-                      <Text style={styles.studyBtnText}>Study →</Text>
-                    </TouchableOpacity>
-                    {deck.cards.length >= 4 && (
-                      <TouchableOpacity
-                        style={styles.matchBtn}
-                        onPress={() => openMatch(deck.name, deck.id, deck.cards)}
-                        activeOpacity={0.85}
-                      >
-                        <Text style={styles.matchBtnText}>Match</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
+                  <TouchableOpacity style={styles.studyBtn} onPress={() => { setDeckForOptions(deck); setShowStudyOptions(true); }}>
+                    <Text style={styles.studyBtnText}>Study →</Text>
+                  </TouchableOpacity>
                 </View>
               </FadeIn>
             );
@@ -1152,23 +1115,6 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
         </View>
       </Modal>
 
-      {/* Match race modal */}
-      <Modal transparent visible={!!matchPlay} animationType="fade" onRequestClose={() => setMatchPlay(null)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHandle} />
-            {matchPlay && (
-              <MatchGame
-                cards={matchPlay.cards}
-                deckName={matchPlay.deckName}
-                storageKey={matchPlay.storageKey}
-                onClose={() => setMatchPlay(null)}
-              />
-            )}
-          </View>
-        </View>
-      </Modal>
-
       {/* Study Options Modal */}
       <Modal transparent visible={showStudyOptions} animationType="fade" onRequestClose={() => setShowStudyOptions(false)}>
         <View style={styles.modalOverlay}>
@@ -1463,8 +1409,6 @@ const styles = StyleSheet.create({
   heroBtns: { flexDirection: 'row', gap: 8 },
   heroGo: { backgroundColor: '#10b981', borderRadius: 10, paddingVertical: 12, paddingHorizontal: 20 },
   heroGoText: { color: '#04110b', fontWeight: '900', fontSize: 15 },
-  heroMatch: { borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(16,185,129,0.4)' },
-  heroMatchText: { color: '#10b981', fontWeight: '800', fontSize: 14 },
   heroClear: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: '#080b09', borderWidth: 1, borderColor: '#1b2b25',
@@ -1472,12 +1416,6 @@ const styles = StyleSheet.create({
   },
   heroClearTitle: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
   heroClearSub: { color: '#6b7280', fontSize: 11, marginTop: 2 },
-  deckBtnRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
-  matchBtn: {
-    borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16,
-    borderWidth: 1, borderColor: 'rgba(245,158,11,0.4)', alignItems: 'center', justifyContent: 'center',
-  },
-  matchBtnText: { color: '#f59e0b', fontWeight: '800', fontSize: 13 },
   srcTabs: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   srcTab: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25', alignItems: 'center' },
   srcTabActive: { borderColor: 'rgba(16,185,129,0.5)', backgroundColor: 'rgba(16,185,129,0.08)' },
