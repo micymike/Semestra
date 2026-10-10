@@ -57,6 +57,14 @@ const MAPPING = {
   'book.fill': 'menu-book',
   'doc.fill': 'description',
   'flame.fill': 'whatshot',
+  'plus': 'add',
+  'xmark': 'close',
+  'paperclip': 'attach-file',
+  'camera': 'photo-camera',
+  'mic.fill': 'mic',
+  'timer': 'timer',
+  'chart.line.uptrend.xyaxis': 'trending-up',
+  'calendar': 'event',
 } as unknown as IconMapping;
 
 /**

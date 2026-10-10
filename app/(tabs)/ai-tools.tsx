@@ -109,22 +109,22 @@ export default function StudyHubScreen() {
         <Text style={styles.toolsTitle}>More tools to keep your study loop moving</Text>
         <View style={styles.toolsGrid}>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/progress')} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>↗</Text>
+            <IconSymbol name="chart.line.uptrend.xyaxis" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>MY PROGRESS</Text>
             <Text style={styles.toolHint}>See your momentum</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/study-timer')} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>◷</Text>
+            <IconSymbol name="timer" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>STUDY TIMER</Text>
             <Text style={styles.toolHint}>Start a focused session</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/planner')} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>▤</Text>
+            <IconSymbol name="calendar" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>WEEK PLAN</Text>
             <Text style={styles.toolHint}>Class + personal, one view</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/ai-tutor')} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>✦</Text>
+            <IconSymbol name="sparkles" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>AI TUTOR</Text>
             <Text style={styles.toolHint}>Ask, revise, understand</Text>
           </TouchableOpacity>
@@ -136,27 +136,27 @@ export default function StudyHubScreen() {
           </TouchableOpacity>
           */}
           <TouchableOpacity style={styles.toolCard} onPress={() => setShowExamPicker(true)} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>🎓</Text>
+            <IconSymbol name="graduationcap.fill" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>MOCK EXAM</Text>
             <Text style={styles.toolHint}>Timed practice exams</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => setShowNotesSummaryPicker(true)} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>📄</Text>
+            <IconSymbol name="doc.text.fill" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>NOTES SUMMARY</Text>
             <Text style={styles.toolHint}>Summarize to any length</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/podcast')} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>🎙️</Text>
+            <IconSymbol name="mic.fill" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>PODCAST • BETA</Text>
             <Text style={styles.toolHint}>Notes → 10-min episode</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>📖</Text>
+            <IconSymbol name="book.fill" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>GUIDED LEARNING</Text>
             <Text style={styles.toolHint}>Socratic study sessions</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/progress')} activeOpacity={0.8}>
-            <Text style={styles.toolGlyph}>🔥</Text>
+            <IconSymbol name="flame.fill" size={22} color="#10b981" style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>STREAKS</Text>
             <Text style={styles.toolHint}>Daily goal momentum</Text>
           </TouchableOpacity>

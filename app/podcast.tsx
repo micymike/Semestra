@@ -14,6 +14,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert } from '@/lib/alert';
 import { useAuth } from '@/contexts/auth-context';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { PodcastPicker } from '@/components/study-hub/podcast-picker';
 
 // TESTING ONLY — matches the picker. Flip both to BACKEND_URL before release.
@@ -109,11 +110,12 @@ export default function PodcastScreen() {
           <Text style={styles.backGlyph}>‹</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>🎙️ BETA • 1 AT A TIME • ~10 MIN MAX</Text>
+          <Text style={styles.eyebrow}>BETA • 1 AT A TIME • ~10 MIN MAX</Text>
           <Text style={styles.title}>Study Podcasts</Text>
         </View>
         <TouchableOpacity style={styles.newBtn} onPress={() => setComposerOpen(true)} activeOpacity={0.85}>
-          <Text style={styles.newText}>＋ New</Text>
+          <IconSymbol name="plus" size={15} color="#04110b" />
+          <Text style={styles.newText}>New</Text>
         </TouchableOpacity>
       </View>
 
@@ -121,11 +123,11 @@ export default function PodcastScreen() {
         <ActivityIndicator size="large" color="#10b981" style={{ marginTop: 40 }} />
       ) : episodes.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyGlyph}>🎧</Text>
+          <IconSymbol name="mic.fill" size={52} color="#10b981" />
           <Text style={styles.emptyTitle}>No episodes yet</Text>
           <Text style={styles.emptyHint}>Turn any note into a Host + Tutor episode. Pull to refresh.</Text>
           <TouchableOpacity style={styles.go} onPress={() => setComposerOpen(true)} activeOpacity={0.85}>
-            <Text style={styles.goText}>🎙️ Cook my first episode</Text>
+            <Text style={styles.goText}>Cook my first episode</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -137,7 +139,7 @@ export default function PodcastScreen() {
                 <Text style={styles.cardMeta}>{fmtDur(ep.duration_seconds)} • {new Date(ep.created_at).toLocaleDateString()}</Text>
               </View>
               <TouchableOpacity onPress={() => remove(ep)} hitSlop={10} style={styles.del}>
-                <Text style={styles.delText}>🗑</Text>
+                <IconSymbol name="trash" size={17} color="#6b7280" />
               </TouchableOpacity>
             </View>
             {isWeb ? (
@@ -175,10 +177,9 @@ const styles = StyleSheet.create({
   backGlyph: { color: '#10b981', fontSize: 20, marginTop: -2 },
   eyebrow: { fontSize: 9, color: '#f59e0b', letterSpacing: 1.6, fontWeight: '800' },
   title: { fontSize: 22, fontWeight: '800', color: '#fff' },
-  newBtn: { backgroundColor: '#10b981', borderRadius: 9, paddingVertical: 10, paddingHorizontal: 14 },
+  newBtn: { backgroundColor: '#10b981', borderRadius: 9, paddingVertical: 10, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
   newText: { color: '#04110b', fontWeight: '800', fontSize: 14 },
   empty: { alignItems: 'center', marginTop: 60 },
-  emptyGlyph: { fontSize: 52 },
   emptyTitle: { color: '#fff', fontSize: 18, fontWeight: '800', marginTop: 12 },
   emptyHint: { color: '#6b7280', fontSize: 13, marginTop: 6, textAlign: 'center' },
   go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, marginTop: 16, minWidth: 220, alignItems: 'center' },
@@ -191,7 +192,6 @@ const styles = StyleSheet.create({
   cardTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
   cardMeta: { color: '#4b5563', fontSize: 11, marginTop: 3 },
   del: { padding: 6 },
-  delText: { fontSize: 15 },
   playBtn: { backgroundColor: 'rgba(16,185,129,0.12)', borderRadius: 9, padding: 12, alignItems: 'center', marginTop: 10 },
   playText: { color: '#10b981', fontWeight: '800', fontSize: 14 },
 });

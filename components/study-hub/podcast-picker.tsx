@@ -312,7 +312,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
         <View style={styles.sheet}>
           <View style={styles.head}>
             <View>
-              <Text style={styles.eyebrow}>🎙️ BETA • 1 AT A TIME • ~10 MIN MAX</Text>
+              <Text style={styles.eyebrow}>BETA • 1 AT A TIME • ~10 MIN MAX</Text>
               <Text style={styles.title}>Study Podcast</Text>
             </View>
             <TouchableOpacity onPress={close} hitSlop={10} style={styles.x}>
@@ -363,7 +363,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                     <Text style={styles.sourceTitle} numberOfLines={1}>{s.title}</Text>
                     <Text style={styles.sourceMeta}>{s.meta}</Text>
                   </View>
-                  <Text style={styles.cookGlyph}>🎙️</Text>
+                  <IconSymbol name="mic.fill" size={20} color="#10b981" />
                 </TouchableOpacity>
               ))}
               <TouchableOpacity style={styles.ghost} onPress={() => setPhase('options')}>
@@ -383,7 +383,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 
           {phase === 'ready' && (
             <View style={styles.center}>
-              <Text style={styles.readyGlyph}>🎧</Text>
+              <IconSymbol name="mic.fill" size={44} color="#10b981" />
               <Text style={styles.cookTitle}>Your episode is ready</Text>
               <Text style={styles.cookHint}>~{mins}:{String(secs).padStart(2, '0')} • Host + Tutor</Text>
               {isWeb && !!audioUrl ? (
@@ -445,14 +445,12 @@ const styles = StyleSheet.create({
   },
   sourceTitle: { color: '#e5e7eb', fontSize: 14, fontWeight: '600' },
   sourceMeta: { color: '#4b5563', fontSize: 11, marginTop: 2 },
-  cookGlyph: { fontSize: 18 },
   go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 12, minWidth: 200 },
   goText: { color: '#04110b', fontWeight: '800', fontSize: 15 },
   fine: { color: '#4b5563', fontSize: 11, textAlign: 'center', marginTop: 8 },
   center: { alignItems: 'center', paddingVertical: 24 },
   cookTitle: { color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 12 },
   cookHint: { color: '#6b7280', fontSize: 12, marginTop: 6, textAlign: 'center' },
-  readyGlyph: { fontSize: 44 },
   webPlayer: { width: '100%', marginTop: 4 },
   errHint: { color: '#f87171', fontSize: 11, marginTop: 8, textAlign: 'center' },
   ghost: { marginTop: 12, padding: 10, alignItems: 'center' },
