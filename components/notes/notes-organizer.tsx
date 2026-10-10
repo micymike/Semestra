@@ -37,7 +37,7 @@ const UPLOAD_TYPES = ['pdf', 'docx', 'image', 'audio', 'text'] as const;
 
 function FadeIn({ delay = 0, children }: { delay?: number; children: React.ReactNode }) {
   const opacity = useRef(new Animated.Value(0)).current;
-  const studySessionStart = useRef<number | null>(null);
+
   useEffect(() => {
     Animated.timing(opacity, { toValue: 1, duration: 400, delay, useNativeDriver: true }).start();
   }, []);
@@ -46,6 +46,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 
 export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const { user } = useAuth();
+  const studySessionStart = useRef<number | null>(null);
   const [notes, setNotes] = useState<OrganizedNote[]>([]);
   const [filteredNotes, setFilteredNotes] = useState<OrganizedNote[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -110,9 +111,15 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   }, [notes, activeFolder, searchQuery]);
 
   const loadNotes = async () => {
-    const localNotes = await NoteOrganizerService.getLocalNotes();
-    setNotes(localNotes);
-    setFilteredNotes(localNotes);
+    if (user?.id) {
+      const synced = await NoteOrganizerService.pullFromCloud(user.id);
+      setNotes(synced);
+      setFilteredNotes(synced);
+    } else {
+      const localNotes = await NoteOrganizerService.getLocalNotes();
+      setNotes(localNotes);
+      setFilteredNotes(localNotes);
+    }
   };
 
   const handleCreateTextNote = async () => {
@@ -135,23 +142,8 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       setTags('');
       setShowCreateModal(false);
 
-      if (isCloud && user?.id) {
-        try {
-          await supabase.from('organized_notes').insert({
-            id: note.id,
-            user_id: user.id,
-            title: note.title,
-            body: note.body,
-            folder: note.folder,
-            tags: note.tags,
-            label: note.label,
-            source: 'cloud',
-            upload_type: 'text',
-            created_at: note.uploadedAt,
-          });
-        } catch (e) {
-          console.error('[NotesOrganizer] Cloud sync failed:', e);
-        }
+      if (user?.id) {
+        await NoteOrganizerService.syncNoteToCloud(note, user.id);
       }
     } finally {
       setSaving(false);
@@ -298,6 +290,9 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       const noteWithFile: OrganizedNote = { ...note, fileId: uploadedFileId, fileUrl: uploadedFileUrl };
       const next = await NoteOrganizerService.saveLocalNote(noteWithFile);
       setNotes(next);
+      if (user?.id) {
+        await NoteOrganizerService.syncNoteToCloud(noteWithFile, user.id);
+      }
       setExtractionProgress('');
       Alert.alert('Uploaded', `"${asset.name}" saved to your notes.`);
     } catch (e) {
@@ -315,12 +310,8 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const handleDeleteNote = async (noteId: string) => {
     const next = await NoteOrganizerService.deleteLocalNote(noteId);
     setNotes(next);
-    if (isCloud && user?.id) {
-      try {
-        await supabase.from('organized_notes').delete().eq('id', noteId).eq('user_id', user.id);
-      } catch (e) {
-        console.error('[NotesOrganizer] Cloud delete failed:', e);
-      }
+    if (user?.id) {
+      await NoteOrganizerService.deleteNoteFromCloud(noteId);
     }
   };
 

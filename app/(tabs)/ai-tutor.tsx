@@ -269,13 +269,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  // Load messages from storage on mount
+  // Load messages from storage on mount or when user becomes available
+  const historyLoadedRef = useRef<string | null>(null);
   useEffect(() => {
+    if (!user?.id || historyLoadedRef.current === user.id) return;
+    historyLoadedRef.current = user.id;
+
     const loadMessages = async () => {
       try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
-
         // Load conversation list from Supabase
         const convos = await AIConversationService.listConversations();
         setConversations(convos);
@@ -292,6 +293,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               timestamp: new Date(msg.created_at),
             }));
             setMessages(parsedMessages);
+          } else {
+            // Conversation exists but messages empty — fall back to AsyncStorage
+            const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
+            if (cachedMessages && Array.isArray(cachedMessages) && cachedMessages.length > 0) {
+              const parsedMessages = cachedMessages.map((msg: any) => ({
+                ...msg,
+                timestamp: new Date(msg.timestamp)
+              }));
+              setMessages(parsedMessages);
+            }
           }
         } else {
           // Fallback to AsyncStorage for migration
@@ -328,7 +339,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     };
     
     loadMessages();
-  }, []);
+  }, [user?.id]);
 
   // Save messages to storage whenever they change
   useEffect(() => {
@@ -430,16 +441,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Clear ─────────────────────────────────────────────────────────────────
   const clearHistory = async () => {
     try {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
+      if (user?.id) {
         await storage.saveData(`ai_tutor_messages_${user.id}`, null);
       }
-      const newConvo = await AIConversationService.createConversation('New Conversation');
-      if (newConvo) {
-        setConversationId(newConvo.id);
-        const convos = await AIConversationService.listConversations();
-        setConversations(convos);
-      }
+      setConversationId(null);
+      const convos = await AIConversationService.listConversations();
+      setConversations(convos);
     } catch (error) {
       console.error("[AITutor] Error clearing messages from storage:", error);
     }
@@ -888,7 +895,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     // ── Persist user message to Supabase ──────────────────────────────────────
     const activeConvoId = await ensureConversation(userText);
     if (!skipUserMessage) {
-      saveMessageToSupabase('user', userText, activeConvoId);
+      await saveMessageToSupabase('user', userText, activeConvoId);
     }
 
     const imageSnapshot = pendingImage;
@@ -1032,7 +1039,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setCompletedEssayTopic(userText);
         setShowEssayCanvas(true);
 
-        saveMessageToSupabase('ai', fullEssayText, activeConvoId);
+        await saveMessageToSupabase('ai', fullEssayText, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
       } else if (activeMode === 'guided') {
         // ── Inline Guided Learning flow ────────────────────────────────────
@@ -1242,7 +1249,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }
 
         const guidedResponseText = cleanGuidedText || "I'm here — what would you like to explore?";
-        saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
+        await saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
       } else {
         // Normal (non-essay) flow
@@ -1348,7 +1355,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           return updated;
         });
 
-        saveMessageToSupabase('ai', aiResponse, activeConvoId);
+        await saveMessageToSupabase('ai', aiResponse, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
       }
     } catch (error) {
@@ -2223,7 +2230,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 accessibilityHint={pendingFile || pendingImage ? "Clears the attached photo or file" : "Take a photo, attach a picture, upload a file, or open your notes"}
               >
                 <IconSymbol
-                  name={pendingFile || pendingImage ? "xmark" : "paperclip"}
+                  name={pendingFile || pendingImage ? "xmark" : "plus"}
                   size={16}
                   color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
                 />
