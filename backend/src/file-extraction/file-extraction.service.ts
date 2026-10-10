@@ -140,7 +140,7 @@ export class FileExtractionService {
       // Rewrite to a student-friendly message for skipped files.
       if (status === 'skipped') {
         throw new BadRequestException(
-          'This file type has no readable text to study from (e.g. photos). Upload a PDF, DOCX, or PPTX instead.',
+          'This file type has no readable text to study from (e.g. videos). Upload a PDF, DOCX, PPTX, or a clear photo of notes instead.',
         );
       }
       throw error;
@@ -148,24 +148,33 @@ export class FileExtractionService {
   }
 
   private async downloadFile(fileUrl: string, fileName: string, fallbackKey?: string | null): Promise<string> {
+    // Oct 10: images pass through for vision OCR (text-extraction handles
+    // them via extractTextFromImage). Only video/audio/unknown are rejected.
+    const isImageBuffer = (buffer: Buffer, contentType: string | null): boolean => {
+      if (contentType?.startsWith('image/')) return true;
+      if (buffer[0] === 0xff && buffer[1] === 0xd8) return true; // JPEG
+      if (buffer[0] === 0x89 && buffer[1] === 0x50) return true; // PNG
+      if (buffer[0] === 0x47 && buffer[1] === 0x49) return true; // GIF
+      if (buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP') return true;
+      const name = `${fileName} ${fallbackKey ?? ''}`.toLowerCase();
+      return /\.(jpe?g|png|webp|gif)(\?|$)/.test(name);
+    };
     const download = async (url: string) => {
       const response = await fetch(url);
       if (!response.ok) return null;
       const buffer = Buffer.from(await response.arrayBuffer());
       const magic = buffer.subarray(0, 5).toString('ascii');
       const isPdf = magic.startsWith('%PDF-');
-      const isZip = buffer[0] === 0x50 && buffer[1] === 0x4b; // "PK"
-      if (!isPdf && !isZip) {
-        this.logger.warn(
-          `Downloaded content for ${fileName} is not a supported file type (content-type=${response.headers.get('content-type') || 'unknown'}, first-bytes=${buffer.subarray(0, 32).toString('utf8').replace(/\s+/g, ' ')})`,
-        );
-        // Oct 10: return a sentinel instead of null so the caller can mark
-        // the file SKIPPED (permanent, never retried) instead of FAILED
-        // (retried every 30min forever — the TIMETABLE/image loop).
-        (download as any).unsupportedType = true;
-        return null;
-      }
-      return buffer;
+      const isZip = buffer[0] === 0x50 && buffer[1] === 0x4b; // "PK" (docx/pptx)
+      if (isPdf || isZip) return buffer;
+      if (isImageBuffer(buffer, response.headers.get('content-type'))) return buffer;
+      this.logger.warn(
+        `Downloaded content for ${fileName} is not a supported file type (content-type=${response.headers.get('content-type') || 'unknown'}, first-bytes=${buffer.subarray(0, 32).toString('utf8').replace(/\s+/g, ' ')})`,
+      );
+      // Sentinel so the caller marks SKIPPED (permanent) instead of FAILED
+      // (retried every 30min forever — the old TIMETABLE loop).
+      (download as any).unsupportedType = true;
+      return null;
     };
 
     let buffer = await download(fileUrl);
@@ -183,10 +192,10 @@ export class FileExtractionService {
     }
 
     if (!buffer) {
-      // Unsupported types (images, etc.) are not failures — they can never
-      // extract text. Throw a distinct error so processFile marks skipped.
+      // Video/audio/unknown are not failures — they can never yield text.
+      // Images never reach here (they pass through for OCR above).
       if (unsupported) {
-        throw new BadRequestException('UNSUPPORTED_FILE_TYPE: image/audio/video has no extractable text');
+        throw new BadRequestException('UNSUPPORTED_FILE_TYPE: video/audio has no extractable text');
       }
       throw new BadRequestException('Failed to download file');
     }

@@ -167,6 +167,10 @@ export class StorageController {
       const result = await this.r2Service.uploadFile(file.buffer, options);
 
       // Create file record in database
+      // Oct 10: 'pending' (was 'completed') — extraction/embedding runs async
+      // via /file-extraction/process + the 30-min cron. Marking completed here
+      // stranded 20+ files with no text (they looked done but were never
+      // processed). Pending + no-text rows are now swept by the cron.
       const fileId = await this.supabaseService.createFileRecord({
         id: result.fileId,
         unitId: body.unitId,
@@ -179,7 +183,7 @@ export class StorageController {
         category: body.category,
         tags: body.tags || [],
         publicId: result.key, // Store R2 key as public_id for migration compatibility
-        processingStatus: 'completed',
+        processingStatus: 'pending',
       });
 
       this.logger.log(`File uploaded successfully: ${fileId}`);

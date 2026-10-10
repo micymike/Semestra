@@ -61,9 +61,13 @@ export class EmbeddingCronService {
 
     try {
       // Find files with status 'failed' or NULL (never processed)
+      // Oct 10: also sweep 'pending' older than 30min — direct uploads create
+      // rows without triggering extraction, so pending+no-text files were
+      // stranded forever (invisible to both this query and reindex).
+      const stuckCutoff = new Date(Date.now() - 30 * 60 * 1000).toISOString();
       const { data: failedFiles, error } = await this.supabaseService.getClient()
         .from('files')
-        .select('id, title, file_url, unit_id, file_type, processing_status, uploader_id')
+        .select('id, title, file_url, unit_id, file_type, processing_status, uploader_id, created_at')
         .or('processing_status.is.null,processing_status.eq.failed')
         .not('file_url', 'is', null)
         .order('created_at', { ascending: false })
@@ -74,19 +78,33 @@ export class EmbeddingCronService {
         return { processed: 0, skipped: 0 };
       }
 
-      if (!failedFiles || failedFiles.length === 0) {
+      // Stuck pendings: extraction never ran (upload marked the row without
+      // processing, or the client never called /process).
+      const { data: stuckPending } = await this.supabaseService.getClient()
+        .from('files')
+        .select('id, title, file_url, unit_id, file_type, processing_status, uploader_id, created_at')
+        .or('processing_status.eq.pending,processing_status.eq.completed')
+        .not('file_url', 'is', null)
+        .is('extracted_text', null)
+        .lt('created_at', stuckCutoff)
+        .order('created_at', { ascending: false })
+        .limit(10);
+
+      const queue = [...(failedFiles ?? []), ...(stuckPending ?? [])];
+
+      if (queue.length === 0) {
         this.logger.log('[EmbeddingCron] No failed/unprocessed files found');
         return { processed: 0, skipped: 0 };
       }
 
-      this.logger.log(`[EmbeddingCron] Found ${failedFiles.length} failed/unprocessed files`);
+      this.logger.log(`[EmbeddingCron] Found ${queue.length} failed/unprocessed files (${stuckPending?.length ?? 0} stuck pending)`);
 
       // A file that keeps failing must not burn embedding API calls every
       // 30 minutes forever — cap retries to 5 per rolling 6-hour window.
       const retryWindowStart = new Date(Date.now() - 6 * 60 * 60 * 1000).toISOString();
       const MAX_RETRIES_PER_WINDOW = 5;
 
-      for (const file of failedFiles) {
+      for (const file of queue) {
         try {
           // Skip files without a URL
           if (!file.file_url) {
@@ -94,9 +112,16 @@ export class EmbeddingCronService {
             continue;
           }
 
-          // Skip non-extractable types (images, etc.)
+          // Oct 10: images go through vision OCR (extractTextFromImage), so
+          // only video/audio are skipped. Legacy Supabase URLs (400 dead)
+          // fail download and land as failed → capped by the retry window.
           const mimeType = file.file_type?.toLowerCase() || '';
-          if (mimeType.startsWith('image/') || mimeType.startsWith('video/') || mimeType.startsWith('audio/')) {
+          const titleLower = (file.title || '').toLowerCase();
+          if (
+            mimeType.startsWith('video/') ||
+            mimeType.startsWith('audio/') ||
+            titleLower.match(/\.(mp4|mov|avi|mkv|mp3|wav|m4a)$/)
+          ) {
             skipped++;
             continue;
           }
@@ -131,7 +156,8 @@ export class EmbeddingCronService {
           this.logger.log(`[EmbeddingCron] ✅ Re-processed: ${file.title}`);
 
           // Small delay between files to avoid rate limits
-          await new Promise(resolve => setTimeout(resolve, 2000));
+          // Oct 10: 5s (was 2s) — the S0 tier 429s came from backfill bursts.
+          await new Promise(resolve => setTimeout(resolve, 5000));
         } catch (error) {
           this.logger.warn(
             `[EmbeddingCron] ⚠️ Failed to re-process ${file.title}: ${error.message}`,
