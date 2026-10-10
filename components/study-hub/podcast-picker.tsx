@@ -20,9 +20,10 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NoteOrganizerService } from '@/lib/note-organizer-service';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { apiErrorMessage } from '@/lib/api-error';
+import { BACKEND_URL } from '@/lib/api-config';
 
-// TESTING ONLY — beta points at a local backend. Flip to BACKEND_URL before release.
-const AUDIO_BASE_URL = 'http://localhost:3001';
+// Beta talks to the same backend as every other tool (prod-ready).
+const AUDIO_BASE_URL = BACKEND_URL;
 
 const MAX_CHARS = 12000;
 
@@ -310,6 +311,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
     <Modal visible={visible} animationType="slide" transparent onRequestClose={close}>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
+          <View style={styles.handle} />
           <View style={styles.head}>
             <View>
               <Text style={styles.eyebrow}>BETA • 1 AT A TIME • ~10 MIN MAX</Text>
@@ -347,7 +349,6 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                 <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
               </TouchableOpacity>
               {loading && <ActivityIndicator size="small" color="#10b981" style={{ marginTop: 12 }} />}
-              <Text style={styles.fine}>Testing build → localhost:3001.</Text>
             </ScrollView>
           )}
 
@@ -415,16 +416,19 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
+  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
   sheet: {
     backgroundColor: '#0a0f0d',
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderRadius: 20,
     borderWidth: 1,
     borderColor: 'rgba(16,185,129,0.25)',
     padding: 20,
+    paddingBottom: 30,
+    width: '92%',
+    maxWidth: 520,
     maxHeight: '88%',
   },
+  handle: { width: 36, height: 4, backgroundColor: '#1e2b25', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
   eyebrow: { fontSize: 9, color: '#f59e0b', letterSpacing: 1.6, fontWeight: '800' },
   title: { fontSize: 22, fontWeight: '800', color: '#fff', marginTop: 2 },
@@ -447,7 +451,6 @@ const styles = StyleSheet.create({
   sourceMeta: { color: '#4b5563', fontSize: 11, marginTop: 2 },
   go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 12, minWidth: 200 },
   goText: { color: '#04110b', fontWeight: '800', fontSize: 15 },
-  fine: { color: '#4b5563', fontSize: 11, textAlign: 'center', marginTop: 8 },
   center: { alignItems: 'center', paddingVertical: 24 },
   cookTitle: { color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 12 },
   cookHint: { color: '#6b7280', fontSize: 12, marginTop: 6, textAlign: 'center' },

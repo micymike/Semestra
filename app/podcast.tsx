@@ -16,9 +16,10 @@ import { Alert } from '@/lib/alert';
 import { useAuth } from '@/contexts/auth-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { PodcastPicker } from '@/components/study-hub/podcast-picker';
+import { BACKEND_URL } from '@/lib/api-config';
 
-// TESTING ONLY — matches the picker. Flip both to BACKEND_URL before release.
-const AUDIO_BASE_URL = 'http://localhost:3001';
+// Beta talks to the same backend as every other tool (prod-ready).
+const AUDIO_BASE_URL = BACKEND_URL;
 
 interface Episode {
   id: string;
