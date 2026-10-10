@@ -5,6 +5,7 @@ import { StudyFilterService, StudyFilter, SessionHistoryEntry, DEFAULT_PRESETS }
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
 import { StreakDisplay } from '@/components/gamification/streak-display';
 import { GradeButtons, type GradeAward } from '@/components/flashcard/GradeButtons';
+import { MatchGame } from '@/components/flashcard/match-game';
 import { SessionCelebration } from '@/components/flashcard/SessionCelebration';
 import { GamificationService, gradeCard, levelProgress, type SessionAward } from '@/lib/gamification';
 import * as Haptics from 'expo-haptics';
@@ -74,6 +75,11 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
   const [showCelebration, setShowCelebration] = useState(false);
   const [celebrationMeta, setCelebrationMeta] = useState<{ correct: number; total: number }>({ correct: 0, total: 0 });
   const [showGradeHint, setShowGradeHint] = useState(false);
+  // Oct 10: global queue (cross-deck due) + match race state.
+  const [matchPlay, setMatchPlay] = useState<{ deckName: string; storageKey: string; cards: Flashcard[] } | null>(null);
+  const [createTab, setCreateTab] = useState<'file' | 'text'>('file');
+  const [pastedText, setPastedText] = useState('');
+  const [pastedTitle, setPastedTitle] = useState('');
   const sessionXpRef = useRef(0);
   const comboRef = useRef(0);
   const bestComboRef = useRef(0);
@@ -116,8 +122,40 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       return;
     }
     setSelectedFile(null);
+    setPastedText('');
+    setPastedTitle('');
+    setCreateTab('file');
     setCardCount(Math.min(10, countConfig.max));
     setCreateModal(true);
+  };
+
+  // Oct 10: paste-notes → deck. Same AI as file generation, zero upload.
+  const handleGenerateFromText = async () => {
+    if (isGuest) {
+      promptGuestSignIn();
+      return;
+    }
+    const content = pastedText.trim();
+    if (content.length < 200) {
+      Alert.alert('Too short', 'Paste at least a few paragraphs (200+ characters) for good cards.', [
+        { text: 'OK' },
+      ]);
+      return;
+    }
+    const title = pastedTitle.trim() || content.split('\n').find((l) => l.trim().length > 3)?.trim().slice(0, 60) || 'Quick deck';
+    setGenerating(true);
+    try {
+      const deck = await FlashcardService.createDeckFromNote(title, content, Math.min(cardCount, countConfig.max));
+      setDecks((prev) => [...prev, deck]);
+      setCreateModal(false);
+      setPastedText('');
+      setPastedTitle('');
+    } catch (e) {
+      console.error('[FlashcardStudio] Text generation failed:', e);
+      Alert.alert('Error', 'Failed to generate flashcards. Check your connection and try again.', [{ text: 'OK' }]);
+    } finally {
+      setGenerating(false);
+    }
   };
 
   const handlePickFile = async () => {
@@ -257,6 +295,60 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     handleStartStudy(deckForOptions, mode, null);
   };
 
+  // Oct 10: ONE entry point — every due card across every deck, due-first,
+  // capped so a lapsed month doesn't bury the student. Cards carry deckId so
+  // grades land on the right deck (see handleAnswer).
+  const totalDue = decks.reduce(
+    (s, d) => s + d.cards.filter((c) => !c.nextReview || new Date(c.nextReview) <= new Date()).length,
+    0,
+  );
+
+  const handleReviewAllDue = () => {
+    const queue: Flashcard[] = [];
+    const ordered = [...decks].sort(
+      (a, b) =>
+        b.cards.filter((c) => !c.nextReview || new Date(c.nextReview) <= new Date()).length -
+        a.cards.filter((c) => !c.nextReview || new Date(c.nextReview) <= new Date()).length,
+    );
+    for (const deck of ordered) {
+      const due = deck.cards.filter((c) => !c.nextReview || new Date(c.nextReview) <= new Date());
+      for (const c of due) {
+        if (queue.length >= 30) break;
+        queue.push({ ...c, deckId: deck.id } as Flashcard);
+      }
+      if (queue.length >= 30) break;
+    }
+    if (queue.length === 0) return;
+    const firstDeck = decks.find((d) => d.id === (queue[0] as any).deckId) ?? decks[0];
+    setSelectedDeck(firstDeck);
+    setActiveCram(null);
+    setSessionCards(queue.sort(() => Math.random() - 0.5));
+    setCurrentCard(0);
+    setRevealed(false);
+    setSessionCorrect(0);
+    setSessionTotal(queue.length);
+    setSessionStartTime(Date.now());
+    setSessionResults({});
+    setSessionXp(0);
+    setCombo(0);
+    setSessionAward(null);
+    setShowCelebration(false);
+    setPopAward(null);
+    sessionXpRef.current = 0;
+    comboRef.current = 0;
+    bestComboRef.current = 0;
+    setStudyMode(true);
+    setShowStudyOptions(false);
+  };
+
+  const openMatch = (deckName: string, storageKey: string, cards: Flashcard[]) => {
+    if (cards.length < 4) {
+      Alert.alert('Not enough cards', 'Match race needs at least 4 cards in this set.');
+      return;
+    }
+    setMatchPlay({ deckName, storageKey, cards });
+  };
+
   const handleStartFiltered = () => {
     if (!deckForOptions) return;
     handleStartStudy(deckForOptions, undefined, activeFilter);
@@ -316,11 +408,13 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     if (activeCram) {
       await CramModeService.gradeCard(activeCram.id, card.id, rating);
     } else {
-      await FlashcardService.reviewCard(selectedDeck.id, card.id, rating);
+      // Global queue cards carry their own deckId; single-deck sessions fall
+      // back to the selected deck (unchanged behavior).
+      await FlashcardService.reviewCard((card as any).deckId ?? selectedDeck.id, card.id, rating);
     }
 
     try {
-      await GoalTrackerService.onCardStudied(selectedDeck.id, rating);
+      await GoalTrackerService.onCardStudied((card as any).deckId ?? selectedDeck.id, rating);
     } catch (e) {
       console.error('[FlashcardStudio] Goal tracking error:', e);
     }
@@ -334,10 +428,13 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
     } else {
       const finalCorrect = sessionCorrect + (isCorrect ? 1 : 0);
       const minutesStudied = Math.max(1, Math.round((Date.now() - sessionStartTime) / 60000));
+      // Mixed (cross-deck) sessions record under 'mixed' and skip per-deck
+      // filter history — grades themselves already landed per deck above.
+      const mixed = sessionCards.some((c: any) => c.deckId && selectedDeck && c.deckId !== selectedDeck.id);
 
       const session: StudySession = {
         id: `session-${Date.now()}`,
-        deckId: selectedDeck.id,
+        deckId: mixed ? 'mixed' : selectedDeck.id,
         startTime: new Date(sessionStartTime).toISOString(),
         endTime: new Date().toISOString(),
         cardsStudied: sessionCards.length,
@@ -346,15 +443,17 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       };
       await FlashcardService.saveStudySession(session);
 
-      try {
-        await StudyFilterService.saveSessionHistory({
-          sessionId: session.id,
-          deckId: selectedDeck.id,
-          timestamp: new Date().toISOString(),
-          results: sessionResults,
-        });
-      } catch (e) {
-        console.error('[FlashcardStudio] Session history error:', e);
+      if (!mixed) {
+        try {
+          await StudyFilterService.saveSessionHistory({
+            sessionId: session.id,
+            deckId: selectedDeck.id,
+            timestamp: new Date().toISOString(),
+            results: sessionResults,
+          });
+        } catch (e) {
+          console.error('[FlashcardStudio] Session history error:', e);
+        }
       }
 
       try {
@@ -465,6 +564,48 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
         </View>
       </View>
 
+      {/* Oct 10: ONE entry point — total due + big review button. Modes and
+          filters still exist behind deck options; the habit lives here. */}
+      {decks.length > 0 && totalDue > 0 && (
+        <View style={styles.heroCard}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroNum}>{totalDue} due</Text>
+            <Text style={styles.heroSub}>across {decks.length} deck{decks.length === 1 ? '' : 's'} • SM-2 scheduled</Text>
+          </View>
+          <View style={styles.heroBtns}>
+            <TouchableOpacity style={styles.heroGo} onPress={handleReviewAllDue} activeOpacity={0.85}>
+              <Text style={styles.heroGoText}>Review</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.heroMatch}
+              onPress={() => {
+                const q: Flashcard[] = [];
+                for (const d of decks) {
+                  for (const c of d.cards.filter((x) => !x.nextReview || new Date(x.nextReview) <= new Date())) {
+                    if (q.length >= 12) break;
+                    q.push(c);
+                  }
+                  if (q.length >= 12) break;
+                }
+                openMatch('All decks', 'all', q);
+              }}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.heroMatchText}>Match</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+      {decks.length > 0 && totalDue === 0 && (
+        <View style={styles.heroClear}>
+          <IconSymbol name="checkmark.circle.fill" size={22} color="#10b981" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.heroClearTitle}>All clear</Text>
+            <Text style={styles.heroClearSub}>Nothing due — come back tomorrow or cram ahead.</Text>
+          </View>
+        </View>
+      )}
+
       {/* Header + Create */}
       <View style={styles.headerRow}>
         <Text style={styles.headerTitle}>Flashcard Decks</Text>
@@ -504,9 +645,20 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                     <Text style={styles.deckStatDue}>{dueCount} due</Text>
                     <Text style={styles.deckStat}>Score: {Math.round(deck.averageScore * 100)}%</Text>
                   </View>
-                  <TouchableOpacity style={styles.studyBtn} onPress={() => { setDeckForOptions(deck); setShowStudyOptions(true); }}>
-                    <Text style={styles.studyBtnText}>Study →</Text>
-                  </TouchableOpacity>
+                  <View style={styles.deckBtnRow}>
+                    <TouchableOpacity style={[styles.studyBtn, { flex: 1 }]} onPress={() => { setDeckForOptions(deck); setShowStudyOptions(true); }}>
+                      <Text style={styles.studyBtnText}>Study →</Text>
+                    </TouchableOpacity>
+                    {deck.cards.length >= 4 && (
+                      <TouchableOpacity
+                        style={styles.matchBtn}
+                        onPress={() => openMatch(deck.name, deck.id, deck.cards)}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={styles.matchBtnText}>Match</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
                 </View>
               </FadeIn>
             );
@@ -661,7 +813,22 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
           <View style={styles.modalCard}>
             <View style={styles.modalHandle} />
             <Text style={styles.modalTitle}>Generate Flashcards</Text>
-            <Text style={styles.modalSub}>Upload a PDF or DOCX — AI extracts the content and creates flashcards</Text>
+            <Text style={styles.modalSub}>From a file or pasted notes — AI builds the deck</Text>
+
+            {/* Source tabs */}
+            <View style={styles.srcTabs}>
+              {(['file', 'text'] as const).map((t) => (
+                <TouchableOpacity
+                  key={t}
+                  style={[styles.srcTab, createTab === t && styles.srcTabActive]}
+                  onPress={() => setCreateTab(t)}
+                >
+                  <Text style={[styles.srcTabText, createTab === t && styles.srcTabTextActive]}>
+                    {t === 'file' ? 'PDF / DOCX' : 'Paste notes'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
 
             {/* Card Count Selector */}
             <View style={styles.cardCountSection}>
@@ -699,22 +866,49 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
             </View>
 
             {/* File Picker */}
-            <TouchableOpacity style={styles.filePickerBtn} onPress={handlePickFile}>
-              <IconSymbol name="doc.text" size={20} color="#6b7280" />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.filePickerText}>
-                  {selectedFile ? selectedFile.name : 'Tap to select PDF or DOCX'}
-                </Text>
-                {selectedFile && (
-                  <Text style={styles.filePickerSub}>Tap to change file</Text>
-                )}
-              </View>
-            </TouchableOpacity>
+            {createTab === 'file' && (
+              <TouchableOpacity style={styles.filePickerBtn} onPress={handlePickFile}>
+                <IconSymbol name="doc.text" size={20} color="#6b7280" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.filePickerText}>
+                    {selectedFile ? selectedFile.name : 'Tap to select PDF or DOCX'}
+                  </Text>
+                  {selectedFile && (
+                    <Text style={styles.filePickerSub}>Tap to change file</Text>
+                  )}
+                </View>
+              </TouchableOpacity>
+            )}
+
+            {/* Paste notes */}
+            {createTab === 'text' && (
+              <>
+                <TextInput
+                  style={styles.pasteTitle}
+                  placeholder="Deck title (optional)"
+                  placeholderTextColor="#4a4a4a"
+                  value={pastedTitle}
+                  onChangeText={setPastedTitle}
+                  maxLength={80}
+                />
+                <TextInput
+                  style={styles.pasteBox}
+                  placeholder="Paste your notes here (200+ characters)…"
+                  placeholderTextColor="#4a4a4a"
+                  value={pastedText}
+                  onChangeText={setPastedText}
+                  multiline
+                  textAlignVertical="top"
+                  maxLength={12000}
+                />
+                <Text style={styles.pasteCount}>{pastedText.length} / 12000</Text>
+              </>
+            )}
 
             <TouchableOpacity
-              style={[styles.generateBtn, (!selectedFile || generating) && { opacity: 0.5 }]}
-              onPress={handleGenerate}
-              disabled={!selectedFile || generating}
+              style={[styles.generateBtn, (generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200)) && { opacity: 0.5 }]}
+              onPress={createTab === 'file' ? handleGenerate : handleGenerateFromText}
+              disabled={generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200)}
             >
               {generating ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -733,6 +927,23 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setCreateModal(false)}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Match race modal */}
+      <Modal transparent visible={!!matchPlay} animationType="fade" onRequestClose={() => setMatchPlay(null)}>
+        <View style={styles.modalOverlay}>
+          <View style={styles.modalCard}>
+            <View style={styles.modalHandle} />
+            {matchPlay && (
+              <MatchGame
+                cards={matchPlay.cards}
+                deckName={matchPlay.deckName}
+                storageKey={matchPlay.storageKey}
+                onClose={() => setMatchPlay(null)}
+              />
+            )}
           </View>
         </View>
       </Modal>
@@ -1021,6 +1232,45 @@ const styles = StyleSheet.create({
   statLabel: { fontSize: 9, color: '#4a4a4a', letterSpacing: 1.5, fontWeight: '600', textTransform: 'uppercase', marginTop: 2 },
   statDivider: { width: 1, backgroundColor: '#161616', marginVertical: 12 },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  heroCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    backgroundColor: 'rgba(16,185,129,0.07)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)',
+    borderRadius: 14, padding: 16, marginBottom: 16,
+  },
+  heroNum: { color: '#ffffff', fontSize: 26, fontWeight: '900' },
+  heroSub: { color: '#6b7280', fontSize: 11, marginTop: 2 },
+  heroBtns: { flexDirection: 'row', gap: 8 },
+  heroGo: { backgroundColor: '#10b981', borderRadius: 10, paddingVertical: 12, paddingHorizontal: 20 },
+  heroGoText: { color: '#04110b', fontWeight: '900', fontSize: 15 },
+  heroMatch: { borderRadius: 10, paddingVertical: 12, paddingHorizontal: 16, borderWidth: 1, borderColor: 'rgba(16,185,129,0.4)' },
+  heroMatchText: { color: '#10b981', fontWeight: '800', fontSize: 14 },
+  heroClear: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    backgroundColor: '#080b09', borderWidth: 1, borderColor: '#1b2b25',
+    borderRadius: 14, padding: 14, marginBottom: 16,
+  },
+  heroClearTitle: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
+  heroClearSub: { color: '#6b7280', fontSize: 11, marginTop: 2 },
+  deckBtnRow: { flexDirection: 'row', gap: 8, marginTop: 10 },
+  matchBtn: {
+    borderRadius: 10, paddingVertical: 10, paddingHorizontal: 16,
+    borderWidth: 1, borderColor: 'rgba(245,158,11,0.4)', alignItems: 'center', justifyContent: 'center',
+  },
+  matchBtnText: { color: '#f59e0b', fontWeight: '800', fontSize: 13 },
+  srcTabs: { flexDirection: 'row', gap: 8, marginBottom: 14 },
+  srcTab: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25', alignItems: 'center' },
+  srcTabActive: { borderColor: 'rgba(16,185,129,0.5)', backgroundColor: 'rgba(16,185,129,0.08)' },
+  srcTabText: { color: '#6b7280', fontSize: 13, fontWeight: '700' },
+  srcTabTextActive: { color: '#10b981' },
+  pasteTitle: {
+    borderWidth: 1, borderColor: '#1b2b25', borderRadius: 10, backgroundColor: '#080b09',
+    color: '#e5e7eb', padding: 12, fontSize: 14, marginBottom: 8,
+  },
+  pasteBox: {
+    minHeight: 130, maxHeight: 220, borderWidth: 1, borderColor: '#1b2b25', borderRadius: 10,
+    backgroundColor: '#080b09', color: '#e5e7eb', padding: 12, fontSize: 14,
+  },
+  pasteCount: { color: '#4b5563', fontSize: 11, textAlign: 'right', marginTop: 4, marginBottom: 8 },
   headerTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
   createBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
   createBtnText: { color: '#10b981', fontSize: 11, fontWeight: '800' },
