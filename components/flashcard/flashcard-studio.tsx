@@ -744,12 +744,15 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
         </View>
       )}
 
-      {/* Header + Create */}
+      {/* Header — single icon-only create action (empty state owns the
+          zero-deck case, so no competing CTAs). */}
       <View style={styles.headerRow}>
         <Text style={styles.headerTitle}>Flashcard Decks</Text>
-        <TouchableOpacity style={styles.createBtn} onPress={handleOpenCreateModal}>
-          <Text style={styles.createBtnText}>+ New Deck</Text>
-        </TouchableOpacity>
+        {decks.length > 0 && (
+          <TouchableOpacity style={styles.createBtn} onPress={handleOpenCreateModal} hitSlop={8}>
+            <IconSymbol name="plus" size={16} color="#10b981" />
+          </TouchableOpacity>
+        )}
       </View>
 
       {/* Deck List */}
@@ -1508,8 +1511,7 @@ const styles = StyleSheet.create({
   noteMoreText: { color: '#10b981', fontWeight: '800', fontSize: 13 },
   noteBusy: { color: '#10b981', fontSize: 12, textAlign: 'center', marginTop: 8 },
   headerTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
-  createBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
-  createBtnText: { color: '#10b981', fontSize: 11, fontWeight: '800' },
+  createBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', alignItems: 'center', justifyContent: 'center' },
   deckList: { flex: 1, marginBottom: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 48, gap: 8 },
   emptyIcon: { fontSize: 36 },
