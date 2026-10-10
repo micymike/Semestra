@@ -3,7 +3,11 @@ import { Platform } from 'react-native';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { supabase } from '@/lib/supabase-client';
 
-const API_BASE = BACKEND_URL;
+// TESTING ONLY — local backend has the newest routes (generate-from-vault).
+// Revert to BACKEND_URL before release.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+const PROD_BASE = BACKEND_URL;
+const API_BASE = 'http://localhost:3001';
 
 export interface CloudFlashcard {
   id: string;
