@@ -16,6 +16,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
 import { useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
@@ -563,6 +564,76 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
     } catch {
       Alert.alert("Error", "Failed to pick image. Please try again.");
+    }
+  };
+
+  // ── Take a photo on the spot (camera) ─────────────────────────────────────
+  const takePhoto = async () => {
+    if (!requireAuth("Taking photos", router, isGuest)) return;
+
+    // Web has no native camera module — drive the device camera through a
+    // hidden <input capture>. Browsers that ignore `capture` (desktop) simply
+    // fall back to the regular file picker.
+    if (Platform.OS === "web") {
+      try {
+        const fileInput = document.createElement("input");
+        fileInput.type = "file";
+        fileInput.accept = "image/*";
+        fileInput.capture = "environment";
+        fileInput.style.display = "none";
+        const handleFile = () => {
+          const file = fileInput.files?.[0];
+          fileInput.remove();
+          if (!file) return;
+          const reader = new FileReader();
+          reader.onloadend = () => {
+            if (typeof reader.result === "string") {
+              setPendingImage({
+                uri: reader.result,
+                name: file.name || `photo_${Date.now()}.jpg`,
+                size: file.size || 0,
+                mimeType: file.type || "image/jpeg",
+              });
+              setTimeout(() => inputRef.current?.focus(), 300);
+            }
+          };
+          reader.readAsDataURL(file);
+        };
+        fileInput.addEventListener("change", handleFile);
+        fileInput.addEventListener("cancel", handleFile);
+        document.body.appendChild(fileInput);
+        fileInput.click();
+      } catch {
+        Alert.alert("Error", "Couldn't open the camera. Try attaching a photo instead.");
+      }
+      return;
+    }
+
+    try {
+      const { status } = await ImagePicker.requestCameraPermissionsAsync();
+      if (status !== "granted") {
+        Alert.alert(
+          "Camera Access Needed",
+          "Allow camera access so you can snap a photo for your tutor.",
+        );
+        return;
+      }
+      const result = await ImagePicker.launchCameraAsync({
+        mediaTypes: ["images"],
+        quality: 0.8,
+      });
+      if (!result.canceled && result.assets?.[0]) {
+        const asset = result.assets[0];
+        setPendingImage({
+          uri: asset.uri,
+          name: `photo_${Date.now()}.jpg`,
+          size: asset.fileSize || 0,
+          mimeType: asset.mimeType || "image/jpeg",
+        });
+        setTimeout(() => inputRef.current?.focus(), 300);
+      }
+    } catch {
+      Alert.alert("Error", "Couldn't open the camera. Please try again.");
     }
   };
 
@@ -1707,7 +1778,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           </View>
 
           <View style={styles.headerActions}>
-            {/* Photo / File / Notes moved into the input-bar "+" menu — the
+            {/* Photo / File / Notes moved into the input-bar 📎 menu — the
                 unlabeled header icons confused users (where am I supposed to
                 click to attach?). */}
             <TouchableOpacity
@@ -2003,7 +2074,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           )}
 
           {/* ── Attachment chips — compact rectangles, never full width.
-                Removal lives on the input "+" which turns into "×". ─────── */}
+                Removal lives on the input 📎 which turns into "×". ─────── */}
           {(pendingImage || (pendingFile && !showPDFOptions)) && (
             <View style={styles.attachChipRow}>
               {pendingImage && (
@@ -2131,7 +2202,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             ]}
           >
             <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
-              {/* ChatGPT-style attach button — "+" opens the menu; when an
+              {/* Paperclip attach button — opens the menu; when an
                   attachment is pending it becomes "×" to remove it fast. */}
               <TouchableOpacity
                 style={[styles.attachPlusBtn, (pendingFile || pendingImage) && styles.attachPlusBtnActive]}
@@ -2149,10 +2220,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 }}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 accessibilityLabel={pendingFile || pendingImage ? "Remove attachment" : "Add attachment"}
-                accessibilityHint={pendingFile || pendingImage ? "Clears the attached photo or file" : "Attach a photo, upload a file, or open your notes"}
+                accessibilityHint={pendingFile || pendingImage ? "Clears the attached photo or file" : "Take a photo, attach a picture, upload a file, or open your notes"}
               >
                 <IconSymbol
-                  name={pendingFile || pendingImage ? "xmark" : "plus"}
+                  name={pendingFile || pendingImage ? "xmark" : "paperclip"}
                   size={16}
                   color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
                 />
@@ -2249,7 +2320,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             </View>
 
             <View style={styles.inputFooter}>
-              <Text style={styles.inputHint}>@ to mention · + to attach</Text>
+              <Text style={styles.inputHint}>@ to mention · 📎 to attach</Text>
               <TouchableOpacity
                 onPress={() => setShowModePicker(!showModePicker)}
                 style={styles.modeBtn}
@@ -2371,6 +2442,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <IconSymbol name="xmark" size={13} color="#9ca3af" />
                     </TouchableOpacity>
                   </View>
+                  <TouchableOpacity
+                    style={modePickerStyles.option}
+                    activeOpacity={0.7}
+                    onPress={() => { setShowAttachMenu(false); takePhoto(); }}
+                  >
+                    <View style={attachSheetStyles.rowIcon}>
+                      <IconSymbol name="camera" size={15} color="#9ca3af" />
+                    </View>
+                    <View style={modePickerStyles.optionTextWrap}>
+                      <Text style={modePickerStyles.optionLabel}>Take Photo</Text>
+                      <Text style={modePickerStyles.optionDesc}>
+                        Snap a picture right now with your camera
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={modePickerStyles.option}
                     activeOpacity={0.7}

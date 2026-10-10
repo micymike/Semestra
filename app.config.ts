@@ -44,6 +44,15 @@ export default {
           sounds: [],
         },
       ],
+      // Camera + photo-library usage descriptions (iOS) — needed for the
+      // AI Tutor's "Take Photo" button and profile photo picking.
+      [
+        'expo-image-picker',
+        {
+          photosPermission: 'Allow $(PRODUCT_NAME) to access your photos so you can add them to notes and chats.',
+          cameraPermission: 'Allow $(PRODUCT_NAME) to use the camera so you can take a photo for the AI Tutor.',
+        },
+      ],
     ],
     android: {
       package: 'com.semestra.app',
