@@ -1,15 +1,13 @@
-import { createElement, useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Audio } from 'expo-av';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Alert } from '@/lib/alert';
@@ -21,6 +19,7 @@ import { NoteOrganizerService } from '@/lib/note-organizer-service';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { apiErrorMessage } from '@/lib/api-error';
 import { BACKEND_URL } from '@/lib/api-config';
+import { EpisodePlayer } from '@/components/audio/episode-player';
 
 // Beta talks to the same backend as every other tool (prod-ready).
 const AUDIO_BASE_URL = BACKEND_URL;
@@ -52,12 +51,8 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
   const [loading, setLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
-  const [sound, setSound] = useState<Audio.Sound | null>(null);
-  const [playing, setPlaying] = useState(false);
   const [statusLine, setStatusLine] = useState('');
-  const [playError, setPlayError] = useState('');
 
-  const isWeb = Platform.OS === 'web';
 
   const promptGuest = () => {
     Alert.alert('Sign in required', 'Podcast beta needs an account (one podcast at a time per user).', [
@@ -258,45 +253,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
     }
   };
 
-  // ─── Player ────────────────────────────────────────────────────────────
-
-  const togglePlay = async () => {
-    // Oct 10: expo-av Sound is flaky on web (large WAVs fail silently) — web
-    // uses a native <audio> element instead (see ready phase). This path is
-    // native-only, and surfaces the REAL error instead of swallowing it.
-    setPlayError('');
-    try {
-      if (sound && playing) {
-        await sound.pauseAsync();
-        setPlaying(false);
-        return;
-      }
-      if (sound && !playing) {
-        await sound.playAsync();
-        setPlaying(true);
-        return;
-      }
-      if (!audioUrl) return;
-      setStatusLine('Loading audio…');
-      const { sound: s } = await Audio.Sound.createAsync({ uri: audioUrl });
-      setSound(s);
-      setStatusLine('');
-      s.setOnPlaybackStatusUpdate((st: any) => {
-        if (st?.didJustFinish) setPlaying(false);
-      });
-      await s.playAsync();
-      setPlaying(true);
-    } catch (e: any) {
-      const real = e?.message || String(e);
-      setPlayError(real.slice(0, 160));
-      Alert.alert('Playback failed', real.slice(0, 300), [{ text: 'OK' }]);
-    }
-  };
-
   const close = () => {
-    sound?.unloadAsync().catch(() => {});
-    setSound(null);
-    setPlaying(false);
     setPhase('options');
     setSources([]);
     setAudioUrl(null);
@@ -387,22 +344,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
               <IconSymbol name="mic.fill" size={44} color="#10b981" />
               <Text style={styles.cookTitle}>Your episode is ready</Text>
               <Text style={styles.cookHint}>~{mins}:{String(secs).padStart(2, '0')} • Host + Tutor</Text>
-              {isWeb && !!audioUrl ? (
-                // Web: plain <audio> — bulletproof for WAV, sidesteps expo-av.
-                <View style={styles.webPlayer}>
-                  {createElement('audio', {
-                    controls: true,
-                    src: audioUrl,
-                    style: { width: '100%', marginTop: 12 },
-                    preload: 'metadata',
-                  } as any)}
-                </View>
-              ) : (
-                <TouchableOpacity style={styles.go} onPress={togglePlay} activeOpacity={0.85}>
-                  <Text style={styles.goText}>{playing ? '⏸ Pause' : '▶ Play episode'}</Text>
-                </TouchableOpacity>
-              )}
-              {!!playError && <Text style={styles.errHint}>{playError}</Text>}
+              {!!audioUrl && <EpisodePlayer url={audioUrl} />}
               {!!statusLine && <Text style={styles.cookHint}>{statusLine}</Text>}
               <TouchableOpacity style={styles.ghost} onPress={() => setPhase('options')}>
                 <Text style={styles.ghostText}>Make another</Text>
@@ -454,8 +396,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', paddingVertical: 24 },
   cookTitle: { color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 12 },
   cookHint: { color: '#6b7280', fontSize: 12, marginTop: 6, textAlign: 'center' },
-  webPlayer: { width: '100%', marginTop: 4 },
-  errHint: { color: '#f87171', fontSize: 11, marginTop: 8, textAlign: 'center' },
   ghost: { marginTop: 12, padding: 10, alignItems: 'center' },
   ghostText: { color: '#10b981', fontWeight: '700', fontSize: 14 },
 });

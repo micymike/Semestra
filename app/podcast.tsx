@@ -1,7 +1,6 @@
-import { createElement, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -9,13 +8,13 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Audio } from 'expo-av';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Alert } from '@/lib/alert';
 import { useAuth } from '@/contexts/auth-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { PodcastPicker } from '@/components/study-hub/podcast-picker';
+import { EpisodePlayer } from '@/components/audio/episode-player';
 import { BACKEND_URL } from '@/lib/api-config';
 
 // Beta talks to the same backend as every other tool (prod-ready).
@@ -37,9 +36,6 @@ export default function PodcastScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
-  const [nowPlaying, setNowPlaying] = useState<string | null>(null);
-  const [sound, setSound] = useState<Audio.Sound | null>(null);
-  const isWeb = Platform.OS === 'web';
 
   const load = useCallback(async () => {
     if (!user) {
@@ -60,33 +56,7 @@ export default function PodcastScreen() {
 
   useEffect(() => {
     load();
-    return () => {
-      sound?.unloadAsync().catch(() => {});
-    };
   }, [load]);
-
-  const playNative = async (ep: Episode) => {
-    try {
-      if (nowPlaying === ep.id) {
-        await sound?.unloadAsync().catch(() => {});
-        setSound(null);
-        setNowPlaying(null);
-        return;
-      }
-      await sound?.unloadAsync().catch(() => {});
-      const { sound: s } = await Audio.Sound.createAsync({ uri: ep.audio_url });
-      setSound(s);
-      setNowPlaying(ep.id);
-      s.setOnPlaybackStatusUpdate((st: any) => {
-        if (st?.didJustFinish) {
-          setNowPlaying(null);
-        }
-      });
-      await s.playAsync();
-    } catch (e: any) {
-      Alert.alert('Playback failed', (e?.message || 'Could not play.').slice(0, 200), [{ text: 'OK' }]);
-    }
-  };
 
   const remove = async (ep: Episode) => {
     if (!user) return;
@@ -143,20 +113,7 @@ export default function PodcastScreen() {
                 <IconSymbol name="trash" size={17} color="#6b7280" />
               </TouchableOpacity>
             </View>
-            {isWeb ? (
-              <View style={{ width: '100%' }}>
-                {createElement('audio', {
-                  controls: true,
-                  src: ep.audio_url,
-                  style: { width: '100%', marginTop: 8 },
-                  preload: 'none',
-                } as any)}
-              </View>
-            ) : (
-              <TouchableOpacity style={styles.playBtn} onPress={() => playNative(ep)} activeOpacity={0.85}>
-                <Text style={styles.playText}>{nowPlaying === ep.id ? '⏸ Stop' : '▶ Play'}</Text>
-              </TouchableOpacity>
-            )}
+            <EpisodePlayer url={ep.audio_url} />
           </View>
         ))
       )}
@@ -193,6 +150,4 @@ const styles = StyleSheet.create({
   cardTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
   cardMeta: { color: '#4b5563', fontSize: 11, marginTop: 3 },
   del: { padding: 6 },
-  playBtn: { backgroundColor: 'rgba(16,185,129,0.12)', borderRadius: 9, padding: 12, alignItems: 'center', marginTop: 10 },
-  playText: { color: '#10b981', fontWeight: '800', fontSize: 14 },
 });

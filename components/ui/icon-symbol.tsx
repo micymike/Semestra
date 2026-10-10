@@ -61,6 +61,8 @@ const MAPPING = {
   'xmark': 'close',
   'paperclip': 'attach-file',
   'camera': 'photo-camera',
+  'play.fill': 'play-arrow',
+  'pause.fill': 'pause',
   'mic.fill': 'mic',
   'timer': 'timer',
   'chart.line.uptrend.xyaxis': 'trending-up',
