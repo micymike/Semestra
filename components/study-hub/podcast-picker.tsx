@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -49,6 +50,17 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
   const [phase, setPhase] = useState<Phase>('options');
   const [sources, setSources] = useState<StudySource[]>([]);
   const [loading, setLoading] = useState(false);
+  // Oct 10: paginated + searchable source lists. Semestra/cloud page on the
+  // server (ilike + range); on-device notes filter in memory.
+  const [listKind, setListKind] = useState<'mine' | 'semestra' | null>(null);
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [localCache, setLocalCache] = useState<any[]>([]);
+  const [localMode, setLocalMode] = useState(false);
+  const searchTimer = useRef<any>(null);
+  const PAGE_SIZE = 20;
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [statusLine, setStatusLine] = useState('');
@@ -63,69 +75,132 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 
   // ─── Sources (same logic as Notes Summary) ─────────────────────────────
 
-  const loadMyNotes = async () => {
+  const toMineSource = (n: any): StudySource => ({
+    id: n.id, title: n.title, content: n.body || n.title, meta: n.folder || 'Note',
+  });
+
+  const loadMyNotes = async (opts?: { q?: string; p?: number; append?: boolean }) => {
     if (isGuest) { promptGuest(); return; }
-    setLoading(true);
-    setPhase('list');
+    const q = (opts?.q ?? query).trim();
+    const p = opts?.p ?? 0;
+    if (!opts?.append) {
+      setLoading(true);
+      setPhase('list');
+      setListKind('mine');
+    } else {
+      setLoadingMore(true);
+    }
     try {
-      const localNotes = await NoteOrganizerService.getLocalNotes();
-      let notes: any[] = localNotes;
-      if (notes.length === 0) {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (session?.user?.id) {
-          const { data, error } = await supabase
-            .from('organized_notes')
-            .select('id, title, body, folder')
-            .eq('user_id', session.user.id)
-            .order('created_at', { ascending: false })
-            .limit(50);
-          if (!error && data) {
-            notes = data.map((n: any) => ({
-              id: n.id, title: n.title || 'Untitled', body: n.body || '',
-              folder: n.folder || 'General',
-            }));
-          }
-        }
+      // On-device notes (once loaded): filter + slice in memory.
+      if (localMode && localCache.length > 0) {
+        const filtered = localCache.filter((n: any) =>
+          !q || (n.title || '').toLowerCase().includes(q.toLowerCase()),
+        );
+        const next = filtered.slice(0, (p + 1) * PAGE_SIZE).map(toMineSource);
+        setSources(next);
+        setPage(p);
+        setHasMore(filtered.length > next.length);
+        return;
       }
-      setSources(notes.map((n: any) => ({
-        id: n.id, title: n.title, content: n.body || n.title, meta: n.folder || 'Note',
-      })));
+      if (p === 0 && !opts?.append) {
+        const localNotes = await NoteOrganizerService.getLocalNotes();
+        if (localNotes.length > 0) {
+          setLocalCache(localNotes);
+          setLocalMode(true);
+          const filtered = localNotes.filter((n: any) =>
+            !q || (n.title || '').toLowerCase().includes(q.toLowerCase()),
+          );
+          setSources(filtered.slice(0, PAGE_SIZE).map(toMineSource));
+          setPage(0);
+          setHasMore(filtered.length > PAGE_SIZE);
+          return;
+        }
+        setLocalMode(false);
+      }
+      // Cloud notes: server search + pages.
+      setLocalMode(false);
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user?.id) {
+        setSources([]);
+        setHasMore(false);
+        return;
+      }
+      let req = supabase
+        .from('organized_notes')
+        .select('id, title, body, folder')
+        .eq('user_id', session.user.id)
+        .order('created_at', { ascending: false });
+      if (q) req = req.ilike('title', `%${q}%`);
+      const from = p * PAGE_SIZE;
+      const { data, error } = await req.range(from, from + PAGE_SIZE - 1);
+      if (error) throw error;
+      const rows = (data || []).map(toMineSource);
+      setSources(opts?.append ? [...sources, ...rows] : rows);
+      setPage(p);
+      setHasMore(rows.length === PAGE_SIZE);
     } catch {
       Alert.alert('Error', 'Failed to load notes.', [{ text: 'OK' }]);
-      setPhase('options');
+      if (!opts?.append) setPhase('options');
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   };
 
-  const loadSemestraNotes = async () => {
+  const loadSemestraNotes = async (opts?: { q?: string; p?: number; append?: boolean }) => {
     if (isGuest) { promptGuest(); return; }
-    setLoading(true);
-    setPhase('list');
+    const q = (opts?.q ?? query).trim();
+    const p = opts?.p ?? 0;
+    if (!opts?.append) {
+      setLoading(true);
+      setPhase('list');
+      setListKind('semestra');
+    } else {
+      setLoadingMore(true);
+    }
     try {
-      const { data, error } = await supabase
+      let req = supabase
         .from('files')
         .select('id, title, description, file_url, category')
         .eq('ownership_scope', 'community')
         .neq('category', 'OTHER')
         .not('category', 'is', null)
-        .order('created_at', { ascending: false })
-        .limit(30);
+        .order('created_at', { ascending: false });
+      if (q) req = req.ilike('title', `%${q}%`);
+      const from = p * PAGE_SIZE;
+      const { data, error } = await req.range(from, from + PAGE_SIZE - 1);
       if (error) throw error;
-      setSources((data || []).map((item: any) => ({
+      const rows = (data || []).map((item: any) => ({
         id: item.id,
         title: item.title || 'Untitled',
         content: item.description || item.title || '',
         meta: item.category || 'Semestra',
         fileUrl: item.file_url || undefined,
         fileId: item.id,
-      })));
+      }));
+      setSources(opts?.append ? [...sources, ...rows] : rows);
+      setPage(p);
+      setHasMore(rows.length === PAGE_SIZE);
     } catch {
       Alert.alert('Error', 'Failed to load notes.', [{ text: 'OK' }]);
-      setPhase('options');
+      if (!opts?.append) setPhase('options');
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
+  };
+
+  const reloadList = (kind: 'mine' | 'semestra', q: string) => {
+    setQuery(q);
+    if (kind === 'mine') loadMyNotes({ q, p: 0 });
+    else loadSemestraNotes({ q, p: 0 });
+  };
+
+  const loadMore = () => {
+    if (loadingMore || !hasMore) return;
+    const p = page + 1;
+    if (listKind === 'mine') loadMyNotes({ p, append: true });
+    else if (listKind === 'semestra') loadSemestraNotes({ p, append: true });
   };
 
   const handleUpload = async () => {
@@ -314,10 +389,39 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           )}
 
           {phase === 'list' && (
-            <ScrollView showsVerticalScrollIndicator={false}>
+            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+              <View style={styles.searchRow}>
+                <IconSymbol name="magnifyingglass" size={16} color="#6b7280" />
+                <TextInput
+                  style={styles.searchInput}
+                  placeholder={listKind === 'semestra' ? 'Search community notes…' : 'Search your notes…'}
+                  placeholderTextColor="#4b5563"
+                  value={query}
+                  onChangeText={(t) => {
+                    setQuery(t);
+                    if (listKind) {
+                      if (searchTimer.current) clearTimeout(searchTimer.current);
+                      const k = listKind;
+                      searchTimer.current = setTimeout(() => reloadList(k, t), 450);
+                    }
+                  }}
+                  returnKeyType="search"
+                  onSubmitEditing={() => listKind && reloadList(listKind, query)}
+                />
+                {query.length > 0 && (
+                  <TouchableOpacity
+                    hitSlop={8}
+                    onPress={() => listKind && reloadList(listKind, '')}
+                  >
+                    <IconSymbol name="xmark.circle.fill" size={16} color="#4b5563" />
+                  </TouchableOpacity>
+                )}
+              </View>
               {loading && <ActivityIndicator size="small" color="#10b981" />}
               {!loading && sources.length === 0 && (
-                <Text style={styles.hint}>No notes found here yet.</Text>
+                <Text style={styles.hint}>
+                  {query ? `No matches for “${query}”.` : 'No notes found here yet.'}
+                </Text>
               )}
               {sources.map((s) => (
                 <TouchableOpacity key={s.id} style={styles.sourceCard} onPress={() => handleSelectSource(s)}>
@@ -328,7 +432,21 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                   <IconSymbol name="mic.fill" size={20} color="#10b981" />
                 </TouchableOpacity>
               ))}
-              <TouchableOpacity style={styles.ghost} onPress={() => setPhase('options')}>
+              {!loading && hasMore && (
+                <TouchableOpacity
+                  style={styles.moreBtn}
+                  onPress={loadMore}
+                  disabled={loadingMore}
+                  activeOpacity={0.85}
+                >
+                  {loadingMore ? (
+                    <ActivityIndicator size="small" color="#10b981" />
+                  ) : (
+                    <Text style={styles.moreText}>Show more</Text>
+                  )}
+                </TouchableOpacity>
+              )}
+              <TouchableOpacity style={styles.ghost} onPress={() => { setQuery(''); setPage(0); setPhase('options'); }}>
                 <Text style={styles.ghostText}>← Back to sources</Text>
               </TouchableOpacity>
             </ScrollView>
@@ -395,6 +513,18 @@ const styles = StyleSheet.create({
   },
   sourceTitle: { color: '#e5e7eb', fontSize: 14, fontWeight: '600' },
   sourceMeta: { color: '#4b5563', fontSize: 11, marginTop: 2 },
+  searchRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10,
+    borderWidth: 1, borderColor: '#1b2b25', backgroundColor: '#080b09',
+    marginBottom: 10,
+  },
+  searchInput: { flex: 1, color: '#e5e7eb', fontSize: 14, padding: 0 },
+  moreBtn: {
+    borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', borderRadius: 10,
+    padding: 12, alignItems: 'center', marginTop: 4, marginBottom: 4,
+  },
+  moreText: { color: '#10b981', fontWeight: '800', fontSize: 14 },
   go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 12, minWidth: 200 },
   goText: { color: '#04110b', fontWeight: '800', fontSize: 15 },
   center: { alignItems: 'center', paddingVertical: 24 },
