@@ -32,7 +32,11 @@ export class FileExtractionService {
     uploaderId?: string | null;
     uploaderEmail?: string | null;
   }) {
-    const { fileId, fileName, fileUrl, unitId, mimeType } = fileData;
+    const { fileId, fileName, fileUrl, unitId } = fileData;
+    // Oct 10: normalize mime — cron passes raw file_type ('IMAGE', 'PDF',
+    // 'DOCUMENT') which text-extraction can't match. Map to real MIME types
+    // so ext-less titles (TIMETABLE) still route to vision OCR.
+    const mimeType = this.normalizeMimeType(fileData.mimeType, fileName);
     
     try {
       // Check if file exists in database, if not, create a basic record first
@@ -70,6 +74,7 @@ export class FileExtractionService {
         fileUrl,
         fileName,
         existingFile?.public_id ?? null,
+        mimeType,
       );
       
       // Extract text
@@ -147,7 +152,47 @@ export class FileExtractionService {
     }
   }
 
-  private async downloadFile(fileUrl: string, fileName: string, fallbackKey?: string | null): Promise<string> {
+  /**
+   * Oct 10: normalize raw file_type values ('IMAGE', 'PDF', 'DOCUMENT',
+   * extensionless titles) to real MIME types so text-extraction routing works
+   * even when the DB row has no usable type/extension.
+   */
+  private normalizeMimeType(raw: string, fileName: string): string {
+    const lower = (raw || '').toLowerCase();
+    const nameLower = (fileName || '').toLowerCase();
+    if (lower.includes('pdf') || nameLower.endsWith('.pdf')) return 'application/pdf';
+    if (lower.includes('presentation') || lower.includes('pptx') || nameLower.endsWith('.pptx'))
+      return 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+    if (lower.includes('wordprocessingml') || lower.includes('docx') || nameLower.endsWith('.docx'))
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (lower === 'document' || lower === 'doc' || nameLower.endsWith('.doc'))
+      return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (lower.startsWith('image/')) return lower;
+    if (lower === 'image' || ['.jpg', '.jpeg', '.png', '.webp', '.gif'].some((e) => nameLower.endsWith(e)))
+      return 'image/jpeg';
+    if (lower.startsWith('video/') || lower.startsWith('audio/')) return lower;
+    if (/\.(mp4|mov|avi|mkv|mp3|wav|m4a)$/.test(nameLower)) return lower || 'video/mp4';
+    // Extensionless image-ish titles (TIMETABLE screenshots saved without ext
+    // are JPEGs on R2) default to image so vision OCR gets a chance instead of
+    // an instant "unsupported" rejection.
+    if (!nameLower.match(/\.[a-z0-9]{2,5}$/) && (lower === 'image' || lower === '')) return 'image/jpeg';
+    return raw;
+  }
+
+  private extForMime(mime: string): string {
+    const m = (mime || '').toLowerCase();
+    if (m.includes('pdf')) return '.pdf';
+    if (m.includes('presentation')) return '.pptx';
+    if (m.includes('wordprocessingml') || m === 'document' || m === 'doc') return '.docx';
+    if (m === 'image/png') return '.png';
+    if (m === 'image/webp') return '.webp';
+    if (m === 'image/gif') return '.gif';
+    if (m.startsWith('image/')) return '.jpg';
+    if (m.startsWith('text/')) return '.txt';
+    return '';
+  }
+
+  private async downloadFile(fileUrl: string, fileName: string, fallbackKey?: string | null, mimeType?: string): Promise<string> {
     // Oct 10: images pass through for vision OCR (text-extraction handles
     // them via extractTextFromImage). Only video/audio/unknown are rejected.
     const isImageBuffer = (buffer: Buffer, contentType: string | null): boolean => {
@@ -205,7 +250,15 @@ export class FileExtractionService {
       fs.mkdirSync(tempDir, { recursive: true });
     }
 
-    const filePath = path.join(tempDir, `${Date.now()}_${fileName}`);
+    // Oct 10: ensure the temp file carries an extension — text-extraction
+    // routes on extension when mime is ambiguous, and vision rejects
+    // extensionless paths ("Unsupported image type: "). Extensionless
+    // TIMETABLE (JPEG on R2) becomes TIMETABLE.jpg so OCR runs.
+    let safeName = `${Date.now()}_${fileName}`;
+    if (!/\.[a-zA-Z0-9]{2,5}$/.test(fileName)) {
+      safeName += this.extForMime(mimeType || '');
+    }
+    const filePath = path.join(tempDir, safeName);
     fs.writeFileSync(filePath, buffer);
 
     return filePath;
