@@ -190,6 +190,17 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
     }
   };
 
+  const openList = (kind: 'mine' | 'semestra') => {
+    setQuery('');
+    setPage(0);
+    setSources([]);
+    setHasMore(false);
+    setLocalCache([]);
+    setLocalMode(false);
+    if (kind === 'mine') loadMyNotes({ q: '', p: 0 });
+    else loadSemestraNotes({ q: '', p: 0 });
+  };
+
   const reloadList = (kind: 'mine' | 'semestra', q: string) => {
     setQuery(q);
     if (kind === 'mine') loadMyNotes({ q, p: 0 });
@@ -360,7 +371,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 
           {phase === 'options' && (
             <ScrollView showsVerticalScrollIndicator={false}>
-              <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
+              <TouchableOpacity style={styles.optionCard} onPress={() => openList('mine')} disabled={loading}>
                 <IconSymbol name="doc.text.fill" size={24} color="#10b981" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.optionTitle}>Import from My Notes</Text>
@@ -368,7 +379,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                 </View>
                 <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
               </TouchableOpacity>
-              <TouchableOpacity style={styles.optionCard} onPress={loadSemestraNotes} disabled={loading}>
+              <TouchableOpacity style={styles.optionCard} onPress={() => openList('semestra')} disabled={loading}>
                 <IconSymbol name="globe" size={24} color="#3b82f6" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.optionTitle}>From Semestra</Text>
