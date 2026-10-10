@@ -1,17 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
+  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Audio } from 'expo-av';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
 import { useAuth } from '@/contexts/auth-context';
+import { supabase } from '@/lib/supabase-client';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import { NoteOrganizerService } from '@/lib/note-organizer-service';
+import { appendFileToFormData } from '@/lib/form-data-file';
 import { apiErrorMessage } from '@/lib/api-error';
 
 // TESTING ONLY — beta points at a local backend. Flip to BACKEND_URL before release.
@@ -24,56 +30,203 @@ interface PodcastPickerProps {
   onClose: () => void;
 }
 
-type Phase = 'input' | 'cooking' | 'ready';
+interface StudySource {
+  id: string;
+  title: string;
+  content: string;
+  meta: string;
+  fileUrl?: string;
+  /** Semestra vault files go by id — backend pulls extracted_text itself. */
+  fileId?: string;
+}
+
+type Phase = 'options' | 'list' | 'cooking' | 'ready';
 
 export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
   const { user } = useAuth();
-  const [text, setText] = useState('');
-  const [phase, setPhase] = useState<Phase>('input');
+  const isGuest = !user;
+  const [phase, setPhase] = useState<Phase>('options');
+  const [sources, setSources] = useState<StudySource[]>([]);
+  const [loading, setLoading] = useState(false);
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [sound, setSound] = useState<Audio.Sound | null>(null);
   const [playing, setPlaying] = useState(false);
   const [statusLine, setStatusLine] = useState('');
 
-  useEffect(() => {
-    return () => {
-      sound?.unloadAsync().catch(() => {});
-    };
-  }, [sound]);
-
-  const close = () => {
-    sound?.unloadAsync().catch(() => {});
-    setSound(null);
-    setPlaying(false);
-    setPhase('input');
-    setAudioUrl(null);
-    setStatusLine('');
-    onClose();
+  const promptGuest = () => {
+    Alert.alert('Sign in required', 'Podcast beta needs an account (one podcast at a time per user).', [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+    ]);
   };
 
-  const generate = async () => {
-    if (!user) {
-      Alert.alert('Sign in required', 'Podcast beta needs an account (one podcast at a time per user).', [
-        { text: 'Not now', style: 'cancel' },
-        { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
-      ]);
+  // ─── Sources (same logic as Notes Summary) ─────────────────────────────
+
+  const loadMyNotes = async () => {
+    if (isGuest) { promptGuest(); return; }
+    setLoading(true);
+    setPhase('list');
+    try {
+      const localNotes = await NoteOrganizerService.getLocalNotes();
+      let notes = localNotes;
+      if (notes.length === 0) {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user?.id) {
+          const { data, error } = await supabase
+            .from('organized_notes')
+            .select('id, title, body, folder')
+            .eq('user_id', session.user.id)
+            .order('created_at', { ascending: false })
+            .limit(50);
+          if (!error && data) {
+            notes = data.map((n: any) => ({
+              id: n.id, title: n.title || 'Untitled', body: n.body || '',
+              folder: n.folder || 'General',
+            }));
+          }
+        }
+      }
+      setSources(notes.map((n: any) => ({
+        id: n.id, title: n.title, content: n.body || n.title, meta: n.folder || 'Note',
+      })));
+    } catch {
+      Alert.alert('Error', 'Failed to load notes.', [{ text: 'OK' }]);
+      setPhase('options');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loadSemestraNotes = async () => {
+    if (isGuest) { promptGuest(); return; }
+    setLoading(true);
+    setPhase('list');
+    try {
+      const { data, error } = await supabase
+        .from('files')
+        .select('id, title, description, file_url, category')
+        .eq('ownership_scope', 'community')
+        .neq('category', 'OTHER')
+        .not('category', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(30);
+      if (error) throw error;
+      setSources((data || []).map((item: any) => ({
+        id: item.id,
+        title: item.title || 'Untitled',
+        content: item.description || item.title || '',
+        meta: item.category || 'Semestra',
+        fileUrl: item.file_url || undefined,
+        fileId: item.id,
+      })));
+    } catch {
+      Alert.alert('Error', 'Failed to load notes.', [{ text: 'OK' }]);
+      setPhase('options');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleUpload = async () => {
+    if (isGuest) { promptGuest(); return; }
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'text/plain', 'text/markdown'],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      const fileName = asset.name;
+      const isText = fileName.toLowerCase().endsWith('.txt') || fileName.toLowerCase().endsWith('.md');
+      setLoading(true);
+      let content = '';
+      if (isText) {
+        content = await FileSystem.readAsStringAsync(asset.uri);
+      } else {
+        const formData = new FormData();
+        await appendFileToFormData(formData, 'file', asset.uri, fileName, asset.mimeType || 'application/pdf');
+        const response = await fetch(`${AUDIO_BASE_URL}/file-extraction/extract-text`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (!response.ok) {
+          const errText = await response.text().catch(() => '');
+          throw new Error(apiErrorMessage(errText, response.status, 'Text extraction failed'));
+        }
+        const data = await response.json();
+        content = data.data?.extractedText || '';
+      }
+      if (!content.trim()) {
+        Alert.alert('No content', 'Could not extract text from this file.', [{ text: 'OK' }]);
+        return;
+      }
+      cook({ content, title: fileName });
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Failed to upload file.', [{ text: 'OK' }]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ─── Cook ──────────────────────────────────────────────────────────────
+
+  const handleSelectSource = async (source: StudySource) => {
+    // Vault files: backend pulls extracted_text by fileId — no download needed.
+    if (source.fileId) {
+      cook({ fileId: source.fileId, title: source.title });
       return;
     }
-    const source = text.trim();
-    if (source.length < 200) {
-      Alert.alert('Too short', 'Paste at least a few paragraphs of notes (200+ characters) for a good episode.', [
+    let content = source.content;
+    // Short community blurb + a file behind it? Grab the real text on demand.
+    if (source.fileUrl && content.length < 200) {
+      setLoading(true);
+      try {
+        const fileName = source.title.toLowerCase().endsWith('.pdf') ? source.title : `${source.title}.pdf`;
+        const downloadRes = await FileSystem.downloadAsync(
+          source.fileUrl,
+          `${FileSystem.cacheDirectory}${Date.now()}-${fileName}`,
+        );
+        if (downloadRes.status >= 400) throw new Error(`Download failed (${downloadRes.status})`);
+        const formData = new FormData();
+        await appendFileToFormData(formData, 'file', downloadRes.uri, fileName, 'application/pdf');
+        const response = await fetch(`${AUDIO_BASE_URL}/file-extraction/extract-text`, {
+          method: 'POST',
+          body: formData,
+        });
+        if (response.ok) {
+          const data = await response.json();
+          const extracted = data.data?.extractedText || '';
+          if (extracted.trim().length > 200) content = extracted;
+        }
+      } catch {
+        // Fall through with whatever content we have
+      } finally {
+        setLoading(false);
+      }
+    }
+    if (content.trim().length < 200) {
+      Alert.alert('Too short', 'This note has too little text for an episode (need 200+ characters).', [
         { text: 'OK' },
       ]);
       return;
     }
+    cook({ content, title: source.title });
+  };
+
+  const cook = async (input: { content?: string; fileId?: string; title: string }) => {
+    if (!user) { promptGuest(); return; }
     setPhase('cooking');
-    setStatusLine('Drafting script… (up to a minute)');
+    setStatusLine(`Drafting “${input.title.slice(0, 40)}”… (up to a minute)`);
     try {
       const res = await fetch(`${AUDIO_BASE_URL}/audio/podcast`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: user.id, text: source.slice(0, MAX_CHARS) }),
+        body: JSON.stringify({
+          userId: user.id,
+          text: input.content?.slice(0, MAX_CHARS),
+          fileId: input.fileId,
+        }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json?.success) {
@@ -88,18 +241,19 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
             [{ text: 'OK' }],
           );
         }
-        setPhase('input');
+        setPhase('options');
         return;
       }
-      const url: string = json.data.audioUrl;
-      setAudioUrl(url);
+      setAudioUrl(json.data.audioUrl);
       setSeconds(json.data.seconds ?? 0);
       setPhase('ready');
-    } catch (e) {
+    } catch {
       Alert.alert('Network error', 'Is the local backend running on :3001?', [{ text: 'OK' }]);
-      setPhase('input');
+      setPhase('options');
     }
   };
+
+  // ─── Player ────────────────────────────────────────────────────────────
 
   const togglePlay = async () => {
     try {
@@ -124,8 +278,19 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
       await s.playAsync();
       setPlaying(true);
     } catch {
-      Alert.alert('Playback failed', 'Could not play this episode. Check the URL and try again.', [{ text: 'OK' }]);
+      Alert.alert('Playback failed', 'Could not play this episode.', [{ text: 'OK' }]);
     }
+  };
+
+  const close = () => {
+    sound?.unloadAsync().catch(() => {});
+    setSound(null);
+    setPlaying(false);
+    setPhase('options');
+    setSources([]);
+    setAudioUrl(null);
+    setStatusLine('');
+    onClose();
   };
 
   const mins = Math.floor(seconds / 60);
@@ -145,25 +310,56 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
             </TouchableOpacity>
           </View>
 
-          {phase === 'input' && (
-            <>
-              <Text style={styles.hint}>Paste your notes — Host + Tutor turn them into a natural episode.</Text>
-              <TextInput
-                style={styles.input}
-                multiline
-                placeholder="Paste notes here (200+ characters)…"
-                placeholderTextColor="#4b5563"
-                value={text}
-                onChangeText={setText}
-                maxLength={MAX_CHARS}
-                textAlignVertical="top"
-              />
-              <Text style={styles.count}>{text.length} / {MAX_CHARS}</Text>
-              <TouchableOpacity style={styles.go} onPress={generate} activeOpacity={0.85}>
-                <Text style={styles.goText}>🎙️ Cook my episode</Text>
+          {phase === 'options' && (
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
+                <IconSymbol name="doc.text.fill" size={24} color="#10b981" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.optionTitle}>Import from My Notes</Text>
+                  <Text style={styles.optionSub}>Episodes from your Study Hub notes</Text>
+                </View>
+                <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
               </TouchableOpacity>
-              <Text style={styles.fine}>Testing build → localhost:3001. Takes ~1–3 min.</Text>
-            </>
+              <TouchableOpacity style={styles.optionCard} onPress={loadSemestraNotes} disabled={loading}>
+                <IconSymbol name="globe" size={24} color="#3b82f6" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.optionTitle}>From Semestra</Text>
+                  <Text style={styles.optionSub}>Community notes and past papers</Text>
+                </View>
+                <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.optionCard} onPress={handleUpload} disabled={loading}>
+                <IconSymbol name="square.and.arrow.up" size={24} color="#f59e0b" />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.optionTitle}>Upload file</Text>
+                  <Text style={styles.optionSub}>PDF, DOCX or text from your device</Text>
+                </View>
+                <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+              </TouchableOpacity>
+              {loading && <ActivityIndicator size="small" color="#10b981" style={{ marginTop: 12 }} />}
+              <Text style={styles.fine}>Testing build → localhost:3001.</Text>
+            </ScrollView>
+          )}
+
+          {phase === 'list' && (
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {loading && <ActivityIndicator size="small" color="#10b981" />}
+              {!loading && sources.length === 0 && (
+                <Text style={styles.hint}>No notes found here yet.</Text>
+              )}
+              {sources.map((s) => (
+                <TouchableOpacity key={s.id} style={styles.sourceCard} onPress={() => handleSelectSource(s)}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.sourceTitle} numberOfLines={1}>{s.title}</Text>
+                    <Text style={styles.sourceMeta}>{s.meta}</Text>
+                  </View>
+                  <Text style={styles.cookGlyph}>🎙️</Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity style={styles.ghost} onPress={() => setPhase('options')}>
+                <Text style={styles.ghostText}>← Back to sources</Text>
+              </TouchableOpacity>
+            </ScrollView>
           )}
 
           {phase === 'cooking' && (
@@ -184,16 +380,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                 <Text style={styles.goText}>{playing ? '⏸ Pause' : '▶ Play episode'}</Text>
               </TouchableOpacity>
               {!!statusLine && <Text style={styles.cookHint}>{statusLine}</Text>}
-              <TouchableOpacity
-                style={styles.ghost}
-                onPress={() => {
-                  setPhase('input');
-                  setAudioUrl(null);
-                  sound?.unloadAsync().catch(() => {});
-                  setSound(null);
-                  setPlaying(false);
-                }}
-              >
+              <TouchableOpacity style={styles.ghost} onPress={() => setPhase('options')}>
                 <Text style={styles.ghostText}>Make another</Text>
               </TouchableOpacity>
             </View>
@@ -221,25 +408,28 @@ const styles = StyleSheet.create({
   x: { padding: 8 },
   xText: { color: '#6b7280', fontSize: 16 },
   hint: { color: '#9ca3af', fontSize: 13, marginBottom: 10 },
-  input: {
-    minHeight: 150,
-    maxHeight: 260,
-    borderWidth: 1,
-    borderColor: '#1b2b25',
-    borderRadius: 10,
-    backgroundColor: '#080b09',
-    color: '#e5e7eb',
-    padding: 12,
-    fontSize: 14,
+  optionCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25',
+    backgroundColor: '#080b09', marginBottom: 10,
   },
-  count: { color: '#4b5563', fontSize: 11, textAlign: 'right', marginTop: 4 },
-  go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 12 },
+  optionTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  optionSub: { color: '#6b7280', fontSize: 12, marginTop: 2 },
+  sourceCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 10,
+    padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25',
+    backgroundColor: '#080b09', marginBottom: 8,
+  },
+  sourceTitle: { color: '#e5e7eb', fontSize: 14, fontWeight: '600' },
+  sourceMeta: { color: '#4b5563', fontSize: 11, marginTop: 2 },
+  cookGlyph: { fontSize: 18 },
+  go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 12, minWidth: 200 },
   goText: { color: '#04110b', fontWeight: '800', fontSize: 15 },
   fine: { color: '#4b5563', fontSize: 11, textAlign: 'center', marginTop: 8 },
   center: { alignItems: 'center', paddingVertical: 24 },
   cookTitle: { color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 12 },
   cookHint: { color: '#6b7280', fontSize: 12, marginTop: 6, textAlign: 'center' },
   readyGlyph: { fontSize: 44 },
-  ghost: { marginTop: 12, padding: 10 },
+  ghost: { marginTop: 12, padding: 10, alignItems: 'center' },
   ghostText: { color: '#10b981', fontWeight: '700', fontSize: 14 },
 });
