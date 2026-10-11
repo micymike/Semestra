@@ -2,6 +2,7 @@ import { BACKEND_URL } from '@/lib/api-config';
 import { apiErrorMessage } from '@/lib/api-error';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { useAuth } from '@/contexts/auth-context';
+import { useEntitlements } from '@/hooks/use-entitlements';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
@@ -28,7 +29,7 @@ import { FeedbackToast } from '@/components/ui/feedback-toast';
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
 interface SectionProps {
   isGuest: boolean;
-  showPremiumFeatures?: boolean;
+
 }
 
 const FOLDERS = ['General', 'Lecture Notes', 'Revision', 'Assignments', 'Past Papers', 'Reference'];
@@ -44,8 +45,9 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
   return <Animated.View style={{ opacity }}>{children}</Animated.View>;
 }
 
-export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
+export function NotesOrganizer({ isGuest }: SectionProps) {
   const { user } = useAuth();
+  const entitlements = useEntitlements(user?.id);
   const studySessionStart = useRef<number | null>(null);
   const [notes, setNotes] = useState<OrganizedNote[]>([]);
   const [filteredNotes, setFilteredNotes] = useState<OrganizedNote[]>([]);
@@ -87,7 +89,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   const [showPractice, setShowPractice] = useState(false);
   const gamification = useQuizGamification();
 
-  const isCloud = true;
+  const isCloud = entitlements.isPro;
 
   useEffect(() => {
     loadNotes();
@@ -111,7 +113,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
   }, [notes, activeFolder, searchQuery]);
 
   const loadNotes = async () => {
-    if (user?.id) {
+    if (user?.id && entitlements.isPro) {
       const synced = await NoteOrganizerService.pullFromCloud(user.id);
       setNotes(synced);
       setFilteredNotes(synced);
@@ -142,7 +144,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       setTags('');
       setShowCreateModal(false);
 
-      if (user?.id) {
+      if (user?.id && entitlements.isPro) {
         await NoteOrganizerService.syncNoteToCloud(note, user.id);
       }
     } finally {
@@ -290,7 +292,7 @@ export function NotesOrganizer({ isGuest, showPremiumFeatures }: SectionProps) {
       const noteWithFile: OrganizedNote = { ...note, fileId: uploadedFileId, fileUrl: uploadedFileUrl };
       const next = await NoteOrganizerService.saveLocalNote(noteWithFile);
       setNotes(next);
-      if (user?.id) {
+      if (user?.id && entitlements.isPro) {
         await NoteOrganizerService.syncNoteToCloud(noteWithFile, user.id);
       }
       setExtractionProgress('');

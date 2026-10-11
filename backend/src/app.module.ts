@@ -14,6 +14,7 @@ import { ExamSimulatorModule } from './exam-simulator/exam-simulator.module';
 import { PracticeModule } from './practice/practice.module';
 import { AuthModule } from './auth/auth.module';
 import { AudioModule } from './audio/audio.module';
+import { PaymentModule } from './payment/payment.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { AudioModule } from './audio/audio.module';
     PracticeModule,
     AuthModule,
     AudioModule,
+    PaymentModule,
   ],
   providers: [
     {

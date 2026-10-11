@@ -22,6 +22,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { log, warn, error } from '@/lib/logger';
 import { Image } from 'expo-image';
 import { useFocusEffect } from '@react-navigation/native';
+import { useEntitlements } from '@/hooks/use-entitlements';
+import { presentCustomerCenter, restorePurchases } from '@/lib/revenuecat-service';
 
 const { width } = Dimensions.get('window');
 
@@ -98,6 +100,7 @@ export default function SettingsScreen() {
   const { signOut, user, role: userRole } = useAuth();
   const router = useRouter();
   const isGuest = !user;
+  const entitlements = useEntitlements(user?.id);
   
   // Class enrollment state
   const [enrolledClass, setEnrolledClass] = useState<any>(null);
@@ -542,6 +545,53 @@ export default function SettingsScreen() {
                 </Card>
               )}
               </View>
+          </FadeIn>
+
+          <FadeIn delay={130}>
+            <View style={s.section}>
+              <SectionLabel text="💎 SUBSCRIPTION" />
+              <Card>
+                <SettingRow
+                  glyph="✨"
+                  label={entitlements.isPremium ? 'Premium' : entitlements.isPro ? 'Pro' : 'Free Plan'}
+                  sub={entitlements.isPremium ? 'All features unlocked' : entitlements.isPro ? 'Pro features active' : 'Upgrade to unlock more'}
+                  onPress={() => router.push('/pricing')}
+                  right={<Text style={s.arrow}>{entitlements.isFree ? '↑' : '›'}</Text>}
+                />
+                {entitlements.isFree && (
+                  <SettingRow
+                    glyph="🚀"
+                    label="Upgrade Now"
+                    sub="Pro from KES 250/mo · Premium from KES 500/mo"
+                    onPress={() => router.push('/pricing')}
+                    last
+                  />
+                )}
+                {(entitlements.isPro || entitlements.isPremium) && (
+                  <SettingRow
+                    glyph="⚙️"
+                    label="Manage Subscription"
+                    sub="Cancel, restore, or change plan"
+                    onPress={() => presentCustomerCenter()}
+                    last
+                  />
+                )}
+                <SettingRow
+                  glyph="↻"
+                  label="Restore Purchases"
+                  sub="Re-sync past subscriptions"
+                  onPress={async () => {
+                    try {
+                      await restorePurchases();
+                      Alert.alert('Restored', 'Your purchases have been restored.');
+                    } catch {
+                      Alert.alert('Error', 'Could not restore purchases. Try again later.');
+                    }
+                  }}
+                  last
+                />
+              </Card>
+            </View>
           </FadeIn>
 
           {enrolledClass && (
