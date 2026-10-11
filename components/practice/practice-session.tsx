@@ -270,7 +270,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
 
 function PracticeView({ problem, index, total, correctCount, userAnswer, setUserAnswer, selectedOption, setSelectedOption, showSolution, showHint, feedback, loading, results, streak, points, quizFeedback, progress, onSubmit, onNext, onHint, onClose }: any) {
   return (
-    <>
+    <View style={styles.practiceRoot}>
       <AnimatedProgressBar progress={progress || 0} />
       <View style={styles.examTopBar}>
         <TouchableOpacity onPress={onClose}>
@@ -286,7 +286,12 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
 
       <FeedbackToast message={quizFeedback} correct={!!results?.[problem.id]} visible={showSolution} />
 
-      <ScrollView style={styles.examScroll}>
+      <ScrollView
+        style={styles.examScroll}
+        contentContainerStyle={styles.examScrollContent}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.questionBox}>
           <View style={styles.questionBadge}>
             <Text style={styles.questionBadgeText}>{problem.type.toUpperCase()}</Text>
@@ -368,7 +373,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
           </TouchableOpacity>
         )}
       </View>
-    </>
+    </View>
   );
 }
 
@@ -382,6 +387,10 @@ const styles = StyleSheet.create({
     width: '92%',
     maxWidth: 520,
     maxHeight: '88%',
+    // Mobile-safe: allow the sheet to shrink instead of pushing the
+    // ScrollView to zero height on small screens.
+    flexGrow: 0,
+    flexShrink: 1,
   },
   handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
@@ -408,11 +417,17 @@ const styles = StyleSheet.create({
   donePct: { fontSize: 36, fontWeight: '900', color: '#10b981' },
   closeBtn: { marginTop: 8, paddingVertical: 10, borderRadius: 10, alignItems: 'center', backgroundColor: '#111', borderWidth: 1, borderColor: '#1c1c1c', paddingHorizontal: 30 },
   closeBtnText: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
-  examTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  examTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexShrink: 0, width: '100%' },
   counterText: { fontSize: 13, fontWeight: '700', color: '#9ca3af' },
   diffBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1 },
   diffBadgeText: { fontSize: 11, fontWeight: '800' },
-  examScroll: { flex: 1, maxHeight: 400 },
+  // Mobile fix: NEVER use flex:1 on a ScrollView inside an auto-sized modal
+  // sheet — on small phones the parent has no bounded flex height so flex:1
+  // collapses to 0 and questions disappear. flexShrink lets it take available
+  // space and scroll the rest.
+  practiceRoot: { width: '100%', flexGrow: 0, flexShrink: 1 },
+  examScroll: { flexGrow: 0, flexShrink: 1, width: '100%', minHeight: 120, maxHeight: 420 },
+  examScrollContent: { flexGrow: 0, paddingBottom: 8 },
   questionBox: { backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#1a1a1a', padding: 18, marginBottom: 16 },
   questionBadge: { backgroundColor: 'rgba(16,185,129,0.07)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 12 },
   questionBadgeText: { fontSize: 9, color: '#10b981', fontWeight: '700', letterSpacing: 1.5 },
@@ -430,7 +445,7 @@ const styles = StyleSheet.create({
   solutionBox: { backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)', borderRadius: 10, padding: 14, marginBottom: 12 },
   solutionLabel: { fontSize: 14, fontWeight: '700', marginBottom: 8 },
   solutionTitle: { fontSize: 11, color: '#4b5563', fontWeight: '700', letterSpacing: 1, marginBottom: 6 },
-  examActions: { marginTop: 8 },
+  examActions: { marginTop: 8, flexShrink: 0, width: '100%' },
   nextBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
   nextBtnText: { color: '#04130d', fontSize: 15, fontWeight: '900' },
 
