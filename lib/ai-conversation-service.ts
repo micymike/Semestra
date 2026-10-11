@@ -96,9 +96,54 @@ export const AIConversationService = {
       .eq('id', conversationId);
   },
 
-  generateTitle(firstMessage: string): string {
-    const cleaned = firstMessage.replace(/[^\w\s]/g, '').trim();
-    const words = cleaned.split(/\s+/).slice(0, 6).join(' ');
-    return words.length > 0 ? words : 'New Conversation';
+  generateTitle(firstMessage: string, mode?: string): string {
+    const raw = (firstMessage || '').trim();
+    if (!raw) return mode === 'guided' ? 'Guided study' : 'New Conversation';
+    // Image-only placeholder the UI sends when there's no text.
+    if (/please analyze this image/i.test(raw)) return 'Image question';
+
+    // Strip greetings / filler from the front so "hello, I have linear
+    // algebra exams tomorrow" titles as Linear Algebra, not "hello I have".
+    let text = raw
+      .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    for (let i = 0; i < 3; i++) {
+      const next = text.replace(
+        /^(hello|hi|hey|yo|bro|please|thanks|thank you|ok|okay|yoh?|eh|so|um|uh)[,\s!.]+/i,
+        '',
+      );
+      if (next === text) break;
+      text = next;
+    }
+    // Strip leading request scaffolding, keep the actual topic.
+    text = text.replace(
+      /^(can you|could you|would you|will you|please|kindly)\s+/i,
+      '',
+    );
+    const studyPrefix = text.match(
+      /^(let'?s study|lets study|teach me|help me (learn|understand|with)|show me|walk me through|guide me through|i want to (study|learn)|i need (help with|to learn)|explain to me)\s+/i,
+    );
+    if (studyPrefix) text = text.slice(studyPrefix[0].length);
+
+    const cleaned = text.replace(/[^\w\s]/g, '').trim();
+    const words = cleaned.split(/\s+/).filter(Boolean);
+    if (words.length === 0) return mode === 'guided' ? 'Guided study' : 'New Conversation';
+
+    // Drop leading pronouns/auxiliaries left over ("I have linear..." -> "linear...")
+    const stopwords = new Set([
+      'i', 'me', 'my', 'we', 'you', 'he', 'she', 'it', 'they',
+      'have', 'has', 'had', 'am', 'is', 'are', 'was', 'were',
+      'a', 'an', 'the', 'this', 'that', 'these', 'those',
+      'and', 'or', 'but', 'for', 'with', 'about', 'on', 'in', 'of', 'to',
+      'just', 'really', 'very', 'quite', 'now', 'today',
+    ]);
+    while (words.length > 3 && stopwords.has(words[0].toLowerCase())) {
+      words.shift();
+    }
+
+    const title = words.slice(0, 6).join(' ').slice(0, 60).trim();
+    if (!title) return mode === 'guided' ? 'Guided study' : 'New Conversation';
+    return title.charAt(0).toUpperCase() + title.slice(1);
   },
 };

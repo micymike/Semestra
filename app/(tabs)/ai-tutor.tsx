@@ -102,6 +102,38 @@ const QUICK_PROMPTS = [
 const formatTime = (date: Date) =>
   date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
 
+// ── Guided Learning: topic-switch / exit detection ─────────────────────────
+// Fixes sticky-session bug: once guidedSession exists every message was
+// appended to the OLD topic (e.g. balloon related-rates) even when the
+// student clearly asked for something new (e.g. linear algebra 2).
+function isNewTopicRequest(text: string, session: StudySession | null): boolean {
+  if (!session) return false;
+  const t = text.toLowerCase();
+  const switchPhrases = [
+    "let's study", "lets study", "teach me", "help me learn",
+    "my exam", "exam tomorrow", "switch to", "new topic",
+    "start over", "i want to study", "i mean lets", "i mean let's",
+    "beginner to pro", "learn ", "study ",
+  ];
+  if (!switchPhrases.some((p) => t.includes(p))) return false;
+  const topicWords = session.topicName
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter((w) => w.length > 2);
+  if (topicWords.length === 0) return true;
+  const overlap = topicWords.filter((w) => t.includes(w)).length;
+  return overlap / topicWords.length < 0.5;
+}
+
+function isExitGuidedRequest(text: string): boolean {
+  const t = text.toLowerCase().trim();
+  return /^(exit|quit|stop|leave)(\s+(guided|tutor(ing)?|session|this(\s+topic)?))?$/.test(t)
+    || t.includes("exit guided")
+    || t.includes("stop tutoring")
+    || t.includes("normal chat")
+    || t.includes("normal mode");
+}
+
 const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
   if (!isGuest) return true;
   Alert.alert(
@@ -230,6 +262,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const essayConfirmedRef = useRef(false);
   const pendingEssayQueryRef = useRef<string>("");
   const selectedEssaySourcesRef = useRef<EssayResearchSource[]>([]);
+  // Conversations already auto-retitled this session (avoid repeat LLM calls).
+  const retitledConvosRef = useRef<Set<string>>(new Set());
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
@@ -456,6 +490,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setPendingFile(null);
     setInput("");
     setFlashcardSession(null);
+    // Guided Learning reset — previously sticky: clearing chat left the old
+    // guidedSession alive so the next message resumed the old topic.
+    setGuidedSession(null);
+    setGuidedReferenceMaterial(null);
+    setGuidedHintLevel(0);
     setCompletedEssayText("");
     setCompletedEssayTopic("");
     setIsEssayStreaming(false);
@@ -469,7 +508,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const ensureConversation = async (firstMessage?: string): Promise<string | null> => {
     if (conversationId) return conversationId;
     const title = firstMessage
-      ? AIConversationService.generateTitle(firstMessage)
+      ? AIConversationService.generateTitle(firstMessage, currentAIMode)
       : 'New Conversation';
     const convo = await AIConversationService.createConversation(title);
     if (convo) {
@@ -509,12 +548,59 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
+  // ── Auto-retitle once the topic is clear (first real exchange) ──────────
+  // First-message titles are a guess ("hello I have..."). After ~3 exchanges
+  // the topic is obvious, so ask the cheap model for a 3-6 word title once.
+  const maybeRetitleConversation = async (allMessages: Message[], convoId?: string | null) => {
+    const cid = convoId || conversationId;
+    if (!cid || retitledConvosRef.current.has(cid)) return;
+    const userMsgs = allMessages.filter((m) => m.role === 'user');
+    // 3rd user message ≈ enough context, early enough to matter.
+    if (userMsgs.length !== 3) return;
+    retitledConvosRef.current.add(cid);
+    try {
+      const excerpt = allMessages
+        .slice(0, 6)
+        .map((m) => `${m.role}: ${m.content.slice(0, 200)}`)
+        .join('\n');
+      const raw = await simpleFreeAI.chatCompletion(
+        [
+          {
+            role: 'system',
+            content:
+              'Generate a short chat title, 3-6 words, Title Case, no quotes, no emoji, no punctuation at the end. Name the actual topic (e.g. "Linear Algebra Eigenvalues", "Cell Biology Mitosis"). Output ONLY the title.',
+          },
+          { role: 'user', content: excerpt },
+        ],
+        'general',
+        { maxTokens: 20, temperature: 0.2 },
+      );
+      const title =
+        typeof raw === 'string'
+          ? raw
+          : raw?.choices?.[0]?.message?.content || raw?.content || '';
+      const clean = String(title).replace(/["'“”‘’]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (clean && clean.toLowerCase() !== 'new conversation') {
+        await AIConversationService.updateTitle(cid, clean);
+        setConversations((prev) => prev.map((c) => (c.id === cid ? { ...c, title: clean } : c)));
+      }
+    } catch (e) {
+      console.error('[AITutor] Auto-retitle failed:', e);
+    }
+  };
+
   // ── Load a specific conversation ─────────────────────────────────────────
   const loadConversation = async (convoId: string) => {
     try {
       setShowConversations(false);
       setConversationId(convoId);
       setMessages([]);
+      // Switching conversations must not carry the old guided topic over —
+      // otherwise the balloon session haunts the new chat too.
+      setGuidedSession(null);
+      setGuidedReferenceMaterial(null);
+      setGuidedHintLevel(0);
+      setCurrentAIMode('normal');
       const dbMessages = await AIConversationService.loadMessages(convoId);
       if (dbMessages.length > 0) {
         const parsedMessages: Message[] = dbMessages.map((msg) => ({
@@ -869,6 +955,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     let activeMode = currentAIMode;
 
+    // ── Guided escape hatch: "exit guided" drops back to normal chat ────────
+    if (currentAIMode === 'guided' && isExitGuidedRequest(textContent)) {
+      try {
+        const { data: { user: exitUser } } = await supabase.auth.getUser();
+        if (exitUser?.id && guidedSession) {
+          await saveSession(exitUser.id, { ...guidedSession, completed: true, endTime: new Date() });
+        }
+      } catch {}
+      setGuidedSession(null);
+      setGuidedReferenceMaterial(null);
+      setGuidedHintLevel(0);
+      setCurrentAIMode('normal');
+      activeMode = 'normal';
+    }
+
     // ── Normal mode: fire LLM classification in parallel, don't block ────────
     let classifiedIntent: QueryIntent | undefined;
     let intentPromise: Promise<QueryIntent> | null = null;
@@ -1041,9 +1142,25 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         await saveMessageToSupabase('ai', fullEssayText, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
       } else if (activeMode === 'guided') {
         // ── Inline Guided Learning flow ────────────────────────────────────
         let session = guidedSession;
+
+        // Topic-switch fix: "lets study linear algebra 2" while a balloon
+        // session is open must archive the old session and start fresh —
+        // otherwise the old topicName + phase stick forever.
+        if (session && isNewTopicRequest(userText, session)) {
+          try {
+            if (user?.id) {
+              await saveSession(user.id, { ...session, completed: true, endTime: new Date() });
+            }
+          } catch {}
+          session = null;
+          setGuidedSession(null);
+          setGuidedHintLevel(0);
+          setGuidedReferenceMaterial(null);
+        }
 
         if (!session) {
           // First message in guided mode — create the session from the user's message
@@ -1251,6 +1368,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const guidedResponseText = cleanGuidedText || "I'm here — what would you like to explore?";
         await saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...summaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
       } else {
         // Normal (non-essay) flow
         let extraContext: Record<string, any> = {};
@@ -1357,6 +1475,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         await saveMessageToSupabase('ai', aiResponse, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...summaryHistory, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
@@ -1455,9 +1574,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       {/* Guided Learning Phase Indicator */}
       {currentAIMode === 'guided' && guidedSession && (
         <View style={guidedPhaseStyles.banner}>
-          <Text style={guidedPhaseStyles.phaseLabel}>
-            {guidedSession.phase.toUpperCase()}
-          </Text>
+          <View style={{ flex: 1 }}>
+            <Text style={guidedPhaseStyles.phaseLabel}>
+              {guidedSession.phase.toUpperCase()}
+            </Text>
+            <Text style={guidedPhaseStyles.topicLabel} numberOfLines={1}>
+              {guidedSession.topicName}
+            </Text>
+          </View>
           <View style={guidedPhaseStyles.progressDots}>
             {(['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
               .map((p) => (
@@ -1477,6 +1601,43 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           {guidedReferenceMaterial && (
             <Text style={guidedPhaseStyles.refLabel}>📎 Reference note attached</Text>
           )}
+          <TouchableOpacity
+            style={guidedPhaseStyles.newTopicBtn}
+            onPress={async () => {
+              try {
+                if (user?.id && guidedSession) {
+                  await saveSession(user.id, { ...guidedSession, completed: true, endTime: new Date() });
+                }
+              } catch {}
+              setGuidedSession(null);
+              setGuidedReferenceMaterial(null);
+              setGuidedHintLevel(0);
+              setInput("");
+              setTimeout(() => inputRef.current?.focus(), 200);
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="Start new guided topic"
+          >
+            <Text style={guidedPhaseStyles.newTopicText}>New Topic</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={guidedPhaseStyles.exitBtn}
+            onPress={async () => {
+              try {
+                if (user?.id && guidedSession) {
+                  await saveSession(user.id, { ...guidedSession, completed: true, endTime: new Date() });
+                }
+              } catch {}
+              setGuidedSession(null);
+              setGuidedReferenceMaterial(null);
+              setGuidedHintLevel(0);
+              setCurrentAIMode('normal');
+            }}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            accessibilityLabel="Exit guided learning"
+          >
+            <Text style={guidedPhaseStyles.exitText}>Exit</Text>
+          </TouchableOpacity>
         </View>
       )}
 
@@ -1534,6 +1695,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <Text style={convoModalStyles.convoTitle} numberOfLines={1}>
                         {convo.title}
                       </Text>
+                      {convo.summary ? (
+                        <Text style={convoModalStyles.convoSummary} numberOfLines={1}>
+                          {convo.summary}
+                        </Text>
+                      ) : null}
                       <Text style={convoModalStyles.convoDate}>
                         {new Date(convo.last_message_at).toLocaleDateString()} · {new Date(convo.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </Text>
@@ -2965,6 +3131,10 @@ const convoModalStyles = StyleSheet.create({
     fontWeight: '500',
     color: '#e5e7eb',
   },
+  convoSummary: {
+    fontSize: 12,
+    color: '#9ca3af',
+  },
   convoDate: {
     fontSize: 12,
     color: '#6b7280',
@@ -3319,6 +3489,13 @@ const guidedPhaseStyles = StyleSheet.create({
     color: '#10b981',
     letterSpacing: 1.5,
   },
+  topicLabel: {
+    fontSize: 10,
+    fontWeight: '500',
+    color: '#9ca3af',
+    marginTop: 2,
+    maxWidth: 120,
+  },
   progressDots: {
     flexDirection: 'row',
     gap: 4,
@@ -3342,6 +3519,32 @@ const guidedPhaseStyles = StyleSheet.create({
     fontSize: 10,
     color: '#6b7280',
     fontWeight: '500',
+  },
+  newTopicBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+  },
+  newTopicText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#10b981',
+  },
+  exitBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+  },
+  exitText: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#9ca3af',
   },
 });
 
