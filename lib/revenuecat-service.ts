@@ -1,9 +1,5 @@
 import { Platform } from 'react-native';
-import Purchases, { LOG_LEVEL, CustomerInfo, PurchasesOffering, PurchasesPackage, PURCHASES_ERROR_CODE } from 'react-native-purchases';
-import RevenueCatUI, { PAYWALL_RESULT } from 'react-native-purchases-ui';
-
-
-const REVENUECAT_API_KEY = 'test_vMlGBqLcVHiFBUaCxSFaeHRvZvL';
+import { supabase } from './supabase-client';
 
 export const ENTITLEMENT_PRO = 'semestra_pro';
 export const ENTITLEMENT_PREMIUM = 'semestra_premium';
@@ -135,111 +131,50 @@ const PREMIUM_LIMITS: UsageLimits = {
   guidedLearningUsesPerDay: Infinity,
 };
 
-let isInitialized = false;
+const FREE_STATE: EntitlementState = {
+  tier: 'free',
+  isPro: false,
+  isPremium: false,
+  isActive: false,
+  expirationDate: null,
+  productIdentifier: null,
+};
 
-export function initRevenueCat(): void {
-  if (isInitialized) return;
+export function initRevenueCat(): void {}
 
-  try {
-    Purchases.setLogLevel(LOG_LEVEL.DEBUG);
+export async function identifyUser(_userId: string): Promise<void> {}
 
-    if (Platform.OS === 'ios') {
-      Purchases.configure({ apiKey: REVENUECAT_API_KEY });
-    } else if (Platform.OS === 'android') {
-      Purchases.configure({ apiKey: REVENUECAT_API_KEY });
-    } else {
-      Purchases.configure({ apiKey: REVENUECAT_API_KEY });
-    }
-
-    isInitialized = true;
-    console.log('[RevenueCat] Initialized successfully');
-  } catch (error) {
-    console.error('[RevenueCat] Failed to initialize:', error);
-  }
-}
-
-export async function identifyUser(userId: string): Promise<void> {
-  if (!isInitialized) return;
-  try {
-    await Purchases.logIn(userId);
-    console.log('[RevenueCat] User identified:', userId);
-  } catch (error) {
-    console.error('[RevenueCat] Failed to identify user:', error);
-  }
-}
-
-export async function logoutUser(): Promise<void> {
-  if (!isInitialized) return;
-  try {
-    await Purchases.logOut();
-    console.log('[RevenueCat] User logged out');
-  } catch (error) {
-    console.error('[RevenueCat] Failed to logout user:', error);
-  }
-}
+export async function logoutUser(): Promise<void> {}
 
 export async function getEntitlementState(): Promise<EntitlementState> {
-  if (!isInitialized) {
-    return {
-      tier: 'free',
-      isPro: false,
-      isPremium: false,
-      isActive: false,
-      expirationDate: null,
-      productIdentifier: null,
-    };
-  }
-
   try {
-    const customerInfo = await Purchases.getCustomerInfo();
-    return parseEntitlementState(customerInfo);
-  } catch (error) {
-    console.error('[RevenueCat] Failed to get customer info:', error);
-    return {
-      tier: 'free',
-      isPro: false,
-      isPremium: false,
-      isActive: false,
-      expirationDate: null,
-      productIdentifier: null,
-    };
-  }
-}
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return FREE_STATE;
 
-function parseEntitlementState(customerInfo: CustomerInfo): EntitlementState {
-  const premiumEntitlement = customerInfo.entitlements.active[ENTITLEMENT_PREMIUM];
-  const proEntitlement = customerInfo.entitlements.active[ENTITLEMENT_PRO];
+    const { data, error } = await supabase
+      .from('user_entitlements')
+      .select('*')
+      .eq('user_id', user.id)
+      .single();
 
-  if (premiumEntitlement) {
+    if (error || !data) return FREE_STATE;
+
+    const now = new Date();
+    const isExpired = data.expiration_date && new Date(data.expiration_date) < now;
+
+    if (isExpired || !data.is_active) return FREE_STATE;
+
     return {
-      tier: 'premium',
-      isPro: true,
-      isPremium: true,
+      tier: data.tier,
+      isPro: data.tier === 'pro' || data.tier === 'premium',
+      isPremium: data.tier === 'premium',
       isActive: true,
-      expirationDate: premiumEntitlement.expirationDate ?? null,
-      productIdentifier: premiumEntitlement.productIdentifier,
+      expirationDate: data.expiration_date,
+      productIdentifier: data.product_identifier,
     };
+  } catch {
+    return FREE_STATE;
   }
-
-  if (proEntitlement) {
-    return {
-      tier: 'pro',
-      isPro: true,
-      isPremium: false,
-      isActive: true,
-      expirationDate: proEntitlement.expirationDate ?? null,
-      productIdentifier: proEntitlement.productIdentifier,
-    };
-  }
-
-  return {
-    tier: 'free',
-    isPro: false,
-    isPremium: false,
-    isActive: false,
-    expirationDate: null,
-    productIdentifier: null,
-  };
 }
 
 export function getLimitsForTier(tier: PlanTier): UsageLimits {
@@ -253,105 +188,54 @@ export function getLimitsForTier(tier: PlanTier): UsageLimits {
   }
 }
 
-export async function getCustomerInfo(): Promise<CustomerInfo | null> {
-  if (!isInitialized) return null;
-  try {
-    return await Purchases.getCustomerInfo();
-  } catch (error) {
-    console.error('[RevenueCat] Failed to get customer info:', error);
-    return null;
-  }
-}
-
-export async function getOfferings(): Promise<PurchasesOffering | null> {
-  if (!isInitialized) return null;
-  try {
-    const offerings = await Purchases.getOfferings();
-    return offerings.current ?? null;
-  } catch (error: any) {
-    console.error('[RevenueCat] Failed to get offerings:', error);
-    return null;
-  }
-}
-
-export async function purchasePackage(pkg: PurchasesPackage): Promise<CustomerInfo | null> {
-  if (!isInitialized) return null;
-  try {
-    const { customerInfo } = await Purchases.purchasePackage(pkg);
-    return customerInfo;
-  } catch (error: any) {
-    if (error.code === PURCHASES_ERROR_CODE.PURCHASE_CANCELLED_ERROR) {
-      console.log('[RevenueCat] Purchase cancelled by user');
-      return null;
-    }
-    console.error('[RevenueCat] Purchase failed:', error);
-    throw error;
-  }
-}
-
-export async function restorePurchases(): Promise<CustomerInfo | null> {
-  if (!isInitialized) return null;
-  try {
-    const customerInfo = await Purchases.restorePurchases();
-    return customerInfo;
-  } catch (error) {
-    console.error('[RevenueCat] Restore failed:', error);
-    throw error;
-  }
-}
-
 export async function presentPaywall(): Promise<boolean> {
   if (Platform.OS === 'web') {
     const { router } = await import('expo-router');
     router.push('/pricing');
     return false;
   }
-  try {
-    const result = await RevenueCatUI.presentPaywall();
-    return result === PAYWALL_RESULT.PURCHASED || result === PAYWALL_RESULT.RESTORED;
-  } catch (error) {
-    console.error('[RevenueCat] Failed to present paywall:', error);
-    return false;
-  }
+  return false;
 }
 
-export async function presentPaywallIfNeeded(entitlement: string = ENTITLEMENT_PRO): Promise<boolean> {
-  if (Platform.OS === 'web') {
-    const state = await getEntitlementState();
-    if (state.isPro || state.isPremium) return true;
-    const { router } = await import('expo-router');
-    router.push('/pricing');
-    return false;
-  }
-  try {
-    const result = await RevenueCatUI.presentPaywallIfNeeded({
-      requiredEntitlementIdentifier: entitlement,
-    });
-    return result === PAYWALL_RESULT.PURCHASED || result === PAYWALL_RESULT.RESTORED;
-  } catch (error) {
-    console.error('[RevenueCat] Failed to present paywall if needed:', error);
-    return false;
-  }
+export async function presentPaywallIfNeeded(_entitlement: string = ENTITLEMENT_PRO): Promise<boolean> {
+  const state = await getEntitlementState();
+  if (state.isPro || state.isPremium) return true;
+  return presentPaywall();
 }
 
 export async function presentCustomerCenter(): Promise<void> {
-  try {
-    await RevenueCatUI.presentCustomerCenter();
-  } catch (error) {
-    console.error('[RevenueCat] Failed to present customer center:', error);
+  if (Platform.OS === 'web') {
+    const { router } = await import('expo-router');
+    router.push('/pricing');
   }
 }
 
-export function addCustomerInfoUpdateListener(
-  listener: (customerInfo: CustomerInfo) => void
-): void {
-  if (!isInitialized) return;
-  Purchases.addCustomerInfoUpdateListener(listener);
+export async function restorePurchases(): Promise<any> {
+  return null;
 }
 
-export function removeCustomerInfoUpdateListener(
-  listener: (customerInfo: CustomerInfo) => void
-): void {
-  if (!isInitialized) return;
-  Purchases.removeCustomerInfoUpdateListener(listener);
+type EntitlementListener = (state: EntitlementState) => void;
+const listeners: Set<EntitlementListener> = new Set();
+let realtimeChannel: any = null;
+
+export function addCustomerInfoUpdateListener(listener: EntitlementListener): void {
+  listeners.add(listener);
+
+  if (!realtimeChannel) {
+    realtimeChannel = (supabase as any)
+      .channel('user_entitlements_changes')
+      .on('postgres_changes', { event: '*', table: 'user_entitlements' }, async () => {
+        const state = await getEntitlementState();
+        listeners.forEach((l) => l(state));
+      })
+      .subscribe();
+  }
+}
+
+export function removeCustomerInfoUpdateListener(listener: EntitlementListener): void {
+  listeners.delete(listener);
+  if (listeners.size === 0 && realtimeChannel) {
+    supabase.removeChannel(realtimeChannel);
+    realtimeChannel = null;
+  }
 }

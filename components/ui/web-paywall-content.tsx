@@ -1,20 +1,20 @@
 import React, { useState, useCallback } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, ActivityIndicator, ScrollView } from 'react-native';
-import { getOfferings, purchasePackage, restorePurchases, getEntitlementState } from '@/lib/revenuecat-service';
+import { View, StyleSheet, TouchableOpacity, Text, ActivityIndicator, ScrollView, Platform, Linking } from 'react-native';
+import { BACKEND_URL } from '@/lib/api-config';
+import { supabase } from '@/lib/supabase-client';
 
 interface PackageInfo {
-  identifier: string;
-  title: string;
-  priceString: string;
+  id: string;
+  label: string;
+  price: string;
   period: string;
-  rawPrice: number;
 }
 
-const FALLBACK_PACKAGES: PackageInfo[] = [
-  { identifier: 'pro_monthly', title: 'Pro', priceString: 'KES 250', period: '/month', rawPrice: 250 },
-  { identifier: 'pro_annual', title: 'Pro', priceString: 'KES 2,500', period: '/year', rawPrice: 2500 },
-  { identifier: 'premium_monthly', title: 'Premium', priceString: 'KES 500', period: '/month', rawPrice: 500 },
-  { identifier: 'premium_annual', title: 'Premium', priceString: 'KES 5,000', period: '/year', rawPrice: 5000 },
+const PLANS: PackageInfo[] = [
+  { id: 'pro_monthly', label: 'Pro Monthly', price: 'KES 250', period: '/month' },
+  { id: 'pro_annual', label: 'Pro Annual', price: 'KES 2,500', period: '/year' },
+  { id: 'premium_monthly', label: 'Premium Monthly', price: 'KES 500', period: '/month' },
+  { id: 'premium_annual', label: 'Premium Annual', price: 'KES 5,000', period: '/year' },
 ];
 
 const PRO_FEATURES = [
@@ -43,66 +43,137 @@ const PREMIUM_FEATURES = [
 interface WebPaywallContentProps {
   onClose?: () => void;
   onPurchased?: () => void;
+  tier?: 'free' | 'pro' | 'premium';
 }
 
-export function WebPaywallContent({ onClose, onPurchased }: WebPaywallContentProps) {
-  const [packages, setPackages] = useState<PackageInfo[]>(FALLBACK_PACKAGES);
+export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentProps) {
   const [purchasing, setPurchasing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedTier, setSelectedTier] = useState<'pro' | 'premium'>('pro');
 
-  const handlePurchase = useCallback(async (pkgIdentifier: string) => {
-    setPurchasing(pkgIdentifier);
+  const handlePurchase = useCallback(async (planId: string) => {
+    setPurchasing(planId);
     setError(null);
     try {
-      const offering = await getOfferings();
-      if (offering) {
-        const pkg = offering.availablePackages.find((p) => p.identifier === pkgIdentifier);
-        if (pkg) {
-          await purchasePackage(pkg);
-          onPurchased?.();
-          onClose?.();
-          return;
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        setError('Please sign in to subscribe.');
+        return;
+      }
+
+      const response = await fetch(`${BACKEND_URL}/payment/pesapal/initiate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ planId }),
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        setError(`Failed to start payment: ${text}`);
+        return;
+      }
+
+      const data = await response.json();
+      if (data.redirectUrl) {
+        if (Platform.OS === 'web') {
+          window.location.href = data.redirectUrl;
+        } else {
+          await Linking.openURL(data.redirectUrl);
         }
       }
-      setError('Unable to process purchase. Please set up products in RevenueCat dashboard.');
     } catch (err: any) {
-      setError(err?.message ?? 'Purchase failed. Please try again.');
+      setError(err?.message ?? 'Payment failed. Please try again.');
     } finally {
       setPurchasing(null);
     }
-  }, [onClose, onPurchased]);
+  }, []);
 
-  const handleRestore = useCallback(async () => {
-    setPurchasing('restore');
-    try {
-      const info = await restorePurchases();
-      if (info) {
-        const state = await getEntitlementState();
-        if (state.isPro || state.isPremium) {
-          onPurchased?.();
-          onClose?.();
-          return;
-        }
-      }
-      setError('No previous purchases found.');
-    } catch {
-      setError('Restore failed. Please try again.');
-    } finally {
-      setPurchasing(null);
-    }
-  }, [onClose, onPurchased]);
+  const handleClose = useCallback(() => {
+    onClose?.();
+  }, [onClose]);
 
-  const tierPackages = packages.filter((p) =>
-    selectedTier === 'pro' ? p.title.toLowerCase().includes('pro') : p.title.toLowerCase().includes('premium'),
+  const tierPlans = PLANS.filter((p) =>
+    selectedTier === 'pro' ? p.id.startsWith('pro') : p.id.startsWith('premium'),
   );
 
   const features = selectedTier === 'pro' ? PRO_FEATURES : PREMIUM_FEATURES;
 
+  if (tier === 'premium') {
+    return (
+      <View style={styles.page}>
+        {onClose && (
+          <TouchableOpacity style={styles.closeBtn} onPress={handleClose} hitSlop={12}>
+            <Text style={styles.closeText}>✕</Text>
+          </TouchableOpacity>
+        )}
+        <View style={styles.scrollContent}>
+          <Text style={styles.brand}>SEMESTRA</Text>
+          <Text style={styles.title}>You're on</Text>
+          <Text style={styles.titleAccent}>Premium 🎉</Text>
+          <Text style={styles.disclaimer}>
+            You have access to all features including AI Essay Writer, answer marking, and unlimited podcasts.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (tier === 'pro') {
+    return (
+      <View style={styles.page}>
+        {onClose && (
+          <TouchableOpacity style={styles.closeBtn} onPress={handleClose} hitSlop={12}>
+            <Text style={styles.closeText}>✕</Text>
+          </TouchableOpacity>
+        )}
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.brand}>SEMESTRA</Text>
+          <Text style={styles.title}>You're on Pro</Text>
+          <Text style={styles.titleAccent}>Upgrade to Premium</Text>
+
+          <View style={styles.featuresList}>
+            {PREMIUM_FEATURES.map((feature, i) => (
+              <View key={i} style={styles.featureRow}>
+                <View style={styles.featureDot} />
+                <Text style={styles.featureText}>{feature}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.packageRow}>
+            {PLANS.filter((p) => p.id.startsWith('premium')).map((pkg) => (
+              <TouchableOpacity
+                key={pkg.id}
+                style={styles.packageBtn}
+                onPress={() => handlePurchase(pkg.id)}
+                disabled={purchasing !== null}
+                activeOpacity={0.8}
+              >
+                {purchasing === pkg.id ? (
+                  <ActivityIndicator size="small" color="#000000" />
+                ) : (
+                  <>
+                    <Text style={styles.packagePrice}>{pkg.price}</Text>
+                    <Text style={styles.packagePeriod}>{pkg.period}</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {error && <Text style={styles.errorText}>{error}</Text>}
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View style={styles.page}>
       {onClose && (
-        <TouchableOpacity style={styles.closeBtn} onPress={onClose} hitSlop={12}>
+        <TouchableOpacity style={styles.closeBtn} onPress={handleClose} hitSlop={12}>
           <Text style={styles.closeText}>✕</Text>
         </TouchableOpacity>
       )}
@@ -122,6 +193,7 @@ export function WebPaywallContent({ onClose, onPurchased }: WebPaywallContentPro
             <Text style={styles.tierBtnPrice}>KES 250/mo</Text>
           </TouchableOpacity>
           <TouchableOpacity
+
             style={[styles.tierBtn, selectedTier === 'premium' && styles.tierBtnActive]}
             onPress={() => setSelectedTier('premium')}
             activeOpacity={0.8}
@@ -141,19 +213,19 @@ export function WebPaywallContent({ onClose, onPurchased }: WebPaywallContentPro
         </View>
 
         <View style={styles.packageRow}>
-          {tierPackages.map((pkg) => (
+          {tierPlans.map((pkg) => (
             <TouchableOpacity
-              key={pkg.identifier}
+              key={pkg.id}
               style={styles.packageBtn}
-              onPress={() => handlePurchase(pkg.identifier)}
+              onPress={() => handlePurchase(pkg.id)}
               disabled={purchasing !== null}
               activeOpacity={0.8}
             >
-              {purchasing === pkg.identifier ? (
+              {purchasing === pkg.id ? (
                 <ActivityIndicator size="small" color="#000000" />
               ) : (
                 <>
-                  <Text style={styles.packagePrice}>{pkg.priceString}</Text>
+                  <Text style={styles.packagePrice}>{pkg.price}</Text>
                   <Text style={styles.packagePeriod}>{pkg.period}</Text>
                 </>
               )}
@@ -163,14 +235,8 @@ export function WebPaywallContent({ onClose, onPurchased }: WebPaywallContentPro
 
         {error && <Text style={styles.errorText}>{error}</Text>}
 
-        <TouchableOpacity style={styles.restoreBtn} onPress={handleRestore} disabled={purchasing !== null}>
-          <Text style={styles.restoreText}>
-            {purchasing === 'restore' ? 'Restoring...' : 'Restore purchases'}
-          </Text>
-        </TouchableOpacity>
-
         <Text style={styles.disclaimer}>
-          Cancel anytime. Your subscription helps keep Semestra accessible to students.
+          You'll be redirected to Pesapal to complete payment via M-Pesa, card, or Airtel Money. Cancel anytime.
         </Text>
       </ScrollView>
     </View>
@@ -313,15 +379,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 12,
-  },
-  restoreBtn: {
-    paddingVertical: 8,
-    marginBottom: 12,
-  },
-  restoreText: {
-    color: '#6b7280',
-    fontSize: 13,
-    fontWeight: '500',
   },
   disclaimer: {
     color: '#4b5563',

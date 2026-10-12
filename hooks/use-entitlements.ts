@@ -64,19 +64,17 @@ export function useEntitlements(userId?: string): UseEntitlementsResult {
 
     loadEntitlements();
 
-    const listener = (customerInfo: any) => {
-      const active = customerInfo?.entitlements?.active ?? {};
-      const hasPremium = !!active[ENTITLEMENT_PREMIUM];
-      const hasPro = !!active[ENTITLEMENT_PRO] || hasPremium;
-
-      setState({
-        tier: hasPremium ? 'premium' : hasPro ? 'pro' : 'free',
-        isPro: hasPro,
-        isPremium: hasPremium,
-        isActive: hasPro || hasPremium,
-        expirationDate: active[ENTITLEMENT_PREMIUM]?.expirationDate ?? active[ENTITLEMENT_PRO]?.expirationDate ?? null,
-        productIdentifier: active[ENTITLEMENT_PREMIUM]?.productIdentifier ?? active[ENTITLEMENT_PRO]?.productIdentifier ?? null,
-      });
+    const listener = (entState: any) => {
+      if (entState?.tier) {
+        setState({
+          tier: entState.tier,
+          isPro: entState.isPro,
+          isPremium: entState.isPremium,
+          isActive: entState.isActive,
+          expirationDate: entState.expirationDate ?? null,
+          productIdentifier: entState.productIdentifier ?? null,
+        });
+      }
     };
 
     listenerRef.current = listener;

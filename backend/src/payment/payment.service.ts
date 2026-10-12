@@ -1,5 +1,4 @@
-import { Injectable, Logger, BadRequestException, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 import { SupabaseService } from '../supabase/supabase.service';
 
 export type PlanTier = 'free' | 'pro' | 'premium';
@@ -21,19 +20,6 @@ export interface UsageCounterRecord {
   count: number;
 }
 
-interface RevenueCatCustomerInfo {
-  entitlements: {
-    active: Record<string, {
-      productIdentifier: string;
-      expirationDate: string | null;
-      isActive: boolean;
-    }>;
-  };
-}
-
-const ENTITLEMENT_PRO = 'semestra_pro';
-const ENTITLEMENT_PREMIUM = 'semestra_premium';
-
 const COUNTER_TYPES = [
   'ai_messages',
   'flashcard_decks',
@@ -49,15 +35,8 @@ const COUNTER_TYPES = [
 @Injectable()
 export class PaymentService {
   private readonly logger = new Logger(PaymentService.name);
-  private readonly revenuecatApiKey: string;
-  private readonly revenuecatBaseUrl = 'https://api.revenuecat.com/v1';
 
-  constructor(
-    private readonly supabase: SupabaseService,
-    private readonly configService: ConfigService,
-  ) {
-    this.revenuecatApiKey = this.configService.get<string>('REVENUECAT_SECRET_API_KEY', '');
-  }
+  constructor(private readonly supabase: SupabaseService) {}
 
   async getEntitlements(userId: string): Promise<EntitlementRecord | null> {
     const client = this.supabase.getClient();
@@ -76,20 +55,24 @@ export class PaymentService {
     return data as EntitlementRecord;
   }
 
-  async syncEntitlementsFromRevenueCat(userId: string): Promise<EntitlementRecord> {
-    const customerInfo = await this.fetchRevenueCatCustomer(userId);
-    const tier = this.determineTier(customerInfo);
-    const entitlementId = tier === 'premium' ? ENTITLEMENT_PREMIUM : tier === 'pro' ? ENTITLEMENT_PRO : null;
-    const activeEntitlement = entitlementId ? customerInfo.entitlements.active[entitlementId] : null;
+  async grantEntitlement(
+    userId: string,
+    tier: PlanTier,
+    durationMonths: number,
+    productIdentifier: string,
+  ): Promise<EntitlementRecord> {
+    const now = new Date();
+    const expiration = new Date(now);
+    expiration.setMonth(expiration.getMonth() + durationMonths);
 
-    const record: Omit<EntitlementRecord, 'user_id'> & { user_id: string } = {
+    const record = {
       user_id: userId,
       tier,
-      entitlement_id: entitlementId,
-      product_identifier: activeEntitlement?.productIdentifier ?? null,
-      expiration_date: activeEntitlement?.expirationDate ?? null,
-      is_active: tier !== 'free',
-      last_synced_at: new Date().toISOString(),
+      entitlement_id: tier === 'premium' ? 'semestra_premium' : 'semestra_pro',
+      product_identifier: productIdentifier,
+      expiration_date: expiration.toISOString(),
+      is_active: true,
+      last_synced_at: now.toISOString(),
     };
 
     const client = this.supabase.getClient();
@@ -100,39 +83,12 @@ export class PaymentService {
       .single();
 
     if (error) {
-      this.logger.error(`Failed to upsert entitlements for ${userId}`, error);
+      this.logger.error(`Failed to grant entitlement for ${userId}`, error);
       throw error;
     }
 
+    this.logger.log(`Granted ${tier} to user ${userId}, expires ${expiration.toISOString()}`);
     return data as EntitlementRecord;
-  }
-
-  async verifyPurchase(userId: string, productIdentifier: string): Promise<{ verified: boolean; tier: PlanTier }> {
-    const entitlement = await this.syncEntitlementsFromRevenueCat(userId);
-
-    const client = this.supabase.getClient();
-    const { data: products } = await client
-      .from('user_entitlements')
-      .select('product_identifier')
-      .eq('user_id', userId)
-      .single();
-
-    const verified = products?.product_identifier === productIdentifier && entitlement.is_active;
-
-    return { verified, tier: entitlement.tier };
-  }
-
-  async handleGooglePlayWebhook(event: any): Promise<void> {
-    this.logger.log(`Processing Google Play webhook: ${event?.type ?? 'unknown'}`);
-
-    if (!event?.event || !event?.event?.app_user_id) {
-      this.logger.warn('Webhook missing required fields');
-      throw new BadRequestException('Invalid webhook payload');
-    }
-
-    const userId = event.event.app_user_id;
-    await this.syncEntitlementsFromRevenueCat(userId);
-    this.logger.log(`Synced entitlements for user ${userId} from webhook`);
   }
 
   async getUsageCounters(userId: string): Promise<UsageCounterRecord[]> {
@@ -226,39 +182,6 @@ export class PaymentService {
 
     const current = data?.count ?? 0;
     return { allowed: current < limit, current, limit };
-  }
-
-  private async fetchRevenueCatCustomer(userId: string): Promise<RevenueCatCustomerInfo> {
-    if (!this.revenuecatApiKey) {
-      this.logger.warn('REVENUECAT_SECRET_API_KEY not configured — returning free tier');
-      return { entitlements: { active: {} } };
-    }
-
-    const response = await fetch(`${this.revenuecatBaseUrl}/subscribers/${userId}`, {
-      headers: {
-        'Authorization': `Bearer ${this.revenuecatApiKey}`,
-        'Content-Type': 'application/json',
-      },
-    });
-
-    if (!response.ok) {
-      this.logger.error(`RevenueCat API returned ${response.status} for user ${userId}`);
-      return { entitlements: { active: {} } };
-    }
-
-    const body = await response.json();
-    return {
-      entitlements: {
-        active: body?.subscriber?.entitlements?.active ?? {},
-      },
-    };
-  }
-
-  private determineTier(customerInfo: RevenueCatCustomerInfo): PlanTier {
-    const active = customerInfo.entitlements.active;
-    if (active[ENTITLEMENT_PREMIUM]) return 'premium';
-    if (active[ENTITLEMENT_PRO]) return 'pro';
-    return 'free';
   }
 
   private getPeriodInfo(counterType: string): { period: string; periodKey: string } {
