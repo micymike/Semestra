@@ -34,8 +34,11 @@ import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
 import { parseChallengeSegments } from "@/lib/challenge-protocol";
+import { parseMarkingSegments } from "@/lib/marking-protocol";
+import { MarkingResult } from "@/components/ai/marking-result";
 import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { AISettingsModal } from "@/components/ai/ai-settings-modal";
+import { getMemoryContext } from "@/lib/ai-memory-import";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 
@@ -1085,6 +1088,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
+        const memoryContext = await getMemoryContext();
         const context = {
           currentUnit: unitId || "main_dashboard",
           unitName: unitName || selectedCourse?.name || "Main Dashboard",
@@ -1100,6 +1104,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           query: userText,
           essayPages,
           researchSources: selectedEssaySourcesRef.current,
+          persona: memoryContext.persona,
+          memory: memoryContext.memory,
           ...extraContext,
         };
 
@@ -1415,6 +1421,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
+        const memoryContext = await getMemoryContext();
         const context = {
           currentUnit: unitId || "main_dashboard",
           unitName: unitName || selectedCourse?.name || "Main Dashboard",
@@ -1428,6 +1435,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           announcements: tutorContext.announcements,
           notifications: tutorContext.notifications,
           query: userText,
+          persona: memoryContext.persona,
+          memory: memoryContext.memory,
           ...extraContext,
         };
 
@@ -2049,6 +2058,52 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
                     )}
                     {(() => {
+                      const markingSegments = msg.role === "ai" ? parseMarkingSegments(msg.content) : null;
+                      if (markingSegments) {
+                        return (
+                          <View>
+                            {markingSegments.map((seg, i) =>
+                              seg.type === "text" ? (
+                                (() => {
+                                  const subSegs = parseChallengeSegments(seg.text);
+                                  if (subSegs) {
+                                    return subSegs.map((sub, j) =>
+                                      sub.type === "text" ? (
+                                        <MarkdownText
+                                          key={`${i}-${j}`}
+                                          text={renderLatex(sub.text)}
+                                          fontSize={13.5}
+                                          color="#d1fae5"
+                                          lineHeight={21}
+                                          fontWeight="400"
+                                        />
+                                      ) : (
+                                        <ChallengeBlock
+                                          key={`${i}-${j}`}
+                                          challenge={sub.challenge}
+                                          onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
+                                        />
+                                      ),
+                                    );
+                                  }
+                                  return (
+                                    <MarkdownText
+                                      key={i}
+                                      text={renderLatex(seg.text)}
+                                      fontSize={13.5}
+                                      color="#d1fae5"
+                                      lineHeight={21}
+                                      fontWeight="400"
+                                    />
+                                  );
+                                })()
+                              ) : (
+                                <MarkingResult key={i} marking={seg.marking} />
+                              ),
+                            )}
+                          </View>
+                        );
+                      }
                       const segments = msg.role === "ai" ? parseChallengeSegments(msg.content) : null;
                       if (segments) {
                         return (

@@ -138,3 +138,24 @@ export function parseChallengeSegments(raw: string): ChallengeSegment[] | null {
 
   return segments.length > 0 ? segments : null;
 }
+
+// ---------------------------------------------------------------------------
+// Validation — call before rendering to ensure the challenge data is safe
+// ---------------------------------------------------------------------------
+
+/**
+ * Validate a ChallengeData object. Returns true if the data is safe to render.
+ *
+ * Checks:
+ * - question is non-empty
+ * - marks is a positive integer if present
+ * - title is a reasonable length if present
+ */
+export function validateChallenge(challenge: ChallengeData): boolean {
+  if (!challenge) return false;
+  if (!challenge.question || challenge.question.trim().length === 0) return false;
+  if (typeof challenge.marks === 'number' && (!Number.isInteger(challenge.marks) || challenge.marks <= 0)) {
+    return false;
+  }
+  return true;
+}

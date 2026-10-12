@@ -5,7 +5,8 @@
  * fired at its start time. Done/skipped blocks cancel their notification.
  * Rebuilding cancels everything and reschedules on approve.
  *
- * Works offline once scheduled. No-op on web.
+ * Native: expo-notifications (survives app kill).
+ * Web: Browser Notification API + setTimeout (survives until tab close).
  */
 
 import * as Notifications from 'expo-notifications';
@@ -24,7 +25,27 @@ export const PLANNER_SNOOZE_MINUTES = 10;
 
 let plannerCategoriesReady = false;
 
+// Web-only: in-memory timeout map (won't survive reload, but works for active sessions)
+const webTimeouts = new Map<string, ReturnType<typeof setTimeout>>();
+
+function isWeb(): boolean {
+  return Platform.OS === 'web' && typeof window !== 'undefined';
+}
+
 export async function ensurePlannerNotificationSetup(): Promise<void> {
+  if (isWeb()) {
+    if (!('Notification' in window)) return;
+    if (Notification.permission === 'default') {
+      try {
+        await Notification.requestPermission();
+      } catch {
+        // user denied or browser blocked
+      }
+    }
+    plannerCategoriesReady = true;
+    return;
+  }
+
   if (Platform.OS === 'web') return;
 
   const { status } = await Notifications.getPermissionsAsync();
@@ -83,11 +104,27 @@ function blockBody(block: PlanBlock): string {
 export async function scheduleBlockNotification(
   block: PlanBlock,
 ): Promise<string | null> {
-  if (Platform.OS === 'web') return null;
   try {
     await ensurePlannerNotificationSetup();
     const fire = blockToDate(block);
     if (!fire || fire.getTime() <= Date.now()) return null;
+
+    if (isWeb()) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return null;
+      const delay = fire.getTime() - Date.now();
+      const timeoutId = setTimeout(() => {
+        try {
+          new Notification(`📚 ${block.title}`, {
+            body: blockBody(block),
+            tag: block.id,
+          });
+        } catch {
+          // notification failed
+        }
+      }, delay);
+      webTimeouts.set(block.id, timeoutId);
+      return `web-${block.id}`;
+    }
 
     const id = await Notifications.scheduleNotificationAsync({
       content: {
@@ -125,7 +162,6 @@ async function saveNotifMap(map: Record<string, string>): Promise<void> {
 }
 
 export async function schedulePlanNotifications(plan: WeeklyPlan): Promise<void> {
-  if (Platform.OS === 'web') return;
   await cancelAllPlanNotifications();
 
   const map: Record<string, string> = {};
@@ -138,7 +174,18 @@ export async function schedulePlanNotifications(plan: WeeklyPlan): Promise<void>
 }
 
 export async function cancelBlockNotification(blockId: string): Promise<void> {
+  // Web: clear timeout
+  if (isWeb()) {
+    const timeoutId = webTimeouts.get(blockId);
+    if (timeoutId) {
+      clearTimeout(timeoutId);
+      webTimeouts.delete(blockId);
+    }
+    return;
+  }
+
   if (Platform.OS === 'web') return;
+
   const map = await loadNotifMap();
   const notifId = map[blockId];
   if (notifId) {
@@ -153,7 +200,17 @@ export async function cancelBlockNotification(blockId: string): Promise<void> {
 }
 
 export async function cancelAllPlanNotifications(): Promise<void> {
+  // Web: clear all timeouts
+  if (isWeb()) {
+    for (const timeoutId of webTimeouts.values()) {
+      clearTimeout(timeoutId);
+    }
+    webTimeouts.clear();
+    return;
+  }
+
   if (Platform.OS === 'web') return;
+
   const map = await loadNotifMap();
   for (const notifId of Object.values(map)) {
     try {
@@ -166,7 +223,28 @@ export async function cancelAllPlanNotifications(): Promise<void> {
 }
 
 export async function snoozeBlockNotification(blockId: string): Promise<void> {
+  if (isWeb()) {
+    const oldTimeout = webTimeouts.get(blockId);
+    if (oldTimeout) clearTimeout(oldTimeout);
+
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const delay = PLANNER_SNOOZE_MINUTES * 60 * 1000;
+    const timeoutId = setTimeout(() => {
+      try {
+        new Notification('📚 Snoozed study block', {
+          body: `Snoozed ${PLANNER_SNOOZE_MINUTES}m — time to study`,
+          tag: blockId,
+        });
+      } catch {
+        // notification failed
+      }
+    }, delay);
+    webTimeouts.set(blockId, timeoutId);
+    return;
+  }
+
   if (Platform.OS === 'web') return;
+
   const map = await loadNotifMap();
   const oldNotifId = map[blockId];
   if (oldNotifId) {

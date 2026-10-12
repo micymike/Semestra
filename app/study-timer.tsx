@@ -2,6 +2,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { supabase } from '@/lib/supabase-client';
 import { storage } from '@/lib/storage';
 import { StudyTimerService } from '@/lib/study-timer-service';
+import { playAlarm, stopAlarm } from '@/lib/alarm-sound';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -60,6 +61,7 @@ export default function StudyTimerScreen() {
   const [totalFocusSec, setTotalFocusSec] = useState(0);
   const [completedRounds, setCompletedRounds] = useState(0);
   const [todayFocusMin, setTodayFocusMin] = useState(0);
+  const [alarmPlaying, setAlarmPlaying] = useState(false);
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
@@ -110,6 +112,7 @@ export default function StudyTimerScreen() {
     }).catch(() => {});
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
+      stopAlarm();
     };
   }, []);
 
@@ -229,6 +232,8 @@ export default function StudyTimerScreen() {
     StudyTimerService.cancel().catch(() => {});
     setRunning(false);
     setEndsAt(null);
+    playAlarm();
+    setAlarmPlaying(true);
     Vibration.vibrate([400, 200, 400]);
 
     if (modeRef.current === 'work') {
@@ -240,7 +245,13 @@ export default function StudyTimerScreen() {
     }
   };
 
+  const dismissAlarm = () => {
+    stopAlarm();
+    setAlarmPlaying(false);
+  };
+
   const handleStartPause = async () => {
+    dismissAlarm();
     if (endsAtRef.current != null && running) {
       // Pause: freeze remaining, drop the OS alarm + sticky note.
       const left = await StudyTimerService.pause(endsAtRef.current);
@@ -271,6 +282,7 @@ export default function StudyTimerScreen() {
   };
 
   const handleReset = () => {
+    dismissAlarm();
     StudyTimerService.cancel().catch(() => {});
     setRunning(false);
     setEndsAt(null);
@@ -280,6 +292,7 @@ export default function StudyTimerScreen() {
   };
 
   const handleSkip = () => {
+    dismissAlarm();
     StudyTimerService.cancel().catch(() => {});
     setRunning(false);
     setEndsAt(null);
@@ -338,6 +351,20 @@ export default function StudyTimerScreen() {
                 <Text style={s.statLbl}>Current Round</Text>
               </View>
             </View>
+
+            {/* Alarm banner */}
+            {alarmPlaying && (
+              <TouchableOpacity style={s.alarmBanner} onPress={dismissAlarm} activeOpacity={0.8}>
+                <Ionicons name="alarm" size={24} color="#fff" />
+                <View style={s.alarmTextWrap}>
+                  <Text style={s.alarmTitle}>
+                    {mode === 'work' ? 'Focus session complete!' : 'Break over!'}
+                  </Text>
+                  <Text style={s.alarmSub}>Tap to dismiss</Text>
+                </View>
+                <Ionicons name="close-circle" size={28} color="#fff" />
+              </TouchableOpacity>
+            )}
 
             {/* Unit selector */}
             <View style={s.section}>
@@ -536,4 +563,17 @@ const s = StyleSheet.create({
   roundDot: { width: 10, height: 10, borderRadius: 5 },
   sessionInfo: { alignItems: 'center', marginTop: 16 },
   sessionInfoText: { color: '#6b7280', fontSize: 12 },
+  alarmBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 16,
+    borderRadius: 16,
+    backgroundColor: '#ef4444',
+    marginTop: 12,
+  },
+  alarmTextWrap: { flex: 1 },
+  alarmTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  alarmSub: { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 2 },
 });

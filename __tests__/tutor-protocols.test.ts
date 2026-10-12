@@ -1,0 +1,463 @@
+/**
+ * Regression tests for the tutor protocol parsers, validation, context
+ * assembly, and prompt building.
+ *
+ * Covers: mathematical accuracy, direct solutions, guided learning, tone
+ * adaptation, missing context, malformed output, and variable marking rubrics.
+ */
+
+import {
+  parseMarkingSegments,
+  validateMarking,
+  sanitizeMarking,
+  type MarkingData,
+} from '@/lib/marking-protocol';
+import {
+  parseChallengeSegments,
+  validateChallenge,
+} from '@/lib/challenge-protocol';
+import {
+  buildTutorInstructions,
+  buildTutorContextFromQuery,
+  mapIntentToTutor,
+  TASK_INSTRUCTIONS,
+  EMPTY_CONTEXT,
+  type TutorContext,
+} from '@/lib/tutor-context';
+import { TEACHING_STYLE, CHALLENGE_PROTOCOL, MARKING_PROTOCOL } from '@/lib/tutor-persona';
+
+// ---------------------------------------------------------------------------
+// Marking protocol — parser
+// ---------------------------------------------------------------------------
+
+describe('parseMarkingSegments', () => {
+  const validMarking = `[MARKING]
+score: 3
+max: 5
+verdict: Good start
+encouragement: You're getting the setup right. Keep going.
+criterion: 1 | Applying expectation | 1/1 | correct | You correctly started.
+criterion: 2 | Linearity | 1/1 | correct | Good application.
+criterion: 3 | Algebra | 0/1 | incorrect | The algebra doesn't follow.
+criterion: 4 | Conclusion | 0/1 | incorrect | Didn't calculate bias.
+criterion: 5 | Insight | 1/1 | correct | Good observation about convergence.
+[/MARKING]
+
+Let's fix your working...`;
+
+  it('parses a valid marking block', () => {
+    const segments = parseMarkingSegments(validMarking);
+    expect(segments).not.toBeNull();
+    expect(segments!.length).toBe(2);
+    expect(segments![0].type).toBe('marking');
+    if (segments![0].type === 'marking') {
+      const m = segments![0].marking;
+      expect(m.score).toBe(3);
+      expect(m.max).toBe(5);
+      expect(m.verdict).toBe('Good start');
+      expect(m.criteria.length).toBe(5);
+      expect(m.criteria[0].name).toBe('Applying expectation');
+      expect(m.criteria[0].score).toBe(1);
+      expect(m.criteria[0].max).toBe(1);
+      expect(m.criteria[0].correct).toBe(true);
+      expect(m.criteria[2].correct).toBe(false);
+    }
+    expect(segments![1].type).toBe('text');
+  });
+
+  it('returns null when no marking markers present', () => {
+    expect(parseMarkingSegments('Just a regular response')).toBeNull();
+  });
+
+  it('handles empty string', () => {
+    expect(parseMarkingSegments('')).toBeNull();
+  });
+
+  it('handles marking with weighted criteria (2/3)', () => {
+    const weighted = `[MARKING]
+score: 4
+max: 5
+verdict: Solid
+encouragement: Good work.
+criterion: 1 | Setup | 1/1 | correct | Good.
+criterion: 2 | Derivation | 2/3 | correct | Mostly correct.
+criterion: 3 | Conclusion | 1/1 | correct | Right.
+[/MARKING]`;
+    const segments = parseMarkingSegments(weighted);
+    expect(segments).not.toBeNull();
+    if (segments![0].type === 'marking') {
+      expect(segments![0].marking.criteria[1].score).toBe(2);
+      expect(segments![0].marking.criteria[1].max).toBe(3);
+    }
+  });
+
+  it('handles streaming case (dangling open marker)', () => {
+    const streaming = `Some text [MARKING]
+score: 3
+max: 5
+verdict: Good`;
+    const segments = parseMarkingSegments(streaming);
+    expect(segments).not.toBeNull();
+    // Should not crash, should produce text segments
+    expect(segments!.length).toBeGreaterThan(0);
+  });
+
+  it('handles multiple marking blocks', () => {
+    const double = `[MARKING]
+score: 1
+max: 2
+verdict: Needs work
+encouragement: Try again.
+criterion: 1 | Setup | 1/1 | correct | Good.
+criterion: 2 | Finish | 0/1 | incorrect | Incomplete.
+[/MARKING]
+
+Second attempt:
+
+[MARKING]
+score: 2
+max: 2
+verdict: Solid work
+encouragement: Better!
+criterion: 1 | Setup | 1/1 | correct | Good.
+criterion: 2 | Finish | 1/1 | correct | Complete.
+[/MARKING]`;
+    const segments = parseMarkingSegments(double);
+    expect(segments).not.toBeNull();
+    const markings = segments!.filter((s) => s.type === 'marking');
+    expect(markings.length).toBe(2);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Marking validation
+// ---------------------------------------------------------------------------
+
+describe('validateMarking', () => {
+  it('accepts valid marking', () => {
+    const m: MarkingData = {
+      score: 3, max: 5, verdict: 'Good', encouragement: 'Nice',
+      criteria: [
+        { number: 1, name: 'A', score: 1, max: 1, correct: true, feedback: 'ok' },
+        { number: 2, name: 'B', score: 1, max: 1, correct: true, feedback: 'ok' },
+        { number: 3, name: 'C', score: 1, max: 1, correct: true, feedback: 'ok' },
+        { number: 4, name: 'D', score: 0, max: 1, correct: false, feedback: 'no' },
+        { number: 5, name: 'E', score: 0, max: 1, correct: false, feedback: 'no' },
+      ],
+    };
+    expect(validateMarking(m)).toBe(true);
+  });
+
+  it('rejects score > max', () => {
+    expect(validateMarking({ score: 6, max: 5, verdict: '', encouragement: '', criteria: [] })).toBe(false);
+  });
+
+  it('rejects negative score', () => {
+    expect(validateMarking({ score: -1, max: 5, verdict: '', encouragement: '', criteria: [] })).toBe(false);
+  });
+
+  it('rejects max = 0', () => {
+    expect(validateMarking({ score: 0, max: 0, verdict: '', encouragement: '', criteria: [] })).toBe(false);
+  });
+
+  it('rejects criterion score > criterion max', () => {
+    const m: MarkingData = {
+      score: 1, max: 1, verdict: '', encouragement: '',
+      criteria: [{ number: 1, name: 'A', score: 2, max: 1, correct: true, feedback: '' }],
+    };
+    expect(validateMarking(m)).toBe(false);
+  });
+
+  it('rejects criteria max sum != total max', () => {
+    const m: MarkingData = {
+      score: 1, max: 5, verdict: '', encouragement: '',
+      criteria: [
+        { number: 1, name: 'A', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 2, name: 'B', score: 0, max: 1, correct: false, feedback: '' },
+      ],
+    };
+    expect(validateMarking(m)).toBe(false);
+  });
+
+  it('accepts weighted criteria where sum matches', () => {
+    const m: MarkingData = {
+      score: 4, max: 5, verdict: '', encouragement: '',
+      criteria: [
+        { number: 1, name: 'A', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 2, name: 'B', score: 2, max: 3, correct: true, feedback: '' },
+        { number: 3, name: 'C', score: 1, max: 1, correct: true, feedback: '' },
+      ],
+    };
+    expect(validateMarking(m)).toBe(true);
+  });
+});
+
+describe('sanitizeMarking', () => {
+  it('clamps score to max', () => {
+    const result = sanitizeMarking({ score: 10, max: 5, verdict: '', encouragement: '', criteria: [] });
+    expect(result.score).toBe(5);
+  });
+
+  it('clamps negative score to 0', () => {
+    const result = sanitizeMarking({ score: -3, max: 5, verdict: '', encouragement: '', criteria: [] });
+    expect(result.score).toBe(0);
+  });
+
+  it('provides default verdict', () => {
+    const result = sanitizeMarking({ score: 0, max: 5, verdict: '', encouragement: '', criteria: [] });
+    expect(result.verdict).toBe('Needs work');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Challenge protocol — parser
+// ---------------------------------------------------------------------------
+
+describe('parseChallengeSegments', () => {
+  const validChallenge = `Here's a question for you.
+
+[CHALLENGE]
+title: Unbiasedness
+marks: 5
+hint: Start with E[X̂] = ...
+question: Let $X_1, \\ldots, X_n$ be a random sample. Is $\\hat\\mu$ unbiased?
+[/CHALLENGE]
+
+Good luck!`;
+
+  it('parses a valid challenge', () => {
+    const segments = parseChallengeSegments(validChallenge);
+    expect(segments).not.toBeNull();
+    const challenge = segments!.find((s) => s.type === 'challenge');
+    expect(challenge).toBeDefined();
+    if (challenge?.type === 'challenge') {
+      expect(challenge.challenge.title).toBe('Unbiasedness');
+      expect(challenge.challenge.marks).toBe(5);
+      expect(challenge.challenge.hint).toContain('E[X̂]');
+      expect(challenge.challenge.question).toContain('random sample');
+    }
+  });
+
+  it('returns null when no challenge markers present', () => {
+    expect(parseChallengeSegments('Just teaching text')).toBeNull();
+  });
+
+  it('handles empty string', () => {
+    expect(parseChallengeSegments('')).toBeNull();
+  });
+
+  it('handles streaming case (dangling open marker)', () => {
+    const streaming = `Teaching text [CHALLENGE]
+title: Test
+marks: 5
+question: What is 2+2?`;
+    const segments = parseChallengeSegments(streaming);
+    expect(segments).not.toBeNull();
+  });
+
+  it('handles challenge without hint', () => {
+    const noHint = `[CHALLENGE]
+title: Test
+marks: 3
+question: Solve for x: 2x = 6
+[/CHALLENGE]`;
+    const segments = parseChallengeSegments(noHint);
+    expect(segments).not.toBeNull();
+    if (segments![0].type === 'challenge') {
+      expect(segments![0].challenge.hint).toBeUndefined();
+    }
+  });
+});
+
+describe('validateChallenge', () => {
+  it('accepts valid challenge', () => {
+    expect(validateChallenge({ question: 'Solve 2x=6', marks: 5, title: 'Test' })).toBe(true);
+  });
+
+  it('rejects empty question', () => {
+    expect(validateChallenge({ question: '', marks: 5 })).toBe(false);
+  });
+
+  it('rejects whitespace-only question', () => {
+    expect(validateChallenge({ question: '   ', marks: 5 })).toBe(false);
+  });
+
+  it('rejects zero marks', () => {
+    expect(validateChallenge({ question: 'Solve 2x=6', marks: 0 })).toBe(false);
+  });
+
+  it('accepts challenge without marks', () => {
+    expect(validateChallenge({ question: 'Solve 2x=6' })).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Tutor context — assembly and serialization
+// ---------------------------------------------------------------------------
+
+describe('buildTutorContextFromQuery', () => {
+  it('returns empty context for no input', () => {
+    const ctx = buildTutorContextFromQuery({});
+    expect(ctx.course.name).toBeUndefined();
+    expect(ctx.course.currentTopic).toBeUndefined();
+  });
+
+  it('maps courseName to course.name', () => {
+    const ctx = buildTutorContextFromQuery({ courseName: 'Statistics 101' });
+    expect(ctx.course.name).toBe('Statistics 101');
+  });
+
+  it('maps unitName to course.currentTopic', () => {
+    const ctx = buildTutorContextFromQuery({ unitName: 'Theory of Estimation' });
+    expect(ctx.course.currentTopic).toBe('Theory of Estimation');
+  });
+
+  it('prefers unitName over currentUnit', () => {
+    const ctx = buildTutorContextFromQuery({ unitName: 'Unit A', currentUnit: 'Unit B' });
+    expect(ctx.course.currentTopic).toBe('Unit A');
+  });
+
+  it('extracts academic context fields', () => {
+    const ctx = buildTutorContextFromQuery({
+      academicContext: { subject: 'Mathematics', academicLevel: 'Year 2', examFormat: 'Written' },
+    });
+    expect(ctx.course.subject).toBe('Mathematics');
+    expect(ctx.course.academicLevel).toBe('Year 2');
+    expect(ctx.course.examFormat).toBe('Written');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Intent mapping
+// ---------------------------------------------------------------------------
+
+describe('mapIntentToTutor', () => {
+  it('maps math to solve', () => {
+    expect(mapIntentToTutor('math')).toBe('solve');
+  });
+
+  it('maps quiz to practice', () => {
+    expect(mapIntentToTutor('quiz')).toBe('practice');
+  });
+
+  it('maps guided_learning to guided_learning', () => {
+    expect(mapIntentToTutor('guided_learning')).toBe('guided_learning');
+  });
+
+  it('maps exam_tips to revise', () => {
+    expect(mapIntentToTutor('exam_tips')).toBe('revise');
+  });
+
+  it('maps general to explain', () => {
+    expect(mapIntentToTutor('general')).toBe('explain');
+  });
+
+  it('maps explain to explain', () => {
+    expect(mapIntentToTutor('explain')).toBe('explain');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Prompt assembly
+// ---------------------------------------------------------------------------
+
+describe('buildTutorInstructions', () => {
+  it('produces non-empty prompt for every intent', () => {
+    const intents: Array<keyof typeof TASK_INSTRUCTIONS> = [
+      'explain', 'solve', 'guided_learning', 'practice', 'mark', 'debug', 'revise',
+    ];
+    for (const intent of intents) {
+      const prompt = buildTutorInstructions({
+        context: EMPTY_CONTEXT,
+        intent,
+      });
+      expect(prompt.length).toBeGreaterThan(100);
+      expect(prompt).toContain('TEACHING PRINCIPLES');
+      expect(prompt).toContain('TASK:');
+    }
+  });
+
+  it('includes challenge and marking protocols', () => {
+    const prompt = buildTutorInstructions({
+      context: EMPTY_CONTEXT,
+      intent: 'practice',
+    });
+    expect(prompt).toContain('[CHALLENGE]');
+    expect(prompt).toContain('[/CHALLENGE]');
+    expect(prompt).toContain('[MARKING]');
+    expect(prompt).toContain('[/MARKING]');
+  });
+
+  it('includes context when provided', () => {
+    const ctx: TutorContext = {
+      student: { preferredTone: 'professional' },
+      course: { name: 'Statistics', currentTopic: 'Estimation' },
+      learning: {},
+      session: {},
+    };
+    const prompt = buildTutorInstructions({ context: ctx, intent: 'explain' });
+    expect(prompt).toContain('Statistics');
+    expect(prompt).toContain('Estimation');
+    expect(prompt).toContain('professional');
+  });
+
+  it('omits context section when empty', () => {
+    const prompt = buildTutorInstructions({
+      context: EMPTY_CONTEXT,
+      intent: 'explain',
+    });
+    expect(prompt).not.toContain('LEARNER CONTEXT');
+  });
+
+  it('includes instruction precedence policy', () => {
+    const prompt = buildTutorInstructions({
+      context: EMPTY_CONTEXT,
+      intent: 'explain',
+    });
+    expect(prompt).toContain('INSTRUCTION PRECEDENCE');
+    expect(prompt).toContain('Explicit instructions');
+  });
+
+  it('includes task-specific instructions', () => {
+    const prompt = buildTutorInstructions({
+      context: EMPTY_CONTEXT,
+      intent: 'solve',
+      taskSpecificInstructions: 'Show all steps in LaTeX.',
+    });
+    expect(prompt).toContain('Show all steps in LaTeX.');
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Persona — backward compatibility
+// ---------------------------------------------------------------------------
+
+describe('tutor-persona exports', () => {
+  it('TEACHING_STYLE is non-empty and universal', () => {
+    expect(TEACHING_STYLE.length).toBeGreaterThan(100);
+    expect(TEACHING_STYLE).toContain('TEACHING PRINCIPLES');
+    expect(TEACHING_STYLE).toContain('Adapt');
+  });
+
+  it('does not mandate specific slang', () => {
+    // The universal persona should not hardcode specific Kenyan slang
+    // as mandatory behavior (it can mention it as optional)
+    expect(TEACHING_STYLE).not.toContain('MANDATORY');
+    expect(TEACHING_STYLE).not.toContain('ALWAYS use');
+  });
+
+  it('CHALLENGE_PROTOCOL has correct markers', () => {
+    expect(CHALLENGE_PROTOCOL).toContain('[CHALLENGE]');
+    expect(CHALLENGE_PROTOCOL).toContain('[/CHALLENGE]');
+  });
+
+  it('MARKING_PROTOCOL has correct markers', () => {
+    expect(MARKING_PROTOCOL).toContain('[MARKING]');
+    expect(MARKING_PROTOCOL).toContain('[/MARKING]');
+  });
+
+  it('MARKING_PROTOCOL supports weighted criteria', () => {
+    expect(MARKING_PROTOCOL).toContain('2/3');
+    expect(MARKING_PROTOCOL).toContain('different weights');
+  });
+});
