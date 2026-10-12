@@ -4,12 +4,13 @@ import {
   Get,
   Headers,
   HttpCode,
+  BadRequestException,
   Post,
   Query,
   Res,
 } from '@nestjs/common';
-import { IsString } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
+import { Logger } from '@nestjs/common';
 import { PaymentService } from './payment.service';
 import { PesapalService } from './pesapal.service';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -17,6 +18,8 @@ import { Response } from 'express';
 
 @Controller('payment')
 export class PaymentController {
+  private readonly logger = new Logger(PaymentController.name);
+
   constructor(
     private readonly paymentService: PaymentService,
     private readonly pesapalService: PesapalService,
@@ -42,6 +45,10 @@ export class PaymentController {
     @Headers() headers: Record<string, string>,
     @Body() body: { planId: string },
   ) {
+    if (!body?.planId || !this.pesapalService.getPlan(body.planId)) {
+      throw new BadRequestException('Invalid plan selected.');
+    }
+
     const user = await this.supabase.getCurrentUser(headers['authorization']);
     const client = this.supabase.getClient();
 
@@ -68,7 +75,8 @@ export class PaymentController {
     });
 
     if (error) {
-      console.error('Failed to store Pesapal order:', error);
+      this.logger.error(`Failed to store Pesapal order for user ${user.id}`, error);
+      throw new Error('Failed to create order. Please try again.');
     }
 
     return order;
@@ -87,7 +95,7 @@ export class PaymentController {
       const appUrl = this.configService.get<string>('APP_URL', 'https://semestra.co.ke');
       res.redirect(`${appUrl}/pricing?status=${status.paymentStatus}`);
     } catch (error) {
-      console.error('Pesapal callback error:', error);
+      this.logger.error('Pesapal callback error', error);
       res.redirect(`${this.configService.get<string>('APP_URL', 'https://semestra.co.ke')}/pricing?status=error`);
     }
   }
@@ -109,7 +117,7 @@ export class PaymentController {
         status: 200,
       });
     } catch (error) {
-      console.error('Pesapal IPN GET error:', error);
+      this.logger.error('Pesapal IPN GET error', error);
       res.json({ status: 500 });
     }
   }
@@ -129,7 +137,7 @@ export class PaymentController {
         status: 200,
       };
     } catch (error) {
-      console.error('Pesapal IPN error:', error);
+      this.logger.error('Pesapal IPN error', error);
       return { status: 500 };
     }
   }
@@ -138,23 +146,35 @@ export class PaymentController {
     status: any,
     merchantReference: string,
   ) {
-    if (status.paymentStatus !== 'COMPLETED') return;
-
     const client = this.supabase.getClient();
+
+    if (status.paymentStatus !== 'COMPLETED') {
+      if (merchantReference) {
+        await client.from('pesapal_orders')
+          .update({ status: status.paymentStatus ?? 'FAILED', updated_at: new Date().toISOString() })
+          .eq('merchant_reference', merchantReference);
+      }
+      return;
+    }
 
     const { data: order, error: lookupError } = await client
       .from('pesapal_orders')
-      .select('user_id, plan_id')
+      .select('user_id, plan_id, status')
       .eq('merchant_reference', merchantReference)
       .single();
 
     if (lookupError || !order) {
-      console.error('Could not find pesapal order:', merchantReference, lookupError);
+      this.logger.error(`Could not find pesapal order: ${merchantReference}`, lookupError);
       return;
     }
 
+    if (order.status === 'COMPLETED') return;
+
     const plan = this.pesapalService.getPlan(order.plan_id);
-    if (!plan) return;
+    if (!plan) {
+      this.logger.error(`Invalid plan ${order.plan_id} for order ${merchantReference}`);
+      return;
+    }
 
     await this.paymentService.grantEntitlement(
       order.user_id,
@@ -163,9 +183,13 @@ export class PaymentController {
       order.plan_id,
     );
 
-    await client.from('pesapal_orders')
+    const { error: updateError } = await client.from('pesapal_orders')
       .update({ status: 'COMPLETED', updated_at: new Date().toISOString() })
       .eq('merchant_reference', merchantReference);
+
+    if (updateError) {
+      this.logger.error(`Granted entitlement but failed to update order status for ${merchantReference}`, updateError);
+    }
   }
 
   @Post('usage/increment')

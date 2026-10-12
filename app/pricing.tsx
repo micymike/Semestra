@@ -12,20 +12,28 @@ export default function PricingScreen() {
   const { refresh, tier } = useEntitlements();
   const [toastAnim] = useState(new Animated.Value(0));
   const [showToast, setShowToast] = useState(false);
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const params = new URLSearchParams(window.location.search);
     const status = params.get('status');
+    if (!status) return;
+
     if (status === 'COMPLETED') {
+      setToastType('success');
       setShowToast(true);
       refresh();
-      Animated.sequence([
-        Animated.timing(toastAnim, { toValue: 1, duration: 300, useNativeDriver: true, easing: Easing.out(Easing.cubic) }),
-        Animated.delay(4000),
-        Animated.timing(toastAnim, { toValue: 0, duration: 300, useNativeDriver: true, easing: Easing.in(Easing.cubic) }),
-      ]).start(() => setShowToast(false));
+    } else {
+      setToastType('error');
+      setShowToast(true);
     }
+
+    Animated.sequence([
+      Animated.timing(toastAnim, { toValue: 1, duration: 300, useNativeDriver: true, easing: Easing.out(Easing.cubic) }),
+      Animated.delay(5000),
+      Animated.timing(toastAnim, { toValue: 0, duration: 300, useNativeDriver: true, easing: Easing.in(Easing.cubic) }),
+    ]).start(() => setShowToast(false));
   }, []);
 
   const handleDismiss = () => {
@@ -40,16 +48,23 @@ export default function PricingScreen() {
         <Animated.View
           style={[
             styles.toast,
+            toastType === 'error' && styles.toastError,
             {
               opacity: toastAnim,
               transform: [{ translateY: toastAnim.interpolate({ inputRange: [0, 1], outputRange: [-60, 0] }) }],
             },
           ]}
         >
-          <Text style={styles.toastEmoji}>🎉</Text>
+          <Text style={styles.toastEmoji}>{toastType === 'success' ? '🎉' : '⚠️'}</Text>
           <View style={styles.toastTextWrap}>
-            <Text style={styles.toastTitle}>Payment successful!</Text>
-            <Text style={styles.toastSub}>Your Pro features are now unlocked.</Text>
+            <Text style={[styles.toastTitle, toastType === 'error' && styles.toastTitleError]}>
+              {toastType === 'success' ? 'Payment successful!' : 'Payment failed'}
+            </Text>
+            <Text style={styles.toastSub}>
+              {toastType === 'success'
+                ? 'Your Pro features are now unlocked.'
+                : 'Your payment could not be completed. Please try again.'}
+            </Text>
           </View>
         </Animated.View>
       )}
@@ -88,6 +103,10 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(16,185,129,0.3)',
     zIndex: 100,
   },
+  toastError: {
+    backgroundColor: 'rgba(239,68,68,0.12)',
+    borderColor: 'rgba(239,68,68,0.3)',
+  },
   toastEmoji: {
     fontSize: 24,
   },
@@ -98,6 +117,9 @@ const styles = StyleSheet.create({
     color: '#10b981',
     fontSize: 15,
     fontWeight: '800',
+  },
+  toastTitleError: {
+    color: '#ef4444',
   },
   toastSub: {
     color: '#9ca3af',

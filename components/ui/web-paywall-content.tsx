@@ -71,8 +71,9 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
       });
 
       if (!response.ok) {
-        const text = await response.text();
-        setError(`Failed to start payment: ${text}`);
+        if (response.status === 401) setError('Please sign in again to subscribe.');
+        else if (response.status === 400) setError('Invalid plan selected. Please try again.');
+        else setError('Unable to start payment. Please try again.');
         return;
       }
 
@@ -83,9 +84,11 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
         } else {
           await Linking.openURL(data.redirectUrl);
         }
+      } else {
+        setError('Payment setup failed. Please try again.');
       }
-    } catch (err: any) {
-      setError(err?.message ?? 'Payment failed. Please try again.');
+    } catch {
+      setError('Network error. Check your connection and try again.');
     } finally {
       setPurchasing(null);
     }
