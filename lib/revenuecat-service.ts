@@ -188,22 +188,24 @@ export function getLimitsForTier(tier: PlanTier): UsageLimits {
 }
 
 export async function presentPaywall(): Promise<boolean> {
-  // One payment path for every platform: /pricing renders the Pesapal paywall
-  // everywhere (native redirects via Linking, web via window.location).
-  const { router } = await import('expo-router');
-  router.push('/pricing');
-  return false;
+  // TEMPORARILY DISABLED — legal review in progress
+  // const { router } = await import('expo-router');
+  // router.push('/pricing');
+  return true;
 }
 
 export async function presentPaywallIfNeeded(_entitlement: string = ENTITLEMENT_PRO): Promise<boolean> {
-  const state = await getEntitlementState();
-  if (state.isPro || state.isPremium) return true;
-  return presentPaywall();
+  // TEMPORARILY DISABLED — legal review in progress
+  // const state = await getEntitlementState();
+  // if (state.isPro || state.isPremium) return true;
+  // return presentPaywall();
+  return true;
 }
 
 export async function presentCustomerCenter(): Promise<void> {
-  const { router } = await import('expo-router');
-  router.push('/pricing');
+  // TEMPORARILY DISABLED — legal review in progress
+  // const { router } = await import('expo-router');
+  // router.push('/pricing');
 }
 
 export async function restorePurchases(): Promise<any> {
