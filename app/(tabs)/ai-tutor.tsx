@@ -32,6 +32,8 @@ import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, ge
 import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
+import { ChallengeBlock } from "@/components/ai/challenge-block";
+import { parseChallengeSegments } from "@/lib/challenge-protocol";
 import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
@@ -2047,6 +2049,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
                     )}
                     {(() => {
+                      const segments = msg.role === "ai" ? parseChallengeSegments(msg.content) : null;
+                      if (segments) {
+                        return (
+                          <View>
+                            {segments.map((seg, i) =>
+                              seg.type === "text" ? (
+                                <MarkdownText
+                                  key={i}
+                                  text={renderLatex(seg.text)}
+                                  fontSize={13.5}
+                                  color="#d1fae5"
+                                  lineHeight={21}
+                                  fontWeight="400"
+                                />
+                              ) : (
+                                <ChallengeBlock
+                                  key={i}
+                                  challenge={seg.challenge}
+                                  onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
+                                />
+                              ),
+                            )}
+                          </View>
+                        );
+                      }
                       const mcqQuestions = msg.role === "ai" ? parseMCQ(msg.content) : null;
                       if (mcqQuestions && mcqQuestions.length > 0) {
                         const firstMatch = msg.content.match(/Q\d+:/i);
