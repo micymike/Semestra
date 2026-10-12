@@ -26,3 +26,15 @@ export {
   addPersonalTask,
   removePersonalTask,
 } from './task-sources';
+export {
+  ensurePlannerNotificationSetup,
+  schedulePlanNotifications,
+  cancelBlockNotification,
+  cancelAllPlanNotifications,
+  snoozeBlockNotification,
+  PLANNER_CATEGORY_ID,
+  PLANNER_ACTION_DONE,
+  PLANNER_ACTION_SNOOZE,
+  PLANNER_ACTION_START,
+  PLANNER_SNOOZE_MINUTES,
+} from './block-notifications';

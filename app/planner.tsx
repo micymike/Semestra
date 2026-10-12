@@ -10,6 +10,8 @@ import {
   addPersonalTask,
   approvePlan,
   buildWeekPlan,
+  cancelAllPlanNotifications,
+  cancelBlockNotification,
   completeBlock,
   fetchAllPlannerTasks,
   formatDuration,
@@ -19,6 +21,7 @@ import {
   removePersonalTask,
   replanMissedBlocks,
   saveActivePlan,
+  schedulePlanNotifications,
   skipBlock,
 } from '@/lib/planner';
 import type { PlanBlock, PlannerTask, TaskPriority, WeeklyPlan } from '@/lib/planner/types';
@@ -133,6 +136,7 @@ export default function PlannerScreen() {
     async (opts?: { enhanceWithAi?: boolean }) => {
       setGenerating(true);
       try {
+        await cancelAllPlanNotifications();
         const list = await fetchAllPlannerTasks(21);
         setTasks(list);
         const next = await buildWeekPlan({
@@ -214,22 +218,27 @@ export default function PlannerScreen() {
     if (!plan) return;
     const next = approvePlan(plan);
     await persist(next);
+    await schedulePlanNotifications(next);
     Alert.alert('Plan locked in', 'Blocks are active. Miss one? We will replan without the guilt.');
   };
 
   const onComplete = async (blockId: string) => {
     if (!plan) return;
     await persist(completeBlock(plan, blockId));
+    await cancelBlockNotification(blockId);
   };
 
   const onSkip = async (blockId: string) => {
     if (!plan) return;
     await persist(skipBlock(plan, blockId));
+    await cancelBlockNotification(blockId);
   };
 
   const onReplan = async () => {
     if (!plan) return;
-    await persist(replanMissedBlocks(plan));
+    const next = replanMissedBlocks(plan);
+    await persist(next);
+    await schedulePlanNotifications(next);
   };
 
   const onAddPersonal = async () => {
