@@ -10,7 +10,7 @@ export interface PesapalOrder {
 export interface PesapalPaymentStatus {
   paymentMethod: string;
   amount: number;
-  paymentStatus: 'COMPLETED' | 'FAILED' | 'INVALID' | 'REVERSED';
+  paymentStatus: 'COMPLETED' | 'PENDING' | 'FAILED' | 'INVALID' | 'REVERSED';
   confirmationCode: string;
   orderTrackingId: string;
   merchantReference: string;

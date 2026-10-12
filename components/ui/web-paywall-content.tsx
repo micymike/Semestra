@@ -2,6 +2,7 @@ import React, { useState, useCallback } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, ActivityIndicator, ScrollView, Platform, Linking } from 'react-native';
 import { BACKEND_URL } from '@/lib/api-config';
 import { supabase } from '@/lib/supabase-client';
+import { savePendingPayment } from '@/lib/payment-confirmation';
 
 interface PackageInfo {
   id: string;
@@ -71,13 +72,24 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
       });
 
       if (!response.ok) {
-        const text = await response.text();
-        setError(`Failed to start payment: ${text}`);
+        const text = await response.text().catch(() => '');
+        console.warn(`[paywall] initiate failed (${response.status}):`, text);
+        setError('We could not start the payment. Please try again.');
         return;
       }
 
       const data = await response.json();
       if (data.redirectUrl) {
+        // Save the order so we can confirm it when the user comes back —
+        // this is what makes payment confirmation independent of the IPN.
+        if (data.merchantReference) {
+          await savePendingPayment({
+            merchantReference: data.merchantReference,
+            orderTrackingId: data.orderTrackingId ?? '',
+            planId,
+            createdAt: new Date().toISOString(),
+          });
+        }
         if (Platform.OS === 'web') {
           window.location.href = data.redirectUrl;
         } else {

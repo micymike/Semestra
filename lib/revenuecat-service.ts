@@ -1,4 +1,3 @@
-import { Platform } from 'react-native';
 import { supabase } from './supabase-client';
 
 export const ENTITLEMENT_PRO = 'semestra_pro';
@@ -189,11 +188,10 @@ export function getLimitsForTier(tier: PlanTier): UsageLimits {
 }
 
 export async function presentPaywall(): Promise<boolean> {
-  if (Platform.OS === 'web') {
-    const { router } = await import('expo-router');
-    router.push('/pricing');
-    return false;
-  }
+  // One payment path for every platform: /pricing renders the Pesapal paywall
+  // everywhere (native redirects via Linking, web via window.location).
+  const { router } = await import('expo-router');
+  router.push('/pricing');
   return false;
 }
 
@@ -204,10 +202,8 @@ export async function presentPaywallIfNeeded(_entitlement: string = ENTITLEMENT_
 }
 
 export async function presentCustomerCenter(): Promise<void> {
-  if (Platform.OS === 'web') {
-    const { router } = await import('expo-router');
-    router.push('/pricing');
-  }
+  const { router } = await import('expo-router');
+  router.push('/pricing');
 }
 
 export async function restorePurchases(): Promise<any> {

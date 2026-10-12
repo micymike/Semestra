@@ -1,9 +1,12 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Headers,
   HttpCode,
+  NotFoundException,
+  BadRequestException,
   Post,
   Query,
   Res,
@@ -134,6 +137,40 @@ export class PaymentController {
     }
   }
 
+  /**
+   * Authenticated order status lookup used by the client to confirm a payment
+   * after returning from Pesapal. Re-checks Pesapal live and, when COMPLETED,
+   * runs the (idempotent) grant flow — so confirmation no longer depends on the
+   * IPN arriving.
+   */
+  @Get('pesapal/order-status')
+  async getPesapalOrderStatus(
+    @Headers() headers: Record<string, string>,
+    @Query('merchantReference') merchantReference: string,
+  ) {
+    if (!merchantReference) {
+      throw new BadRequestException('merchantReference is required');
+    }
+
+    const user = await this.supabase.getCurrentUser(headers['authorization']);
+    const client = this.supabase.getClient();
+
+    const { data: order, error } = await client
+      .from('pesapal_orders')
+      .select('order_tracking_id, status, user_id')
+      .eq('merchant_reference', merchantReference)
+      .single();
+
+    if (error || !order) throw new NotFoundException('Order not found');
+    if (order.user_id !== user.id) throw new ForbiddenException('Not your order');
+
+    if (order.status === 'COMPLETED') return { status: 'COMPLETED' };
+
+    const status = await this.pesapalService.getTransactionStatus(order.order_tracking_id);
+    await this.processPaymentResult(status, merchantReference);
+    return { status: status.paymentStatus };
+  }
+
   private async processPaymentResult(
     status: any,
     merchantReference: string,
@@ -144,7 +181,7 @@ export class PaymentController {
 
     const { data: order, error: lookupError } = await client
       .from('pesapal_orders')
-      .select('user_id, plan_id')
+      .select('user_id, plan_id, status')
       .eq('merchant_reference', merchantReference)
       .single();
 
@@ -153,19 +190,37 @@ export class PaymentController {
       return;
     }
 
+    if (order.status === 'COMPLETED') return;
+
     const plan = this.pesapalService.getPlan(order.plan_id);
     if (!plan) return;
 
-    await this.paymentService.grantEntitlement(
-      order.user_id,
-      plan.tier,
-      plan.durationMonths,
-      order.plan_id,
-    );
-
-    await client.from('pesapal_orders')
+    // Claim the order atomically so callback / IPN / client polling can race
+    // each other safely — only the winner grants. If granting fails we roll the
+    // claim back so the next check can retry.
+    const { data: claimed } = await client
+      .from('pesapal_orders')
       .update({ status: 'COMPLETED', updated_at: new Date().toISOString() })
-      .eq('merchant_reference', merchantReference);
+      .eq('merchant_reference', merchantReference)
+      .eq('status', 'PENDING')
+      .select('merchant_reference');
+
+    if (!claimed || claimed.length === 0) return;
+
+    try {
+      await this.paymentService.grantEntitlement(
+        order.user_id,
+        plan.tier,
+        plan.durationMonths,
+        order.plan_id,
+      );
+    } catch (grantError) {
+      await client
+        .from('pesapal_orders')
+        .update({ status: 'PENDING', updated_at: new Date().toISOString() })
+        .eq('merchant_reference', merchantReference);
+      throw grantError;
+    }
   }
 
   @Post('usage/increment')
