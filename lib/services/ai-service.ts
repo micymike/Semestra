@@ -4,6 +4,7 @@ import {
   buildTutorInstructions,
   mapIntentToTutor,
   buildTutorContextFromQuery,
+  buildEducationalSummaryPrompt,
   type TutorContext,
 } from "../tutor-context";
 import { IntentType, simpleFreeAI, EssayChunk } from "../simple-free-ai";
@@ -596,14 +597,7 @@ export async function generateConversationSummary(
 
   try {
     const olderMessages = messages.slice(0, -15);
-    const summaryPrompt = `Summarize this conversation in 4-6 sentences. Include:
-- What the student is studying (topic, subject)
-- Key questions they asked and the answers they received
-- Important formulas, concepts, or problems discussed
-- Where the conversation left off (what was last being discussed)
-
-Conversation:
-${olderMessages.map(m => `${m.role}: ${m.content.substring(0, 300)}`).join('\n')}`;
+    const summaryPrompt = buildEducationalSummaryPrompt(olderMessages);
 
     const result = await simpleFreeAI.chatCompletion(
       [

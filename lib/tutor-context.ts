@@ -258,6 +258,25 @@ INSTRUCTION PRECEDENCE (when information conflicts):
 4. Reasonable educational defaults, without inventing personal facts.`;
 
 // ---------------------------------------------------------------------------
+// Educational summary prompt — conversation summaries that preserve the
+// teaching state (spec §10: "another session should be able to CONTINUE
+// TEACHING", not merely recall what was discussed)
+// ---------------------------------------------------------------------------
+
+export function buildEducationalSummaryPrompt(
+  olderMessages: { role: string; content: string }[],
+): string {
+  return `Summarize this tutoring conversation in 4-6 sentences so another tutor session can CONTINUE TEACHING this student without repeating itself. Include:
+- Subject, topic, and what the student is trying to accomplish
+- Concepts they have demonstrated understanding of (with brief evidence)
+- Specific misconceptions or recurring errors observed (name them precisely — e.g. "confuses bias with unbiasedness" rather than "struggled with estimators")
+- Where the conversation left off and the recommended next learning action
+
+Conversation:
+${olderMessages.map((m) => `${m.role}: ${m.content.substring(0, 300)}`).join('\n')}`;
+}
+
+// ---------------------------------------------------------------------------
 // Prompt assembly
 // ---------------------------------------------------------------------------
 

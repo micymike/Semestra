@@ -200,15 +200,19 @@ export function validateMarking(marking: MarkingData): boolean {
  * show something useful to the student.
  */
 export function sanitizeMarking(marking: MarkingData): MarkingData {
-  const max = Math.max(1, marking.max || 1);
-  const score = Math.max(0, Math.min(marking.score || 0, max));
-
   const criteria = marking.criteria.map((c) => ({
     ...c,
     max: Math.max(0, c.max || 0),
     score: Math.max(0, Math.min(c.score || 0, c.max || 0)),
     correct: c.score >= c.max,
   }));
+
+  // Reconcile the total with the criteria: if the rubric's maxes disagree
+  // with the stated total, the criteria are the source of truth (they came
+  // from the same model output and are the student-facing detail).
+  const criteriaMaxSum = criteria.reduce((sum, c) => sum + c.max, 0);
+  const max = criteria.length > 0 ? Math.max(1, criteriaMaxSum) : Math.max(1, marking.max || 1);
+  const score = Math.max(0, Math.min(marking.score || 0, max));
 
   return {
     score,
