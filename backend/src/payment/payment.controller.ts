@@ -11,8 +11,8 @@ import {
   Query,
   Res,
 } from '@nestjs/common';
-import { IsString } from 'class-validator';
 import { ConfigService } from '@nestjs/config';
+import { Logger } from '@nestjs/common';
 import { PaymentService } from './payment.service';
 import { PesapalService } from './pesapal.service';
 import { SupabaseService } from '../supabase/supabase.service';
@@ -20,6 +20,8 @@ import { Response } from 'express';
 
 @Controller('payment')
 export class PaymentController {
+  private readonly logger = new Logger(PaymentController.name);
+
   constructor(
     private readonly paymentService: PaymentService,
     private readonly pesapalService: PesapalService,
@@ -45,6 +47,10 @@ export class PaymentController {
     @Headers() headers: Record<string, string>,
     @Body() body: { planId: string },
   ) {
+    if (!body?.planId || !this.pesapalService.getPlan(body.planId)) {
+      throw new BadRequestException('Invalid plan selected.');
+    }
+
     const user = await this.supabase.getCurrentUser(headers['authorization']);
     const client = this.supabase.getClient();
 
@@ -71,7 +77,8 @@ export class PaymentController {
     });
 
     if (error) {
-      console.error('Failed to store Pesapal order:', error);
+      this.logger.error(`Failed to store Pesapal order for user ${user.id}`, error);
+      throw new Error('Failed to create order. Please try again.');
     }
 
     return order;
@@ -90,7 +97,7 @@ export class PaymentController {
       const appUrl = this.configService.get<string>('APP_URL', 'https://semestra.co.ke');
       res.redirect(`${appUrl}/pricing?status=${status.paymentStatus}`);
     } catch (error) {
-      console.error('Pesapal callback error:', error);
+      this.logger.error('Pesapal callback error', error);
       res.redirect(`${this.configService.get<string>('APP_URL', 'https://semestra.co.ke')}/pricing?status=error`);
     }
   }
@@ -112,7 +119,7 @@ export class PaymentController {
         status: 200,
       });
     } catch (error) {
-      console.error('Pesapal IPN GET error:', error);
+      this.logger.error('Pesapal IPN GET error', error);
       res.json({ status: 500 });
     }
   }
@@ -132,7 +139,7 @@ export class PaymentController {
         status: 200,
       };
     } catch (error) {
-      console.error('Pesapal IPN error:', error);
+      this.logger.error('Pesapal IPN error', error);
       return { status: 500 };
     }
   }
@@ -175,9 +182,19 @@ export class PaymentController {
     status: any,
     merchantReference: string,
   ) {
-    if (status.paymentStatus !== 'COMPLETED') return;
-
     const client = this.supabase.getClient();
+
+    if (status.paymentStatus !== 'COMPLETED') {
+      if (merchantReference) {
+        // Record the failure — but never downgrade an order that already
+        // completed (Pesapal can deliver out-of-order notifications).
+        await client.from('pesapal_orders')
+          .update({ status: status.paymentStatus ?? 'FAILED', updated_at: new Date().toISOString() })
+          .eq('merchant_reference', merchantReference)
+          .neq('status', 'COMPLETED');
+      }
+      return;
+    }
 
     const { data: order, error: lookupError } = await client
       .from('pesapal_orders')
@@ -186,24 +203,33 @@ export class PaymentController {
       .single();
 
     if (lookupError || !order) {
-      console.error('Could not find pesapal order:', merchantReference, lookupError);
+      this.logger.error(`Could not find pesapal order: ${merchantReference}`, lookupError);
       return;
     }
 
     if (order.status === 'COMPLETED') return;
 
     const plan = this.pesapalService.getPlan(order.plan_id);
-    if (!plan) return;
+    if (!plan) {
+      this.logger.error(`Invalid plan ${order.plan_id} for order ${merchantReference}`);
+      return;
+    }
 
     // Claim the order atomically so callback / IPN / client polling can race
-    // each other safely — only the winner grants. If granting fails we roll the
-    // claim back so the next check can retry.
-    const { data: claimed } = await client
+    // each other safely — only the winner grants. Claim from any non-COMPLETED
+    // state (an order can be marked FAILED before a late COMPLETED arrives).
+    // If granting fails we roll the claim back so the next check can retry.
+    const { data: claimed, error: claimError } = await client
       .from('pesapal_orders')
       .update({ status: 'COMPLETED', updated_at: new Date().toISOString() })
       .eq('merchant_reference', merchantReference)
-      .eq('status', 'PENDING')
+      .neq('status', 'COMPLETED')
       .select('merchant_reference');
+
+    if (claimError) {
+      this.logger.error(`Failed to claim order ${merchantReference}`, claimError);
+      throw claimError;
+    }
 
     if (!claimed || claimed.length === 0) return;
 
@@ -219,6 +245,7 @@ export class PaymentController {
         .from('pesapal_orders')
         .update({ status: 'PENDING', updated_at: new Date().toISOString() })
         .eq('merchant_reference', merchantReference);
+      this.logger.error(`Failed to grant entitlement for ${merchantReference}`, grantError);
       throw grantError;
     }
   }
