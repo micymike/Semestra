@@ -221,7 +221,6 @@ export default function PricingScreen() {
           )}
         </View>
       )}
-
       <WebPaywallContent onClose={handleDismiss} onPurchased={() => refresh()} tier={tier} />
     </View>
   );
@@ -265,10 +264,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   statusBar: {
-    position: 'absolute',
-    top: 16,
-    left: 16,
-    right: 16,
+    marginHorizontal: 16,
+    marginTop: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -278,7 +275,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(16,185,129,0.08)',
     borderWidth: 1,
     borderColor: 'rgba(16,185,129,0.25)',
-    zIndex: 90,
   },
   statusBarAlert: {
     backgroundColor: 'rgba(245,158,11,0.08)',

@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { View, StyleSheet, TouchableOpacity, Text, ActivityIndicator, ScrollView, Platform, Linking } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Text, ActivityIndicator, ScrollView, Platform, Linking, useWindowDimensions, StyleProp, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BACKEND_URL } from '@/lib/api-config';
 import { supabase } from '@/lib/supabase-client';
 import { savePendingPayment } from '@/lib/payment-confirmation';
@@ -52,6 +53,38 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
   const [error, setError] = useState<string | null>(null);
   const [selectedTier, setSelectedTier] = useState<'pro' | 'premium'>('pro');
   const [paymentsLive, setPaymentsLive] = useState<boolean | null>(null);
+
+  // Fluid layout metrics — the old design was fixed-pixel and web-first, so it
+  // collapsed on phones. Scale padding/type by screen size and respect the
+  // bottom safe area (home indicator) on native.
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const isCompact = width < 380;
+  const isWide = width >= 700; // tablets and web
+  const hPad = isWide ? 40 : 24;
+  const titleSize = isCompact ? 23 : isWide ? 32 : 26;
+  const contentMaxWidth = isWide ? 520 : undefined;
+
+  const scrollContentStyle: StyleProp<ViewStyle> = [
+    styles.scrollContent,
+    {
+      flexGrow: 1,
+      justifyContent: 'center',
+      width: isWide ? '92%' : '100%',
+      maxWidth: contentMaxWidth,
+      paddingHorizontal: hPad,
+      paddingTop: isWide ? 48 : 32,
+      paddingBottom: isWide ? 32 : Math.max(insets.bottom, 16) + 16,
+    },
+  ];
+  const titleStyle = [styles.title, { fontSize: titleSize, lineHeight: titleSize * 1.2 }];
+  const titleAccentStyle = [styles.titleAccent, { fontSize: titleSize, lineHeight: titleSize * 1.2 }];
+  const featureTextStyle = [styles.featureText, { fontSize: isCompact ? 13 : 14 }];
+  const featuresListStyle = [styles.featuresList, { marginBottom: isCompact ? 22 : 28 }];
+  const packageBtnStyle = [styles.packageBtn, { paddingVertical: isCompact ? 14 : 16 }];
+  const packagePriceStyle = [styles.packagePrice, { fontSize: isCompact ? 16 : 18 }];
+  const tierBtnStyle = [styles.tierBtn, { paddingVertical: isCompact ? 12 : 14 }];
+  const disclaimerStyle = [styles.disclaimer, { fontSize: isWide ? 12 : 11 }];
 
   // Admin kill switch: when payments are off we show a friendly offline state
   // instead of buy buttons. null = unknown yet (render normally; the backend
@@ -143,11 +176,11 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
             <Text style={styles.closeText}>✕</Text>
           </TouchableOpacity>
         )}
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle}>
           <Text style={styles.brand}>SEMESTRA</Text>
-          <Text style={styles.title}>Subscriptions are</Text>
-          <Text style={styles.titleAccent}>coming soon ⏳</Text>
-          <Text style={styles.disclaimer}>
+          <Text style={titleStyle}>Subscriptions are</Text>
+          <Text style={titleAccentStyle}>coming soon ⏳</Text>
+          <Text style={disclaimerStyle}>
             Payments are temporarily offline while we finalise a few things. Your study tools stay free in
             the meantime — we will announce the relaunch right here in the app.
           </Text>
@@ -164,11 +197,11 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
             <Text style={styles.closeText}>✕</Text>
           </TouchableOpacity>
         )}
-        <View style={styles.scrollContent}>
+        <View style={scrollContentStyle}>
           <Text style={styles.brand}>SEMESTRA</Text>
-          <Text style={styles.title}>You're on</Text>
-          <Text style={styles.titleAccent}>Premium 🎉</Text>
-          <Text style={styles.disclaimer}>
+          <Text style={titleStyle}>You're on</Text>
+          <Text style={titleAccentStyle}>Premium 🎉</Text>
+          <Text style={disclaimerStyle}>
             You have access to all features including AI Essay Writer, answer marking, and unlimited podcasts.
           </Text>
         </View>
@@ -184,16 +217,16 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
             <Text style={styles.closeText}>✕</Text>
           </TouchableOpacity>
         )}
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle}>
           <Text style={styles.brand}>SEMESTRA</Text>
-          <Text style={styles.title}>You're on Pro</Text>
-          <Text style={styles.titleAccent}>Upgrade to Premium</Text>
+          <Text style={titleStyle}>You're on Pro</Text>
+          <Text style={titleAccentStyle}>Upgrade to Premium</Text>
 
-          <View style={styles.featuresList}>
+          <View style={featuresListStyle}>
             {PREMIUM_FEATURES.map((feature, i) => (
               <View key={i} style={styles.featureRow}>
                 <View style={styles.featureDot} />
-                <Text style={styles.featureText}>{feature}</Text>
+                <Text style={featureTextStyle}>{feature}</Text>
               </View>
             ))}
           </View>
@@ -202,7 +235,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
             {PLANS.filter((p) => p.id.startsWith('premium')).map((pkg) => (
               <TouchableOpacity
                 key={pkg.id}
-                style={styles.packageBtn}
+                style={packageBtnStyle}
                 onPress={() => handlePurchase(pkg.id)}
                 disabled={purchasing !== null}
                 activeOpacity={0.8}
@@ -211,7 +244,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
                   <ActivityIndicator size="small" color="#000000" />
                 ) : (
                   <>
-                    <Text style={styles.packagePrice}>{pkg.price}</Text>
+                    <Text style={packagePriceStyle}>{pkg.price}</Text>
                     <Text style={styles.packagePeriod}>{pkg.period}</Text>
                   </>
                 )}
@@ -233,14 +266,14 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
         </TouchableOpacity>
       )}
 
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle}>
         <Text style={styles.brand}>SEMESTRA</Text>
-        <Text style={styles.title}>Unlock your full</Text>
-        <Text style={styles.titleAccent}>learning power</Text>
+        <Text style={titleStyle}>Unlock your full</Text>
+        <Text style={titleAccentStyle}>learning power</Text>
 
         <View style={styles.tierToggle}>
           <TouchableOpacity
-            style={[styles.tierBtn, selectedTier === 'pro' && styles.tierBtnActive]}
+            style={[tierBtnStyle, selectedTier === 'pro' && styles.tierBtnActive]}
             onPress={() => setSelectedTier('pro')}
             activeOpacity={0.8}
           >
@@ -249,7 +282,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
           </TouchableOpacity>
           <TouchableOpacity
 
-            style={[styles.tierBtn, selectedTier === 'premium' && styles.tierBtnActive]}
+            style={[tierBtnStyle, selectedTier === 'premium' && styles.tierBtnActive]}
             onPress={() => setSelectedTier('premium')}
             activeOpacity={0.8}
           >
@@ -258,11 +291,11 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
           </TouchableOpacity>
         </View>
 
-        <View style={styles.featuresList}>
+        <View style={featuresListStyle}>
           {features.map((feature, i) => (
             <View key={i} style={styles.featureRow}>
               <View style={styles.featureDot} />
-              <Text style={styles.featureText}>{feature}</Text>
+              <Text style={featureTextStyle}>{feature}</Text>
             </View>
           ))}
         </View>
@@ -271,7 +304,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
           {tierPlans.map((pkg) => (
             <TouchableOpacity
               key={pkg.id}
-              style={styles.packageBtn}
+              style={packageBtnStyle}
               onPress={() => handlePurchase(pkg.id)}
               disabled={purchasing !== null}
               activeOpacity={0.8}
@@ -280,7 +313,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
                 <ActivityIndicator size="small" color="#000000" />
               ) : (
                 <>
-                  <Text style={styles.packagePrice}>{pkg.price}</Text>
+                  <Text style={packagePriceStyle}>{pkg.price}</Text>
                   <Text style={styles.packagePeriod}>{pkg.period}</Text>
                 </>
               )}
@@ -290,7 +323,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
 
         {error && <Text style={styles.errorText}>{error}</Text>}
 
-        <Text style={styles.disclaimer}>
+        <Text style={disclaimerStyle}>
           You'll be redirected to Pesapal to complete payment via M-Pesa, card, or Airtel Money. Cancel anytime.
         </Text>
       </ScrollView>
@@ -323,11 +356,7 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   scrollContent: {
-    padding: 28,
-    paddingTop: 36,
     alignItems: 'center',
-    maxWidth: 460,
-    width: '92%',
   },
   brand: {
     color: '#10b981',
