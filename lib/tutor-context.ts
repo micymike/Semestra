@@ -284,18 +284,26 @@ export interface TutorPromptInput {
   context: TutorContext;
   intent: TutorIntent;
   taskSpecificInstructions?: string;
+  /**
+   * Which card protocols to inject. Both default to on.
+   *
+   * Long-form writing tasks should pass neither: a challenge card in the middle
+   * of an essay is noise, and the two protocols cost ~750 tokens per request.
+   */
+  protocols?: { challenge?: boolean; marking?: boolean };
 }
 
 export function buildTutorInstructions(input: TutorPromptInput): string {
   const { context, intent, taskSpecificInstructions } = input;
+  const protocols = { challenge: true, marking: true, ...input.protocols };
 
   return [
     SEMESTRA_CORE_RULES,
     TEACHING_STYLE,
     buildContextInstructions(context),
     TASK_INSTRUCTIONS[intent],
-    CHALLENGE_PROTOCOL,
-    MARKING_PROTOCOL,
+    protocols.challenge ? CHALLENGE_PROTOCOL : '',
+    protocols.marking ? MARKING_PROTOCOL : '',
     taskSpecificInstructions ?? '',
   ]
     .filter(Boolean)

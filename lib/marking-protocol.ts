@@ -171,7 +171,8 @@ export function parseMarkingSegments(raw: string): MarkingSegment[] | null {
  * - score does not exceed max
  * - max is greater than 0
  * - each criterion has valid scores (score <= max, both >= 0)
- * - criterion max values are consistent (sum approximately equals total max)
+ * - the rubric is internally consistent: criterion max values sum to the total
+ *   max, and awarded criterion scores sum to the total score
  */
 export function validateMarking(marking: MarkingData): boolean {
   if (!marking) return false;
@@ -181,14 +182,18 @@ export function validateMarking(marking: MarkingData): boolean {
 
   if (marking.criteria.length > 0) {
     let criteriaMaxSum = 0;
+    let criteriaScoreSum = 0;
     for (const c of marking.criteria) {
       if (!Number.isInteger(c.score) || !Number.isInteger(c.max)) return false;
       if (c.score < 0 || c.max < 0) return false;
       if (c.score > c.max) return false;
       criteriaMaxSum += c.max;
+      criteriaScoreSum += c.score;
     }
-    // Criteria max sum should match total max (allow small rounding tolerance)
-    if (Math.abs(criteriaMaxSum - marking.max) > 0) return false;
+    if (criteriaMaxSum !== marking.max) return false;
+    // Without this the card can show "3/5" above a breakdown of five green
+    // ticks — the header and the rubric must never disagree.
+    if (criteriaScoreSum !== marking.score) return false;
   }
 
   return true;
@@ -198,21 +203,28 @@ export function validateMarking(marking: MarkingData): boolean {
  * Sanitize a MarkingData object — clamp invalid values rather than rejecting.
  * Use this as a fallback when validateMarking fails but you still want to
  * show something useful to the student.
+ *
+ * The criteria are the source of truth: both totals are derived from them, so
+ * the result always satisfies validateMarking and the header can never
+ * contradict the breakdown.
  */
 export function sanitizeMarking(marking: MarkingData): MarkingData {
-  const criteria = marking.criteria.map((c) => ({
-    ...c,
-    max: Math.max(0, c.max || 0),
-    score: Math.max(0, Math.min(c.score || 0, c.max || 0)),
-    correct: c.score >= c.max,
-  }));
+  const criteria = marking.criteria.map((c) => {
+    const max = Math.max(0, c.max || 0);
+    const score = Math.max(0, Math.min(c.score || 0, max));
+    // Zero and full marks are unambiguous. In the partial range the model's own
+    // correct/incorrect flag wins, so weighted criteria (2/3) keep their credit
+    // instead of being flattened to "incorrect".
+    const correct = score <= 0 ? false : score >= max ? true : c.correct;
+    return { ...c, max, score, correct };
+  });
 
-  // Reconcile the total with the criteria: if the rubric's maxes disagree
-  // with the stated total, the criteria are the source of truth (they came
-  // from the same model output and are the student-facing detail).
   const criteriaMaxSum = criteria.reduce((sum, c) => sum + c.max, 0);
   const max = criteria.length > 0 ? Math.max(1, criteriaMaxSum) : Math.max(1, marking.max || 1);
-  const score = Math.max(0, Math.min(marking.score || 0, max));
+  const awarded = criteria.length > 0
+    ? criteria.reduce((sum, c) => sum + c.score, 0)
+    : (marking.score || 0);
+  const score = Math.max(0, Math.min(awarded, max));
 
   return {
     score,

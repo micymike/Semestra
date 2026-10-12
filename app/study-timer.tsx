@@ -62,6 +62,9 @@ export default function StudyTimerScreen() {
   const [completedRounds, setCompletedRounds] = useState(0);
   const [todayFocusMin, setTodayFocusMin] = useState(0);
   const [alarmPlaying, setAlarmPlaying] = useState(false);
+  // Phase that just finished. Captured BEFORE advance*() flips `mode`, otherwise
+  // the banner describes the upcoming phase instead of the completed one.
+  const [completedMode, setCompletedMode] = useState<TimerMode>('work');
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
@@ -228,15 +231,18 @@ export default function StudyTimerScreen() {
   };
 
   const handleTimerComplete = () => {
+    // Snapshot the finishing phase first — advance*() below changes `mode`.
+    const finished = modeRef.current;
     // Kill the scheduled OS alarm first — handled in-app, no double alert.
     StudyTimerService.cancel().catch(() => {});
     setRunning(false);
     setEndsAt(null);
+    setCompletedMode(finished);
     playAlarm();
     setAlarmPlaying(true);
     Vibration.vibrate([400, 200, 400]);
 
-    if (modeRef.current === 'work') {
+    if (finished === 'work') {
       setTotalFocusSec((s) => s + WORK_DURATION);
       logSession(WORK_DURATION);
       advanceAfterWork();
@@ -358,7 +364,7 @@ export default function StudyTimerScreen() {
                 <Ionicons name="alarm" size={24} color="#fff" />
                 <View style={s.alarmTextWrap}>
                   <Text style={s.alarmTitle}>
-                    {mode === 'work' ? 'Focus session complete!' : 'Break over!'}
+                    {completedMode === 'work' ? 'Focus session complete!' : 'Break over!'}
                   </Text>
                   <Text style={s.alarmSub}>Tap to dismiss</Text>
                 </View>

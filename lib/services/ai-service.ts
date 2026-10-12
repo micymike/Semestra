@@ -688,10 +688,15 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
     persona: context.persona,
     memory: context.memory,
   });
+  // Essays are long-form writing — card protocols are noise there (and cost
+  // ~750 tokens per request). Restores the pre-refactor `intent === "essay"`
+  // exclusion that was dropped when buildTutorInstructions took over.
+  const isEssay = intent === "essay";
   const tutorInstructions = buildTutorInstructions({
     context: tutorContext,
     intent: tutorIntent,
     taskSpecificInstructions: intentInstructions,
+    protocols: { challenge: !isEssay, marking: !isEssay },
   });
 
   return `You are Semestra AI, an expert academic tutor for university students.
