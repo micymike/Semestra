@@ -113,26 +113,7 @@ export async function fetchClassTasks(daysAhead = 14): Promise<PlannerTask[]> {
       }
     }
 
-    // If nothing extracted yet, seed one light review block per unit
-    // so a brand-new student still gets a usable week (setup friction killer).
-    if (tasks.length === 0) {
-      let i = 0;
-      for (const [unitId, unit] of unitMap) {
-        if (i >= 5) break;
-        tasks.push({
-          id: `rev-${unitId}`,
-          title: `Review notes — ${unit.code || unit.name || 'unit'}`,
-          kind: 'study',
-          durationMin: 45,
-          unitId,
-          unitCode: unit.code,
-          unitName: unit.name,
-          priority: 'medium',
-          source: 'unit-review',
-        });
-        i += 1;
-      }
-    }
+
   } catch (err) {
     console.warn('[planner] class task fetch failed:', err);
   }

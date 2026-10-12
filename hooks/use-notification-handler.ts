@@ -3,6 +3,14 @@ import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { useRouter } from 'expo-router';
 import { handleAgentNotificationResponse } from '@/lib/agent/notification-actions';
+import {
+  PLANNER_ACTION_DONE,
+  PLANNER_ACTION_SNOOZE,
+  PLANNER_ACTION_START,
+  cancelBlockNotification,
+  snoozeBlockNotification,
+} from '@/lib/planner';
+import { completeBlock, loadActivePlan, saveActivePlan } from '@/lib/planner';
 
 export function useNotificationHandler(user?: { id: string; email?: string } | null) {
   const router = useRouter();
@@ -47,6 +55,29 @@ export function useNotificationHandler(user?: { id: string; email?: string } | n
           }
         } catch (err) {
           console.warn('[agent] notification action failed', err);
+        }
+        return;
+      }
+
+      // Planner block actions: Done / Snooze / Start
+      if (data?.type === 'planner_block') {
+        const blockId = String(data?.blockId || '');
+        try {
+          if (actionId === PLANNER_ACTION_DONE && blockId) {
+            const plan = await loadActivePlan();
+            if (plan) {
+              await saveActivePlan(completeBlock(plan, blockId));
+              await cancelBlockNotification(blockId);
+            }
+          } else if (actionId === PLANNER_ACTION_SNOOZE && blockId) {
+            await snoozeBlockNotification(blockId);
+          } else if (actionId === PLANNER_ACTION_START) {
+            router.push('/study-timer' as any);
+          } else if (actionId === Notifications.DEFAULT_ACTION_IDENTIFIER) {
+            router.push('/planner' as any);
+          }
+        } catch (err) {
+          console.warn('[planner] notification action failed', err);
         }
         return;
       }

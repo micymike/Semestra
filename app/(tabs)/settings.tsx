@@ -620,7 +620,8 @@ export default function SettingsScreen() {
                   glyph="✨"
                   label={entitlements.isPremium ? 'Premium' : entitlements.isPro ? 'Pro' : 'Free Plan'}
                   sub={entitlements.isPremium ? 'All features unlocked' : entitlements.isPro ? 'Pro features active' : 'Upgrade to unlock more'}
-                  onPress={() => router.push('/pricing')}
+                  // TEMPORARILY DISABLED — legal review in progress
+                  // onPress={() => router.push('/pricing')}
                   right={<Text style={s.arrow}>{entitlements.isFree ? '↑' : '›'}</Text>}
                 />
                 {entitlements.isFree && (
@@ -628,7 +629,8 @@ export default function SettingsScreen() {
                     glyph="🚀"
                     label="Upgrade Now"
                     sub="Pro from KES 250/mo · Premium from KES 500/mo"
-                    onPress={() => router.push('/pricing')}
+                    // TEMPORARILY DISABLED — legal review in progress
+                    // onPress={() => router.push('/pricing')}
                     last
                   />
                 )}
@@ -637,7 +639,8 @@ export default function SettingsScreen() {
                     glyph="⚙️"
                     label="Manage Subscription"
                     sub="Cancel, restore, or change plan"
-                    onPress={() => presentCustomerCenter()}
+                    // TEMPORARILY DISABLED — legal review in progress
+                    // onPress={() => presentCustomerCenter()}
                     last
                   />
                 )}
