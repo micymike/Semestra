@@ -7,6 +7,7 @@ import {
   HttpCode,
   NotFoundException,
   BadRequestException,
+  ServiceUnavailableException,
   Post,
   Query,
   Res,
@@ -41,6 +42,42 @@ export class PaymentController {
     return this.pesapalService.getAllPlans();
   }
 
+  /** Public: lets the paywall know whether purchases are currently possible. */
+  @Get('status')
+  async getPaymentStatus() {
+    return { paymentsEnabled: await this.paymentService.paymentsEnabled() };
+  }
+
+  private async requireSuperAdmin(authHeader?: string) {
+    const user = await this.supabase.getCurrentUser(authHeader);
+    if (!(await this.paymentService.isSuperAdmin(user.id))) {
+      throw new ForbiddenException('Super admin only');
+    }
+    return user;
+  }
+
+  @Get('admin/settings')
+  async getAdminSettings(@Headers() headers: Record<string, string>) {
+    await this.requireSuperAdmin(headers['authorization']);
+    return { paymentsEnabled: await this.paymentService.paymentsEnabled() };
+  }
+
+  @Post('admin/settings')
+  @HttpCode(200)
+  async updateAdminSettings(
+    @Headers() headers: Record<string, string>,
+    @Body() body: { paymentsEnabled?: boolean },
+  ) {
+    await this.requireSuperAdmin(headers['authorization']);
+
+    if (typeof body?.paymentsEnabled !== 'boolean') {
+      throw new BadRequestException('paymentsEnabled (boolean) is required');
+    }
+
+    await this.paymentService.setPaymentsEnabled(body.paymentsEnabled);
+    return { paymentsEnabled: body.paymentsEnabled };
+  }
+
   @Post('pesapal/initiate')
   @HttpCode(200)
   async initiatePesapalPayment(
@@ -52,6 +89,14 @@ export class PaymentController {
     }
 
     const user = await this.supabase.getCurrentUser(headers['authorization']);
+
+    // Kill switch: block NEW orders while payments are switched off. The
+    // confirmation paths (callback / IPN / order-status) stay live so anyone
+    // who already paid can still be confirmed.
+    if (!(await this.paymentService.paymentsEnabled())) {
+      throw new ServiceUnavailableException('Payments are temporarily unavailable.');
+    }
+
     const client = this.supabase.getClient();
 
     const { data: userData } = await client

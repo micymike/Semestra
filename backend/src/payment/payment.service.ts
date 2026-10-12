@@ -38,6 +38,63 @@ export class PaymentService {
 
   constructor(private readonly supabase: SupabaseService) {}
 
+  // ── Payments kill switch (system_settings.payments_enabled) ──────────────
+
+  private paymentsCache: { value: boolean; at: number } | null = null;
+  private static readonly PAYMENTS_CACHE_TTL_MS = 30_000;
+
+  /** Read the payments kill switch. Fails CLOSED — an unreadable setting means payments are off. */
+  async paymentsEnabled(): Promise<boolean> {
+    if (this.paymentsCache && Date.now() - this.paymentsCache.at < PaymentService.PAYMENTS_CACHE_TTL_MS) {
+      return this.paymentsCache.value;
+    }
+
+    let value = false;
+    try {
+      const { data, error } = await this.supabase.getClient()
+        .from('system_settings')
+        .select('value')
+        .eq('key', 'payments_enabled')
+        .single();
+
+      value = !error && data?.value === true;
+    } catch (error) {
+      this.logger.error('Failed to read payments_enabled setting — failing closed', error);
+      value = false;
+    }
+
+    this.paymentsCache = { value, at: Date.now() };
+    return value;
+  }
+
+  async setPaymentsEnabled(enabled: boolean): Promise<void> {
+    const { error } = await this.supabase.getClient()
+      .from('system_settings')
+      .upsert(
+        { key: 'payments_enabled', value: enabled, updated_at: new Date().toISOString() },
+        { onConflict: 'key' },
+      );
+
+    if (error) {
+      this.logger.error('Failed to update payments_enabled setting', error);
+      throw error;
+    }
+
+    this.paymentsCache = { value: enabled, at: Date.now() };
+    this.logger.log(`Payments switched ${enabled ? 'ON' : 'OFF'}`);
+  }
+
+  async isSuperAdmin(userId: string): Promise<boolean> {
+    const { data, error } = await this.supabase.getClient()
+      .from('users')
+      .select('role')
+      .eq('id', userId)
+      .single();
+
+    if (error || !data) return false;
+    return data.role === 'super_admin';
+  }
+
   async getEntitlements(userId: string): Promise<EntitlementRecord | null> {
     const client = this.supabase.getClient();
     const { data, error } = await client

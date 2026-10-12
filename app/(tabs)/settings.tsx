@@ -11,10 +11,11 @@ import { InviteCodeService } from '@/lib/invite-code-service';
 import { SemesterArchiveService, SemesterStatus } from '@/lib/semester-archive-service';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
+import { BACKEND_URL } from '@/lib/api-config';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Animated, Dimensions, Modal, Platform, ScrollView, StyleSheet, Switch, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
@@ -262,6 +263,58 @@ export default function SettingsScreen() {
 
   // Check if user is the super admin via database role
   const isSuperAdmin = userRole === 'super_admin';
+
+  // Payments kill switch (super admin only)
+  const [paymentsLive, setPaymentsLive] = useState<boolean | null>(null);
+  const [togglingPayments, setTogglingPayments] = useState(false);
+
+  const loadPaymentSettings = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) return;
+      const res = await fetch(`${BACKEND_URL}/payment/admin/settings`, {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (typeof data?.paymentsEnabled === 'boolean') setPaymentsLive(data.paymentsEnabled);
+    } catch {
+      // Non-blocking: worst case the switch shows nothing until refocus.
+    }
+  }, [isSuperAdmin]);
+
+  useEffect(() => {
+    loadPaymentSettings();
+  }, [loadPaymentSettings]);
+
+  const togglePayments = async (value: boolean) => {
+    if (togglingPayments) return;
+    setTogglingPayments(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) throw new Error('Not signed in');
+      const res = await fetch(`${BACKEND_URL}/payment/admin/settings`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
+        body: JSON.stringify({ paymentsEnabled: value }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      setPaymentsLive(value);
+      Alert.alert(
+        value ? 'Payments are LIVE' : 'Payments disabled',
+        value
+          ? 'Students can purchase plans again.'
+          : 'New purchases are blocked and the paywall shows a "coming soon" state. Existing subscriptions and payment confirmations still work.',
+      );
+    } catch (e) {
+      warn('Failed to toggle payments', e);
+      Alert.alert('Could not update', 'Please try again.');
+    } finally {
+      setTogglingPayments(false);
+    }
+  };
+
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [isProcessing, setIsProcessing] = useState(false);
   const [periods, setPeriods] = useState<any[]>([]);
@@ -739,6 +792,26 @@ export default function SettingsScreen() {
                     sub="Track AI costs, tokens, and usage patterns"
                     onPress={() => router.push('/ai-usage-dashboard')}
                     right={<Text style={s.arrow}>›</Text>}
+                  />
+                  <SettingRow
+                    glyph="💳"
+                    label="Payments Live"
+                    sub={
+                      paymentsLive === null
+                        ? 'Loading…'
+                        : paymentsLive
+                          ? 'Students can purchase plans'
+                          : 'Offline — paywall shows "coming soon"'
+                    }
+                    right={
+                      <Switch
+                        value={paymentsLive ?? false}
+                        onValueChange={togglePayments}
+                        disabled={togglingPayments || paymentsLive === null}
+                        trackColor={{ false: '#374151', true: 'rgba(16,185,129,0.5)' }}
+                        thumbColor={paymentsLive ? '#10b981' : '#6b7280'}
+                      />
+                    }
                   />
                   <SettingRow
                     glyph="👑"

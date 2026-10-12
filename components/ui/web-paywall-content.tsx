@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { View, StyleSheet, TouchableOpacity, Text, ActivityIndicator, ScrollView, Platform, Linking } from 'react-native';
 import { BACKEND_URL } from '@/lib/api-config';
 import { supabase } from '@/lib/supabase-client';
@@ -51,6 +51,23 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
   const [purchasing, setPurchasing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedTier, setSelectedTier] = useState<'pro' | 'premium'>('pro');
+  const [paymentsLive, setPaymentsLive] = useState<boolean | null>(null);
+
+  // Admin kill switch: when payments are off we show a friendly offline state
+  // instead of buy buttons. null = unknown yet (render normally; the backend
+  // 503 is the real gate).
+  useEffect(() => {
+    let alive = true;
+    fetch(`${BACKEND_URL}/payment/status`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (alive && typeof data?.paymentsEnabled === 'boolean') setPaymentsLive(data.paymentsEnabled);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const handlePurchase = useCallback(async (planId: string) => {
     setPurchasing(planId);
@@ -76,6 +93,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
         console.warn(`[paywall] initiate failed (${response.status}):`, text);
         if (response.status === 401) setError('Please sign in again to subscribe.');
         else if (response.status === 400) setError('Invalid plan selected. Please try again.');
+        else if (response.status === 503) setError('Payments are temporarily unavailable. Please check back soon.');
         else setError('Unable to start payment. Please try again.');
         return;
       }
@@ -116,6 +134,27 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
   );
 
   const features = selectedTier === 'pro' ? PRO_FEATURES : PREMIUM_FEATURES;
+
+  if (paymentsLive === false) {
+    return (
+      <View style={styles.page}>
+        {onClose && (
+          <TouchableOpacity style={styles.closeBtn} onPress={handleClose} hitSlop={12}>
+            <Text style={styles.closeText}>✕</Text>
+          </TouchableOpacity>
+        )}
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.brand}>SEMESTRA</Text>
+          <Text style={styles.title}>Subscriptions are</Text>
+          <Text style={styles.titleAccent}>coming soon ⏳</Text>
+          <Text style={styles.disclaimer}>
+            Payments are temporarily offline while we finalise a few things. Your study tools stay free in
+            the meantime — we will announce the relaunch right here in the app.
+          </Text>
+        </ScrollView>
+      </View>
+    );
+  }
 
   if (tier === 'premium') {
     return (
