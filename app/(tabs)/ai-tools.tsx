@@ -4,6 +4,7 @@ import { StudyToolsPanel } from '@/components/study-hub/study-tools-panel';
 import { StreakDisplay } from '@/components/gamification/streak-display';
 import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
+import { useEntitlements } from '@/hooks/use-entitlements';
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
@@ -32,6 +33,7 @@ export default function StudyHubScreen() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
+  const entitlements = useEntitlements(user?.id);
   const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
   const [showExamPicker, setShowExamPicker] = useState(false);
   const [showNotesSummaryPicker, setShowNotesSummaryPicker] = useState(false);
@@ -138,7 +140,7 @@ export default function StudyHubScreen() {
           */}
           <TouchableOpacity style={styles.toolCard} onPress={() => setShowExamPicker(true)} activeOpacity={0.8}>
             <IconSymbol name="graduationcap.fill" size={22} color="#10b981" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>MOCK EXAM</Text>
+            <Text style={styles.toolLabel}>MOCK EXAM{entitlements.isFree ? ' • 1/MO' : ''}</Text>
             <Text style={styles.toolHint}>Timed practice exams</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => setShowNotesSummaryPicker(true)} activeOpacity={0.8}>
@@ -146,9 +148,12 @@ export default function StudyHubScreen() {
             <Text style={styles.toolLabel}>NOTES SUMMARY</Text>
             <Text style={styles.toolHint}>Summarize to any length</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/podcast')} activeOpacity={0.8}>
-            <IconSymbol name="mic.fill" size={22} color="#10b981" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>PODCAST • BETA</Text>
+          <TouchableOpacity style={styles.toolCard} onPress={() => {
+            if (entitlements.isFree) { entitlements.showPaywall(); return; }
+            router.push('/podcast');
+          }} activeOpacity={0.8}>
+            <IconSymbol name="mic.fill" size={22} color={entitlements.isFree ? '#6b7280' : '#10b981'} style={styles.toolGlyph} />
+            <Text style={styles.toolLabel}>PODCAST{entitlements.isFree ? ' 🔒' : ' • BETA'}</Text>
             <Text style={styles.toolHint}>Notes → 10-min episode</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>

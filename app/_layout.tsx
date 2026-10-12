@@ -5,6 +5,8 @@ import { useNotificationHandler } from '@/hooks/use-notification-handler';
 import { registerAndSavePushToken } from '@/lib/notification-service';
 import { scheduleDailyStudyReminder, scheduleTestReminder } from '@/lib/study-reminder-service';
 import { useAppSession } from '@/lib/use-app-session';
+import { initRevenueCat, identifyUser, logoutUser } from '@/lib/revenuecat-service';
+
 import { DarkTheme, ThemeProvider } from '@react-navigation/native';
 import { Stack } from 'expo-router';
 import * as ExpoSplashScreen from 'expo-splash-screen';
@@ -62,6 +64,19 @@ function AppContent() {
     handleUpdates();
   }, []);
 
+  // 2B. Initialize RevenueCat + identify user
+  useEffect(() => {
+    initRevenueCat();
+  }, []);
+
+  useEffect(() => {
+    if (user?.id) {
+      identifyUser(user.id).catch(() => {});
+    } else {
+      logoutUser().catch(() => {});
+    }
+  }, [user?.id]);
+
   // 3. Register for push notifications on login + schedule daily study reminder
   useEffect(() => {
     if (user?.id) {
@@ -116,10 +131,12 @@ function AppContent() {
           <Stack.Screen name="exam-simulator" options={{ headerShown: false }} />
           <Stack.Screen name="planner" options={{ headerShown: false }} />
           <Stack.Screen name="progress" options={{ headerShown: false }} />
+          <Stack.Screen name="pricing" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         </Stack>
         <StatusBar style="light" />
       </ThemeProvider>
+
     </>
   );
 }

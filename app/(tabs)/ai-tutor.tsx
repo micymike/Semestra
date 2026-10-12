@@ -13,6 +13,7 @@ import { supabase } from "@/lib/supabase-client";
 import { storage } from "@/lib/storage";
 import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
 import { useAuth } from "@/contexts/auth-context";
+import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
@@ -202,6 +203,7 @@ async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AITutorScreen(props: AITutorScreenProps) {
   const { user } = useAuth();
+  const entitlements = useEntitlements(user?.id);
   const router = useRouter();
   const params = useLocalSearchParams();
   const unitName = (params.unitName as string) || props.unitName;
@@ -2542,12 +2544,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={[modePickerStyles.picker, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
-                    { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
-                    { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Teach me — type a topic or attach a note' },
-
-                    { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' },
-                    { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' },
-                  ]).map((mode) => (
+                    { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' + (entitlements.isFree ? ' (3/day preview)' : '') },
+                    { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Teach me — type a topic or attach a note' + (entitlements.isFree ? ' (3/day preview)' : '') },
+                    { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' + (entitlements.isFree ? ' (Pro)' : '') },
+                    { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' + (!entitlements.isPremium ? ' (Premium)' : '') },
+                  ]).map((mode) => {
+                    const needsPro = mode.key === 'human';
+                    const needsPremium = mode.key === 'essay';
+                    const isLocked = (needsPro && entitlements.isFree) || (needsPremium && !entitlements.isPremium);
+                    return (
                     <TouchableOpacity
                       key={mode.key}
                       style={[
@@ -2555,6 +2560,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         currentAIMode === mode.key && modePickerStyles.optionActive,
                       ]}
                       onPress={() => {
+                        if (isLocked) {
+                          setShowModePicker(false);
+                          entitlements.showPaywall(needsPremium ? 'semestra_premium' : 'semestra_pro');
+                          return;
+                        }
                         if (mode.key === 'guided') {
                           setCurrentAIMode('guided');
                           setShowModePicker(false);
@@ -2580,11 +2590,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         <Text style={[
                           modePickerStyles.optionLabel,
                           currentAIMode === mode.key && modePickerStyles.optionLabelActive,
-                        ]}>{mode.label}</Text>
+                          isLocked && { color: '#6b7280' },
+                        ]}>{mode.label}{isLocked ? ' 🔒' : ''}</Text>
                         <Text style={modePickerStyles.optionDesc}>{mode.desc}</Text>
                       </View>
                     </TouchableOpacity>
-                  ))}
+                    );
+                  })}
                 </View>
               </View>
             </Modal>

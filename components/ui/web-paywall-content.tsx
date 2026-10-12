@@ -1,0 +1,389 @@
+import React, { useState, useCallback } from 'react';
+import { View, StyleSheet, TouchableOpacity, Text, ActivityIndicator, ScrollView, Platform, Linking } from 'react-native';
+import { BACKEND_URL } from '@/lib/api-config';
+import { supabase } from '@/lib/supabase-client';
+
+interface PackageInfo {
+  id: string;
+  label: string;
+  price: string;
+  period: string;
+}
+
+const PLANS: PackageInfo[] = [
+  { id: 'pro_monthly', label: 'Pro Monthly', price: 'KES 250', period: '/month' },
+  { id: 'pro_annual', label: 'Pro Annual', price: 'KES 2,500', period: '/year' },
+  { id: 'premium_monthly', label: 'Premium Monthly', price: 'KES 500', period: '/month' },
+  { id: 'premium_annual', label: 'Premium Annual', price: 'KES 5,000', period: '/year' },
+];
+
+const PRO_FEATURES = [
+  'Unlimited AI tutoring',
+  'Deep Thinking & Guided Learning',
+  'Human-like conversation mode',
+  'Expanded flashcards & summaries',
+  'Full mock examinations',
+  'AI study plans & revision schedules',
+  'Cloud sync across devices',
+  'Podcast generation (10/mo)',
+  'Ad-free experience',
+];
+
+const PREMIUM_FEATURES = [
+  'Everything in Pro',
+  'AI Essay Writer with export',
+  'AI-assisted answer marking',
+  'Weak-topic analysis',
+  'Personalized revision plans',
+  'Priority AI models',
+  'Unlimited podcast generation',
+  'Advanced learning analytics',
+];
+
+interface WebPaywallContentProps {
+  onClose?: () => void;
+  onPurchased?: () => void;
+  tier?: 'free' | 'pro' | 'premium';
+}
+
+export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentProps) {
+  const [purchasing, setPurchasing] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selectedTier, setSelectedTier] = useState<'pro' | 'premium'>('pro');
+
+  const handlePurchase = useCallback(async (planId: string) => {
+    setPurchasing(planId);
+    setError(null);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        setError('Please sign in to subscribe.');
+        return;
+      }
+
+      const response = await fetch(`${BACKEND_URL}/payment/pesapal/initiate`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ planId }),
+      });
+
+      if (!response.ok) {
+        const text = await response.text();
+        setError(`Failed to start payment: ${text}`);
+        return;
+      }
+
+      const data = await response.json();
+      if (data.redirectUrl) {
+        if (Platform.OS === 'web') {
+          window.location.href = data.redirectUrl;
+        } else {
+          await Linking.openURL(data.redirectUrl);
+        }
+      }
+    } catch (err: any) {
+      setError(err?.message ?? 'Payment failed. Please try again.');
+    } finally {
+      setPurchasing(null);
+    }
+  }, []);
+
+  const handleClose = useCallback(() => {
+    onClose?.();
+  }, [onClose]);
+
+  const tierPlans = PLANS.filter((p) =>
+    selectedTier === 'pro' ? p.id.startsWith('pro') : p.id.startsWith('premium'),
+  );
+
+  const features = selectedTier === 'pro' ? PRO_FEATURES : PREMIUM_FEATURES;
+
+  if (tier === 'premium') {
+    return (
+      <View style={styles.page}>
+        {onClose && (
+          <TouchableOpacity style={styles.closeBtn} onPress={handleClose} hitSlop={12}>
+            <Text style={styles.closeText}>✕</Text>
+          </TouchableOpacity>
+        )}
+        <View style={styles.scrollContent}>
+          <Text style={styles.brand}>SEMESTRA</Text>
+          <Text style={styles.title}>You're on</Text>
+          <Text style={styles.titleAccent}>Premium 🎉</Text>
+          <Text style={styles.disclaimer}>
+            You have access to all features including AI Essay Writer, answer marking, and unlimited podcasts.
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  if (tier === 'pro') {
+    return (
+      <View style={styles.page}>
+        {onClose && (
+          <TouchableOpacity style={styles.closeBtn} onPress={handleClose} hitSlop={12}>
+            <Text style={styles.closeText}>✕</Text>
+          </TouchableOpacity>
+        )}
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.brand}>SEMESTRA</Text>
+          <Text style={styles.title}>You're on Pro</Text>
+          <Text style={styles.titleAccent}>Upgrade to Premium</Text>
+
+          <View style={styles.featuresList}>
+            {PREMIUM_FEATURES.map((feature, i) => (
+              <View key={i} style={styles.featureRow}>
+                <View style={styles.featureDot} />
+                <Text style={styles.featureText}>{feature}</Text>
+              </View>
+            ))}
+          </View>
+
+          <View style={styles.packageRow}>
+            {PLANS.filter((p) => p.id.startsWith('premium')).map((pkg) => (
+              <TouchableOpacity
+                key={pkg.id}
+                style={styles.packageBtn}
+                onPress={() => handlePurchase(pkg.id)}
+                disabled={purchasing !== null}
+                activeOpacity={0.8}
+              >
+                {purchasing === pkg.id ? (
+                  <ActivityIndicator size="small" color="#000000" />
+                ) : (
+                  <>
+                    <Text style={styles.packagePrice}>{pkg.price}</Text>
+                    <Text style={styles.packagePeriod}>{pkg.period}</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {error && <Text style={styles.errorText}>{error}</Text>}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.page}>
+      {onClose && (
+        <TouchableOpacity style={styles.closeBtn} onPress={handleClose} hitSlop={12}>
+          <Text style={styles.closeText}>✕</Text>
+        </TouchableOpacity>
+      )}
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        <Text style={styles.brand}>SEMESTRA</Text>
+        <Text style={styles.title}>Unlock your full</Text>
+        <Text style={styles.titleAccent}>learning power</Text>
+
+        <View style={styles.tierToggle}>
+          <TouchableOpacity
+            style={[styles.tierBtn, selectedTier === 'pro' && styles.tierBtnActive]}
+            onPress={() => setSelectedTier('pro')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.tierBtnText, selectedTier === 'pro' && styles.tierBtnTextActive]}>PRO</Text>
+            <Text style={styles.tierBtnPrice}>KES 250/mo</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+
+            style={[styles.tierBtn, selectedTier === 'premium' && styles.tierBtnActive]}
+            onPress={() => setSelectedTier('premium')}
+            activeOpacity={0.8}
+          >
+            <Text style={[styles.tierBtnText, selectedTier === 'premium' && styles.tierBtnTextActive]}>PREMIUM</Text>
+            <Text style={styles.tierBtnPrice}>KES 500/mo</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.featuresList}>
+          {features.map((feature, i) => (
+            <View key={i} style={styles.featureRow}>
+              <View style={styles.featureDot} />
+              <Text style={styles.featureText}>{feature}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.packageRow}>
+          {tierPlans.map((pkg) => (
+            <TouchableOpacity
+              key={pkg.id}
+              style={styles.packageBtn}
+              onPress={() => handlePurchase(pkg.id)}
+              disabled={purchasing !== null}
+              activeOpacity={0.8}
+            >
+              {purchasing === pkg.id ? (
+                <ActivityIndicator size="small" color="#000000" />
+              ) : (
+                <>
+                  <Text style={styles.packagePrice}>{pkg.price}</Text>
+                  <Text style={styles.packagePeriod}>{pkg.period}</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        {error && <Text style={styles.errorText}>{error}</Text>}
+
+        <Text style={styles.disclaimer}>
+          You'll be redirected to Pesapal to complete payment via M-Pesa, card, or Airtel Money. Cancel anytime.
+        </Text>
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: {
+    flex: 1,
+    backgroundColor: '#0a0a0a',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeBtn: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#111111',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
+  },
+  closeText: {
+    color: '#9ca3af',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  scrollContent: {
+    padding: 28,
+    paddingTop: 36,
+    alignItems: 'center',
+    maxWidth: 460,
+    width: '92%',
+  },
+  brand: {
+    color: '#10b981',
+    fontSize: 11,
+    fontWeight: '900',
+    letterSpacing: 3,
+    marginBottom: 14,
+  },
+  title: {
+    color: '#ffffff',
+    fontSize: 26,
+    fontWeight: '800',
+    textAlign: 'center',
+  },
+  titleAccent: {
+    color: '#10b981',
+    fontSize: 26,
+    fontWeight: '800',
+    textAlign: 'center',
+    marginBottom: 24,
+  },
+  tierToggle: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginBottom: 24,
+  },
+  tierBtn: {
+    flex: 1,
+    paddingVertical: 14,
+    borderRadius: 12,
+    alignItems: 'center',
+    backgroundColor: '#0f0f0f',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+  },
+  tierBtnActive: {
+    backgroundColor: 'rgba(16,185,129,0.1)',
+    borderColor: '#10b981',
+  },
+  tierBtnText: {
+    color: '#6b7280',
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: 1,
+  },
+  tierBtnTextActive: {
+    color: '#10b981',
+  },
+  tierBtnPrice: {
+    color: '#4b5563',
+    fontSize: 11,
+    marginTop: 4,
+  },
+  featuresList: {
+    width: '100%',
+    gap: 10,
+    marginBottom: 28,
+  },
+  featureRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  featureDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#10b981',
+    marginTop: 6,
+  },
+  featureText: {
+    color: '#d1d5db',
+    fontSize: 14,
+    flex: 1,
+    lineHeight: 20,
+  },
+  packageRow: {
+    flexDirection: 'row',
+    gap: 10,
+    width: '100%',
+    marginBottom: 16,
+  },
+  packageBtn: {
+    flex: 1,
+    paddingVertical: 16,
+    borderRadius: 12,
+    backgroundColor: '#10b981',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  packagePrice: {
+    color: '#000000',
+    fontSize: 18,
+    fontWeight: '900',
+  },
+  packagePeriod: {
+    color: 'rgba(0,0,0,0.6)',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  errorText: {
+    color: '#ef4444',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 12,
+  },
+  disclaimer: {
+    color: '#4b5563',
+    fontSize: 11,
+    textAlign: 'center',
+    lineHeight: 16,
+  },
+});

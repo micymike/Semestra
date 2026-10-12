@@ -703,9 +703,17 @@ export class HomeDataService {
 
       if (unitIds.length === 0) return;
 
+        const annChannelName = `home-announcements-${userId}`;
+        const fileChannelName = `home-files-${userId}`;
+        const enrollChannelName = `home-enrollments-${userId}`;
+
+        supabase.channel(annChannelName).unsubscribe();
+        supabase.channel(fileChannelName).unsubscribe();
+        supabase.channel(enrollChannelName).unsubscribe();
+
         // Subscribe to announcements
         const announcementChannel = supabase
-          .channel(`home-announcements-${userId}`)
+          .channel(annChannelName)
           .on(
             "postgres_changes",
             {
@@ -727,7 +735,7 @@ export class HomeDataService {
 
         // Subscribe to files
         const fileChannel = supabase
-          .channel(`home-files-${userId}`)
+          .channel(fileChannelName)
           .on(
             "postgres_changes",
             {
@@ -749,7 +757,7 @@ export class HomeDataService {
 
         // Subscribe to enrollments
         const enrollmentChannel = supabase
-          .channel(`home-enrollments-${userId}`)
+          .channel(enrollChannelName)
           .on(
             "postgres_changes",
             {
