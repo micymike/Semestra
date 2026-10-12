@@ -5,6 +5,8 @@ import {
   Get,
   Headers,
   HttpCode,
+  HttpException,
+  HttpStatus,
   NotFoundException,
   BadRequestException,
   ServiceUnavailableException,
@@ -59,7 +61,14 @@ export class PaymentController {
   @Get('admin/settings')
   async getAdminSettings(@Headers() headers: Record<string, string>) {
     await this.requireSuperAdmin(headers['authorization']);
-    return { paymentsEnabled: await this.paymentService.paymentsEnabled() };
+    try {
+      return { paymentsEnabled: await this.paymentService.paymentsEnabledStrict() };
+    } catch (error: any) {
+      throw new HttpException(
+        error?.message ?? 'Failed to read payment settings',
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
   }
 
   @Post('admin/settings')

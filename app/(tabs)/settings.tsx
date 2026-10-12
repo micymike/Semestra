@@ -276,10 +276,19 @@ export default function SettingsScreen() {
       const res = await fetch(`${BACKEND_URL}/payment/admin/settings`, {
         headers: { Authorization: `Bearer ${session.access_token}` },
       });
-      if (!res.ok) return;
-      const data = await res.json();
-      if (typeof data?.paymentsEnabled === 'boolean') setPaymentsLive(data.paymentsEnabled);
-    } catch {
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data?.paymentsEnabled === 'boolean') setPaymentsLive(data.paymentsEnabled);
+        return;
+      }
+      const detail = await res.json().catch(() => null);
+      warn('Payment settings unavailable:', detail?.message || res.status);
+      Alert.alert(
+        'Payments settings unavailable',
+        detail?.message || 'Could not load the payments switch. Please try again later.',
+      );
+    } catch (e) {
+      warn('Failed to load payment settings', e);
       // Non-blocking: worst case the switch shows nothing until refocus.
     }
   }, [isSuperAdmin]);
@@ -299,7 +308,10 @@ export default function SettingsScreen() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session.access_token}` },
         body: JSON.stringify({ paymentsEnabled: value }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const detail = await res.json().catch(() => null);
+        throw new Error(detail?.message || `HTTP ${res.status}`);
+      }
       setPaymentsLive(value);
       Alert.alert(
         value ? 'Payments are LIVE' : 'Payments disabled',
@@ -307,9 +319,9 @@ export default function SettingsScreen() {
           ? 'Students can purchase plans again.'
           : 'New purchases are blocked and the paywall shows a "coming soon" state. Existing subscriptions and payment confirmations still work.',
       );
-    } catch (e) {
+    } catch (e: any) {
       warn('Failed to toggle payments', e);
-      Alert.alert('Could not update', 'Please try again.');
+      Alert.alert('Could not update', e?.message || 'Please try again.');
     } finally {
       setTogglingPayments(false);
     }

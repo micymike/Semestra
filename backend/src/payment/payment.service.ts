@@ -95,6 +95,25 @@ export class PaymentService {
     return data.role === 'super_admin';
   }
 
+  /** Strict variant for the admin UI: surfaces a missing table instead of
+   *  silently failing closed like the public read does. */
+  async paymentsEnabledStrict(): Promise<boolean> {
+    const { data, error } = await this.supabase.getClient()
+      .from('system_settings')
+      .select('value')
+      .eq('key', 'payments_enabled')
+      .single();
+
+    if (error) {
+      if (error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message ?? '')) {
+        throw new Error('system_settings table is missing — run supabase/migrations/20261012_system_settings.sql');
+      }
+      throw error;
+    }
+
+    return data?.value === true;
+  }
+
   async getEntitlements(userId: string): Promise<EntitlementRecord | null> {
     const client = this.supabase.getClient();
     const { data, error } = await client
