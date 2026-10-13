@@ -8,14 +8,15 @@ import { AiGatewayService } from '../ai/ai-gateway.service';
 /**
  * Audio generation (Oct 10) — Gemini TTS behind a provider seam.
  *
- * Beta rules (user's call): one podcast at a time per user, 10 min max,
+ * Beta rules (user's call): one podcast at a time per user, 15 min max,
  * natural multi-speaker delivery. Single-voice /speak is uncapped except by
  * input length. Everything lands in R2 + ai_usage_logs (attributed — the
  * embedding NULL-user lesson).
  *
  * Cost: Flash Preview TTS $0.50/$10.00 per 1M tokens, audio ≈ 25 tok/sec,
- * so a 10-min podcast ≈ 15k output tokens ≈ $0.15. Free-tier key covers
- * testing; paid key before real student data (training-use rule).
+ * so a 15-min podcast ≈ 23k output tokens ≈ $0.23 (chunked into ~5 requests
+ * because Gemini caps output at ~8k tokens ≈ 6 min per call). Free-tier key
+ * covers testing; paid key before real student data (training-use rule).
  */
 @Injectable()
 export class AudioService {
@@ -62,10 +63,21 @@ export class AudioService {
     }
   }
 
-  /** ~850 chars/min spoken → 10 min ≈ 8,500 chars of script. */
-  private static readonly MAX_PODCAST_SCRIPT_CHARS = 9000;
-  private static readonly MAX_PODCAST_SOURCE_CHARS = 12000;
-  private static readonly MAX_SPEAK_CHARS = 5000;
+  /** ~850 chars/min spoken → 15 min ≈ 12,750 chars of script. Capped at
+   *  13,000 so a full episode lands at ~15 min without overrunning. */
+  private static readonly MAX_PODCAST_SCRIPT_CHARS = 13000;
+  private static readonly MAX_PODCAST_SOURCE_CHARS = 15000;
+  /** Gemini TTS caps output at ~8,192 tokens ≈ 327s of audio per request
+   *  (~4,650 spoken chars) — that was the hard ~6-minute wall. Kept well
+   *  under it so /speak never truncates the tail. */
+  private static readonly MAX_SPEAK_CHARS = 4500;
+  /** Per-request audio chunk for dialogue synthesis: 3,000 chars ≈ 3.5 min
+   *  spoken ≈ 5,250 audio tokens — comfortably under the 8k output cap.
+   *  Chunks are split on Host:/Tutor: line boundaries and stitched back
+   *  into one WAV, so duration is bounded only by MAX_PODCAST_SCRIPT_CHARS. */
+  private static readonly DIALOGUE_CHUNK_CHARS = 3000;
+  /** 350ms of silence between stitched chunks (24kHz, 16-bit, mono). */
+  private static readonly CHUNK_GAP_BYTES = Math.round(24000 * 2 * 0.35);
 
   constructor(
     private readonly config: ConfigService,
@@ -173,7 +185,7 @@ export class AudioService {
       if (source.length > AudioService.MAX_PODCAST_SOURCE_CHARS) {
         source = source.slice(0, AudioService.MAX_PODCAST_SOURCE_CHARS);
         this.logger.warn(
-          `Podcast source truncated to ${AudioService.MAX_PODCAST_SOURCE_CHARS} chars (10-min beta cap)`,
+          `Podcast source truncated to ${AudioService.MAX_PODCAST_SOURCE_CHARS} chars (15-min cap)`,
         );
       }
 
@@ -184,8 +196,8 @@ export class AudioService {
           ? script.slice(0, AudioService.MAX_PODCAST_SCRIPT_CHARS)
           : script;
       const seconds = this.estimateSeconds(scriptCapped);
-      if (seconds > 660) {
-        this.logger.warn(`Podcast script estimates ${seconds}s — over the 10-min beta cap, trimming`);
+      if (seconds > 960) {
+        this.logger.warn(`Podcast script estimates ${seconds}s — over the 15-min target, trimming`);
       }
 
       const audio = await this.synthesizeDialogue(scriptCapped);
@@ -274,7 +286,7 @@ export class AudioService {
       'Rules: lines ONLY as "Host: ..." or "Tutor: ..." (nothing else), ' +
       'Host asks and reacts, Tutor explains with one concrete example per idea, ' +
       'end with a 3-point recap (no jokes in the recap). ' +
-      'Keep it tight — this must fit ~10 minutes spoken.\n\n' +
+      'Keep it tight — this must fit ~15 minutes spoken.\n\n' +
       `NOTES:\n${source}`;
     const res: any = await this.aiGateway.complete({
       userId,
@@ -318,10 +330,46 @@ export class AudioService {
     return { ...(await this.extractAudio(await res.json())), latencyMs: Date.now() - startTime };
   }
 
+  /**
+   * Multi-speaker synthesis, CHUNKED.
+   *
+   * Gemini TTS caps output at ~8,192 tokens ≈ 6 minutes per request — a
+   * single-call 15-min podcast got truncated. We now split the script at
+   * Host:/Tutor: line boundaries, synthesize sequentially (order = play
+   * order), stitch the raw PCM pieces with a short silence gap, and wrap
+   * ONE WAV at the end. Duration is bounded only by MAX_PODCAST_SCRIPT_CHARS.
+   */
   private async synthesizeDialogue(
     script: string,
   ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number }> {
     const startTime = Date.now();
+    const chunks = AudioService.splitDialogueScript(script);
+    if (chunks.length === 0) throw new BadRequestException('Podcast script is empty.');
+
+    if (chunks.length > 1) {
+      this.logger.log(`Podcast script split into ${chunks.length} chunks (~${AudioService.DIALOGUE_CHUNK_CHARS} chars each)`);
+    }
+
+    const pcmPieces: Buffer[] = [];
+    for (let i = 0; i < chunks.length; i++) {
+      if (i > 0) pcmPieces.push(Buffer.alloc(AudioService.CHUNK_GAP_BYTES));
+      pcmPieces.push(await this.synthesizeDialogueChunk(chunks[i], i + 1, chunks.length));
+    }
+
+    const merged = pcmPieces.length === 1 ? pcmPieces[0] : Buffer.concat(pcmPieces);
+    return {
+      buffer: this.pcmToWav(merged, 24000, 1, 16),
+      mimeType: 'audio/wav',
+      latencyMs: Date.now() - startTime,
+    };
+  }
+
+  /** One request → raw PCM. Strict: stitching requires identical formats. */
+  private async synthesizeDialogueChunk(
+    text: string,
+    index: number,
+    total: number,
+  ): Promise<Buffer> {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.ttsModel}:generateContent`;
     const res = await fetch(url, {
       method: 'POST',
@@ -333,7 +381,7 @@ export class AudioService {
               {
                 text:
                   'Speak EXACTLY this script, matching Host/Tutor lines to their voices, ' +
-                  'warm and natural:\n\n' + script,
+                  'warm and natural:\n\n' + text,
               },
             ],
           },
@@ -350,13 +398,92 @@ export class AudioService {
           },
         },
       }),
-      signal: AbortSignal.timeout(600000),
+      signal: AbortSignal.timeout(300000),
     });
     if (!res.ok) {
       const body = await res.text().catch(() => '');
-      throw new BadRequestException(`Podcast TTS failed (${res.status}): ${body.slice(0, 200)}`);
+      throw new BadRequestException(
+        `Podcast TTS failed on chunk ${index}/${total} (${res.status}): ${body.slice(0, 200)}`,
+      );
     }
-    return { ...(await this.extractAudio(await res.json())), latencyMs: Date.now() - startTime };
+    return this.extractPcm(await res.json(), `chunk ${index}/${total}`);
+  }
+
+  /**
+   * Split a dialogue script into request-sized chunks on Host:/Tutor: line
+   * boundaries so speaker identity and sentence flow survive the split.
+   * Falls back to sentence boundaries for format-breaking single-block text.
+   */
+  private static splitDialogueScript(script: string): string[] {
+    const max = AudioService.DIALOGUE_CHUNK_CHARS;
+    const lines = script.split('\n');
+    const chunks: string[] = [];
+    let current = '';
+
+    const pushLine = (line: string) => {
+      // Pathological single line over the cap: hard-split on word boundaries.
+      if (line.length > max) {
+        if (current.trim()) {
+          chunks.push(current);
+          current = '';
+        }
+        let rest = line;
+        while (rest.length > max) {
+          const cut = rest.lastIndexOf(' ', max);
+          chunks.push(rest.slice(0, cut > 0 ? cut : max));
+          rest = rest.slice(cut > 0 ? cut + 1 : max);
+        }
+        current = rest;
+        return;
+      }
+      if (current && current.length + line.length + 1 > max) {
+        chunks.push(current);
+        current = line;
+      } else {
+        current = current ? `${current}\n${line}` : line;
+      }
+    };
+
+    if (lines.length === 1) {
+      // Model ignored the line format — split the block on sentence ends.
+      const sentences = script.match(/[^.!?]+[.!?]+\s*|.+$/g) ?? [script];
+      for (const s of sentences) pushLine(s.trim());
+    } else {
+      for (const line of lines) pushLine(line);
+    }
+
+    if (current.trim()) chunks.push(current);
+    return chunks.filter((c) => c.trim().length > 0);
+  }
+
+  /**
+   * Extract RAW PCM from a TTS response for stitching. Accepts L16/PCM
+   * directly and standard 44-byte-header PCM WAVs; anything else fails fast
+   * (concatenating mismatched formats would produce unplayable audio).
+   */
+  private extractPcm(json: any, where: string): Buffer {
+    const parts: any[] = json?.candidates?.[0]?.content?.parts ?? [];
+    const inline = parts.find((p) => p?.inlineData?.data);
+    if (!inline) {
+      throw new BadRequestException(`TTS returned no audio (${where}) — try again in a moment.`);
+    }
+    const raw = Buffer.from(inline.inlineData.data, 'base64');
+    const mime = (inline.inlineData.mimeType || '').toLowerCase();
+    if (mime.includes('l16') || mime.includes('pcm')) return raw;
+    if (
+      mime.includes('wav') &&
+      raw.length > 44 &&
+      raw.slice(0, 4).toString('ascii') === 'RIFF' &&
+      raw.slice(8, 12).toString('ascii') === 'WAVE' &&
+      raw.slice(12, 16).toString('ascii') === 'fmt ' &&
+      raw.readUInt32LE(16) === 16 &&
+      raw.slice(36, 40).toString('ascii') === 'data'
+    ) {
+      return raw.slice(44);
+    }
+    throw new BadRequestException(
+      `TTS returned unexpected audio format "${mime || 'unknown'}" (${where}) — try again in a moment.`,
+    );
   }
 
   private async extractAudio(json: any): Promise<{ buffer: Buffer; mimeType: string }> {
