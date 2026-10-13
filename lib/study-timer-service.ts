@@ -46,16 +46,58 @@ function fmtClock(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
-/**
- * Timestamp-based focus timer (Oct 10).
- *
- * Why this survives the background: nothing counts down in JS. The deadline
- * (endsAt) is persisted and the OS owns two notifications — a sticky "until
- * HH:MM" note plus the completion alarm. Screens recompute remaining from
- * Date.now(), so backgrounding, locking, even killing the app can't drift it.
- * Custom beep file comes later (needs a dev build); until then the channel
- * uses max importance + alarm vibration + default sound.
- */
+function fmtCountdown(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+function modeTitle(mode: FocusTimerMode): string {
+  return mode === 'work' ? 'Focusing' : mode === 'break' ? 'On break' : 'Long break';
+}
+
+// ─── Web sticky notification + document title ─────────────────────────────────
+let webStickyNotif: Notification | null = null;
+let origDocTitle: string | null = null;
+
+function webShowSticky(remainingSec: number, mode: FocusTimerMode, unitName: string): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  const title = modeTitle(mode);
+  const body = `${fmtCountdown(remainingSec)} remaining — ${unitName}`;
+
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    try {
+      if (webStickyNotif) webStickyNotif.close();
+      webStickyNotif = new Notification(title, {
+        body,
+        tag: 'semestra-timer-sticky',
+        silent: true,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  if (origDocTitle === null) origDocTitle = document.title;
+  document.title = `${fmtCountdown(remainingSec)} ${title} — Semestra`;
+}
+
+function webClearSticky(): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  if (webStickyNotif) {
+    webStickyNotif.close();
+    webStickyNotif = null;
+  }
+  if (origDocTitle !== null) {
+    document.title = origDocTitle;
+    origDocTitle = null;
+  }
+}
+
+// ─── Native throttle for sticky re-schedule ───────────────────────────────────
+let lastNativeUpdate = 0;
+const NATIVE_UPDATE_INTERVAL_MS = 10_000;
+
 export const StudyTimerService = {
   async start(input: {
     durationSec: number;
@@ -69,7 +111,12 @@ export const StudyTimerService = {
     let stickyId: string | undefined;
 
     try {
-      if (Platform.OS !== 'web' && (await bestEffortPermission())) {
+      if (Platform.OS === 'web') {
+        if (typeof Notification !== 'undefined' && Notification.permission !== 'granted') {
+          Notification.requestPermission().catch(() => {});
+        }
+        webShowSticky(input.durationSec, input.mode, input.unitName);
+      } else if (await bestEffortPermission()) {
         await ensureChannel();
         await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
 
@@ -84,7 +131,6 @@ export const StudyTimerService = {
           content: {
             title: done.title,
             body: done.body,
-            // Swap to 'beep.wav' once assets/sounds ships with a dev build.
             sound: 'default',
             priority: Notifications.AndroidNotificationPriority.MAX,
             data: { type: 'timer-complete', mode: input.mode },
@@ -94,8 +140,8 @@ export const StudyTimerService = {
 
         stickyId = await Notifications.scheduleNotificationAsync({
           content: {
-            title: input.mode === 'work' ? 'Focusing' : 'On break',
-            body: `Until ${fmtClock(endsAt)} — phone down, we'll ring you.`,
+            title: modeTitle(input.mode),
+            body: `${fmtCountdown(input.durationSec)} remaining — ${input.unitName}`,
             sticky: true,
             priority: Notifications.AndroidNotificationPriority.LOW,
             data: { type: 'timer-running' },
@@ -112,7 +158,42 @@ export const StudyTimerService = {
     return state;
   },
 
+  async updateSticky(remainingSec: number, mode: FocusTimerMode, unitName: string): Promise<void> {
+    if (Platform.OS === 'web') {
+      webShowSticky(remainingSec, mode, unitName);
+      return;
+    }
+
+    // Native: throttle to every 10s — re-scheduling every second is janky.
+    const now = Date.now();
+    if (now - lastNativeUpdate < NATIVE_UPDATE_INTERVAL_MS) return;
+    lastNativeUpdate = now;
+
+    try {
+      const stored = await this.read();
+      if (!stored?.stickyId) return;
+      await Notifications.cancelScheduledNotificationAsync(stored.stickyId).catch(() => {});
+      const newId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: modeTitle(mode),
+          body: `${fmtCountdown(remainingSec)} remaining — ${unitName}`,
+          sticky: true,
+          priority: Notifications.AndroidNotificationPriority.LOW,
+          data: { type: 'timer-running' },
+        },
+        trigger: null,
+      }).catch(() => undefined);
+      if (newId) {
+        stored.stickyId = newId;
+        await storage.saveRawData(TIMER_KEY, stored).catch(() => {});
+      }
+    } catch {
+      // ignore
+    }
+  },
+
   async cancel(): Promise<void> {
+    webClearSticky();
     try {
       await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
       await Notifications.dismissAllNotificationsAsync().catch(() => {});
@@ -124,6 +205,7 @@ export const StudyTimerService = {
 
   async pause(endsAt: number): Promise<number> {
     const remaining = Math.max(0, Math.round((endsAt - Date.now()) / 1000));
+    webClearSticky();
     try {
       await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
       await Notifications.dismissAllNotificationsAsync().catch(() => {});

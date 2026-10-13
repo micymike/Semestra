@@ -75,8 +75,10 @@ export default function StudyTimerScreen() {
   const endsAtRef = useRef<number | null>(null);
   const modeRef = useRef<TimerMode>(mode);
   const completedForEndsAt = useRef<number | null>(null);
+  const unitNameRef = useRef<string>('General Study');
   endsAtRef.current = endsAt;
   modeRef.current = mode;
+  unitNameRef.current = selectedUnit?.unit_name || 'General Study';
 
   const durations: Record<TimerMode, number> = {
     work: WORK_DURATION,
@@ -190,6 +192,9 @@ export default function StudyTimerScreen() {
       if (ea == null) return;
       const left = StudyTimerService.remainingSec(ea);
       setSecondsLeft(left);
+      if (left > 0) {
+        StudyTimerService.updateSticky(left, modeRef.current, unitNameRef.current).catch(() => {});
+      }
       if (left <= 0 && completedForEndsAt.current !== ea) {
         completedForEndsAt.current = ea;
         handleTimerComplete();
