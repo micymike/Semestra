@@ -15,6 +15,24 @@ function isWeb(): boolean {
   return Platform.OS === 'web' && typeof window !== 'undefined';
 }
 
+/**
+ * Pre-initialise the AudioContext during a user gesture (e.g. button press).
+ * Browsers block AudioContext creation/resumption without a prior gesture,
+ * so calling this from the Start button ensures playAlarm() can beep later
+ * when the timer completes (from a setInterval, not a gesture).
+ */
+export function initAudio(): void {
+  if (!isWeb()) return;
+  try {
+    const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+    if (!Ctx) return;
+    audioContext = audioContext || new Ctx();
+    if (audioContext.state === 'suspended') audioContext.resume();
+  } catch {
+    // audio not available
+  }
+}
+
 export function playAlarm(): void {
   stopAlarm();
   isPlaying = true;

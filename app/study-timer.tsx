@@ -2,7 +2,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { supabase } from '@/lib/supabase-client';
 import { storage } from '@/lib/storage';
 import { StudyTimerService } from '@/lib/study-timer-service';
-import { playAlarm, stopAlarm } from '@/lib/alarm-sound';
+import { playAlarm, stopAlarm, initAudio } from '@/lib/alarm-sound';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -274,6 +274,7 @@ export default function StudyTimerScreen() {
       setMode('work');
       setRound(1);
     }
+    initAudio();
     const state = await StudyTimerService.start({
       durationSec: useSecs,
       mode: useMode,
