@@ -18,6 +18,59 @@ export interface PersistedTimer {
 const TIMER_KEY = '@semestra_focus_timer';
 const CHANNEL_ID = 'study-timer';
 
+/**
+ * Schedule the two OS notifications for a deadline: the completion alarm
+ * and the sticky "until HH:MM" note. Extracted from start() so a restored
+ * timer can re-arm the exact same alarms (a reopened app must not lose the
+ * background alarm).
+ */
+async function scheduleNotifications(state: PersistedTimer): Promise<{
+  notifId?: string;
+  stickyId?: string;
+}> {
+  let notifId: string | undefined;
+  let stickyId: string | undefined;
+  try {
+    if (Platform.OS !== 'web' && (await bestEffortPermission())) {
+      await ensureChannel();
+      await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
+
+      const done =
+        state.mode === 'work'
+          ? { title: 'Focus complete', body: `${state.unitName} — banked. Take a breather.` }
+          : state.mode === 'break'
+            ? { title: 'Break over', body: `Round ${state.round} up next. Back to it.` }
+            : { title: 'Long break over', body: 'Fresh brain loading… round up.' };
+
+      notifId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: done.title,
+          body: done.body,
+          // Swap to 'beep.wav' once assets/sounds ships with a dev build.
+          sound: 'default',
+          priority: Notifications.AndroidNotificationPriority.MAX,
+          data: { type: 'timer-complete', mode: state.mode },
+        },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(state.endsAt) },
+      });
+
+      stickyId = await Notifications.scheduleNotificationAsync({
+        content: {
+          title: state.mode === 'work' ? 'Focusing' : 'On break',
+          body: `Until ${fmtClock(state.endsAt)} — phone down, we'll ring you.`,
+          sticky: true,
+          priority: Notifications.AndroidNotificationPriority.LOW,
+          data: { type: 'timer-running' },
+        },
+        trigger: null,
+      }).catch(() => undefined);
+    }
+  } catch {
+    // Foreground countdown still works; alarms just won't fire. Never block.
+  }
+  return { notifId, stickyId };
+}
+
 async function ensureChannel() {
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
@@ -65,51 +118,26 @@ export const StudyTimerService = {
     unitName: string;
   }): Promise<PersistedTimer> {
     const endsAt = Date.now() + input.durationSec * 1000;
-    let notifId: string | undefined;
-    let stickyId: string | undefined;
+    const state: PersistedTimer = { ...input, endsAt };
+    const ids = await scheduleNotifications(state);
+    state.notifId = ids.notifId;
+    state.stickyId = ids.stickyId;
 
-    try {
-      if (Platform.OS !== 'web' && (await bestEffortPermission())) {
-        await ensureChannel();
-        await Notifications.cancelAllScheduledNotificationsAsync().catch(() => {});
-
-        const done =
-          input.mode === 'work'
-            ? { title: 'Focus complete', body: `${input.unitName} — banked. Take a breather.` }
-            : input.mode === 'break'
-              ? { title: 'Break over', body: `Round ${input.round} up next. Back to it.` }
-              : { title: 'Long break over', body: 'Fresh brain loading… round up.' };
-
-        notifId = await Notifications.scheduleNotificationAsync({
-          content: {
-            title: done.title,
-            body: done.body,
-            // Swap to 'beep.wav' once assets/sounds ships with a dev build.
-            sound: 'default',
-            priority: Notifications.AndroidNotificationPriority.MAX,
-            data: { type: 'timer-complete', mode: input.mode },
-          },
-          trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(endsAt) },
-        });
-
-        stickyId = await Notifications.scheduleNotificationAsync({
-          content: {
-            title: input.mode === 'work' ? 'Focusing' : 'On break',
-            body: `Until ${fmtClock(endsAt)} — phone down, we'll ring you.`,
-            sticky: true,
-            priority: Notifications.AndroidNotificationPriority.LOW,
-            data: { type: 'timer-running' },
-          },
-          trigger: null,
-        }).catch(() => undefined);
-      }
-    } catch {
-      // Foreground countdown still works; alarms just won't fire. Never block.
-    }
-
-    const state: PersistedTimer = { ...input, endsAt, notifId, stickyId };
     await storage.saveRawData(TIMER_KEY, state).catch(() => {});
     return state;
+  },
+
+  /**
+   * Re-arm a restored running timer: same deadline, same alarms, re-persist.
+   * Called when the app reopens and finds a timer still in flight — WITHOUT
+   * this, reopening the app used to cancel the background alarm (the
+   * "timer rings only if you never leave the screen" bug).
+   */
+  async rearm(state: PersistedTimer): Promise<PersistedTimer> {
+    const ids = await scheduleNotifications(state);
+    const restored: PersistedTimer = { ...state, notifId: ids.notifId, stickyId: ids.stickyId };
+    await storage.saveRawData(TIMER_KEY, restored).catch(() => {});
+    return restored;
   },
 
   async cancel(): Promise<void> {

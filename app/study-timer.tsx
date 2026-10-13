@@ -71,9 +71,17 @@ export default function StudyTimerScreen() {
   const [endsAt, setEndsAt] = useState<number | null>(null);
   const endsAtRef = useRef<number | null>(null);
   const modeRef = useRef<TimerMode>(mode);
+  const roundRef = useRef(round);
+  const selectedUnitRef = useRef<UnitInfo | null>(null);
   const completedForEndsAt = useRef<number | null>(null);
+  // The 1000ms interval and AppState listener are mounted once ([] deps), so
+  // they capture render-0 closures. Route completion through a ref so they
+  // always invoke the CURRENT handler (unit, round, mode all read live).
+  const completeRef = useRef<() => void>(() => {});
   endsAtRef.current = endsAt;
   modeRef.current = mode;
+  roundRef.current = round;
+  selectedUnitRef.current = selectedUnit;
 
   const durations: Record<TimerMode, number> = {
     work: WORK_DURATION,
@@ -86,7 +94,7 @@ export default function StudyTimerScreen() {
     loadTodayStats();
     Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
     // Reconcile a timer that outlived the screen (background, lock, kill).
-    StudyTimerService.read().then((stored) => {
+    StudyTimerService.read().then(async (stored) => {
       if (!stored) return;
       const left = StudyTimerService.remainingSec(stored.endsAt);
       if (left > 2) {
@@ -95,20 +103,27 @@ export default function StudyTimerScreen() {
         setEndsAt(stored.endsAt);
         setSecondsLeft(left);
         setRunning(true);
+        completedForEndsAt.current = null;
         if (stored.unitId) {
           // Restore attribution directly — no need to wait on the units list.
           setSelectedUnit({ id: stored.unitId, unit_code: '', unit_name: stored.unitName });
         }
-      } else if (stored.mode === 'work') {
-        // Finished while away: the alarm fired, credit the session.
-        logSession(stored.durationSec);
-        setTotalFocusSec((s) => s + stored.durationSec);
-        advanceAfterWork();
-      } else {
-        advanceAfterBreak();
+        // Re-arm the OS alarm + persistence. (This used to cancel() here,
+        // which killed the background alarm and wiped state on every reopen.)
+        await StudyTimerService.rearm(stored).catch(() => {});
+        return;
       }
-      // Re-arm state for whatever comes next; stale deadline cleared.
-      StudyTimerService.cancel().catch(() => {});
+      if (stored.mode === 'work') {
+        // Finished while away: the alarm fired, credit the session — to the
+        // unit it actually belonged to (was logging "General Study").
+        logSession(stored.durationSec, stored.unitId, stored.unitName);
+        setTotalFocusSec((s) => s + stored.durationSec);
+        advanceAfterWork(stored.round);
+      } else {
+        advanceAfterBreak(stored.round);
+      }
+      // Stale deadline cleared only now that the expiry is handled.
+      await StudyTimerService.cancel().catch(() => {});
     }).catch(() => {});
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
@@ -160,13 +175,19 @@ export default function StudyTimerScreen() {
     }
   };
 
-  const logSession = async (durationSec: number) => {
+  const logSession = async (durationSec: number, unitIdOverride?: string | null, unitNameOverride?: string) => {
     try {
       const logs = (await storage.getRawData<TimerLog[]>(TIMER_LOG_KEY)) ?? [];
+      // Explicit args win (restore-after-expiry path); otherwise read the live
+      // selection via ref — the completion handler runs from a render-0
+      // closure, so capturing `selectedUnit` directly always logged "General Study".
+      const unitId = unitIdOverride !== undefined ? unitIdOverride : selectedUnitRef.current?.id || null;
+      const unitName =
+        unitNameOverride ?? selectedUnitRef.current?.unit_name ?? 'General Study';
       const entry: TimerLog = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-        unitId: selectedUnit?.id || null,
-        unitName: selectedUnit?.unit_name || 'General Study',
+        unitId,
+        unitName,
         durationSec,
         completedAt: new Date().toISOString(),
       };
@@ -189,7 +210,7 @@ export default function StudyTimerScreen() {
       setSecondsLeft(left);
       if (left <= 0 && completedForEndsAt.current !== ea) {
         completedForEndsAt.current = ea;
-        handleTimerComplete();
+        completeRef.current();
       }
     }, 1000);
     const sub = AppState.addEventListener('change', (s) => {
@@ -200,7 +221,7 @@ export default function StudyTimerScreen() {
           setSecondsLeft(left);
           if (left <= 0 && completedForEndsAt.current !== ea) {
             completedForEndsAt.current = ea;
-            handleTimerComplete();
+            completeRef.current();
           }
         }
       }
@@ -211,8 +232,9 @@ export default function StudyTimerScreen() {
     };
   }, []);
 
-  const advanceAfterWork = () => {
-    if (round % ROUNDS_BEFORE_LONG_BREAK === 0) {
+  const advanceAfterWork = (roundNum?: number) => {
+    const r = roundNum ?? roundRef.current;
+    if (r % ROUNDS_BEFORE_LONG_BREAK === 0) {
       setMode('longBreak');
       setSecondsLeft(LONG_BREAK);
     } else {
@@ -221,10 +243,10 @@ export default function StudyTimerScreen() {
     }
   };
 
-  const advanceAfterBreak = () => {
+  const advanceAfterBreak = (roundNum?: number) => {
     setMode('work');
     setSecondsLeft(WORK_DURATION);
-    setRound((r) => r + 1);
+    setRound((roundNum ?? roundRef.current) + 1);
   };
 
   const handleTimerComplete = () => {
@@ -244,6 +266,7 @@ export default function StudyTimerScreen() {
       advanceAfterBreak();
     }
   };
+  completeRef.current = handleTimerComplete;
 
   const dismissAlarm = () => {
     stopAlarm();
