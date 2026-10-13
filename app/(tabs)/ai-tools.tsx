@@ -154,7 +154,7 @@ export default function StudyHubScreen() {
           }} activeOpacity={0.8}>
             <IconSymbol name="mic.fill" size={22} color={entitlements.isFree ? '#6b7280' : '#10b981'} style={styles.toolGlyph} />
             <Text style={styles.toolLabel}>PODCAST{entitlements.isFree ? ' 🔒' : ' • BETA'}</Text>
-            <Text style={styles.toolHint}>Notes → 10-min episode</Text>
+            <Text style={styles.toolHint}>Notes → 15-min episode</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
             <IconSymbol name="book.fill" size={22} color="#10b981" style={styles.toolGlyph} />

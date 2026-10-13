@@ -25,7 +25,7 @@ import { EpisodePlayer } from '@/components/audio/episode-player';
 // Beta talks to the same backend as every other tool (prod-ready).
 const AUDIO_BASE_URL = BACKEND_URL;
 
-const MAX_CHARS = 12000;
+const MAX_CHARS = 15000;
 
 interface PodcastPickerProps {
   visible: boolean;
@@ -303,7 +303,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
   const cook = async (input: { content?: string; fileId?: string; title: string }) => {
     if (!user) { promptGuest(); return; }
     setPhase('cooking');
-    setStatusLine(`Drafting “${input.title.slice(0, 40)}”… (up to a minute)`);
+    setStatusLine(`Cooking “${input.title.slice(0, 40)}”… (script + voices — give it a few minutes)`);
     try {
       const res = await fetch(`${AUDIO_BASE_URL}/audio/podcast`, {
         method: 'POST',
