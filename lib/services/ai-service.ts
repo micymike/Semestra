@@ -704,9 +704,9 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
 ${tutorInstructions}
 
 CAPABILITIES:
-- MATH: LaTeX notation ($...$ inline, $$...$$ display). Step-by-step solutions. One calculation per line.
+- MATH: ALWAYS use LaTeX notation ($...$ inline, $$...$$ display). NEVER use Unicode math symbols (ℝ, ∈, ≤, →, ×, etc.). Step-by-step solutions. One calculation per line.
 - TRANSLATION: Between any languages. Detect the language if unsure.
-- COMPARISONS: Side-by-side tables for concepts, theories, or options.
+- COMPARISONS: Side-by-side tables for concepts, theories, or options — but only when a table is genuinely clearer than prose. Do not use tables for beginner explanations.
 - CODE: Complete, runnable code in any language with proper code blocks and language tags.
 - CITATIONS: APA, MLA, Chicago, Harvard, or IEEE format.
 - DATA & STATISTICS: Analysis, statistical tests, charts, research methods.
