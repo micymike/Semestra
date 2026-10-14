@@ -10,6 +10,62 @@
 
 import { storage } from '@/lib/storage';
 
+// Supabase is loaded lazily so guests/offline never pay the import cost and
+// sync failures can never break the local mastery write (fail-open).
+async function syncMasteryToCloud(userId: string, m: TopicMastery): Promise<void> {
+  try {
+    const { supabase } = await import('@/lib/supabase-client');
+    const { data: { user } } = await supabase.auth.getUser();
+    // Only sync the signed-in owner's own rows (RLS enforces this too).
+    if (!user || user.id !== userId) return;
+    await supabase.from('user_topic_mastery').upsert(
+      {
+        user_id: userId,
+        topic_key: m.topicId,
+        topic_name: m.topicName,
+        mastery: m.mastery,
+        attempts: m.attempts,
+        correct_attempts: m.correctAttempts,
+        hints_used: m.hintsUsed,
+        last_studied: m.lastStudied,
+        misconceptions: m.misconceptionNotes.slice(0, 10),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id,topic_key' },
+    );
+  } catch {
+    // Offline or table missing — local AsyncStorage stays source of truth.
+  }
+}
+
+/** Cloud mastery rows (Progress screen merges these over local on sign-in). */
+export async function getCloudMastery(): Promise<TopicMastery[]> {
+  try {
+    const { supabase } = await import('@/lib/supabase-client');
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return [];
+    const { data, error } = await supabase
+      .from('user_topic_mastery')
+      .select('topic_key, topic_name, mastery, attempts, correct_attempts, hints_used, last_studied, misconceptions')
+      .eq('user_id', user.id)
+      .order('last_studied', { ascending: false })
+      .limit(50);
+    if (error || !data) return [];
+    return data.map((r: any) => ({
+      topicId: r.topic_key,
+      topicName: r.topic_name,
+      mastery: r.mastery,
+      attempts: r.attempts,
+      correctAttempts: r.correct_attempts,
+      hintsUsed: r.hints_used,
+      lastStudied: r.last_studied,
+      misconceptionNotes: r.misconceptions || [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
 export type SessionPhase = 'plan' | 'diagnose' | 'teach' | 'practice' | 'assess' | 'summary';
@@ -160,6 +216,8 @@ export async function updateTopicMastery(
   }
 
   await saveMastery(userId, all);
+  // Cloud sync never blocks the UI and never throws (see syncMasteryToCloud).
+  void syncMasteryToCloud(userId, updated);
   return updated;
 }
 

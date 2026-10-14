@@ -2,6 +2,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { supabase } from '@/lib/supabase-client';
 import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
 import { GoalTrackerService, StreakState, DailyStudyRecord, DailyGoalConfig, Badge } from '@/lib/goal-tracker-service';
+import { getMastery, getCloudMastery, getSessionHistory, TopicMastery } from '@/lib/study-session';
+import { buildStudyNudge, StudyNudge } from '@/lib/study-nudge';
 import { ExamSimulatorService, ExamResult } from '@/lib/exam-simulator-service';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -92,6 +94,8 @@ export default function ProgressScreen() {
   const [weeklyRecap, setWeeklyRecap] = useState<{ totalCards: number; totalMinutes: number; daysStudied: number; streak: number } | null>(null);
   const [totalStudyTime, setTotalStudyTime] = useState<{ totalMinutes: number; totalCards: number } | null>(null);
   const [examHistory, setExamHistory] = useState<ExamResult[]>([]);
+  const [tutorMastery, setTutorMastery] = useState<TopicMastery[]>([]);
+  const [nudge, setNudge] = useState<StudyNudge | null>(null);
 
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
 
@@ -114,6 +118,7 @@ export default function ProgressScreen() {
         loadLocalStudyData(),
         loadGoalTrackerData(),
         loadExamHistory(),
+        loadTutorMastery(),
       ];
       if (user?.id) {
         loaders.push(loadAcademicInfo(), loadUnits());
@@ -275,6 +280,39 @@ export default function ProgressScreen() {
     }
   };
 
+  const loadTutorMastery = async () => {
+    try {
+      // Local first (works for guests + offline), cloud merged over it.
+      const local = user?.id ? await getMastery(user.id) : [];
+      const cloud = await getCloudMastery();
+      const merged = new Map<string, TopicMastery>();
+      for (const m of local) merged.set(m.topicId, m);
+      for (const m of cloud) {
+        const prev = merged.get(m.topicId);
+        if (!prev || new Date(m.lastStudied).getTime() > new Date(prev.lastStudied).getTime()) {
+          merged.set(m.topicId, m);
+        }
+      }
+      const items = [...merged.values()].sort(
+        (a, b) => new Date(b.lastStudied).getTime() - new Date(a.lastStudied).getTime(),
+      );
+      setTutorMastery(items);
+      // Nudge copy: cheap LLM rewrite, template fallback when offline.
+      try {
+        const sessions = user?.id ? await getSessionHistory(user.id) : [];
+        const times = sessions.flatMap((s) => [
+          s.startTime instanceof Date ? s.startTime.toISOString() : String(s.startTime),
+        ]);
+        const n = await buildStudyNudge({ mastery: items, sessionTimes: times });
+        setNudge(n);
+      } catch {
+        // nudge stays null → card hidden, mastery list still shows.
+      }
+    } catch {
+      // silent
+    }
+  };
+
   const buildWeeklyActivity = (history: DailyStudyRecord[]): WeeklyActivity[] => {
     const days: WeeklyActivity[] = [];
     const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -335,6 +373,31 @@ export default function ProgressScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={EM} />}
         >
           <Animated.View style={{ opacity: fadeAnim }}>
+            {/* Today's nudge — the "continue with algebra?" card */}
+            {nudge && (
+              <View style={s.section}>
+                <Text style={s.sectionTitle}>TODAY&apos;S NUDGE</Text>
+                <View style={s.nudgeCard}>
+                  <Text style={s.nudgeHeadline}>{nudge.headline}</Text>
+                  <Text style={s.nudgeBody}>{nudge.body}</Text>
+                  <TouchableOpacity
+                    style={s.nudgeBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: '/(tabs)/ai-tutor',
+                        params: nudge.ctaTopic
+                          ? { selectedTool: '/guided', topic: nudge.ctaTopic }
+                          : { selectedTool: '/guided' },
+                      })
+                    }
+                  >
+                    <Ionicons name="chatbubble-ellipses" size={15} color="#000" />
+                    <Text style={s.nudgeBtnText}>{nudge.ctaLabel}</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+
             {/* Academic Overview */}
             {academicInfo && (
               <View style={s.section}>
@@ -621,6 +684,49 @@ export default function ProgressScreen() {
               </View>
             )}
 
+            {/* Tutor Mastery — guided-learning topics from the AI tutor */}
+            {tutorMastery.length > 0 && (
+              <View style={s.section}>
+                <Text style={s.sectionTitle}>TUTOR MASTERY</Text>
+                {tutorMastery.slice(0, 8).map((t, i) => {
+                  const pct = Math.round(t.mastery * 100);
+                  const { level, color } = getMasteryLevel(t.mastery);
+                  return (
+                    <View key={t.topicId} style={[s.card, i < Math.min(tutorMastery.length, 8) - 1 && { marginBottom: 8 }]}>
+                      <View style={s.deckRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={s.cardTitle} numberOfLines={1}>{t.topicName}</Text>
+                          <Text style={s.deckMeta}>
+                            {t.attempts} attempts • {t.correctAttempts} correct{t.hintsUsed > 0 ? ` • ${t.hintsUsed} hints` : ''}
+                          </Text>
+                        </View>
+                        <View style={[s.masteryBadge, { backgroundColor: `${color}20`, borderColor: `${color}40` }]}>
+                          <Text style={[s.masteryText, { color }]}>{level}</Text>
+                        </View>
+                      </View>
+                      <View style={s.progressBar}>
+                        <View style={[s.progressFill, { width: `${pct}%`, backgroundColor: color }]} />
+                      </View>
+                      <View style={s.tutorRow}>
+                        <Text style={s.deckPct}>{pct}% mastery</Text>
+                        <TouchableOpacity
+                          style={s.practiceBtn}
+                          onPress={() =>
+                            router.push({
+                              pathname: '/(tabs)/ai-tutor',
+                              params: { selectedTool: '/guided', topic: t.topicName },
+                            })
+                          }
+                        >
+                          <Text style={s.practiceBtnText}>Practice →</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )}
+
             {/* Exam History */}
             {examHistory.length > 0 && (
               <View style={s.section}>
@@ -875,6 +981,36 @@ const s = StyleSheet.create({
     marginLeft: 8,
   },
   masteryText: { fontSize: 11, fontWeight: '700' },
+  nudgeCard: {
+    backgroundColor: 'rgba(16,185,129,0.07)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.25)',
+    borderRadius: 14,
+    padding: 16,
+  },
+  nudgeHeadline: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  nudgeBody: { color: '#d1d5db', fontSize: 13, marginTop: 6, lineHeight: 18 },
+  nudgeBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: EM,
+    borderRadius: 10,
+    paddingVertical: 11,
+    marginTop: 12,
+  },
+  nudgeBtnText: { color: '#000', fontSize: 13, fontWeight: '800' },
+  tutorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
+  practiceBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+  },
+  practiceBtnText: { color: EM, fontSize: 12, fontWeight: '800' },
   sessionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sessionDate: { color: '#fff', fontSize: 13, fontWeight: '600' },
   sessionMeta: { color: '#6b7280', fontSize: 12, marginTop: 2 },

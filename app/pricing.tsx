@@ -11,7 +11,7 @@ const EM = '#10b981';
 // The original pricing screen content is preserved below for easy restoration.
 
 export default function PricingScreen() {
-  const router = useRouter();
+  const router = useRouter(); 
   const insets = useSafeAreaInsets();
 
   return (
@@ -69,6 +69,8 @@ const styles = StyleSheet.create({
   title: { color: '#fff', fontSize: 22, fontWeight: '800' },
   body: { color: '#9ca3af', fontSize: 14, lineHeight: 20, textAlign: 'center' },
 });
+
+
 
 // --- ORIGINAL PRICING SCREEN (commented out for legal review) ---
 //

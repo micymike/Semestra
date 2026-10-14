@@ -249,6 +249,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [essayPages, setEssayPages] = useState(5);
   const [showEssayModal, setShowEssayModal] = useState(false);
   const [essayPageInput, setEssayPageInput] = useState('5');
+  const [essaySources, setEssaySources] = useState<EssayResearchSource[]>([]);
+  const [essaySourcesLoading, setEssaySourcesLoading] = useState(false);
+  const [essaySourcesSelected, setEssaySourcesSelected] = useState<string[]>([]);
   const [isEssayStreaming, setIsEssayStreaming] = useState(false);
   const [streamingEssayText, setStreamingEssayText] = useState('');
   const [completedEssayText, setCompletedEssayText] = useState('');
@@ -277,18 +280,25 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const insets = useSafeAreaInsets();
   const isGuest = !user;
 
-  // Handle selected tool from AI tools page
+  // Handle selected tool from AI tools page (Study Hub, Progress nudge…)
   useEffect(() => {
     const selectedTool = params.selectedTool as string;
-    
+    const topic = (params.topic as string)?.trim();
+
     if (selectedTool === '/guided') {
       setCurrentAIMode('guided');
+      // Progress "Practice →" deep-link carries the topic: prefill the box so
+      // one tap starts the session (topic-switch logic handles the rest).
+      if (topic) {
+        setInput(`Let's study ${topic.slice(0, 80)}`);
+        setTimeout(() => inputRef.current?.focus(), 300);
+      }
     } else if (selectedTool) {
       setInput(selectedTool + ' ');
       setCurrentAIMode(selectedTool as AIMode);
       setTimeout(() => inputRef.current?.focus(), 300);
     }
-  }, [params.selectedTool]);
+  }, [params.selectedTool, params.topic]);
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
@@ -1538,6 +1548,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
 
   // ── Confirm Essay Page Count ───────────────────────────────────────────────
+  // Sources are pre-fetched when the modal opens (see effect below) so the
+  // student can toggle them. Confirm just uses the selection — no second fetch.
   const confirmEssay = async () => {
     const parsed = parseInt(essayPageInput, 10);
     if (isNaN(parsed) || parsed < 1 || parsed > 12) {
@@ -1548,20 +1560,70 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setShowEssayModal(false);
 
     const savedQuery = pendingEssayQueryRef.current;
-    try {
-      const sources = await simpleFreeAI.researchEssaySources(savedQuery, 6);
-      selectedEssaySourcesRef.current = sources
-        .filter((source) => source.quality !== 'general')
+    // Prefer the modal selection; fall back to a live fetch for old flows
+    // where the modal opened without a query (shouldn't happen, but safe).
+    if (essaySources.length > 0) {
+      const byId = new Map(essaySources.map((s) => [s.id, s]));
+      selectedEssaySourcesRef.current = essaySourcesSelected
+        .map((id) => byId.get(id))
+        .filter((s): s is EssayResearchSource => !!s)
         .slice(0, 4);
-    } catch (error) {
-      console.error('[AITutor] Essay source research failed:', error);
-      selectedEssaySourcesRef.current = [];
+    } else {
+      try {
+        const sources = await simpleFreeAI.researchEssaySources(savedQuery, 6);
+        selectedEssaySourcesRef.current = sources
+          .filter((source) => source.quality !== 'general')
+          .slice(0, 4);
+      } catch (error) {
+        console.error('[AITutor] Essay source research failed:', error);
+        selectedEssaySourcesRef.current = [];
+      }
     }
 
     essayConfirmedRef.current = true;
 
     setTimeout(() => sendMessage(savedQuery || undefined, { skipUserMessage: true }), 100);
   };
+
+  // Pre-fetch research sources when the essay modal opens so the student sees
+  // real options instead of a blind "Generate" button (Deep Research feel).
+  useEffect(() => {
+    if (!showEssayModal) return;
+    const query = pendingEssayQueryRef.current?.trim();
+    if (!query) {
+      setEssaySources([]);
+      setEssaySourcesSelected([]);
+      return;
+    }
+    let cancelled = false;
+    setEssaySourcesLoading(true);
+    simpleFreeAI
+      .researchEssaySources(query, 6)
+      .then((sources) => {
+        if (cancelled) return;
+        setEssaySources(sources.slice(0, 6));
+        // Default-select the good stuff (non-general), max 4 — student can toggle.
+        setEssaySourcesSelected(
+          sources
+            .filter((s) => s.quality !== 'general')
+            .slice(0, 4)
+            .map((s) => s.id),
+        );
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          console.error('[AITutor] Essay source pre-fetch failed:', e);
+          setEssaySources([]);
+          setEssaySourcesSelected([]);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setEssaySourcesLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [showEssayModal]);
 
 
   // ── Export Essay ──────────────────────────────────────────────────────────
@@ -1808,6 +1870,47 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   </Text>
                 </TouchableOpacity>
               ))}
+            </View>
+
+            {/* Research sources — Deep Research feel, tap to toggle (max 4 used) */}
+            <View style={essayModalStyles.sourcesWrap}>
+              <Text style={essayModalStyles.sourcesTitle}>
+                Sources {essaySourcesLoading ? '· finding…' : `· ${essaySourcesSelected.length} selected`}
+              </Text>
+              {essaySourcesLoading ? (
+                <Text style={essayModalStyles.sourcesEmpty}>Finding research sources…</Text>
+              ) : essaySources.length === 0 ? (
+                <Text style={essayModalStyles.sourcesEmpty}>
+                  No web sources found — essay will use your notes + knowledge. You can still generate.
+                </Text>
+              ) : (
+                essaySources.map((s) => {
+                  const active = essaySourcesSelected.includes(s.id);
+                  return (
+                    <TouchableOpacity
+                      key={s.id}
+                      style={[essayModalStyles.sourceRow, active && essayModalStyles.sourceRowActive]}
+                      onPress={() =>
+                        setEssaySourcesSelected((prev) =>
+                          prev.includes(s.id)
+                            ? prev.filter((id) => id !== s.id)
+                            : [...prev, s.id].slice(0, 4),
+                        )
+                      }
+                    >
+                      <Text style={essayModalStyles.sourceCheck}>{active ? '☑' : '☐'}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={essayModalStyles.sourceTitle} numberOfLines={1}>
+                          [{s.id}] {s.title}
+                        </Text>
+                        <Text style={essayModalStyles.sourceDomain} numberOfLines={1}>
+                          {s.domain} · {s.quality}
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
             </View>
 
             <View style={essayModalStyles.actions}>
@@ -3370,6 +3473,50 @@ const essayModalStyles = StyleSheet.create({
     fontSize: 13,
     color: '#000000',
     fontWeight: '700',
+  },
+  sourcesWrap: {
+    gap: 6,
+    borderTopWidth: 1,
+    borderTopColor: '#1a1a1a',
+    paddingTop: 12,
+  },
+  sourcesTitle: {
+    fontSize: 12,
+    color: '#9ca3af',
+    fontWeight: '700',
+  },
+  sourcesEmpty: {
+    fontSize: 12,
+    color: '#6b7280',
+    lineHeight: 16,
+  },
+  sourceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: '#111111',
+    borderWidth: 1,
+    borderColor: '#1a1a1a',
+  },
+  sourceRowActive: {
+    borderColor: 'rgba(16,185,129,0.4)',
+    backgroundColor: 'rgba(16,185,129,0.08)',
+  },
+  sourceCheck: {
+    fontSize: 14,
+    color: '#10b981',
+  },
+  sourceTitle: {
+    fontSize: 12,
+    color: '#f9fafb',
+    fontWeight: '600',
+  },
+  sourceDomain: {
+    fontSize: 11,
+    color: '#6b7280',
   },
 });
 
