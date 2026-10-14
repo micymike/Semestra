@@ -348,6 +348,15 @@ function blockToHtml(block: Block, displayBlocks: string[]): string {
 
 // ─── Component ───────────────────────────────────────────────────────
 
+// React Native treats numeric lineHeight/fontSize as px; React DOM appends
+// px to numeric fontSize but treats numeric lineHeight as a unitless
+// multiplier (21 => 21x the font size!). Normalize to px strings so the
+// web bubble matches native sizing.
+function toPx(v: number | string | undefined): string | undefined {
+  if (v === undefined) return undefined;
+  return typeof v === 'number' ? `${v}px` : v;
+}
+
 export function MathMarkdownText({
   text,
   fontSize = 13.5,
@@ -369,7 +378,17 @@ export function MathMarkdownText({
   return (
     <div
       className="mm-root"
-      style={{ fontSize, color, lineHeight, fontWeight, ...extraStyle }}
+      style={{
+        fontSize: toPx(fontSize),
+        color,
+        lineHeight: toPx(lineHeight),
+        fontWeight,
+        // Plain divs inside RN-Web flex parents default to shrinkable with
+        // auto minimums; lock to content sizing like the native <View>.
+        flexShrink: 0,
+        minWidth: 0,
+        ...extraStyle,
+      }}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );
