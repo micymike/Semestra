@@ -2151,11 +2151,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 style={[styles.msgRow, msg.role === "user" ? styles.msgRowUser : styles.msgRowAI]}
               >
                 <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI}>
-                  {msg.role === "ai" && <View style={styles.msgAccent} />}
-                  {msg.role === "ai" && msg.content?.trim() && (
-                    <Text style={{ fontSize: 10, color: '#10b981', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
-                  )}
-                  <View style={styles.msgContent}>
+                  <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
                     {msg.imageUri && (
                       <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
                     )}
@@ -2336,9 +2332,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={styles.msgAvatar}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
-                <View style={[styles.msgCard, styles.msgCardAI]}>
-                  <View style={styles.msgAccent} />
-                  <View style={styles.msgContent}>
+                <View style={styles.msgBubbleAI}>
+                  <View style={styles.msgContentAI}>
                     <ThinkingStatus />
                   </View>
                 </View>
@@ -2351,9 +2346,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={styles.msgAvatar}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
-                <View style={[styles.msgCard, styles.msgCardAI]}>
-                  <View style={styles.msgAccent} />
-                  <View style={styles.msgContent}>
+                <View style={styles.msgBubbleAI}>
+                  <View style={styles.msgContentAI}>
                     <View style={essayStreamStyles.progressRow}>
                       <View style={essayStreamStyles.progressDot} />
                       <Text style={essayStreamStyles.progressText}>
@@ -2957,7 +2951,7 @@ const styles = StyleSheet.create({
   // ── Layout ────────────────────────────────────────────────────────────────
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
-  chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14 },
+  chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14, width: "100%", maxWidth: 768, alignSelf: "center" },
 
   // ── Web Split Layout ──────────────────────────────────────────────────────
   webSplitContainer: { flex: 1, flexDirection: "row" },
@@ -3056,21 +3050,15 @@ const styles = StyleSheet.create({
     backgroundColor: "#10b981",
     borderTopRightRadius: 4, borderBottomRightRadius: 14,
   },
-  msgCardAI: {
-    backgroundColor: "#0b0b0b",
-    borderWidth: 1, borderColor: "#161616",
-    borderTopLeftRadius: 4, borderBottomLeftRadius: 14,
-  },
-  // AI replies: full-width plain text, no bubble (ChatGPT/Gemini style)
+  // AI replies: full-width plain text in the centered column, no bubble
+  // (ChatGPT-style). The column already provides horizontal padding.
   msgBubbleAI: {
     flex: 1, maxWidth: "100%",
-    flexDirection: "row", overflow: "hidden",
-  },
-  msgAccent: {
-    width: 3,
-    backgroundColor: "#10b981",
   },
   msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
+  // AI content sits directly in the centered column (which already pads
+  // horizontally), so only vertical breathing room here.
+  msgContentAI: { flex: 1, paddingVertical: 11 },
   msgText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
   msgTextUser: { color: "#000000", fontWeight: "500" },
   msgTime: { fontSize: 9, color: "#6b7280", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
