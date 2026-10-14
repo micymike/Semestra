@@ -24,7 +24,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf } from "../../lib/essay-export";
-import { EssayCollaboration } from "@/components/essay-collaboration";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
 import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
@@ -41,6 +40,22 @@ import { getMemoryContext } from "@/lib/ai-memory-import";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
+import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
+import {
+  makeArtifact,
+  parseArtifactSegments,
+  encodeSlidesBlock,
+  encodeReportBlock,
+  extractReportTopic,
+  type Artifact,
+} from "@/lib/artifacts";
+import {
+  buildSlideDeckPrompt,
+  buildReportPrompt,
+  parseSlideDeck,
+  parseSlideCount,
+  extractDeckTopic,
+} from "@/lib/slide-deck";
 import {
   useFonts,
   Roboto_400Regular,
@@ -62,6 +77,7 @@ type Message = {
   timestamp: Date;
   imageUri?: string;
   videos?: YouTubeVideo[];
+  artifact?: Artifact;
 };
 
 type UploadedFile = {
@@ -97,7 +113,7 @@ function buildGuestTutorResponse(content: string) {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'guided';
+type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 'guided';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -281,11 +297,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [completedEssayText, setCompletedEssayText] = useState('');
   const [completedEssayTopic, setCompletedEssayTopic] = useState('');
   const [isExporting, setIsExporting] = useState(false);
-  const [showEssayCanvas, setShowEssayCanvas] = useState(false);
 
   const [showModePicker, setShowModePicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showAISettings, setShowAISettings] = useState(false);
+
+  // ── Canvas: the unified workspace for made artifacts (slides / documents)
+  const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
 
 
   // ── Inline Guided Learning state ──────────────────────────────────────────
@@ -1059,8 +1077,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         if (routedMode === 'guided') {
           activeMode = 'guided';
           setCurrentAIMode('guided');
-        } else if (routedMode === 'essay') {
-          // Essay mode: show modal, keep user message visible
+        } else if (routedMode === 'essay') {          // Essay mode: show modal, keep user message visible
           pendingEssayQueryRef.current = userText;
           setCurrentAIMode('essay');
           setShowEssayModal(true);
@@ -1071,6 +1088,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         } else if (routedMode === 'thinking') {
           activeMode = 'thinking';
           setCurrentAIMode('thinking');
+        } else if (routedMode === 'slides' || routedMode === 'report') {
+          // Canvas artifact modes: one-shot generation, then back to normal.
+          activeMode = routedMode as AIMode;
+          setCurrentAIMode(routedMode as AIMode);
         }
       } catch { /* fall back to normal mode */ }
     }
@@ -1083,6 +1104,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
 
       // Handle essay mode with streaming
+      // ── Canvas artifact modes: build slides / report, not chat text ──────
+      if (activeMode === 'slides' || activeMode === 'report') {
+        if (isGuest) {
+          setMessages(prev => [...prev, {
+            role: "ai",
+            content: `I can build that ${activeMode === 'slides' ? 'slide deck' : 'report'} once you sign in — guest mode is for browsing. Sign in, then ask again.`,
+            timestamp: new Date(),
+          }]);
+          setIsLoading(false);
+          return;
+        }
+        await generateArtifactMessage(userText, activeMode, activeConvoId, summaryHistory);
+        return;
+      }
       if (activeMode === 'essay') {
         setIsEssayStreaming(true);
         setStreamingEssayText('');
@@ -1188,7 +1223,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         setCompletedEssayText(fullEssayText);
         setCompletedEssayTopic(userText);
-        setShowEssayCanvas(true);
+        openEssayInCanvas(fullEssayText, userText);
 
         await saveMessageToSupabase('ai', fullEssayText, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
@@ -1551,6 +1586,94 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
+  // ── Canvas generation: slides / report → artifact + Canvas auto-open ────
+  // One-shot modes: the user bubble is already appended; this appends a
+  // placeholder AI message, replaces it with intro + fenced payload (which
+  // persists via Supabase and re-renders as a card on reload), then opens
+  // Canvas. Mode resets to normal so follow-ups chat normally.
+  const generateArtifactMessage = async (
+    userText: string,
+    mode: 'slides' | 'report',
+    activeConvoId: string | null,
+    summaryHistory: Message[],
+  ) => {
+    try {
+      setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
+
+      const finishWith = async (content: string, artifact: Artifact) => {
+        setMessages(prev => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
+            updated[lastIdx] = { ...updated[lastIdx], content, artifact };
+          } else {
+            updated.push({ role: 'ai', content, timestamp: new Date(), artifact });
+          }
+          return updated;
+        });
+        setCanvasArtifact(artifact);
+        await saveMessageToSupabase('ai', content, activeConvoId);
+        maybeUpdateSummary([...summaryHistory, { role: 'ai', content, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...summaryHistory, { role: 'ai', content, timestamp: new Date() }], activeConvoId);
+      };
+
+      if (mode === 'slides') {
+        const count = parseSlideCount(userText);
+        const topic = extractDeckTopic(userText);
+        const res = await simpleFreeAI.chatCompletion(
+          [
+            { role: 'system', content: 'You output only the requested fenced slide-deck block, nothing else.' },
+            { role: 'user', content: buildSlideDeckPrompt(topic, count, unitName ? `Course/unit: ${unitName}` : undefined) },
+          ],
+          'slides',
+          { temperature: 0.5, maxTokens: 7000 },
+        );
+        const raw = typeof res === 'string' ? res : (res as any)?.choices?.[0]?.message?.content || (res as any)?.content || '';
+        const deck = parseSlideDeck(raw);
+        if (!deck) throw new Error('unparseable deck');
+        const artifact = makeArtifact('slides', deck.title, { deck });
+        const content = `Here's your ${deck.slides.length}-slide deck on **${topic}** — open it in Canvas to present or export as PowerPoint.\n${encodeSlidesBlock(deck)}`;
+        await finishWith(content, artifact);
+      } else {
+        const topic = extractReportTopic(userText);
+        const res = await simpleFreeAI.chatCompletion(
+          [
+            { role: 'system', content: 'You output only the requested Markdown report, nothing else.' },
+            { role: 'user', content: buildReportPrompt(topic, unitName ? `Course/unit: ${unitName}` : undefined) },
+          ],
+          'report',
+          { temperature: 0.5, maxTokens: 7000 },
+        );
+        let body = typeof res === 'string' ? res : (res as any)?.choices?.[0]?.message?.content || (res as any)?.content || '';
+        body = body.replace(/^```(?:markdown|md)?\s*\n/i, '').replace(/\n```\s*$/, '').trim();
+        if (!body) throw new Error('empty report');
+        const titleLine = body.split('\n').find((l) => l.trim().startsWith('#'));
+        const title = (titleLine ? titleLine.replace(/^#+\s*/, '').trim() : topic).slice(0, 120) || topic;
+        const artifact = makeArtifact('document', title, { flavor: 'report', title, body, topic });
+        const content = `Your report on **${topic}** is ready — open it in Canvas to read or export as PDF / Word.\n${encodeReportBlock(body)}`;
+        await finishWith(content, artifact);
+      }
+    } catch (e) {
+      console.error('[AITutor] artifact generation failed:', e);
+      const errorText = mode === 'slides'
+        ? "I couldn't build those slides just now — the outline came back unreadable. Try again, or rephrase the topic."
+        : "I couldn't build that report just now — please try again or rephrase the topic.";
+      setMessages(prev => {
+        const updated = [...prev];
+        const lastIdx = updated.length - 1;
+        if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
+          updated[lastIdx] = { ...updated[lastIdx], content: errorText };
+          return updated;
+        }
+        return [...updated, { role: "ai", content: errorText, timestamp: new Date() }];
+      });
+    } finally {
+      setCurrentAIMode('normal');
+      setIsLoading(false);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
+    }
+  };
+
   const retryAIMessage = (aiMessageIndex: number) => {
     if (isLoading) return;
     let userText = '';
@@ -1587,6 +1710,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setEditDraft('');
     setMessages(base);
     sendMessage(newText, { skipUserMessage: true, historyOverride: base, forceSaveUser: true });
+  };
+
+  // ── Open a finished essay in Canvas (replaces the old essay modal) ──────
+  const openEssayInCanvas = (text: string, topic: string) => {
+    if (!text) return;
+    const firstLine = text.split('\n').find((l) => l.trim()) ?? topic;
+    const title = (firstLine.replace(/^#+\s*/, '').trim().slice(0, 120) || topic || 'Essay').slice(0, 120);
+    setCanvasArtifact(
+      makeArtifact('document', title, { flavor: 'essay', title, body: text, topic, pages: essayPages }),
+    );
   };
 
   const copyAIMessage = async (content: string) => {
@@ -2241,6 +2374,41 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       </View>
                     ) : (
                     (() => {
+                      // Canvas artifacts persist as fenced blocks — render intro
+                      // text plus an artifact card, never the raw payload.
+                      const artSegs = msg.role === "ai" ? parseArtifactSegments(msg.content) : null;
+                      if (artSegs) {
+                        return (
+                          <View>
+                            {artSegs.map((seg, i) =>
+                              seg.type === "text" ? (
+                                <MathMarkdownText
+                                  key={i}
+                                  text={seg.text}
+                                  fontSize={13.5}
+                                  color="#d1fae5"
+                                  lineHeight={21}
+                                  fontWeight="400"
+                                  fontFamily={aiFontFamily}
+                                  boldFontFamily={boldFontFamily}
+                                />
+                              ) : seg.type === "slides" ? (
+                                <ArtifactCard
+                                  key={i}
+                                  artifact={msg.artifact ?? makeArtifact('slides', seg.deck.title, { deck: seg.deck })}
+                                  onOpen={setCanvasArtifact}
+                                />
+                              ) : (
+                                <ArtifactCard
+                                  key={i}
+                                  artifact={msg.artifact ?? makeArtifact('document', seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
+                                  onOpen={setCanvasArtifact}
+                                />
+                              ),
+                            )}
+                          </View>
+                        );
+                      }
                       const markingSegments = msg.role === "ai" ? parseMarkingSegments(msg.content) : null;
                       if (markingSegments) {
                         return (
@@ -2475,7 +2643,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={essayStreamStyles.downloadBtns}>
                   <TouchableOpacity
                     style={[essayStreamStyles.downloadBtn, essayStreamStyles.downloadBtnOutline]}
-                    onPress={() => setShowEssayCanvas(true)}
+                    onPress={() => openEssayInCanvas(completedEssayText, completedEssayTopic)}
                     activeOpacity={0.8}
                   >
                     <Text style={essayStreamStyles.downloadBtnText}>
@@ -2992,13 +3160,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       </LinearGradient>
 
 
-      <EssayCollaboration
-        visible={showEssayCanvas}
-        essayText={completedEssayText}
-        essayTopic={completedEssayTopic}
-        essayPages={essayPages}
-        onClose={() => setShowEssayCanvas(false)}
-      />
+      <ArtifactCanvas artifact={canvasArtifact} onClose={() => setCanvasArtifact(null)} />
     </View>
   );
 }

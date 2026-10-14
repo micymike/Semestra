@@ -29,6 +29,13 @@ interface EssayCollaborationProps {
   essayTopic: string;
   essayPages: number;
   onClose: () => void;
+  /**
+   * Bare mode: render only the editor body (no Modal, no header) for hosting
+   * inside Canvas. The host provides chrome + exports and reads the live
+   * draft through onDraftChange (stored in a ref — no re-render loops).
+   */
+  bare?: boolean;
+  onDraftChange?: (title: string, body: string) => void;
 }
 
 function splitTitleAndBody(text: string): { title: string; body: string } {
@@ -102,6 +109,8 @@ export function EssayCollaboration({
   essayTopic,
   essayPages,
   onClose,
+  bare,
+  onDraftChange,
 }: EssayCollaborationProps) {
   const { width } = useWindowDimensions();
   const isWide = width >= 900;
@@ -151,6 +160,11 @@ export function EssayCollaboration({
   useEffect(() => () => {
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
   }, []);
+
+  // Report the live draft to a Canvas host (stored in a ref there).
+  useEffect(() => {
+    onDraftChange?.(title, bodyText);
+  }, [title, bodyText]);
 
   const wordCount = (title + ' ' + bodyText).split(/\s+/).filter(Boolean).length;
 
@@ -467,6 +481,27 @@ export function EssayCollaboration({
     </View>
   );
 
+  const body = (
+    <>
+      {isWide ? (
+        <View style={s.splitBody}>
+          {renderChatPanel()}
+          <View style={s.docPanel}>{renderEssayDocument()}</View>
+        </View>
+      ) : (
+        <View style={s.verticalSplit}>
+          <View style={s.docPanelMobile}>{renderEssayDocument()}</View>
+          {renderChatPanel()}
+        </View>
+      )}
+    </>
+  );
+
+  // Bare mode: Canvas provides the Modal shell, header, and exports.
+  if (bare) {
+    return <View style={s.container}>{body}</View>;
+  }
+
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={s.container}>
@@ -492,17 +527,7 @@ export function EssayCollaboration({
           </View>
         </View>
 
-        {isWide ? (
-          <View style={s.splitBody}>
-            {renderChatPanel()}
-            <View style={s.docPanel}>{renderEssayDocument()}</View>
-          </View>
-        ) : (
-          <View style={s.verticalSplit}>
-            <View style={s.docPanelMobile}>{renderEssayDocument()}</View>
-            {renderChatPanel()}
-          </View>
-        )}
+        {body}
       </View>
     </Modal>
   );
