@@ -8,6 +8,22 @@ interface MarkdownTextProps {
   lineHeight?: number;
   fontWeight?: "normal" | "bold" | "100" | "200" | "300" | "400" | "500" | "600" | "700" | "800" | "900";
   style?: any;
+  /** Custom families (e.g. Roboto). When set, weight comes from the family
+      itself — iOS drops custom fonts if fontWeight is also specified. */
+  fontFamily?: string;
+  boldFontFamily?: string;
+}
+
+interface MarkdownFont {
+  body?: string;
+  bold?: string;
+}
+
+function mdFont(fam: MarkdownFont | undefined, bold: boolean, weight?: MarkdownTextProps["fontWeight"]): any {
+  const family = bold ? fam?.bold ?? fam?.body : fam?.body ?? fam?.bold;
+  if (family) return { fontFamily: family };
+  if (bold) return { fontWeight: "700" };
+  return weight !== undefined ? { fontWeight: weight } : {};
 }
 
 type Block =
@@ -195,12 +211,12 @@ export function parseBlocks(text: string): Block[] {
   return blocks;
 }
 
-function renderInline(text: string, baseColor: string, baseFontSize: number): React.ReactNode[] {
+function renderInline(text: string, baseColor: string, baseFontSize: number, fam?: MarkdownFont): React.ReactNode[] {
   const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
   return tokens.filter((t) => t.length > 0).map((token, i) => {
     if (token.startsWith("**") && token.endsWith("**")) {
       return (
-        <Text key={i} style={{ fontWeight: "700" }}>
+        <Text key={i} style={mdFont(fam, true)}>
           {token.slice(2, -2)}
         </Text>
       );
@@ -223,7 +239,7 @@ function renderInline(text: string, baseColor: string, baseFontSize: number): Re
     }
     if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
       return (
-        <Text key={i} style={{ fontStyle: "italic" }}>
+        <Text key={i} style={[{ fontStyle: "italic" }, mdFont(fam, false)]}>
           {token.slice(1, -1)}
         </Text>
       );
@@ -233,24 +249,24 @@ function renderInline(text: string, baseColor: string, baseFontSize: number): Re
       return (
         <Text
           key={i}
-          style={{ color: "#10b981", textDecorationLine: "underline" }}
+          style={[{ color: "#10b981", textDecorationLine: "underline" }, mdFont(fam, false)]}
           onPress={() => Linking.openURL(linkMatch[2]).catch(() => {})}
         >
           {linkMatch[1]}
         </Text>
       );
     }
-    return <Text key={i}>{token}</Text>;
+    return <Text key={i} style={mdFont(fam, false)}>{token}</Text>;
   });
 }
 
-function renderTableCell(text: string, color: string, fontSize: number): React.ReactNode {
+function renderTableCell(text: string, color: string, fontSize: number, fam?: MarkdownFont, bold = false): React.ReactNode {
   const lines = text.split("\n");
   return (
     <>
       {lines.map((line, i) => (
-        <Text key={i} style={{ color }}>
-          {renderInline(line, color, fontSize)}
+        <Text key={i} style={[{ color }, mdFont(fam, bold)]}>
+          {renderInline(line, color, fontSize, fam)}
           {i < lines.length - 1 ? "\n" : ""}
         </Text>
       ))}
@@ -265,8 +281,11 @@ export function MarkdownText({
   lineHeight = 21,
   fontWeight = "400",
   style,
+  fontFamily,
+  boldFontFamily,
 }: MarkdownTextProps) {
-  if (!text) return <Text style={[{ fontSize, color, lineHeight, fontWeight }, style]}>{text}</Text>;
+  const fam: MarkdownFont = { body: fontFamily, bold: boldFontFamily };
+  if (!text) return <Text style={[{ fontSize, color, lineHeight, ...mdFont(fam, false, fontWeight) }, style]}>{text}</Text>;
 
   const processed = text.replace(/<br\s*\/?>/gi, "\n");
   const blocks = parseBlocks(processed);
@@ -282,14 +301,14 @@ export function MarkdownText({
                 key={i}
                 style={{
                   fontSize: headerFontSize,
-                  fontWeight: "700",
+                  ...mdFont(fam, true),
                   color: "#ffffff",
                   marginTop: i > 0 ? 10 : 0,
                   marginBottom: 4,
                   lineHeight: headerFontSize * 1.3,
                 }}
               >
-                {renderInline(block.text, "#ffffff", headerFontSize)}
+                {renderInline(block.text, "#ffffff", headerFontSize, fam)}
               </Text>
             );
           }
@@ -347,8 +366,8 @@ export function MarkdownText({
                 }}
               >
                 {block.lines.map((line, j) => (
-                  <Text key={j} style={{ fontSize, color: "rgba(209,250,229,0.7)", lineHeight, fontStyle: "italic" }}>
-                    {renderInline(line, "rgba(209,250,229,0.7)", fontSize)}
+                  <Text key={j} style={[{ fontSize, color: "rgba(209,250,229,0.7)", lineHeight, fontStyle: "italic" }, mdFont(fam, false)]}>
+                    {renderInline(line, "rgba(209,250,229,0.7)", fontSize, fam)}
                   </Text>
                 ))}
               </View>
@@ -362,8 +381,8 @@ export function MarkdownText({
                     <Text style={{ fontSize, color: "#10b981", lineHeight, marginRight: 6, fontWeight: "600" }}>
                       {block.ordered ? `${j + 1}.` : "•"}
                     </Text>
-                    <Text style={{ fontSize, color, lineHeight, flex: 1 }}>
-                      {renderInline(item, color, fontSize)}
+                    <Text style={[{ fontSize, color, lineHeight, flex: 1 }, mdFont(fam, false)]}>
+                      {renderInline(item, color, fontSize, fam)}
                     </Text>
                   </View>
                 ))}
@@ -417,8 +436,8 @@ export function MarkdownText({
                           borderRightColor: "rgba(16,185,129,0.15)",
                         }}
                       >
-                        <Text style={{ fontSize: fontSize - 1, fontWeight: "700", color: "#ffffff" }}>
-                          {renderTableCell(cell, "#ffffff", fontSize - 1)}
+                        <Text style={[{ fontSize: fontSize - 1, color: "#ffffff" }, mdFont(fam, true)]}>
+                          {renderTableCell(cell, "#ffffff", fontSize - 1, fam, true)}
                         </Text>
                       </View>
                     ))}
@@ -443,8 +462,8 @@ export function MarkdownText({
                             borderRightColor: "rgba(16,185,129,0.1)",
                           }}
                         >
-                          <Text style={{ fontSize: fontSize - 1, color, lineHeight: lineHeight - 3 }}>
-                            {renderTableCell(cell, color, fontSize - 1)}
+                          <Text style={[{ fontSize: fontSize - 1, color, lineHeight: lineHeight - 3 }, mdFont(fam, false)]}>
+                            {renderTableCell(cell, color, fontSize - 1, fam)}
                           </Text>
                         </View>
                       ))}
@@ -460,8 +479,8 @@ export function MarkdownText({
             const text = block.lines.join("\n").trim();
             if (!text) return null;
             return (
-              <Text key={i} style={{ fontSize, color, lineHeight, fontWeight, marginBottom: 4 }}>
-                {renderInline(text, color, fontSize)}
+              <Text key={i} style={[{ fontSize, color, lineHeight, marginBottom: 4 }, mdFont(fam, false, fontWeight)]}>
+                {renderInline(text, color, fontSize, fam)}
               </Text>
             );
           }

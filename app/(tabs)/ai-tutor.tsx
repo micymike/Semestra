@@ -40,6 +40,14 @@ import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 import { getMemoryContext } from "@/lib/ai-memory-import";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { generateConversationSummary } from "@/lib/services/ai-service";
+import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
+import {
+  useFonts,
+  Roboto_400Regular,
+  Roboto_400Regular_Italic,
+  Roboto_500Medium,
+  Roboto_700Bold,
+} from "@expo-google-fonts/roboto";
 
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -232,6 +240,23 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [currentAIMode, setCurrentAIMode] = useState<AIMode>('normal');
   const [availableTools, setAvailableTools] = useState<AITool[]>([]);
   const [toolHistory, setToolHistory] = useState<ToolExecution[]>([]);
+
+  // ── Roboto (ChatGPT-style chat font) ────────────────────────────────────
+  // Bundled via @expo-google-fonts/roboto on native; Google Fonts <link> on
+  // web (app/+html.tsx). Render never blocks — families apply once loaded.
+  const [robotoLoaded] = useFonts({
+    Roboto_400Regular,
+    Roboto_400Regular_Italic,
+    Roboto_500Medium,
+    Roboto_700Bold,
+  });
+  const aiFontFamily = robotoLoaded ? "Roboto_400Regular" : undefined;
+  const userFontFamily = robotoLoaded ? "Roboto_500Medium" : undefined;
+  const boldFontFamily = robotoLoaded ? "Roboto_700Bold" : undefined;
+
+  // ── Edit-prompt state (ChatGPT-style edit & resubmit) ───────────────────
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState("");
 
   // Flashcard state
   const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
@@ -963,7 +988,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  const sendMessage = async (overrideText?: string, opts?: { skipUserMessage?: boolean }) => {
+  const sendMessage = async (overrideText?: string, opts?: { skipUserMessage?: boolean; historyOverride?: Message[]; forceSaveUser?: boolean }) => {
     const textContent = (overrideText || input).trim();
     const hasImage = !!pendingImage;
     if (!textContent && !hasImage) return;
@@ -987,10 +1012,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
 
     // ── Normal mode: fire LLM classification in parallel, don't block ────────
+    // historyBase: retry / edit-prompt pass the already-updated branch so
+    // the model never sees the discarded branch (avoids the stale closure).
+    const historyBase = opts?.historyOverride ?? messages;
     let classifiedIntent: QueryIntent | undefined;
     let intentPromise: Promise<QueryIntent> | null = null;
     if (currentAIMode === 'normal' && textContent && !isGuest) {
-      const history = messages.slice(-5).map(m => ({
+      const history = historyBase.slice(-5).map(m => ({
         role: m.role === "user" ? "user" : "assistant",
         content: m.content,
       }));
@@ -1004,14 +1032,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     if (!skipUserMessage) {
       setMessages(prev => [...prev, userMsg]);
     }
+    // Retry / edit-prompt resends pass the already-updated branch as
+    // historyOverride so the model never sees the discarded branch (and the
+    // stale render-scope `messages` closure is not used).
     // In the skip path (essay confirm) the user message is already in `messages`
-    const summaryHistory = skipUserMessage ? messages : [...messages, userMsg];
+    const summaryHistory = skipUserMessage ? historyBase : [...historyBase, userMsg];
     setInput("");
     setSuggestions([]);
 
     // ── Persist user message to Supabase ──────────────────────────────────────
     const activeConvoId = await ensureConversation(userText);
-    if (!skipUserMessage) {
+    if (!skipUserMessage || opts?.forceSaveUser) {
       await saveMessageToSupabase('user', userText, activeConvoId);
     }
 
@@ -1095,7 +1126,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : docBlock;
         }
 
-        const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = historyBase.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const memoryContext = await getMemoryContext();
         const context = {
@@ -1428,7 +1459,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : docBlock;
         }
 
-        const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = historyBase.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const memoryContext = await getMemoryContext();
         const context = {
@@ -1530,8 +1561,32 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
     }
     if (!userText) return;
-    setMessages((prev) => prev.slice(0, aiMessageIndex));
-    setTimeout(() => sendMessage(userText), 100);
+    // The slice keeps the original user bubble — resend WITHOUT appending
+    // it again (skipUserMessage), otherwise the prompt renders twice.
+    const base = sliceBefore(messages, aiMessageIndex);
+    setMessages(base);
+    sendMessage(userText, { skipUserMessage: true, historyOverride: base });
+  };
+
+  // ── Edit prompt (ChatGPT-style): rewrite + resubmit as a new branch ──────
+  const startEditPrompt = (idx: number) => {
+    if (isLoading) return;
+    setEditingIndex(idx);
+    setEditDraft(messages[idx]?.content ?? '');
+  };
+
+  const saveEditedPrompt = (idx: number) => {
+    const newText = editDraft.trim();
+    if (!newText || isLoading) return;
+    // Replace the prompt, drop everything after it, and resend without
+    // appending a second user bubble. forceSaveUser persists the edited
+    // prompt (append-only store) since the skip path doesn't save.
+    const base = replaceMessageAt(messages, idx, newText);
+    if (base === messages) return;
+    setEditingIndex(null);
+    setEditDraft('');
+    setMessages(base);
+    sendMessage(newText, { skipUserMessage: true, historyOverride: base, forceSaveUser: true });
   };
 
   const copyAIMessage = async (content: string) => {
@@ -2155,7 +2210,37 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     {msg.imageUri && (
                       <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
                     )}
-                    {(() => {
+                    {editingIndex === i && msg.role === "user" ? (
+                      <View style={styles.editBox}>
+                        <TextInput
+                          style={[styles.editInput, robotoLoaded && { fontFamily: "Roboto_400Regular" }]}
+                          value={editDraft}
+                          onChangeText={setEditDraft}
+                          multiline
+                          autoFocus
+                          placeholder="Edit your prompt…"
+                          placeholderTextColor="#9ca3af"
+                        />
+                        <View style={styles.editBtnRow}>
+                          <TouchableOpacity
+                            style={styles.editCancelBtn}
+                            onPress={() => { setEditingIndex(null); setEditDraft(""); }}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Text style={[styles.editCancelText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.editSaveBtn, !editDraft.trim() && styles.editSaveBtnOff]}
+                            onPress={() => saveEditedPrompt(i)}
+                            disabled={!editDraft.trim()}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Text style={[styles.editSaveText, robotoLoaded && { fontFamily: "Roboto_700Bold", fontWeight: undefined }]}>Save</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : (
+                    (() => {
                       const markingSegments = msg.role === "ai" ? parseMarkingSegments(msg.content) : null;
                       if (markingSegments) {
                         return (
@@ -2174,6 +2259,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                           color="#d1fae5"
                                           lineHeight={21}
                                           fontWeight="400"
+                                          fontFamily={aiFontFamily}
+                                          boldFontFamily={boldFontFamily}
                                         />
                                       ) : (
                                         <ChallengeBlock
@@ -2185,14 +2272,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                     );
                                   }
                                   return (
-                                    <MathMarkdownText
-                                      key={i}
-                                      text={seg.text}
-                                      fontSize={13.5}
-                                      color="#d1fae5"
-                                      lineHeight={21}
-                                      fontWeight="400"
-                                    />
+                                        <MathMarkdownText
+                                          key={i}
+                                          text={seg.text}
+                                          fontSize={13.5}
+                                          color="#d1fae5"
+                                          lineHeight={21}
+                                          fontWeight="400"
+                                          fontFamily={aiFontFamily}
+                                          boldFontFamily={boldFontFamily}
+                                        />
                                   );
                                 })()
                               ) : (
@@ -2241,6 +2330,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                 color="#d1fae5"
                                 lineHeight={21}
                                 fontWeight="400"
+                                fontFamily={aiFontFamily}
+                                boldFontFamily={boldFontFamily}
                               />
                             )}
                             <MCQBlock
@@ -2260,10 +2351,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           color={msg.role === "user" ? "#000000" : "#d1fae5"}
                           lineHeight={21}
                           fontWeight={msg.role === "user" ? "500" : "400"}
+                          fontFamily={msg.role === "user" ? userFontFamily : aiFontFamily}
+                          boldFontFamily={boldFontFamily}
                         />
                       );
-                    })()}
-                    {msg.videos && msg.videos.length > 0 && (
+                    })()
+                    )}
+                    {editingIndex !== i && msg.videos && msg.videos.length > 0 && (
                       <View style={styles.videoSuggestions}>
                         <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
                         {msg.videos.map((video, vi) => (
@@ -2298,9 +2392,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         ))}
                       </View>
                     )}
-                    <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
+                    <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
                       {formatTime(msg.timestamp)}
                     </Text>
+                    {msg.role === "user" && editingIndex !== i && !isLoading && (
+                      <View style={[styles.msgActions, styles.msgActionsUser]}>
+                        <TouchableOpacity
+                          style={styles.msgActionBtn}
+                          onPress={() => startEditPrompt(i)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <IconSymbol name="pencil" size={11} color="rgba(0,0,0,0.55)" />
+                          <Text style={[styles.msgActionText, styles.msgActionTextUser, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Edit</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                     {msg.role === "ai" && msg.content?.trim() && !isLoading && (
                       <View style={styles.msgActions}>
                         <TouchableOpacity
@@ -2309,7 +2415,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
                           <IconSymbol name="arrow.clockwise" size={11} color="#6b7280" />
-                          <Text style={styles.msgActionText}>Retry</Text>
+                          <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Retry</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.msgActionBtn}
@@ -2317,7 +2423,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
                           <IconSymbol name="doc.on.doc" size={11} color="#6b7280" />
-                          <Text style={styles.msgActionText}>Copy</Text>
+                          <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -2597,7 +2703,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               )}
               <TextInput
                 ref={inputRef}
-                style={styles.textInput}
+                style={[styles.textInput, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}
                 placeholder={
                   pendingImage ? "Ask about this image…"
                   : currentAIMode === 'guided' && !guidedSession
@@ -3079,6 +3185,18 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     fontWeight: '600',
   },
+  // User-bubble actions sit on green — dark-on-green, right aligned.
+  msgActionsUser: { justifyContent: "flex-end", paddingLeft: 0, paddingRight: 2 },
+  msgActionTextUser: { color: "rgba(0,0,0,0.55)" },
+  // ── Inline prompt editor (ChatGPT-style edit & resubmit) ───────────────
+  editBox: { backgroundColor: "#ffffff", borderRadius: 10, padding: 10, marginBottom: 6, minHeight: 90 },
+  editInput: { color: "#111111", fontSize: 13.5, lineHeight: 20, minHeight: 60, textAlignVertical: "top" },
+  editBtnRow: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 8 },
+  editCancelBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#f3f4f6" },
+  editCancelText: { fontSize: 12, color: "#374151", fontWeight: "600" },
+  editSaveBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#10b981" },
+  editSaveBtnOff: { opacity: 0.5 },
+  editSaveText: { fontSize: 12, color: "#000000", fontWeight: "700" },
   msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
   videoSuggestions: { marginTop: 12, gap: 8 },
   videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },

@@ -364,6 +364,8 @@ export function MathMarkdownText({
   lineHeight = 21,
   fontWeight = '400',
   style,
+  fontFamily,
+  boldFontFamily,
 }: MathMarkdownTextProps) {
   if (!text) return null;
 
@@ -375,6 +377,14 @@ export function MathMarkdownText({
   const extraStyle =
     style && typeof style === 'object' && !Array.isArray(style) ? style : undefined;
 
+  // Roboto is loaded via Google Fonts <link> in app/+html.tsx. Native gets
+  // exact family names; on web the family name doubles as the "use Roboto"
+  // flag and maps to the web stack (weights come through fontWeight).
+  const webFamily =
+    fontFamily || boldFontFamily
+      ? "'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+      : undefined;
+
   return (
     <div
       className="mm-root"
@@ -383,6 +393,7 @@ export function MathMarkdownText({
         color,
         lineHeight: toPx(lineHeight),
         fontWeight,
+        fontFamily: webFamily,
         // Plain divs inside RN-Web flex parents default to shrinkable with
         // auto minimums; lock to content sizing like the native <View>.
         flexShrink: 0,
