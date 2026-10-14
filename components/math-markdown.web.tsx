@@ -1,0 +1,374 @@
+/**
+ * MathMarkdownText — web build.
+ *
+ * Renders tutor markdown with KaTeX-typeset math:
+ *   - display math \[...\] / $$...$$ is lifted into its own centered
+ *     block BEFORE markdown parsing, so it never gets swallowed into
+ *     a list item or paragraph
+ *   - inline math $...$ / \(...\) is typeset in place
+ *   - everything else (headers, lists, tables, code, quotes, links)
+ *     maps to HTML matching the native MarkdownText look
+ *
+ * Currency like "$5 and $10" is left as plain text (looksLikeMath
+ * heuristic), so prices don't get math-fonted.
+ */
+
+import React from 'react';
+import katex from 'katex';
+import 'katex/dist/katex.min.css';
+import { parseBlocks, type Block } from './markdown-text';
+import type { MathMarkdownTextProps } from './math-markdown';
+
+// ─── Styles (injected once) ──────────────────────────────────────────
+
+let stylesInjected = false;
+
+function ensureStyles(): void {
+  if (stylesInjected || typeof document === 'undefined') return;
+  if (document.getElementById('semestra-math-markdown')) {
+    stylesInjected = true;
+    return;
+  }
+  const style = document.createElement('style');
+  style.id = 'semestra-math-markdown';
+  style.textContent = `
+    .mm-root { word-wrap: break-word; overflow-wrap: break-word; }
+    .mm-root p { margin: 0 0 4px; }
+    .mm-root h1, .mm-root h2, .mm-root h3,
+    .mm-root h4, .mm-root h5, .mm-root h6 {
+      color: #ffffff; font-weight: 700; margin: 10px 0 4px; line-height: 1.3;
+    }
+    .mm-root h1 { font-size: 1.45em; }
+    .mm-root h2 { font-size: 1.3em; }
+    .mm-root h3 { font-size: 1.18em; }
+    .mm-root h4 { font-size: 1.08em; }
+    .mm-root h5, .mm-root h6 { font-size: 1em; }
+    .mm-root code {
+      font-family: 'Courier New', ui-monospace, monospace;
+      background: rgba(16,185,129,0.08); color: #10b981;
+      padding: 1px 3px; border-radius: 3px; font-size: 0.92em;
+    }
+    .mm-root pre {
+      background: rgba(0,0,0,0.4); border: 1px solid rgba(16,185,129,0.15);
+      border-radius: 8px; padding: 10px; margin: 6px 0; overflow-x: auto;
+    }
+    .mm-root pre code { background: transparent; padding: 0; color: #10b981; }
+    .mm-root a { color: #10b981; text-decoration: underline; }
+    .mm-root ul, .mm-root ol { margin: 4px 0; padding-left: 22px; }
+    .mm-root li { margin: 2px 0; }
+    .mm-root li::marker { color: #10b981; font-weight: 600; }
+    .mm-root blockquote {
+      border-left: 3px solid rgba(16,185,129,0.4); padding-left: 10px;
+      margin: 6px 0; color: rgba(209,250,229,0.7); font-style: italic;
+    }
+    .mm-root table {
+      border-collapse: collapse; margin: 8px 0;
+      border: 1px solid rgba(16,185,129,0.2); border-radius: 8px;
+      overflow: hidden; display: block; max-width: 100%;
+    }
+    .mm-root th {
+      background: rgba(16,185,129,0.08); color: #ffffff; font-weight: 700;
+      padding: 8px; border-right: 1px solid rgba(16,185,129,0.15);
+      text-align: left; white-space: nowrap;
+    }
+    .mm-root td {
+      padding: 8px; border-right: 1px solid rgba(16,185,129,0.1);
+      border-top: 1px solid rgba(16,185,129,0.1); vertical-align: top;
+    }
+    .mm-root tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+    .mm-display { text-align: center; margin: 10px 0; overflow-x: auto; }
+  `;
+  document.head.appendChild(style);
+  stylesInjected = true;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderMath(tex: string, display: boolean): string {
+  try {
+    return katex.renderToString(tex, {
+      displayMode: display,
+      throwOnError: false,
+      strict: false,
+      trust: false,
+      errorColor: '#ef4444',
+    });
+  } catch {
+    return `<code>${escapeHtml(tex)}</code>`;
+  }
+}
+
+/** Is the text between two `$` actually math, or currency/prose? */
+const MATH_SIGNAL =
+  /[\\^{}_]|[^\x00-\x7F]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i;
+
+function looksLikeMath(body: string): boolean {
+  if (!body || body.length > 400) return false;
+  if (/^\s|\s$/.test(body)) return false; // "$5 and $10"
+  if (/^[\d.,]+$/.test(body)) return false; // "$42.50"
+  if (/^\d[\d.,]*\s*(million|billion|k|m|bn)?$/i.test(body)) return false;
+  return MATH_SIGNAL.test(body) || /^[a-zA-Z]$/.test(body);
+}
+
+// ─── Display math extraction ─────────────────────────────────────────
+
+const MATH_BLOCK_PREFIX = '[MATH_BLOCK:';
+
+interface Extracted {
+  text: string;
+  blocks: string[];
+}
+
+/**
+ * Pull \[...\] and $$...$$ (including multi-line) out of the text and
+ * replace them with placeholder lines. Placeholders form their own
+ * paragraphs, so display math renders centered instead of inheriting
+ * a list bullet or running into surrounding prose.
+ */
+function extractDisplayMath(text: string): Extracted {
+  const blocks: string[] = [];
+  let out = '';
+  let i = 0;
+  const n = text.length;
+
+  while (i < n) {
+    // Skip fenced code blocks — $$ / \[ inside ``` is literal example code,
+    // not math to typeset.
+    if (text.startsWith('```', i)) {
+      const end = text.indexOf('```', i + 3);
+      const close = end !== -1 ? end + 3 : n;
+      out += text.slice(i, close);
+      i = close;
+      continue;
+    }
+    if (text.startsWith('\\[', i)) {
+      const end = text.indexOf('\\]', i + 2);
+      if (end !== -1) {
+        const tex = text.slice(i + 2, end).trim();
+        if (tex) {
+          out += `\n\n${MATH_BLOCK_PREFIX}${blocks.length}]\n\n`;
+          blocks.push(tex);
+          i = end + 2;
+          continue;
+        }
+      }
+    }
+    if (text.startsWith('$$', i)) {
+      const end = text.indexOf('$$', i + 2);
+      if (end !== -1) {
+        const tex = text.slice(i + 2, end).trim();
+        if (tex) {
+          out += `\n\n${MATH_BLOCK_PREFIX}${blocks.length}]\n\n`;
+          blocks.push(tex);
+          i = end + 2;
+          continue;
+        }
+      }
+    }
+    out += text[i];
+    i++;
+  }
+
+  return { text: out, blocks };
+}
+
+// ─── Inline rendering ────────────────────────────────────────────────
+
+function findInlineMathEnd(text: string, start: number): number {
+  for (let j = start; j < text.length; j++) {
+    const c = text[j];
+    if (c === '\\') { j++; continue; }
+    if (c === '\n') return -1;
+    if (c === '$') return j;
+  }
+  return -1;
+}
+
+function renderInline(text: string, displayBlocks: string[]): string {
+  let out = '';
+  let i = 0;
+  const n = text.length;
+
+  while (i < n) {
+    const ch = text[i];
+
+    // display-math placeholder
+    if (ch === '[' && text.startsWith(MATH_BLOCK_PREFIX, i)) {
+      const end = text.indexOf(']', i);
+      if (end !== -1) {
+        const idx = parseInt(text.slice(i + MATH_BLOCK_PREFIX.length, end), 10);
+        if (!isNaN(idx) && displayBlocks[idx] !== undefined) {
+          out += `<div class="mm-display">${renderMath(displayBlocks[idx], true)}</div>`;
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+
+    // **bold**
+    if (ch === '*' && text[i + 1] === '*') {
+      const end = text.indexOf('**', i + 2);
+      if (end !== -1 && end > i + 2) {
+        out += `<strong>${renderInline(text.slice(i + 2, end), displayBlocks)}</strong>`;
+        i = end + 2;
+        continue;
+      }
+    }
+
+    // *italic*
+    if (ch === '*') {
+      const end = text.indexOf('*', i + 1);
+      if (end !== -1 && end > i + 1 && !text.slice(i + 1, end).includes('\n')) {
+        out += `<em>${renderInline(text.slice(i + 1, end), displayBlocks)}</em>`;
+        i = end + 1;
+        continue;
+      }
+    }
+
+    // `code`
+    if (ch === '`') {
+      const end = text.indexOf('`', i + 1);
+      if (end !== -1) {
+        out += `<code>${escapeHtml(text.slice(i + 1, end))}</code>`;
+        i = end + 1;
+        continue;
+      }
+    }
+
+    // [label](url)
+    if (ch === '[') {
+      const close = text.indexOf(']', i);
+      if (
+        close !== -1 &&
+        text[close + 1] === '(' &&
+        text.indexOf(')', close) !== -1 &&
+        !text.startsWith(MATH_BLOCK_PREFIX, i)
+      ) {
+        const urlEnd = text.indexOf(')', close);
+        const label = text.slice(i + 1, close);
+        const url = text.slice(close + 2, urlEnd);
+        out += `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${renderInline(label, displayBlocks)}</a>`;
+        i = urlEnd + 1;
+        continue;
+      }
+    }
+
+    // inline math \( ... \)
+    if (ch === '\\' && text[i + 1] === '(') {
+      const end = text.indexOf('\\)', i + 2);
+      if (end !== -1) {
+        out += renderMath(text.slice(i + 2, end), false);
+        i = end + 2;
+        continue;
+      }
+    }
+
+    // inline math $ ... $ (single line)
+    if (ch === '$' && text[i + 1] !== undefined && text[i + 1] !== '$') {
+      const end = findInlineMathEnd(text, i + 1);
+      if (end !== -1) {
+        const body = text.slice(i + 1, end);
+        if (looksLikeMath(body)) {
+          out += renderMath(body, false);
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+
+    out += escapeHtml(ch);
+    i++;
+  }
+
+  return out;
+}
+
+// ─── Block rendering ─────────────────────────────────────────────────
+
+function blockToHtml(block: Block, displayBlocks: string[]): string {
+  switch (block.type) {
+    case 'header': {
+      const level = Math.min(Math.max(block.level, 1), 6);
+      return `<h${level}>${renderInline(block.text, displayBlocks)}</h${level}>`;
+    }
+    case 'hr':
+      return '<hr/>';
+    case 'code':
+      return `<pre><code>${block.lines.map(escapeHtml).join('\n')}</code></pre>`;
+    case 'quote':
+      return `<blockquote>${block.lines
+        .map((l) => renderInline(l, displayBlocks) || '<br/>')
+        .join('<br/>')}</blockquote>`;
+    case 'list': {
+      const tag = block.ordered ? 'ol' : 'ul';
+      const items = block.items
+        .map((item) => `<li>${renderInline(item, displayBlocks)}</li>`)
+        .join('');
+      return `<${tag}>${items}</${tag}>`;
+    }
+    case 'table': {
+      const header = block.rows[0] ?? [];
+      const numCols = Math.max(1, header.length);
+      const pad = (row: string[]) =>
+        Array.from({ length: numCols }, (_, c) => row[c] ?? '');
+      const head = `<thead><tr>${pad(header)
+        .map((c) => `<th>${renderInline(c, displayBlocks)}</th>`)
+        .join('')}</tr></thead>`;
+      const body = block.rows
+        .slice(1)
+        .map(
+          (row) =>
+            `<tr>${pad(row)
+              .map((c) => `<td>${renderInline(c, displayBlocks)}</td>`)
+              .join('')}</tr>`,
+        )
+        .join('');
+      return `<table>${head}<tbody>${body}</tbody></table>`;
+    }
+    case 'text':
+    default: {
+      const inner = block.lines
+        .map((l) => renderInline(l, displayBlocks))
+        .filter((html) => html !== '')
+        .join('<br/>');
+      return inner ? `<p>${inner}</p>` : '';
+    }
+  }
+}
+
+// ─── Component ───────────────────────────────────────────────────────
+
+export function MathMarkdownText({
+  text,
+  fontSize = 13.5,
+  color = '#d1fae5',
+  lineHeight = 21,
+  fontWeight = '400',
+  style,
+}: MathMarkdownTextProps) {
+  if (!text) return null;
+
+  ensureStyles();
+  const { text: cleaned, blocks } = extractDisplayMath(text);
+  const mdBlocks = parseBlocks(cleaned);
+  const html = mdBlocks.map((b) => blockToHtml(b, blocks)).join('');
+
+  const extraStyle =
+    style && typeof style === 'object' && !Array.isArray(style) ? style : undefined;
+
+  return (
+    <div
+      className="mm-root"
+      style={{ fontSize, color, lineHeight, fontWeight, ...extraStyle }}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}

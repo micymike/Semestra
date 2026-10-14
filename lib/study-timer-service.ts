@@ -12,11 +12,17 @@ export interface PersistedTimer {
   unitId: string | null;
   unitName: string;
   notifId?: string;
-  stickyId?: string;
 }
 
 const TIMER_KEY = '@semestra_focus_timer';
 const CHANNEL_ID = 'study-timer';
+// Stable id for the running-timer notification. Android uses it as the
+// notification tag and Web as the Notification tag, so re-posting with the
+// same id updates the single sticky notification in place instead of
+// stacking a fresh one on every update.
+const STICKY_ID = 'semestra-timer-sticky';
+const UPDATE_THROTTLE_MS = 10_000;
+let lastStickyUpdate = 0;
 
 async function ensureChannel() {
   if (Platform.OS === 'android') {
@@ -60,6 +66,12 @@ function modeTitle(mode: FocusTimerMode): string {
 let webStickyNotif: Notification | null = null;
 let origDocTitle: string | null = null;
 
+function webUpdateTitle(remainingSec: number, mode: FocusTimerMode): void {
+  if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+  if (origDocTitle === null) origDocTitle = document.title;
+  document.title = `${fmtCountdown(remainingSec)} ${modeTitle(mode)} — Semestra`;
+}
+
 function webShowSticky(remainingSec: number, mode: FocusTimerMode, unitName: string): void {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return;
   const title = modeTitle(mode);
@@ -67,10 +79,11 @@ function webShowSticky(remainingSec: number, mode: FocusTimerMode, unitName: str
 
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
     try {
-      if (webStickyNotif) webStickyNotif.close();
+      // Same tag replaces the previous notification — closing first races
+      // with creation and stacks duplicates.
       webStickyNotif = new Notification(title, {
         body,
-        tag: 'semestra-timer-sticky',
+        tag: STICKY_ID,
         silent: true,
       });
     } catch {
@@ -78,8 +91,7 @@ function webShowSticky(remainingSec: number, mode: FocusTimerMode, unitName: str
     }
   }
 
-  if (origDocTitle === null) origDocTitle = document.title;
-  document.title = `${fmtCountdown(remainingSec)} ${title} — Semestra`;
+  webUpdateTitle(remainingSec, mode);
 }
 
 function webClearSticky(): void {
@@ -94,10 +106,6 @@ function webClearSticky(): void {
   }
 }
 
-// ─── Native throttle for sticky re-schedule ───────────────────────────────────
-let lastNativeUpdate = 0;
-const NATIVE_UPDATE_INTERVAL_MS = 10_000;
-
 export const StudyTimerService = {
   async start(input: {
     durationSec: number;
@@ -108,7 +116,6 @@ export const StudyTimerService = {
   }): Promise<PersistedTimer> {
     const endsAt = Date.now() + input.durationSec * 1000;
     let notifId: string | undefined;
-    let stickyId: string | undefined;
 
     try {
       if (Platform.OS === 'web') {
@@ -138,42 +145,58 @@ export const StudyTimerService = {
           trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(endsAt) },
         });
 
-        stickyId = await Notifications.scheduleNotificationAsync({
-          content: {
-            title: modeTitle(input.mode),
-            body: `${fmtCountdown(input.durationSec)} remaining — ${input.unitName}`,
-            sticky: true,
-            priority: Notifications.AndroidNotificationPriority.LOW,
-            data: { type: 'timer-running' },
-          },
-          trigger: null,
-        }).catch(() => undefined);
+        // Sticky/ongoing timer notification is Android-only. On iOS there is
+        // no sticky concept — posting with trigger:null would just flash an
+        // instant banner at session start.
+        if (Platform.OS === 'android') {
+          await Notifications.scheduleNotificationAsync({
+            identifier: STICKY_ID,
+            content: {
+              title: modeTitle(input.mode),
+              body: `${fmtCountdown(input.durationSec)} remaining — ${input.unitName}`,
+              sticky: true,
+              priority: Notifications.AndroidNotificationPriority.LOW,
+              data: { type: 'timer-running' },
+            },
+            trigger: null,
+          }).catch(() => {});
+        }
       }
+      lastStickyUpdate = Date.now();
     } catch {
       // Foreground countdown still works; alarms just won't fire. Never block.
     }
 
-    const state: PersistedTimer = { ...input, endsAt, notifId, stickyId };
+    const state: PersistedTimer = { ...input, endsAt, notifId };
     await storage.saveRawData(TIMER_KEY, state).catch(() => {});
     return state;
   },
 
   async updateSticky(remainingSec: number, mode: FocusTimerMode, unitName: string): Promise<void> {
     if (Platform.OS === 'web') {
+      // Tab title repaints every tick; the notification itself is throttled.
+      webUpdateTitle(remainingSec, mode);
+    }
+
+    const now = Date.now();
+    if (now - lastStickyUpdate < UPDATE_THROTTLE_MS) return;
+    lastStickyUpdate = now;
+
+    if (Platform.OS === 'web') {
       webShowSticky(remainingSec, mode, unitName);
       return;
     }
 
-    // Native: throttle to every 10s — re-scheduling every second is janky.
-    const now = Date.now();
-    if (now - lastNativeUpdate < NATIVE_UPDATE_INTERVAL_MS) return;
-    lastNativeUpdate = now;
+    // iOS has no sticky/ongoing notifications — re-posting here would spam
+    // a banner every 10s. The completion alarm scheduled in start() is enough.
+    if (Platform.OS !== 'android') return;
 
     try {
-      const stored = await this.read();
-      if (!stored?.stickyId) return;
-      await Notifications.cancelScheduledNotificationAsync(stored.stickyId).catch(() => {});
-      const newId = await Notifications.scheduleNotificationAsync({
+      // Same identifier => Android replaces the notification in place.
+      // No cancel needed: cancelScheduledNotificationAsync cannot remove an
+      // already-presented notification, which is what stacked duplicates.
+      await Notifications.scheduleNotificationAsync({
+        identifier: STICKY_ID,
         content: {
           title: modeTitle(mode),
           body: `${fmtCountdown(remainingSec)} remaining — ${unitName}`,
@@ -182,11 +205,7 @@ export const StudyTimerService = {
           data: { type: 'timer-running' },
         },
         trigger: null,
-      }).catch(() => undefined);
-      if (newId) {
-        stored.stickyId = newId;
-        await storage.saveRawData(TIMER_KEY, stored).catch(() => {});
-      }
+      });
     } catch {
       // ignore
     }

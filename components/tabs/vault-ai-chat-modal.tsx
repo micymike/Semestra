@@ -6,9 +6,8 @@
 // handles the "no content" case gracefully.
 
 import { IconSymbol } from "@/components/ui/icon-symbol";
-import { MarkdownText } from "@/components/markdown-text";
+import { MathMarkdownText } from "@/components/math-markdown";
 import { useAuth } from "@/contexts/auth-context";
-import { renderLatex } from "@/lib/latex-renderer";
 import {
     extractDocumentContext,
     queryVaultAI
@@ -752,8 +751,8 @@ export function VaultAIChatModal({
                           resizeMode="cover"
                         />
                       )}
-                      <MarkdownText
-                        text={renderLatex(msg.text)}
+                      <MathMarkdownText
+                        text={msg.text}
                         fontSize={12}
                         color={msg.sender === "user" ? "#000000" : "#d1fae5"}
                         lineHeight={18}

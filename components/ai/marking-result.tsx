@@ -11,8 +11,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { MarkdownText } from '@/components/markdown-text';
-import { renderLatex } from '@/lib/latex-renderer';
+import { MathMarkdownText } from '@/components/math-markdown';
 import { sanitizeMarking, validateMarking, type MarkingData } from '@/lib/marking-protocol';
 
 
@@ -98,8 +97,8 @@ export function MarkingResult({ marking }: MarkingResultProps) {
                     {c.score}/{c.max}
                   </Text>
                 </View>
-                <MarkdownText
-                  text={renderLatex(c.feedback)}
+                <MathMarkdownText
+                  text={c.feedback}
                   fontSize={12}
                   color="rgba(255,255,255,0.6)"
                   lineHeight={17}
