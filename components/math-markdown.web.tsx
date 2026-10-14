@@ -15,7 +15,9 @@
 
 import React from 'react';
 import katex from 'katex';
-import 'katex/dist/katex.min.css';
+// KaTeX CSS (incl. webfonts) is loaded via CDN <link> in app/+html.tsx —
+// importing 'katex/dist/katex.min.css' here makes Metro warn
+// "Importing local resources in CSS is not supported yet" and drops the fonts.
 import { parseBlocks, type Block } from './markdown-text';
 import type { MathMarkdownTextProps } from './math-markdown';
 
