@@ -119,6 +119,13 @@ const MAX_RETRIEVED_CHARS = 12000;
 function classifyIntent(query: string): QueryIntent {
   const q = query.toLowerCase();
 
+  // Challenge attempt submission — always route to guided_learning so the AI
+  // sees the conversation history (including the challenge question) and
+  // either marks the attempt or helps the student start. Without this, "My
+  // attempt: I don't know how to start" falls through to "general" and the
+  // AI loses all context of the challenge it just issued.
+  if (q.startsWith('my attempt:')) return "guided_learning";
+
   if (/\b(deadline|due|submit|submission|when is|by when|hand.?in|turn.?in)\b/.test(q)) return "deadline";
   if (/\b(summaris|summariz|tldr|too long|key points|overview|brief|recap)\b/.test(q)) return "summarise";
   // Math: requires an explicit math verb/keyword, OR a LaTeX command, OR a
@@ -181,6 +188,11 @@ export async function classifyIntentWithLLM(
   _conversationHistory?: ConversationTurn[],
 ): Promise<QueryIntent> {
   const trimmedQuery = query.trim();
+
+  // Challenge attempt submission — short-circuit before LLM classification.
+  if (trimmedQuery.toLowerCase().startsWith('my attempt:')) {
+    return "guided_learning";
+  }
 
   // Fast path: short conversational responses don't need LLM classification
   if (trimmedQuery.length <= 4 && /^(yes|no|ok|sure|yeah|nope|yep|nah|hi|hey|thx|ty)\b/i.test(trimmedQuery)) {
@@ -468,6 +480,13 @@ APPROACH — Direct teaching, NOT Socratic questioning:
 5. After covering all concepts, give a brief summary
 6. End with an exam-style practice problem for them to try
 
+CHALLENGE HELP — when the student says "I don't know how to start" or similar
+in response to a challenge question you issued:
+- Look at the conversation history to find the challenge question you asked.
+- Help them with the FIRST step of that specific problem — do not re-teach the whole topic.
+- Give a concrete hint or starting point for the exact question, not generic advice.
+- If they need more help, walk them through the solution one step at a time.
+
 RULES:
 - Teach first, ask questions second. The student is here to learn, not to be quizzed.
 - If they say "I don't know", "start from scratch", "just teach", or similar — believe them and teach from the beginning with zero prior knowledge assumed.
@@ -630,7 +649,14 @@ function formatNotifications(notifications: NotificationItem[]): string {
 // ─── Build compact system prompt (accepts pre-classified intent) ──────────────
 function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIntent?: QueryIntent): string {
   const intent = preClassifiedIntent || classifyIntent(query);
-  const intentInstructions = getIntentInstructions(intent, context);
+  // Only inject format-specific instructions for intents that have rigid format
+  // requirements (math, essay, quiz). For everything else, the situational
+  // awareness block in the tutor instructions handles behaviour — the model
+  // reads the conversation context and decides what to do itself.
+  const FORMAT_ONLY_INTENTS: QueryIntent[] = ['math', 'essay', 'quiz'];
+  const intentInstructions = FORMAT_ONLY_INTENTS.includes(intent)
+    ? getIntentInstructions(intent, context)
+    : '';
 
   const now = new Date();
   const dateStr = now.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -688,10 +714,15 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
     persona: context.persona,
     memory: context.memory,
   });
+  // Essays are long-form writing — card protocols are noise there (and cost
+  // ~750 tokens per request). Restores the pre-refactor `intent === "essay"`
+  // exclusion that was dropped when buildTutorInstructions took over.
+  const isEssay = intent === "essay";
   const tutorInstructions = buildTutorInstructions({
     context: tutorContext,
     intent: tutorIntent,
     taskSpecificInstructions: intentInstructions,
+    protocols: { challenge: !isEssay, marking: !isEssay },
   });
 
   return `You are Semestra AI, an expert academic tutor for university students.
@@ -699,9 +730,9 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
 ${tutorInstructions}
 
 CAPABILITIES:
-- MATH: LaTeX notation ($...$ inline, $$...$$ display). Step-by-step solutions. One calculation per line.
+- MATH: ALWAYS use LaTeX notation ($...$ inline, $$...$$ display). NEVER use Unicode math symbols (ℝ, ∈, ≤, →, ×, etc.). Step-by-step solutions. One calculation per line.
 - TRANSLATION: Between any languages. Detect the language if unsure.
-- COMPARISONS: Side-by-side tables for concepts, theories, or options.
+- COMPARISONS: Side-by-side tables for concepts, theories, or options — but only when a table is genuinely clearer than prose. Do not use tables for beginner explanations.
 - CODE: Complete, runnable code in any language with proper code blocks and language tags.
 - CITATIONS: APA, MLA, Chicago, Harvard, or IEEE format.
 - DATA & STATISTICS: Analysis, statistical tests, charts, research methods.

@@ -1,8 +1,23 @@
 import React, { useState, useCallback } from 'react';
 import { Modal, View, StyleSheet, TouchableOpacity, Text, ActivityIndicator } from 'react-native';
-import RevenueCatUI from 'react-native-purchases-ui';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { presentPaywall, presentPaywallIfNeeded, ENTITLEMENT_PRO } from '@/lib/revenuecat-service';
+import { presentPaywall, ENTITLEMENT_PRO } from '@/lib/revenuecat-service';
+
+// ─── PARKED (Oct 14) ─────────────────────────────────────────────────────
+// RevenueCat (`react-native-purchases` + `react-native-purchases-ui`) was
+// removed: zero live usage, and the native UI module forces every production
+// binary to carry dead native weight (OTA can't ship/remove native code).
+// Entitlements currently resolve from Supabase (`user_entitlements`), all
+// features unlocked, paywall legally parked on "coming soon".
+//
+// TO RESTORE when payments go live:
+//   1. npx expo install react-native-purchases react-native-purchases-ui
+//      (native module => requires a fresh production BUILD + store review,
+//      EAS Update alone is NOT enough)
+//   2. git log -S'react-native-purchases-ui' -- components/ui/paywall-modal.tsx
+//      to find this file's pre-park version, then restore the RevenueCatUI
+//      import + <RevenueCatUI.Paywall> below.
+// ─────────────────────────────────────────────────────────────────────────
 
 interface PaywallModalProps {
   visible: boolean;
@@ -17,7 +32,6 @@ export function PaywallModal({
   onClose,
   onPurchased,
   entitlement = ENTITLEMENT_PRO,
-  offering,
 }: PaywallModalProps) {
   const [purchasing, setPurchasing] = useState(false);
 
@@ -40,6 +54,7 @@ export function PaywallModal({
     if (visible) {
       handlePresentPaywall();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   return (
@@ -60,21 +75,18 @@ interface PaywallScreenProps {
   onRestoreCompleted?: (customerInfo: any) => void;
 }
 
-export function PaywallScreen({ onDismiss, onPurchaseCompleted, onRestoreCompleted }: PaywallScreenProps) {
+export function PaywallScreen({ onDismiss }: PaywallScreenProps) {
   return (
     <View style={styles.container}>
       <TouchableOpacity style={styles.closeBtn} onPress={onDismiss} hitSlop={8}>
         <IconSymbol name="xmark" size={18} color="#9ca3af" />
       </TouchableOpacity>
-      <RevenueCatUI.Paywall
-        onDismiss={onDismiss}
-        onPurchaseCompleted={({ customerInfo }: { customerInfo: any }) => {
-          onPurchaseCompleted?.(customerInfo);
-        }}
-        onRestoreCompleted={({ customerInfo }: { customerInfo: any }) => {
-          onRestoreCompleted?.(customerInfo);
-        }}
-      />
+      <View style={styles.comingSoon}>
+        <Text style={styles.comingSoonTitle}>Plans coming soon</Text>
+        <Text style={styles.comingSoonSub}>
+          Subscriptions aren&apos;t available yet. Everything is unlocked for now — enjoy studying.
+        </Text>
+      </View>
     </View>
   );
 }
@@ -117,5 +129,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
+  },
+  comingSoon: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 32,
+    gap: 8,
+  },
+  comingSoonTitle: {
+    color: '#f9fafb',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  comingSoonSub: {
+    color: '#6b7280',
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
   },
 });

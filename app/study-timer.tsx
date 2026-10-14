@@ -2,7 +2,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { supabase } from '@/lib/supabase-client';
 import { storage } from '@/lib/storage';
 import { StudyTimerService } from '@/lib/study-timer-service';
-import { playAlarm, stopAlarm } from '@/lib/alarm-sound';
+import { playAlarm, stopAlarm, initAudio } from '@/lib/alarm-sound';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -62,6 +62,9 @@ export default function StudyTimerScreen() {
   const [completedRounds, setCompletedRounds] = useState(0);
   const [todayFocusMin, setTodayFocusMin] = useState(0);
   const [alarmPlaying, setAlarmPlaying] = useState(false);
+  // Phase that just finished. Captured BEFORE advance*() flips `mode`, otherwise
+  // the banner describes the upcoming phase instead of the completed one.
+  const [completedMode, setCompletedMode] = useState<TimerMode>('work');
 
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fadeAnim = React.useRef(new Animated.Value(0)).current;
@@ -73,21 +76,25 @@ export default function StudyTimerScreen() {
   const modeRef = useRef<TimerMode>(mode);
   const roundRef = useRef(round);
   const selectedUnitRef = useRef<UnitInfo | null>(null);
+  const durationsRef = useRef<Record<TimerMode, number>>({ work: 25 * 60, break: 5 * 60, longBreak: 15 * 60 });
   const completedForEndsAt = useRef<number | null>(null);
   // The 1000ms interval and AppState listener are mounted once ([] deps), so
   // they capture render-0 closures. Route completion through a ref so they
   // always invoke the CURRENT handler (unit, round, mode all read live).
   const completeRef = useRef<() => void>(() => {});
+  const unitNameRef = useRef<string>('General Study');
   endsAtRef.current = endsAt;
   modeRef.current = mode;
   roundRef.current = round;
   selectedUnitRef.current = selectedUnit;
+  unitNameRef.current = selectedUnit?.unit_name || 'General Study';
 
   const durations: Record<TimerMode, number> = {
     work: WORK_DURATION,
     break: SHORT_BREAK,
     longBreak: LONG_BREAK,
   };
+  durationsRef.current = durations;
 
   useEffect(() => {
     loadUnits();
@@ -208,6 +215,9 @@ export default function StudyTimerScreen() {
       if (ea == null) return;
       const left = StudyTimerService.remainingSec(ea);
       setSecondsLeft(left);
+      if (left > 0) {
+        StudyTimerService.updateSticky(left, durationsRef.current[modeRef.current], modeRef.current, unitNameRef.current).catch(() => {});
+      }
       if (left <= 0 && completedForEndsAt.current !== ea) {
         completedForEndsAt.current = ea;
         completeRef.current();
@@ -250,15 +260,18 @@ export default function StudyTimerScreen() {
   };
 
   const handleTimerComplete = () => {
+    // Snapshot the finishing phase first — advance*() below changes `mode`.
+    const finished = modeRef.current;
     // Kill the scheduled OS alarm first — handled in-app, no double alert.
     StudyTimerService.cancel().catch(() => {});
     setRunning(false);
     setEndsAt(null);
+    setCompletedMode(finished);
     playAlarm();
     setAlarmPlaying(true);
     Vibration.vibrate([400, 200, 400]);
 
-    if (modeRef.current === 'work') {
+    if (finished === 'work') {
       setTotalFocusSec((s) => s + WORK_DURATION);
       logSession(WORK_DURATION);
       advanceAfterWork();
@@ -291,6 +304,7 @@ export default function StudyTimerScreen() {
       setMode('work');
       setRound(1);
     }
+    initAudio();
     const state = await StudyTimerService.start({
       durationSec: useSecs,
       mode: useMode,
@@ -381,7 +395,7 @@ export default function StudyTimerScreen() {
                 <Ionicons name="alarm" size={24} color="#fff" />
                 <View style={s.alarmTextWrap}>
                   <Text style={s.alarmTitle}>
-                    {mode === 'work' ? 'Focus session complete!' : 'Break over!'}
+                    {completedMode === 'work' ? 'Focus session complete!' : 'Break over!'}
                   </Text>
                   <Text style={s.alarmSub}>Tap to dismiss</Text>
                 </View>

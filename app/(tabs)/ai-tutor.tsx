@@ -1,8 +1,7 @@
 
 import { BACKEND_URL } from "@/lib/api-config";
 import * as Clipboard from "expo-clipboard";
-import { MarkdownText } from "@/components/markdown-text";
-import { renderLatex } from "@/lib/latex-renderer";
+import { MathMarkdownText } from "@/components/math-markdown";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
 import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
@@ -2172,9 +2171,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                   if (subSegs) {
                                     return subSegs.map((sub, j) =>
                                       sub.type === "text" ? (
-                                        <MarkdownText
+                                        <MathMarkdownText
                                           key={`${i}-${j}`}
-                                          text={renderLatex(sub.text)}
+                                          text={sub.text}
                                           fontSize={13.5}
                                           color="#d1fae5"
                                           lineHeight={21}
@@ -2190,9 +2189,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                     );
                                   }
                                   return (
-                                    <MarkdownText
+                                    <MathMarkdownText
                                       key={i}
-                                      text={renderLatex(seg.text)}
+                                      text={seg.text}
                                       fontSize={13.5}
                                       color="#d1fae5"
                                       lineHeight={21}
@@ -2213,9 +2212,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           <View>
                             {segments.map((seg, i) =>
                               seg.type === "text" ? (
-                                <MarkdownText
+                                <MathMarkdownText
                                   key={i}
-                                  text={renderLatex(seg.text)}
+                                  text={seg.text}
                                   fontSize={13.5}
                                   color="#d1fae5"
                                   lineHeight={21}
@@ -2240,8 +2239,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         return (
                           <View>
                             {preText && (
-                              <MarkdownText
-                                text={renderLatex(preText)}
+                              <MathMarkdownText
+                                text={preText}
                                 fontSize={13.5}
                                 color="#d1fae5"
                                 lineHeight={21}
@@ -2259,8 +2258,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         );
                       }
                       return (
-                        <MarkdownText
-                          text={renderLatex(msg.content)}
+                        <MathMarkdownText
+                          text={msg.content}
                           fontSize={13.5}
                           color={msg.role === "user" ? "#000000" : "#d1fae5"}
                           lineHeight={21}

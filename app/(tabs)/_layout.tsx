@@ -1,5 +1,6 @@
 import { OfflineModal } from '@/components/offline-modal';
 import { AdBanner } from '@/components/ads/ad-banner';
+import { FloatingTimerIndicator } from '@/components/timer/floating-timer-indicator';
 
 import { WhatsNewTour } from '@/components/ui/whats-new-tour';
 import { useAuth } from '@/contexts/auth-context';
@@ -309,6 +310,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       {!isConnected && <OfflineBanner />}
       <AdBanner />
       {children}
+      <FloatingTimerIndicator />
       <WhatsNewTour />
 
     </SafeAreaView>

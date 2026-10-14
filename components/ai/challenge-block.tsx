@@ -12,8 +12,7 @@
 
 import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { MarkdownText } from '@/components/markdown-text';
-import { renderLatex } from '@/lib/latex-renderer';
+import { MathMarkdownText } from '@/components/math-markdown';
 import { ChallengeData } from '@/lib/challenge-protocol';
 
 const EM = '#10b981';
@@ -50,8 +49,8 @@ export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
 
       {/* Question — full LaTeX/markdown support */}
       <View style={styles.questionBox}>
-        <MarkdownText
-          text={renderLatex(challenge.question)}
+        <MathMarkdownText
+          text={challenge.question}
           fontSize={13.5}
           color="#e5e7eb"
           lineHeight={21}

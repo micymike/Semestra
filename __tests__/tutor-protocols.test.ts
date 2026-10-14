@@ -100,6 +100,9 @@ verdict: Good`;
     expect(segments).not.toBeNull();
     // Should not crash, should produce text segments
     expect(segments!.length).toBeGreaterThan(0);
+    // The whole point of this path: raw markers must never reach the student.
+    expect(JSON.stringify(segments)).not.toContain('[MARKING]');
+    expect(segments!.every((s) => s.type === 'text')).toBe(true);
   });
 
   it('handles multiple marking blocks', () => {
@@ -190,6 +193,22 @@ describe('validateMarking', () => {
     };
     expect(validateMarking(m)).toBe(true);
   });
+
+  it('rejects criterion scores that do not sum to the total score', () => {
+    // Regression: the header used to be able to show "3/5" above a breakdown
+    // of five full-mark green ticks.
+    const m: MarkingData = {
+      score: 3, max: 5, verdict: '', encouragement: '',
+      criteria: [
+        { number: 1, name: 'A', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 2, name: 'B', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 3, name: 'C', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 4, name: 'D', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 5, name: 'E', score: 1, max: 1, correct: true, feedback: '' },
+      ],
+    };
+    expect(validateMarking(m)).toBe(false);
+  });
 });
 
 describe('sanitizeMarking', () => {
@@ -206,6 +225,62 @@ describe('sanitizeMarking', () => {
   it('provides default verdict', () => {
     const result = sanitizeMarking({ score: 0, max: 5, verdict: '', encouragement: '', criteria: [] });
     expect(result.verdict).toBe('Needs work');
+  });
+
+  it('preserves partial credit on weighted criteria', () => {
+    // Regression: `correct: score >= max` flattened 2/3 to a red X.
+    const result = sanitizeMarking({
+      score: 2, max: 3, verdict: 'Almost there', encouragement: '',
+      criteria: [
+        { number: 1, name: 'Derivation', score: 2, max: 3, correct: true, feedback: 'Mostly right' },
+      ],
+    });
+    expect(result.criteria[0].correct).toBe(true);
+    expect(result.score).toBe(2);
+    expect(result.max).toBe(3);
+  });
+
+  it('overrides a full-mark criterion the model called incorrect', () => {
+    const result = sanitizeMarking({
+      score: 1, max: 1, verdict: '', encouragement: '',
+      criteria: [{ number: 1, name: 'A', score: 1, max: 1, correct: false, feedback: '' }],
+    });
+    expect(result.criteria[0].correct).toBe(true);
+  });
+
+  it('overrides a zero-mark criterion the model called correct', () => {
+    const result = sanitizeMarking({
+      score: 0, max: 1, verdict: '', encouragement: '',
+      criteria: [{ number: 1, name: 'A', score: 0, max: 1, correct: true, feedback: '' }],
+    });
+    expect(result.criteria[0].correct).toBe(false);
+  });
+
+  it('derives the total score from the criteria, not the stated total', () => {
+    const result = sanitizeMarking({
+      score: 3, max: 5, verdict: '', encouragement: '',
+      criteria: [
+        { number: 1, name: 'A', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 2, name: 'B', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 3, name: 'C', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 4, name: 'D', score: 1, max: 1, correct: true, feedback: '' },
+        { number: 5, name: 'E', score: 1, max: 1, correct: true, feedback: '' },
+      ],
+    });
+    expect(result.score).toBe(5);
+    expect(result.max).toBe(5);
+  });
+
+  it('always returns a rubric that passes validateMarking', () => {
+    const broken: MarkingData = {
+      score: 99, max: 0, verdict: '', encouragement: '',
+      criteria: [
+        { number: 1, name: 'A', score: 4, max: 2, correct: false, feedback: '' },
+        { number: 2, name: 'B', score: -1, max: 3, correct: true, feedback: '' },
+      ],
+    };
+    expect(validateMarking(broken)).toBe(false);
+    expect(validateMarking(sanitizeMarking(broken))).toBe(true);
   });
 });
 
@@ -253,6 +328,9 @@ marks: 5
 question: What is 2+2?`;
     const segments = parseChallengeSegments(streaming);
     expect(segments).not.toBeNull();
+    // The whole point of this path: raw markers must never reach the student.
+    expect(JSON.stringify(segments)).not.toContain('[CHALLENGE]');
+    expect(segments!.every((s) => s.type === 'text')).toBe(true);
   });
 
   it('handles challenge without hint', () => {
@@ -425,6 +503,30 @@ describe('buildTutorInstructions', () => {
       taskSpecificInstructions: 'Show all steps in LaTeX.',
     });
     expect(prompt).toContain('Show all steps in LaTeX.');
+  });
+
+  it('omits card protocols when disabled (essay path)', () => {
+    // Regression: the `intent === "essay"` exclusion was dropped in the
+    // refactor, so essay prompts started carrying both card protocols.
+    const prompt = buildTutorInstructions({
+      context: EMPTY_CONTEXT,
+      intent: 'solve',
+      protocols: { challenge: false, marking: false },
+    });
+    expect(prompt).not.toContain('[CHALLENGE]');
+    expect(prompt).not.toContain('[MARKING]');
+    expect(prompt).toContain('TEACHING PRINCIPLES');
+    expect(prompt).toContain('TASK:');
+  });
+
+  it('can disable one protocol independently', () => {
+    const prompt = buildTutorInstructions({
+      context: EMPTY_CONTEXT,
+      intent: 'practice',
+      protocols: { marking: false },
+    });
+    expect(prompt).toContain('[CHALLENGE]');
+    expect(prompt).not.toContain('[MARKING]');
   });
 });
 

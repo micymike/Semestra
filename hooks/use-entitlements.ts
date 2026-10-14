@@ -1,15 +1,6 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useCallback } from 'react';
 import {
-  initRevenueCat,
-  identifyUser,
-  logoutUser,
-  getEntitlementState,
   getLimitsForTier,
-  addCustomerInfoUpdateListener,
-  removeCustomerInfoUpdateListener,
-  presentPaywall,
-  presentPaywallIfNeeded,
-  type EntitlementState,
   type UsageLimits,
   type PlanTier,
   ENTITLEMENT_PRO,
@@ -29,99 +20,30 @@ export interface UseEntitlementsResult {
   refresh: () => Promise<void>;
 }
 
-const DEFAULT_STATE: EntitlementState = {
-  tier: 'free',
-  isPro: false,
-  isPremium: false,
-  isActive: false,
-  expirationDate: null,
-  productIdentifier: null,
-};
+/**
+ * Payment is temporarily disabled (legal review).
+ * All users get full premium access — nothing is locked.
+ * To re-enable, restore the original entitlement loading logic.
+ */
+export function useEntitlements(_userId?: string): UseEntitlementsResult {
+  const [loading] = useState(false);
 
-export function useEntitlements(userId?: string): UseEntitlementsResult {
-  const [state, setState] = useState<EntitlementState>(DEFAULT_STATE);
-  const [loading, setLoading] = useState(true);
-  const listenerRef = useRef<((info: any) => void) | null>(null);
-
-  useEffect(() => {
-    initRevenueCat();
-
-    if (userId) {
-      identifyUser(userId).catch(console.error);
-    }
-
-    const loadEntitlements = async () => {
-      setLoading(true);
-      try {
-        const entState = await getEntitlementState();
-        setState(entState);
-      } catch (error) {
-        console.error('[useEntitlements] Failed to load:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadEntitlements();
-
-    const listener = (entState: any) => {
-      if (entState?.tier) {
-        setState({
-          tier: entState.tier,
-          isPro: entState.isPro,
-          isPremium: entState.isPremium,
-          isActive: entState.isActive,
-          expirationDate: entState.expirationDate ?? null,
-          productIdentifier: entState.productIdentifier ?? null,
-        });
-      }
-    };
-
-    listenerRef.current = listener;
-    addCustomerInfoUpdateListener(listener);
-
-    return () => {
-      if (listenerRef.current) {
-        removeCustomerInfoUpdateListener(listenerRef.current);
-      }
-    };
-  }, [userId]);
-
-  const limits = getLimitsForTier(state.tier);
+  const limits = getLimitsForTier('premium');
 
   const canAccess = useCallback(
-    (feature: keyof UsageLimits): boolean => {
-      const value = limits[feature];
-      if (typeof value === 'boolean') return value;
-      if (typeof value === 'number') return value > 0;
-      return false;
-    },
-    [limits]
+    (_feature: keyof UsageLimits): boolean => true,
+    []
   );
 
-  const showPaywall = useCallback(async (entitlement?: string): Promise<boolean> => {
-    return presentPaywall();
-  }, []);
-
-  const showPaywallIfNeeded = useCallback(async (entitlement?: string): Promise<boolean> => {
-    const target = entitlement ?? ENTITLEMENT_PRO;
-    return presentPaywallIfNeeded(target);
-  }, []);
-
-  const refresh = useCallback(async (): Promise<void> => {
-    try {
-      const entState = await getEntitlementState();
-      setState(entState);
-    } catch (error) {
-      console.error('[useEntitlements] Refresh failed:', error);
-    }
-  }, []);
+  const showPaywall = useCallback(async (): Promise<boolean> => true, []);
+  const showPaywallIfNeeded = useCallback(async (): Promise<boolean> => true, []);
+  const refresh = useCallback(async (): Promise<void> => {}, []);
 
   return {
-    tier: state.tier,
-    isPro: state.isPro,
-    isPremium: state.isPremium,
-    isFree: !state.isPro && !state.isPremium,
+    tier: 'premium',
+    isPro: true,
+    isPremium: true,
+    isFree: false,
     limits,
     loading,
     canAccess,
