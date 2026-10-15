@@ -9,7 +9,7 @@
  * chrome hidden; the live draft flows back through a ref for exports.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -30,6 +30,7 @@ import {
 import { Alert } from '@/lib/alert';
 import type { Artifact, DocumentPayload } from '@/lib/artifacts';
 import { countWords, isDocumentPayload, isSlidesPayload, withoutLeadingH1 } from '@/lib/artifacts';
+import { DEFAULT_THEME, type DeckTheme } from '@/lib/slide-theme';
 import { exportDeckPptx, exportDocx } from '@/lib/artifact-delivery';
 import { exportEssayPdf } from '@/lib/essay-export';
 import { EssayCollaboration } from '@/components/essay-collaboration';
@@ -50,6 +51,16 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
   const [busy, setBusy] = useState<BusyKind>(null);
   const [presenting, setPresenting] = useState(false);
   const draftRef = useRef<{ title: string; body: string }>({ title: '', body: '' });
+  // User-pickable deck theme (default white+blue). Resets per artifact;
+  // export reads this same state, so PPTX matches Canvas.
+  const [theme, setTheme] = useState<DeckTheme>(DEFAULT_THEME);
+
+  useEffect(() => {
+    const d =
+      artifact?.kind === 'slides' && isSlidesPayload(artifact.payload) ? artifact.payload.deck : null;
+    setTheme(d?.theme ?? DEFAULT_THEME);
+    setPresenting(false);
+  }, [artifact?.id]);
 
   const fonts: SlideFonts = {
     body: robotoLoaded ? 'Roboto_400Regular' : undefined,
@@ -86,7 +97,7 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
 
   const exportPptx = () => {
     if (!deck) return;
-    void runExport('pptx', () => exportDeckPptx(deck), 'PowerPoint');
+    void runExport('pptx', () => exportDeckPptx(deck, theme), 'PowerPoint');
   };
 
   const docTitle = (draftRef.current.title || doc?.title || artifact.title).trim() || artifact.title;
@@ -149,6 +160,8 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
               key={artifact.id}
               deck={deck}
               fonts={fonts}
+              theme={theme}
+              onThemeChange={setTheme}
               onPresent={() => setPresenting(true)}
             />
           )}
@@ -179,7 +192,7 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
         </View>
 
         {deck && presenting && (
-          <SlidePresenter deck={deck} fonts={fonts} onClose={() => setPresenting(false)} />
+          <SlidePresenter deck={deck} fonts={fonts} theme={theme} onClose={() => setPresenting(false)} />
         )}
       </SafeAreaView>
     </Modal>

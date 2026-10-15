@@ -7,18 +7,21 @@ import React, { useState } from 'react';
 import { Modal, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { SlideDeck } from '@/lib/slide-deck';
+import { themeFor, type DeckTheme, type ThemeColors } from '@/lib/slide-theme';
 import { renderSlideBody, slideViewStyles, type SlideFonts } from './SlideDeckView';
 
 interface SlidePresenterProps {
   deck: SlideDeck | null;
   fonts?: SlideFonts;
+  theme: DeckTheme;
   onClose: () => void;
 }
 
-export function SlidePresenter({ deck, fonts, onClose }: SlidePresenterProps) {
+export function SlidePresenter({ deck, fonts, theme, onClose }: SlidePresenterProps) {
   const [index, setIndex] = useState(0);
   const [showNotes, setShowNotes] = useState(false);
   const s = slideViewStyles;
+  const t: ThemeColors = themeFor({ theme });
 
   if (!deck) return null;
   const slide = deck.slides[Math.min(index, deck.slides.length - 1)];
@@ -43,7 +46,9 @@ export function SlidePresenter({ deck, fonts, onClose }: SlidePresenterProps) {
         </View>
 
         <View style={p.stageWrap}>
-          <View style={p.stage}>{renderSlideBody(slide, s, fonts, true)}</View>
+          <View style={[p.stage, { backgroundColor: t.bg, borderColor: t.line }]}>
+            {renderSlideBody(slide, s, fonts, true, t)}
+          </View>
           {/* Edge tap zones */}
           <TouchableOpacity style={p.tapLeft} onPress={() => go(index - 1)} activeOpacity={1} />
           <TouchableOpacity style={p.tapRight} onPress={() => go(index + 1)} activeOpacity={1} />
@@ -108,9 +113,7 @@ const p = StyleSheet.create({
   stage: {
     width: '100%',
     aspectRatio: 16 / 9,
-    backgroundColor: '#060606',
     borderWidth: 1,
-    borderColor: '#1c1c1c',
     borderRadius: 14,
     padding: 26,
     overflow: 'hidden',

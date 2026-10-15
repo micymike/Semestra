@@ -7,7 +7,9 @@ import {
   isSlidesPayload,
   isDocumentPayload,
   extractReportTopic,
+  withoutLeadingH1,
 } from '@/lib/artifacts';
+import { splitHighlight, themeFor } from '@/lib/slide-theme';
 
 const deck = {
   title: 'D',
@@ -56,5 +58,29 @@ describe('artifacts', () => {
   it('extracts clean report topics', () => {
     expect(extractReportTopic('write me a lab report on titration')).toBe('titration');
     expect(extractReportTopic('research report about accounting ethics')).toBe('accounting ethics');
+  });
+
+  it('strips a leading H1 for display/export', () => {
+    expect(withoutLeadingH1('# Mitosis Report\n\nBody here')).toBe('Body here');
+    expect(withoutLeadingH1('No heading\n\nBody')).toBe('No heading\n\nBody');
+  });
+
+  it('splits highlight phrases for accent rendering', () => {
+    expect(splitHighlight('Welcome to Semestra', 'Semestra')).toEqual(['Welcome to ', 'Semestra', '']);
+    expect(splitHighlight('The Fragmented Student Life', 'Fragmented')).toEqual([
+      'The ',
+      'Fragmented',
+      ' Student Life',
+    ]);
+    expect(splitHighlight('Plain title')).toEqual(['Plain title', '', '']);
+    expect(splitHighlight('Plain title', 'missing')).toEqual(['Plain title', '', '']);
+  });
+
+  it('resolves the default white+blue theme', () => {
+    expect(themeFor({})).toMatchObject({ bg: '#FFFFFF', ink: '#0F172A', accent: '#2563EB' });
+    expect(themeFor({ theme: { mode: 'dark', accent: '#10B981' } })).toMatchObject({
+      bg: '#060606',
+      accent: '#10B981',
+    });
   });
 });

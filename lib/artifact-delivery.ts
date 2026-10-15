@@ -12,9 +12,10 @@ import { artifactFileBase } from './artifacts';
 import { buildDeckPptxBytes } from './slide-pptx';
 import { buildDocxBytes } from './docx-export';
 import type { SlideDeck } from './slide-deck';
+import type { DeckTheme } from './slide-theme';
 
-export async function exportDeckPptx(deck: SlideDeck): Promise<string> {
-  const bytes = await buildDeckPptxBytes(deck);
+export async function exportDeckPptx(deck: SlideDeck, theme?: DeckTheme): Promise<string> {
+  const bytes = await buildDeckPptxBytes(deck, theme);
   return deliverFile({
     kind: 'bytes',
     bytes,

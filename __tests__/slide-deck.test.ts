@@ -45,7 +45,7 @@ describe('slide-deck protocol', () => {
     ];
     const deck = sanitizeDeck({ title: 'Big', slides });
     expect(deck!.slides).toHaveLength(12);
-    expect(deck!.slides[0].bullets).toHaveLength(6);
+    expect(deck!.slides[0].bullets).toHaveLength(5);
   });
 
   it('falls back to raw JSON spans', () => {
@@ -87,5 +87,77 @@ describe('slide-deck protocol', () => {
     expect(extractDeckTopic('make me 8 slides about mitosis')).toBe('mitosis');
     expect(extractDeckTopic('create a PowerPoint on photosynthesis')).toBe('photosynthesis');
     expect(extractDeckTopic('slides')).toBe('slides');
+  });
+
+  it('accepts stats and steps layouts', () => {
+    const deck = sanitizeDeck({
+      title: 'Mixed',
+      slides: [
+        bulletSlide('A'),
+        bulletSlide('B'),
+        {
+          layout: 'stats',
+          title: 'Numbers',
+          stats: [
+            { value: '3.8B', label: 'years old' },
+            { value: '8.7M', label: 'species' },
+          ],
+        },
+        {
+          layout: 'steps',
+          title: 'Process',
+          steps: [
+            { title: 'One', desc: 'first' },
+            { title: 'Two', desc: 'second' },
+          ],
+        },
+      ],
+    });
+    expect(deck!.slides).toHaveLength(4);
+    expect(deck!.slides[2].stats).toHaveLength(2);
+    expect(deck!.slides[3].steps).toHaveLength(2);
+  });
+
+  it('rejects stats with fewer than 2 items', () => {
+    const deck = sanitizeDeck({
+      title: 'Bad',
+      slides: [
+        bulletSlide('A'),
+        bulletSlide('B'),
+        bulletSlide('C'),
+        { layout: 'stats', title: 'Lonely', stats: [{ value: '1', label: 'one' }] },
+      ],
+    });
+    expect(deck!.slides).toHaveLength(3);
+  });
+
+  it('keeps highlight, align, eyebrow, and theme', () => {
+    const deck = sanitizeDeck({
+      title: 'Themed',
+      theme: { mode: 'dark', accent: '#10B981' },
+      slides: [
+        { layout: 'title', title: 'Welcome to Semestra', highlight: 'Semestra', align: 'center', eyebrow: 'Pitch deck' },
+        bulletSlide('B'),
+        bulletSlide('C'),
+      ],
+    });
+    expect(deck!.theme).toEqual({ mode: 'dark', accent: '#10B981' });
+    expect(deck!.slides[0].highlight).toBe('Semestra');
+    expect(deck!.slides[0].align).toBe('center');
+    expect(deck!.slides[0].eyebrow).toBe('Pitch deck');
+  });
+
+  it('drops invalid align and theme values', () => {
+    const deck = sanitizeDeck({
+      title: 'T',
+      theme: { mode: 'neon', accent: 'not-a-color' },
+      slides: [
+        { layout: 'bullets', title: 'A', bullets: ['x'], align: 'justify' },
+        bulletSlide('B'),
+        bulletSlide('C'),
+      ],
+    });
+    expect(deck!.theme).toBeUndefined();
+    expect(deck!.slides[0].align).toBeUndefined();
   });
 });

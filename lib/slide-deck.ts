@@ -9,12 +9,39 @@
  * Pure logic (no React Native imports) so it can be unit-tested with plain node.
  */
 
-export type SlideLayout = 'title' | 'bullets' | 'two-column' | 'quote' | 'section';
+import { sanitizeTheme, type DeckTheme } from './slide-theme';
+
+export const SLIDE_FENCE = 'slides';
+
+export type SlideLayout =
+  | 'title'
+  | 'bullets'
+  | 'two-column'
+  | 'quote'
+  | 'section'
+  | 'stats'
+  | 'steps';
+
+export interface StatItem {
+  value: string;
+  label: string;
+}
+
+export interface StepItem {
+  title: string;
+  desc: string;
+}
 
 export interface DeckSlide {
   layout: SlideLayout;
   title: string;
   subtitle?: string;
+  /** Kicker/eyebrow line above the title (defaults per layout when omitted). */
+  eyebrow?: string;
+  /** 2-5 words from the title to render in the accent color. */
+  highlight?: string;
+  /** Text alignment override. Defaults: heroes/dividers/quotes/stats center, body left. */
+  align?: 'left' | 'center';
   bullets?: string[];
   leftTitle?: string;
   leftBullets?: string[];
@@ -22,6 +49,8 @@ export interface DeckSlide {
   rightBullets?: string[];
   quote?: string;
   author?: string;
+  stats?: StatItem[];
+  steps?: StepItem[];
   notes?: string;
 }
 
@@ -29,16 +58,16 @@ export interface SlideDeck {
   title: string;
   subtitle?: string;
   slides: DeckSlide[];
+  /** User-pickable design (default: white + blue). Renderer + exporter read it. */
+  theme?: DeckTheme;
 }
 
 export type SlideSegment = { type: 'text'; text: string } | { type: 'slides'; deck: SlideDeck };
 
-export const SLIDE_FENCE = 'slides';
-
 const MIN_SLIDES = 3;
 const MAX_SLIDES = 12;
-const MAX_BULLETS = 6;
-const MAX_BULLET_CHARS = 140;
+const MAX_BULLETS = 5;
+const MAX_BULLET_CHARS = 60;
 const MAX_TITLE_CHARS = 120;
 
 function cleanStr(v: unknown, max: number): string {
@@ -54,7 +83,27 @@ function cleanBullets(v: unknown): string[] {
     .slice(0, MAX_BULLETS);
 }
 
-const LAYOUTS: SlideLayout[] = ['title', 'bullets', 'two-column', 'quote', 'section'];
+const LAYOUTS: SlideLayout[] = ['title', 'bullets', 'two-column', 'quote', 'section', 'stats', 'steps'];
+
+/**
+ * Research-backed default alignment: heroes, dividers, quotes, and stat
+ * callouts read best centered; body copy stays left-aligned for scanability.
+ * An explicit per-slide `align` always wins.
+ */
+export function defaultSlideAlign(layout: SlideLayout): 'left' | 'center' {
+  switch (layout) {
+    case 'title':
+    case 'section':
+    case 'quote':
+    case 'stats':
+      return 'center';
+    case 'bullets':
+    case 'two-column':
+    case 'steps':
+    default:
+      return 'left';
+  }
+}
 
 function sanitizeSlide(raw: any): DeckSlide | null {
   if (!raw || typeof raw !== 'object') return null;
@@ -65,6 +114,11 @@ function sanitizeSlide(raw: any): DeckSlide | null {
   const slide: DeckSlide = { layout, title };
   const subtitle = cleanStr(raw.subtitle, MAX_TITLE_CHARS);
   if (subtitle) slide.subtitle = subtitle;
+  const eyebrow = cleanStr(raw.eyebrow, 60);
+  if (eyebrow) slide.eyebrow = eyebrow;
+  const highlight = cleanStr(raw.highlight, 60);
+  if (highlight) slide.highlight = highlight;
+  if (raw.align === 'left' || raw.align === 'center') slide.align = raw.align;
 
   const bullets = cleanBullets(raw.bullets);
   if (bullets.length > 0) slide.bullets = bullets;
@@ -92,6 +146,32 @@ function sanitizeSlide(raw: any): DeckSlide | null {
     if (author) slide.author = author;
   }
 
+  if (layout === 'stats') {
+    const items = Array.isArray(raw.stats) ? raw.stats : [];
+    const stats = items
+      .map((s: any) => ({
+        value: cleanStr(s?.value, 40),
+        label: cleanStr(s?.label, 80),
+      }))
+      .filter((s) => s.value.length > 0 && s.label.length > 0)
+      .slice(0, 4);
+    if (stats.length < 2) return null;
+    slide.stats = stats;
+  }
+
+  if (layout === 'steps') {
+    const items = Array.isArray(raw.steps) ? raw.steps : [];
+    const steps = items
+      .map((s: any) => ({
+        title: cleanStr(s?.title, 80),
+        desc: cleanStr(s?.desc, 140),
+      }))
+      .filter((s) => s.title.length > 0)
+      .slice(0, 5);
+    if (steps.length < 2) return null;
+    slide.steps = steps;
+  }
+
   const notes = cleanStr(raw.notes, 300);
   if (notes) slide.notes = notes;
   return slide;
@@ -113,6 +193,8 @@ export function sanitizeDeck(raw: any): SlideDeck | null {
   const deck: SlideDeck = { title, slides };
   const subtitle = cleanStr(raw.subtitle, MAX_TITLE_CHARS);
   if (subtitle) deck.subtitle = subtitle;
+  const theme = sanitizeTheme(raw.theme);
+  if (theme) deck.theme = theme;
   return deck;
 }
 
@@ -211,20 +293,24 @@ Return ONLY one fenced block, no other text:
   "title": "<deck title, max 8 words>",
   "subtitle": "<one-line subtitle, optional>",
   "slides": [
-    { "layout": "title", "title": "<deck title>", "subtitle": "<subtitle>", "notes": "<presenter opener, 1-2 sentences>" },
-    { "layout": "bullets", "title": "<slide title>", "bullets": ["<short point>", "..."], "notes": "<1-2 sentence speaker note>" },
+    { "layout": "title", "title": "<deck title>", "subtitle": "<subtitle>", "highlight": "<2-4 words of the title to emphasize>", "notes": "<presenter opener, 1-2 sentences>" },
+    { "layout": "bullets", "title": "<slide title as a takeaway>", "eyebrow": "<kicker, 1-3 words>", "bullets": ["<short point>", "..."], "notes": "<1-2 sentence speaker note>" },
     { "layout": "two-column", "title": "<comparison title>", "leftTitle": "<left head>", "leftBullets": ["..."], "rightTitle": "<right head>", "rightBullets": ["..."], "notes": "<note>" },
     { "layout": "quote", "title": "<context title>", "quote": "<key quote or definition>", "author": "<source, optional>", "notes": "<note>" },
+    { "layout": "stats", "title": "<numbers that matter>", "stats": [{ "value": "<figure or date>", "label": "<what it means>" }], "notes": "<note>" },
+    { "layout": "steps", "title": "<how it happens>", "steps": [{ "title": "<step name>", "desc": "<one-line explanation>" }], "notes": "<note>" },
     { "layout": "section", "title": "<Part 2: ...>", "notes": "<transition line>" }
   ]
 }
 \`\`\`
 
-RULES:
+RULES — professional slide craft (5/5/5, hierarchy, whitespace):
 - Exactly ${slideCount} slides: slide 1 uses "title" layout, the last content slide should be a takeaway/recap, and include at least one "section" divider when ${slideCount} >= 6.
-- One clear purpose per slide — a single idea the presenter can state in one sentence (skill rule: never crowd two topics onto one slide).
-- Prefer "bullets" and "two-column"; use "quote" at most once.
-- Each bullet is ONE crisp point, max 12 words. Max 5 bullets per slide.
+- One clear purpose per slide — a single idea the presenter can state in one sentence. Never crowd two topics onto one slide.
+- Action titles: each title STATES the takeaway (e.g. "Mitosis splits one cell into two"), max 8 words, never a bare topic label.
+- 5/5/5 discipline: max 5 bullets per slide, max 6 words per bullet. Cut ruthlessly — detail belongs in "notes", not on the slide.
+- Visual variety: never place two "bullets" slides back-to-back. Use "stats" for figures, dates, and quantities; "steps" for processes and sequences; "two-column" for comparisons; "quote" (at most once) for the single most quotable definition.
+- Emphasis: set "highlight" to 2-4 words copied EXACTLY from the title (the key term). Set "eyebrow" to a 1-3 word kicker when it adds context. Never specify colors — the renderer applies the reader's theme.
 - Every slide has "notes": 1-2 sentences the presenter actually says.
 - Plain text only inside JSON (no markdown, no LaTeX) — escape double quotes.
 - Valid JSON only. No trailing commas. No text outside the fence.`;
