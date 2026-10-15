@@ -61,6 +61,62 @@ function base64ToUint8(base64: string): Uint8Array {
   return out;
 }
 
+/** bytes → base64 without btoa (chunked to avoid call-stack limits). */
+function uint8ToBase64(bytes: Uint8Array): string {
+  const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const b1 = i + 1 < bytes.length ? bytes[i + 1] : 0;
+    const b2 = i + 2 < bytes.length ? bytes[i + 2] : 0;
+    out += chars[(b0 >> 2) & 0x3f];
+    out += chars[((b0 & 3) << 4) | ((b1 >> 4) & 0xf)];
+    out += i + 1 < bytes.length ? chars[((b1 & 0xf) << 2) | ((b2 >> 6) & 0x3)] : '=';
+    out += i + 2 < bytes.length ? chars[b2 & 0x3f] : '=';
+  }
+  return out;
+}
+
+/** Fetch a remote photo to a pptxgenjs data URI. Null on any failure. */
+async function fetchImageDataUri(url: string, timeoutMs = 15000): Promise<string | null> {
+  try {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+    try {
+      const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+      if (!res.ok) return null;
+      const buf = await res.arrayBuffer();
+      const b64 = uint8ToBase64(new Uint8Array(buf));
+      if (!b64) return null;
+      const mime = /\.png(\?|#|$)/i.test(url)
+        ? 'image/png'
+        : /\.gif(\?|#|$)/i.test(url)
+          ? 'image/gif'
+          : /\.webp(\?|#|$)/i.test(url)
+            ? 'image/webp'
+            : 'image/jpeg';
+      return `data:${mime};base64,${b64}`;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
+/** Right-side cover panel shared by image slides (both painters below). */
+function paintImagePanel(slide: any, imgDataUri: string): void {
+  try {
+    slide.addImage({
+      data: imgDataUri,
+      x: 8.55, y: 0.35, w: 4.08, h: 6.8,
+      sizing: { type: 'cover', w: 4.08, h: 6.8 },
+    });
+  } catch {
+    // a broken image must never fail the export
+  }
+}
+
 /** Title with the highlight phrase in accent ("Welcome to Semestra"). */
 function titleRuns(
   title: string,
@@ -111,20 +167,22 @@ function kicker(slide: any, text: string, c: ReturnType<typeof C>, align: 'left'
   });
 }
 
-function paintTitleSlide(pres: PptxGenJS, deck: SlideDeck, c: ReturnType<typeof C>): void {
+function paintTitleSlide(pres: PptxGenJS, deck: SlideDeck, c: ReturnType<typeof C>, img?: string | null): void {
   const slide: any = pres.addSlide();
   slide.background = { color: c.bg };
+  const tw = img ? 7.2 : 11.5;
   slide.addText(deck.subtitle ? deck.subtitle.toUpperCase() : 'SEMESTRA  STUDY  DECK', {
-    x: 0.9, y: 1.9, w: 11.5, h: 0.5, align: 'left',
+    x: 0.9, y: 1.9, w: tw, h: 0.5, align: 'left',
     fontSize: 14, bold: true, color: c.accent, fontFace: TITLE_FONT, charSpacing: 3,
   });
   slide.addText(titleRuns(deck.title, undefined, 44, c, 'left'), {
-    x: 0.9, y: 2.5, w: 11.5, h: 2.2, valign: 'top',
+    x: 0.9, y: 2.5, w: tw, h: 2.2, valign: 'top',
   });
   slide.addShape('rect', { x: 0.9, y: 4.9, w: 1.2, h: 0.1, fill: { color: c.accent }, line: { color: c.accent } });
   slide.addText('Made with Semestra AI Tutor', {
-    x: 0.9, y: 6.7, w: 11.5, h: 0.4, fontSize: 12, color: c.muted, fontFace: TITLE_FONT,
+    x: 0.9, y: 6.7, w: tw, h: 0.4, fontSize: 12, color: c.muted, fontFace: TITLE_FONT,
   });
+  if (img) paintImagePanel(slide, img);
 }
 
 function paintSectionSlide(pres: PptxGenJS, s: DeckSlide, c: ReturnType<typeof C>): void {
@@ -143,22 +201,24 @@ function paintSectionSlide(pres: PptxGenJS, s: DeckSlide, c: ReturnType<typeof C
   addNotes(slide, s.notes);
 }
 
-function paintBulletsSlide(pres: PptxGenJS, s: DeckSlide, c: ReturnType<typeof C>): void {
+function paintBulletsSlide(pres: PptxGenJS, s: DeckSlide, c: ReturnType<typeof C>, img?: string | null): void {
   const slide: any = pres.addSlide();
   const align = alignOf(s);
   slide.background = { color: c.bg };
+  const tw = img ? 7.3 : 11.9;
   if (s.subtitle) kicker(slide, s.subtitle, c, align);
   else if (s.eyebrow) kicker(slide, s.eyebrow, c, align);
   slide.addText(titleRuns(s.title, s.highlight, 32, c, align), {
-    x: 0.7, y: s.subtitle || s.eyebrow ? 0.85 : 0.5, w: 11.9, h: 1.2, valign: 'top',
+    x: 0.7, y: s.subtitle || s.eyebrow ? 0.85 : 0.5, w: tw, h: 1.2, valign: 'top',
   });
   slide.addShape('rect', {
     x: align === 'center' ? 6.2 : 0.7, y: 2.0, w: 0.9, h: 0.08,
     fill: { color: c.accent }, line: { color: c.accent },
   });
   if (s.bullets && s.bullets.length > 0) {
-    slide.addText(bulletRuns(s.bullets, c, 20), { x: 0.7, y: 2.35, w: 11.9, h: 4.6, valign: 'top', align });
+    slide.addText(bulletRuns(s.bullets, c, 20), { x: 0.7, y: 2.35, w: tw, h: 4.6, valign: 'top', align });
   }
+  if (img) paintImagePanel(slide, img);
   addNotes(slide, s.notes);
 }
 
@@ -298,8 +358,30 @@ export async function buildDeckPptxBytes(deck: SlideDeck, theme?: DeckTheme): Pr
     // metadata is cosmetic
   }
 
-  paintTitleSlide(pres, deck, c);
-  deck.slides.forEach((s) => {
+  // Pre-fetch stock photos (best effort — a missing photo just means a
+  // typographic slide, never a failed export).
+  const imgData = new Map<string, string>();
+  const urls = [
+    ...new Set(
+      deck.slides
+        .filter((s) => (s.layout === 'title' || s.layout === 'bullets') && s.image?.url)
+        .map((s) => (s.image as { url: string }).url),
+    ),
+  ];
+  await Promise.all(
+    urls.map(async (u) => {
+      const d = await fetchImageDataUri(u);
+      if (d) imgData.set(u, d);
+    }),
+  );
+  const imgFor = (s: DeckSlide | undefined): string | null =>
+    s?.image?.url ? (imgData.get(s.image.url) ?? null) : null;
+
+  paintTitleSlide(pres, deck, c, imgFor(deck.slides[0]));
+  deck.slides.forEach((s, idx) => {
+    // Slide 1 is already the cover — don't duplicate it as a section slide.
+    if (idx === 0 && s.layout === 'title') return;
+    const img = (s.layout === 'title' || s.layout === 'bullets') ? imgFor(s) : null;
     switch (s.layout) {
       case 'section':
         paintSectionSlide(pres, s, c);
@@ -321,7 +403,7 @@ export async function buildDeckPptxBytes(deck: SlideDeck, theme?: DeckTheme): Pr
         break;
       case 'bullets':
       default:
-        paintBulletsSlide(pres, s, c);
+        paintBulletsSlide(pres, s, c, img);
         break;
     }
   });

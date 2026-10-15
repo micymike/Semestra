@@ -56,6 +56,7 @@ import {
   parseSlideCount,
   extractDeckTopic,
 } from "@/lib/slide-deck";
+import { resolveDeckImages } from "@/lib/stock-images";
 import {
   useFonts,
   Roboto_400Regular,
@@ -272,6 +273,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // ── Edit-prompt state (ChatGPT-style edit & resubmit) ───────────────────
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [retryMenuIndex, setRetryMenuIndex] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState("");
 
   // Flashcard state
@@ -1631,6 +1633,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const raw = typeof res === 'string' ? res : (res as any)?.choices?.[0]?.message?.content || (res as any)?.content || '';
         const deck = parseSlideDeck(raw);
         if (!deck) throw new Error('unparseable deck');
+        // Stock photos resolve in the background of the same loading state —
+        // failures simply leave typographic slides.
+        try {
+          await resolveDeckImages(deck, 3);
+        } catch {
+          // ignore — typographic fallback
+        }
         const artifact = makeArtifact('slides', deck.title, { deck });
         const content = `Here's your ${deck.slides.length}-slide deck on **${topic}** — open it in Canvas to present or export as PowerPoint.\n${encodeSlidesBlock(deck)}`;
         await finishWith(content, artifact);
@@ -1674,8 +1683,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
-  const retryAIMessage = (aiMessageIndex: number) => {
+  const retryAIMessage = (aiMessageIndex: number, modifier?: 'longer' | 'shorter' | 'think') => {
     if (isLoading) return;
+    setRetryMenuIndex(null);
     let userText = '';
     for (let j = aiMessageIndex - 1; j >= 0; j--) {
       if (messages[j].role === 'user') {
@@ -1684,11 +1694,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
     }
     if (!userText) return;
-    // The slice keeps the original user bubble — resend WITHOUT appending
-    // it again (skipUserMessage), otherwise the prompt renders twice.
+    const suffix =
+      modifier === 'longer' ? '\n\n[Give a more detailed, in-depth response.]' :
+      modifier === 'shorter' ? '\n\n[Give a shorter, more concise response.]' :
+      modifier === 'think' ? '\n\n[Think step by step and give a thorough, well-reasoned response.]' :
+      '';
     const base = sliceBefore(messages, aiMessageIndex);
     setMessages(base);
-    sendMessage(userText, { skipUserMessage: true, historyOverride: base });
+    sendMessage(userText + suffix, { skipUserMessage: true, historyOverride: base });
   };
 
   // ── Edit prompt (ChatGPT-style): rewrite + resubmit as a new branch ──────
@@ -2579,7 +2592,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <View style={styles.msgActions}>
                         <TouchableOpacity
                           style={styles.msgActionBtn}
-                          onPress={() => retryAIMessage(i)}
+                          onPress={() => setRetryMenuIndex(retryMenuIndex === i ? null : i)}
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
                           <IconSymbol name="arrow.clockwise" size={11} color="#6b7280" />
@@ -2592,6 +2605,32 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         >
                           <IconSymbol name="doc.on.doc" size={11} color="#6b7280" />
                           <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                    {retryMenuIndex === i && (
+                      <View style={styles.retryMenu}>
+                        {([
+                          { label: 'Retry', icon: 'arrow.clockwise', action: () => retryAIMessage(i) },
+                          { label: 'Longer', icon: 'text.increase', action: () => retryAIMessage(i, 'longer') },
+                          { label: 'Shorter', icon: 'text.decrease', action: () => retryAIMessage(i, 'shorter') },
+                          { label: 'Think more', icon: 'brain.head.profile', action: () => retryAIMessage(i, 'think') },
+                        ] as const).map((opt) => (
+                          <TouchableOpacity
+                            key={opt.label}
+                            style={styles.retryMenuItem}
+                            onPress={opt.action}
+                          >
+                            <IconSymbol name={opt.icon as any} size={13} color="#10b981" />
+                            <Text style={[styles.retryMenuText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>{opt.label}</Text>
+                          </TouchableOpacity>
+                        ))}
+                        <TouchableOpacity
+                          style={styles.retryMenuItem}
+                          onPress={() => setRetryMenuIndex(null)}
+                        >
+                          <IconSymbol name="xmark" size={13} color="#6b7280" />
+                          <Text style={[styles.retryMenuText, { color: '#6b7280' }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -3345,6 +3384,32 @@ const styles = StyleSheet.create({
   msgActionText: {
     fontSize: 10,
     color: '#6b7280',
+    fontWeight: '600',
+  },
+  retryMenu: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.12)',
+  },
+  retryMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+  },
+  retryMenuText: {
+    fontSize: 11,
+    color: '#10b981',
     fontWeight: '600',
   },
   // User-bubble actions sit on green — dark-on-green, right aligned.

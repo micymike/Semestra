@@ -32,6 +32,12 @@ export interface StepItem {
   desc: string;
 }
 
+export interface DeckImage {
+  url: string;
+  alt: string;
+  credit?: string;
+}
+
 export interface DeckSlide {
   layout: SlideLayout;
   title: string;
@@ -42,6 +48,10 @@ export interface DeckSlide {
   highlight?: string;
   /** Text alignment override. Defaults: heroes/dividers/quotes/stats center, body left. */
   align?: 'left' | 'center';
+  /** Concrete visual for the side image panel ("student desk night lamp"). */
+  imageQuery?: string;
+  /** Resolved stock photo (attached post-generation, never model-written). */
+  image?: DeckImage;
   bullets?: string[];
   leftTitle?: string;
   leftBullets?: string[];
@@ -119,6 +129,20 @@ function sanitizeSlide(raw: any): DeckSlide | null {
   const highlight = cleanStr(raw.highlight, 60);
   if (highlight) slide.highlight = highlight;
   if (raw.align === 'left' || raw.align === 'center') slide.align = raw.align;
+  const imageQuery = cleanStr(raw.imageQuery, 80).replace(/^["']|["']$/g, '');
+  if (imageQuery) slide.imageQuery = imageQuery;
+  if (raw.image && typeof raw.image === 'object') {
+    const url = typeof raw.image.url === 'string' ? raw.image.url.trim() : '';
+    // Model must never supply URLs (prompt forbids it) — accept only https so
+    // a jailbroken outline can't inject tracking or file URLs.
+    if (/^https:\/\//i.test(url) && url.length <= 500) {
+      slide.image = {
+        url,
+        alt: cleanStr(raw.image.alt, 120) || title,
+        credit: cleanStr(raw.image.credit, 120) || undefined,
+      };
+    }
+  }
 
   const bullets = cleanBullets(raw.bullets);
   if (bullets.length > 0) slide.bullets = bullets;
@@ -311,6 +335,7 @@ RULES — professional slide craft (5/5/5, hierarchy, whitespace):
 - 5/5/5 discipline: max 5 bullets per slide, max 6 words per bullet. Cut ruthlessly — detail belongs in "notes", not on the slide.
 - Visual variety: never place two "bullets" slides back-to-back. Use "stats" for figures, dates, and quantities; "steps" for processes and sequences; "two-column" for comparisons; "quote" (at most once) for the single most quotable definition.
 - Emphasis: set "highlight" to 2-4 words copied EXACTLY from the title (the key term). Set "eyebrow" to a 1-3 word kicker when it adds context. Never specify colors — the renderer applies the reader's theme.
+- Visuals: set "imageQuery" (3-6 concrete, photographable words, e.g. "student desk night lamp") ONLY on the title slide and up to 2 key "bullets" slides; omit it everywhere else. Concrete nouns and scenes only — never text, diagrams, charts, or logos. Never invent URLs.
 - Every slide has "notes": 1-2 sentences the presenter actually says.
 - Plain text only inside JSON (no markdown, no LaTeX) — escape double quotes.
 - Valid JSON only. No trailing commas. No text outside the fence.`;

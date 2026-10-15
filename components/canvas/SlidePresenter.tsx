@@ -8,7 +8,7 @@ import { Modal, SafeAreaView, StyleSheet, Text, TouchableOpacity, View } from 'r
 import { Ionicons } from '@expo/vector-icons';
 import type { SlideDeck } from '@/lib/slide-deck';
 import { themeFor, type DeckTheme, type ThemeColors } from '@/lib/slide-theme';
-import { renderSlideBody, slideViewStyles, type SlideFonts } from './SlideDeckView';
+import { slideViewStyles, SlideStage, type SlideFonts } from './SlideDeckView';
 
 interface SlidePresenterProps {
   deck: SlideDeck | null;
@@ -47,7 +47,7 @@ export function SlidePresenter({ deck, fonts, theme, onClose }: SlidePresenterPr
 
         <View style={p.stageWrap}>
           <View style={[p.stage, { backgroundColor: t.bg, borderColor: t.line }]}>
-            {renderSlideBody(slide, s, fonts, true, t)}
+            <SlideStage slide={slide} s={s} fonts={fonts} large t={t} />
           </View>
           {/* Edge tap zones */}
           <TouchableOpacity style={p.tapLeft} onPress={() => go(index - 1)} activeOpacity={1} />

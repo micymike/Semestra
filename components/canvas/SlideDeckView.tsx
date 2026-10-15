@@ -8,7 +8,7 @@
  */
 
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { DeckSlide, SlideDeck } from '@/lib/slide-deck';
 import { defaultSlideAlign } from '@/lib/slide-deck';
@@ -261,6 +261,9 @@ export function makeSlideStyles() {
       padding: 18,
       overflow: 'hidden',
     },
+    imgSplit: { flex: 1, flexDirection: 'row', gap: 14 },
+    imgText: { flex: 1.12, justifyContent: 'center', minWidth: 0 },
+    imgPanel: { flex: 1, borderRadius: 10 },
     centerWrap: { flex: 1, alignItems: 'flex-start', justifyContent: 'center' },
     centered: { alignItems: 'center' },
     accentBar: { width: 52, height: 5, borderRadius: 3, marginTop: 14 },
@@ -359,6 +362,38 @@ export function ThemePicker({
   );
 }
 
+/** Stage content with an optional side image panel (title + body layouts). */
+export function SlideStage({
+  slide,
+  s,
+  fonts,
+  large,
+  t,
+}: {
+  slide: DeckSlide;
+  s: any;
+  fonts?: SlideFonts;
+  large: boolean;
+  t: ThemeColors;
+}) {
+  const img =
+    slide.image?.url && (slide.layout === 'title' || slide.layout === 'bullets')
+      ? slide.image
+      : null;
+  if (!img) return <>{renderSlideBody(slide, s, fonts, large, t)}</>;
+  return (
+    <View style={s.imgSplit}>
+      <View style={s.imgText}>{renderSlideBody(slide, s, fonts, large, t)}</View>
+      <Image
+        source={{ uri: img.url }}
+        style={[s.imgPanel, { backgroundColor: t.bgDim }]}
+        resizeMode="cover"
+        accessibilityLabel={img.alt}
+      />
+    </View>
+  );
+}
+
 export function SlideDeckView({ deck, fonts, theme, onThemeChange, onPresent }: SlideDeckViewProps) {
   const [index, setIndex] = useState(0);
   const [showNotes, setShowNotes] = useState(false);
@@ -375,7 +410,7 @@ export function SlideDeckView({ deck, fonts, theme, onThemeChange, onPresent }: 
     <View>
       <ThemePicker theme={theme} onThemeChange={onThemeChange} />
       <View style={[s.stage, { backgroundColor: t.bg, borderColor: t.line }]}>
-        {renderSlideBody(slide, s, fonts, false, t)}
+        <SlideStage slide={slide} s={s} fonts={fonts} large={false} t={t} />
       </View>
       <View style={s.navRow}>
         <TouchableOpacity
