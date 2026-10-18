@@ -44,19 +44,11 @@ import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas
 import {
   makeArtifact,
   parseArtifactSegments,
-  encodeSlidesBlock,
   encodeReportBlock,
   extractReportTopic,
   type Artifact,
 } from "@/lib/artifacts";
-import {
-  buildSlideDeckPrompt,
-  buildReportPrompt,
-  parseSlideDeck,
-  parseSlideCount,
-  extractDeckTopic,
-} from "@/lib/slide-deck";
-import { resolveDeckImages } from "@/lib/stock-images";
+import { buildReportPrompt } from "@/lib/report-prompt";
 import {
   useFonts,
   Roboto_400Regular,
@@ -243,6 +235,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<AIConversation[]>([]);
+  const convoGenRef = useRef(0);
   const [showConversations, setShowConversations] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [userFiles, setUserFiles] = useState<any[]>([]);
@@ -535,6 +528,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // ── Clear ─────────────────────────────────────────────────────────────────
   const clearHistory = async () => {
+    convoGenRef.current++;
     try {
       if (user?.id) {
         await storage.saveData(`ai_tutor_messages_${user.id}`, null);
@@ -603,6 +597,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       const summary = await generateConversationSummary(turns);
       if (summary) {
         await AIConversationService.updateSummary(cid, summary);
+        setConversations(prev => prev.map(c => c.id === cid ? { ...c, summary } : c));
       }
     } catch (e) {
       console.error('[AITutor] Failed to update summary:', e);
@@ -653,6 +648,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Load a specific conversation ─────────────────────────────────────────
   const loadConversation = async (convoId: string) => {
     try {
+      convoGenRef.current++;
       setShowConversations(false);
       setConversationId(convoId);
       setMessages([]);
@@ -1009,6 +1005,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // ── Send ──────────────────────────────────────────────────────────────────
   const sendMessage = async (overrideText?: string, opts?: { skipUserMessage?: boolean; historyOverride?: Message[]; forceSaveUser?: boolean }) => {
+    const gen = convoGenRef.current;
     const textContent = (overrideText || input).trim();
     const hasImage = !!pendingImage;
     if (!textContent && !hasImage) return;
@@ -1199,8 +1196,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             fullEssayText += chunk.data;
             setStreamingEssayText(fullEssayText);
             // Update the last message with streaming content
-            setMessages(prev => {
-              const updated = [...prev];
+            setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
               const lastIdx = updated.length - 1;
               if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
                 updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText };
@@ -1214,8 +1210,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setStreamingEssayText('');
 
         const videos = await videosPromise;
-        setMessages(prev => {
-          const updated = [...prev];
+        setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
             updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined };
@@ -1353,8 +1348,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 .replace(/\[ACTION:[^\]]*\]/gi, '')
                 .replace(/\[CONCEPT:[^\]]*\]/gi, '')
                 .trim();
-              setMessages(prev => {
-                const updated = [...prev];
+              setMessages(prev => { if (convoGenRef.current !== gen) return prev;                 const updated = [...prev];
                 const lastIdx = updated.length - 1;
                 if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
                   updated[lastIdx] = { ...updated[lastIdx], content: cleanStream };
@@ -1438,8 +1432,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setGuidedHintLevel(0);
 
         // Update the final message content
-        setMessages(prev => {
-          const updated = [...prev];
+        setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
             updated[lastIdx] = { ...updated[lastIdx], content: cleanGuidedText || "I'm here — what would you like to explore?" };
@@ -1540,8 +1533,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const aiResponse = await queryAIStream(userText, context, (chunk) => {
           if (!chunk.done && chunk.data) {
             streamedText += chunk.data;
-            setMessages(prev => {
-              const updated = [...prev];
+            setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
               const lastIdx = updated.length - 1;
               if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
                 updated[lastIdx] = { ...updated[lastIdx], content: streamedText };
@@ -1554,8 +1546,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Add videos to the final message
         const videos = await videosPromise;
-        setMessages(prev => {
-          const updated = [...prev];
+        setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
             updated[lastIdx] = { ...updated[lastIdx], content: aiResponse, videos: videos.length > 0 ? videos : undefined };
@@ -1570,8 +1561,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
       const errorText = "Sorry, I encountered an error. Please try again.";
-      setMessages(prev => {
-        const updated = [...prev];
+      setMessages(prev => {         const updated = [...prev];
         const lastIdx = updated.length - 1;
         // Replace the empty typing placeholder if it's still the last bubble
         // (otherwise the user sees an empty bubble followed by the error).
@@ -1603,8 +1593,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
       const finishWith = async (content: string, artifact: Artifact) => {
-        setMessages(prev => {
-          const updated = [...prev];
+        setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
             updated[lastIdx] = { ...updated[lastIdx], content, artifact };
@@ -1619,31 +1608,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         maybeRetitleConversation([...summaryHistory, { role: 'ai', content, timestamp: new Date() }], activeConvoId);
       };
 
-      if (mode === 'slides') {
-        const count = parseSlideCount(userText);
-        const topic = extractDeckTopic(userText);
-        const res = await simpleFreeAI.chatCompletion(
-          [
-            { role: 'system', content: 'You output only the requested fenced slide-deck block, nothing else.' },
-            { role: 'user', content: buildSlideDeckPrompt(topic, count, unitName ? `Course/unit: ${unitName}` : undefined) },
-          ],
-          'slides',
-          { temperature: 0.5, maxTokens: 7000 },
-        );
-        const raw = typeof res === 'string' ? res : (res as any)?.choices?.[0]?.message?.content || (res as any)?.content || '';
-        const deck = parseSlideDeck(raw);
-        if (!deck) throw new Error('unparseable deck');
-        // Stock photos resolve in the background of the same loading state —
-        // failures simply leave typographic slides.
-        try {
-          await resolveDeckImages(deck, 3);
-        } catch {
-          // ignore — typographic fallback
-        }
-        const artifact = makeArtifact('slides', deck.title, { deck });
-        const content = `Here's your ${deck.slides.length}-slide deck on **${topic}** — open it in Canvas to present or export as PowerPoint.\n${encodeSlidesBlock(deck)}`;
-        await finishWith(content, artifact);
-      } else {
         const topic = extractReportTopic(userText);
         const res = await simpleFreeAI.chatCompletion(
           [
@@ -1661,14 +1625,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const artifact = makeArtifact('document', title, { flavor: 'report', title, body, topic });
         const content = `Your report on **${topic}** is ready — open it in Canvas to read or export as PDF / Word.\n${encodeReportBlock(body)}`;
         await finishWith(content, artifact);
-      }
+
     } catch (e) {
       console.error('[AITutor] artifact generation failed:', e);
-      const errorText = mode === 'slides'
-        ? "I couldn't build those slides just now — the outline came back unreadable. Try again, or rephrase the topic."
-        : "I couldn't build that report just now — please try again or rephrase the topic.";
-      setMessages(prev => {
-        const updated = [...prev];
+      const errorText = "I couldn't build that report just now — please try again or rephrase the topic.";
+      setMessages(prev => {         const updated = [...prev];
         const lastIdx = updated.length - 1;
         if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
           updated[lastIdx] = { ...updated[lastIdx], content: errorText };
@@ -2405,12 +2366,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                   fontFamily={aiFontFamily}
                                   boldFontFamily={boldFontFamily}
                                 />
-                              ) : seg.type === "slides" ? (
-                                <ArtifactCard
-                                  key={i}
-                                  artifact={msg.artifact ?? makeArtifact('slides', seg.deck.title, { deck: seg.deck })}
-                                  onOpen={setCanvasArtifact}
-                                />
+
+
+
+
+
+
                               ) : (
                                 <ArtifactCard
                                   key={i}

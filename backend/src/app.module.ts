@@ -15,7 +15,7 @@ import { PracticeModule } from './practice/practice.module';
 import { AuthModule } from './auth/auth.module';
 import { AudioModule } from './audio/audio.module';
 import { PaymentModule } from './payment/payment.module';
-import { SlidesModule } from './slides/slides.module';
+
 
 @Module({
   imports: [
@@ -40,7 +40,7 @@ import { SlidesModule } from './slides/slides.module';
     AuthModule,
     AudioModule,
     PaymentModule,
-    SlidesModule,
+
   ],
   providers: [
     {

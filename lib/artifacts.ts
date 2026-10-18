@@ -1,26 +1,18 @@
 /**
  * artifacts.ts — Canvas artifact model.
  *
- * Canvas unifies everything the tutor *makes* (slides, essays, reports) into
+ * Canvas unifies everything the tutor *makes* (essays, reports) into
  * one workspace. An artifact is the unit the chat references, the Canvas
  * shell renders, and the exporters serialize:
  *
- *   slides   → SlideDeck payload → present in-app + export .pptx
  *   document → { flavor: essay | report, title, markdown body }
  *              → read in-app + export .pdf / .docx
  *
  * Pure logic (no React Native imports) so it can be unit-tested with plain node.
  */
 
-import type { SlideDeck } from './slide-deck';
-import { sanitizeDeck } from './slide-deck';
-
-export type ArtifactKind = 'slides' | 'document';
+export type ArtifactKind = 'document';
 export type DocumentFlavor = 'essay' | 'report';
-
-export interface SlidesPayload {
-  deck: SlideDeck;
-}
 
 export interface DocumentPayload {
   flavor: DocumentFlavor;
@@ -36,11 +28,7 @@ export interface Artifact {
   kind: ArtifactKind;
   title: string;
   createdAt: number;
-  payload: SlidesPayload | DocumentPayload;
-}
-
-export function isSlidesPayload(p: Artifact['payload']): p is SlidesPayload {
-  return (p as SlidesPayload).deck !== undefined;
+  payload: DocumentPayload;
 }
 
 export function isDocumentPayload(p: Artifact['payload']): p is DocumentPayload {
@@ -55,7 +43,7 @@ export function makeArtifact(
   payload: Artifact['payload'],
 ): Artifact {
   artifactSeq += 1;
-  const clean = title.trim() || (kind === 'slides' ? 'Untitled deck' : 'Untitled document');
+  const clean = title.trim() || 'Untitled document';
   return {
     id: `${Date.now().toString(36)}-${artifactSeq.toString(36)}`,
     kind,
@@ -96,23 +84,16 @@ export function extractReportTopic(text: string): string {
 // Artifacts persist as fenced blocks inside ordinary chat messages (so
 // Supabase history + reloads keep working). The renderer splits content
 // into text/artifact segments and shows a card for artifact parts — the
-// raw JSON/markdown never renders as chat text.
+// raw markdown never renders as chat text.
 
-export const SLIDES_FENCE = 'slides';
 export const REPORT_FENCE = 'report';
 
 export type ArtifactSegment =
   | { type: 'text'; text: string }
-  | { type: 'slides'; deck: SlideDeck }
   | { type: 'document'; doc: DocumentPayload };
-
-function fencePattern(tag: string): RegExp {
-  return new RegExp('```' + tag + '\\s*\\n([\\s\\S]*?)```', 'i');
-}
 
 function stripFencesForTitle(text: string): string {
   return text
-    .replace(new RegExp('```' + SLIDES_FENCE + '[\\s\\S]*?```', 'i'), ' ')
     .replace(new RegExp('```' + REPORT_FENCE + '[\\s\\S]*?```', 'i'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
@@ -123,10 +104,10 @@ function stripFencesForTitle(text: string): string {
  * no artifact block, so callers can fall through to other segment parsers.
  */
 export function parseArtifactSegments(content: string): ArtifactSegment[] | null {
-  if (!content || (content.indexOf('```' + SLIDES_FENCE) === -1 && content.indexOf('```' + REPORT_FENCE) === -1)) {
+  if (!content || content.indexOf('```' + REPORT_FENCE) === -1) {
     return null;
   }
-  const combined = /```(slides|report)\s*\n([\s\S]*?)```/gi;
+  const combined = /```report\s*\n([\s\S]*?)```/gi;
   const segments: ArtifactSegment[] = [];
   let rest = content;
   let m: RegExpExecArray | null;
@@ -134,26 +115,15 @@ export function parseArtifactSegments(content: string): ArtifactSegment[] | null
   while ((m = re.exec(rest)) !== null) {
     const before = rest.slice(0, m.index).trim();
     if (before) segments.push({ type: 'text', text: before });
-    const tag = m[1].toLowerCase();
-    const body = (m[2] || '').trim();
-    if (tag === SLIDES_FENCE) {
-      try {
-        const deck = sanitizeDeck(JSON.parse(body));
-        if (deck) segments.push({ type: 'slides', deck });
-        else if (m[0].trim()) segments.push({ type: 'text', text: m[0].trim() });
-      } catch {
-        segments.push({ type: 'text', text: m[0].trim() });
-      }
-    } else {
-      if (body) {
-        const titleLine = body.split('\n').find((l) => l.trim().startsWith('#'));
-        const title = titleLine
-          ? titleLine.replace(/^#+\s*/, '').trim().slice(0, 120)
-          : stripFencesForTitle(content).slice(0, 120) || 'Untitled report';
-        segments.push({ type: 'document', doc: { flavor: 'report', title, body } });
-      } else if (m[0].trim()) {
-        segments.push({ type: 'text', text: m[0].trim() });
-      }
+    const body = (m[1] || '').trim();
+    if (body) {
+      const titleLine = body.split('\n').find((l) => l.trim().startsWith('#'));
+      const title = titleLine
+        ? titleLine.replace(/^#+\s*/, '').trim().slice(0, 120)
+        : stripFencesForTitle(content).slice(0, 120) || 'Untitled report';
+      segments.push({ type: 'document', doc: { flavor: 'report', title, body } });
+    } else if (m[0].trim()) {
+      segments.push({ type: 'text', text: m[0].trim() });
     }
     rest = rest.slice(m.index + m[0].length);
     if (m[0].length === 0) break;
@@ -162,11 +132,6 @@ export function parseArtifactSegments(content: string): ArtifactSegment[] | null
   if (after) segments.push({ type: 'text', text: after });
   if (!segments.some((s) => s.type !== 'text')) return null;
   return segments;
-}
-
-/** Wrap a deck for chat persistence (renderer hides the raw JSON). */
-export function encodeSlidesBlock(deck: SlideDeck): string {
-  return '```' + SLIDES_FENCE + '\n' + JSON.stringify(deck) + '\n```';
 }
 
 /** Wrap report markdown for chat persistence (renderer hides the raw md). */

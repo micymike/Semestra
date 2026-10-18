@@ -8,13 +8,13 @@ import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { MathMarkdownText } from '@/components/math-markdown';
 import { withoutLeadingH1 } from '@/lib/artifacts';
-import type { SlideFonts } from './SlideDeckView';
+import type { CanvasFonts } from './canvas-types';
 
 interface DocViewProps {
   title: string;
   body: string;
   meta: string;
-  fonts?: SlideFonts;
+  fonts?: CanvasFonts;
 }
 
 export function DocView({ title, body, meta, fonts }: DocViewProps) {

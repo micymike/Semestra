@@ -146,7 +146,7 @@ function classifyIntent(query: string): QueryIntent {
   if (/\b(exam tip|trick|how to pass|score high|ace|prepare for exam)\b/.test(q)) return "exam_tips";
   if (/@\w/.test(q) || /\b(vault|my notes|my file|find in|search)\b/.test(q)) return "vault_search";
   if (/\b(essay|write an essay|write me|composition|academic writing|long form|dissertation|thesis)\b/.test(q)) return "essay";
-  if (/\b(slides?|slide deck|powerpoint|pptx?|presentation|make (me |us )?(a )?deck)\b/.test(q)) return "slides";
+
   if (/\b(lab report|research report|business report|write (me |us |a )?report|report on|annual report|field report)\b/.test(q)) return "report";
   if (/\b(teach me|help me learn|I want to study|guide me through|tutor me|walk me through|show me how|coach me)\b/.test(q)) return "guided_learning";
   if (/\b(analy[sz]e|break this down|reason through|think deeply|deep dive|critical analysis|evaluate|assess)\b/.test(q)) return "deep_thinking";
@@ -212,7 +212,7 @@ export async function classifyIntentWithLLM(
 
 - guided_learning: student wants to be TAUGHT, learn, study, or be tutored (e.g. "teach me X", "help me learn", "guide me through", "I don't understand X, can you walk me through it")
 - essay: student wants an ESSAY or long-form written piece (e.g. "write an essay", "write me a paper", "composition")
-- slides: student wants a SLIDE PRESENTATION / deck (e.g. "make me slides", "create a PowerPoint", "presentation about X", "10 slides on mitosis")
+
 - report: student wants a structured REPORT (e.g. "write a lab report", "research report on X", "business report")
 - deep_thinking: student wants deep ANALYSIS or step-by-step REASONING on a complex topic (e.g. "analyze this argument", "break down the causes", "reason through this problem", "critical analysis of")
 - math: student asks a MATH question — solving equations, calculations, derivatives, integrals, algebra, any numerical computation (e.g. "solve 3x+7=22", "what is 2+2", "find the derivative", "calculate the integral", "simplify this expression")
@@ -229,7 +229,7 @@ export async function classifyIntentWithLLM(
 
 CRITICAL RULES:
 - If the student wants to LEARN or BE TAUGHT step-by-step, choose guided_learning (not explain).
-- If the student wants something WRITTEN for them, choose essay — unless they asked for slides (slides) or a report (report).
+- If the student wants something WRITTEN for them, choose essay — unless they asked for a report (report).
 - If the message contains a MATH problem (equations, calculations, numbers with operators), choose math.
 - Respond with ONLY the intent name, nothing else — no punctuation, no explanation.`;
 
@@ -247,7 +247,7 @@ CRITICAL RULES:
     const validIntents: QueryIntent[] = [
       "deadline", "summarise", "explain", "encouragement", "quiz",
       "study_plan", "missed_content", "exam_tips", "vault_search",
-      "essay", "slides", "report", "guided_learning", "deep_thinking", "math", "general",
+      "essay", "report", "guided_learning", "deep_thinking", "math", "general",
     ];
 
     const matched = validIntents.find((intent) => raw.includes(intent));
@@ -270,7 +270,7 @@ export function intentToAIMode(intent: QueryIntent): string | null {
   switch (intent) {
     case "guided_learning": return "guided";
     case "essay": return "essay";
-    case "slides": return "slides";
+
     case "report": return "report";
     case "deep_thinking": return "thinking";
     default: return null;
@@ -556,7 +556,7 @@ const INTENT_SETTINGS: Record<QueryIntent, { temperature: number; maxTokens: num
   vault_search:    { temperature: 0.2, maxTokens: 2500 },
   vision:          { temperature: 0.5, maxTokens: 4096 },
   essay:           { temperature: 0.65, maxTokens: 16000 },
-  slides:          { temperature: 0.5, maxTokens: 8000 },
+
   report:          { temperature: 0.5, maxTokens: 8000 },
   guided_learning: { temperature: 0.7, maxTokens: 8000 },
   deep_thinking:   { temperature: 0.4, maxTokens: 8000 },

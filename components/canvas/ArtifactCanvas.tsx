@@ -2,14 +2,13 @@
  * ArtifactCanvas — the unified workspace for everything the tutor makes.
  *
  * One shell, per-kind bodies:
- *   slides   → SlideDeckView (+ fullscreen SlidePresenter) + .pptx export
  *   document → essay editor (bare mode) or report reader + .pdf / .docx export
  *
  * Essay editing reuses the proven EssayCollaboration engine with its own
  * chrome hidden; the live draft flows back through a ref for exports.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -29,59 +28,41 @@ import {
 } from '@expo-google-fonts/roboto';
 import { Alert } from '@/lib/alert';
 import type { Artifact, DocumentPayload } from '@/lib/artifacts';
-import { countWords, isDocumentPayload, isSlidesPayload, withoutLeadingH1 } from '@/lib/artifacts';
-import { DEFAULT_THEME, type DeckTheme } from '@/lib/slide-theme';
-import { exportDeckPptx, exportDocx } from '@/lib/artifact-delivery';
+import { countWords, isDocumentPayload, withoutLeadingH1 } from '@/lib/artifacts';
+import { exportDocx } from '@/lib/artifact-delivery';
 import { exportEssayPdf } from '@/lib/essay-export';
 import { EssayCollaboration } from '@/components/essay-collaboration';
 import { ArtifactCard } from './ArtifactCard';
-import { SlideDeckView, type SlideFonts } from './SlideDeckView';
-import { SlidePresenter } from './SlidePresenter';
 import { DocView } from './DocView';
+import type { CanvasFonts } from './canvas-types';
 
 interface ArtifactCanvasProps {
   artifact: Artifact | null;
   onClose: () => void;
 }
 
-type BusyKind = 'pptx' | 'pdf' | 'docx' | null;
+type BusyKind = 'pdf' | 'docx' | null;
 
 export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
   const [robotoLoaded] = useFonts({ Roboto_400Regular, Roboto_500Medium, Roboto_700Bold });
   const [busy, setBusy] = useState<BusyKind>(null);
-  const [presenting, setPresenting] = useState(false);
   const draftRef = useRef<{ title: string; body: string }>({ title: '', body: '' });
-  // User-pickable deck theme (default white+blue). Resets per artifact;
-  // export reads this same state, so PPTX matches Canvas.
-  const [theme, setTheme] = useState<DeckTheme>(DEFAULT_THEME);
 
-  useEffect(() => {
-    const d =
-      artifact?.kind === 'slides' && isSlidesPayload(artifact.payload) ? artifact.payload.deck : null;
-    setTheme(d?.theme ?? DEFAULT_THEME);
-    setPresenting(false);
-  }, [artifact?.id]);
-
-  const fonts: SlideFonts = {
+  const fonts: CanvasFonts = {
     body: robotoLoaded ? 'Roboto_400Regular' : undefined,
     bold: robotoLoaded ? 'Roboto_700Bold' : undefined,
   };
 
   if (!artifact) return null;
 
-  const isSlides = artifact.kind === 'slides' && isSlidesPayload(artifact.payload);
   const doc: DocumentPayload | null =
     artifact.kind === 'document' && isDocumentPayload(artifact.payload) ? artifact.payload : null;
   const isEssay = !!doc && doc.flavor === 'essay';
 
-  const deck = isSlides && isSlidesPayload(artifact.payload) ? artifact.payload.deck : null;
-
-  const kindLabel = isSlides ? 'SLIDES' : doc?.flavor === 'report' ? 'REPORT' : 'ESSAY';
-  const meta = deck
-    ? `${deck.slides.length} slides · speaker notes included`
-    : doc
-      ? `${countWords(`${doc.title} ${doc.body}`).toLocaleString()} words`
-      : '';
+  const kindLabel = doc?.flavor === 'report' ? 'REPORT' : 'ESSAY';
+  const meta = doc
+    ? `${countWords(`${doc.title} ${doc.body}`).toLocaleString()} words`
+    : '';
 
   const runExport = async (kind: BusyKind, fn: () => Promise<string>, okMsg: string) => {
     if (busy) return;
@@ -93,11 +74,6 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
     } finally {
       setBusy(null);
     }
-  };
-
-  const exportPptx = () => {
-    if (!deck) return;
-    void runExport('pptx', () => exportDeckPptx(deck, theme), 'PowerPoint');
   };
 
   const docTitle = (draftRef.current.title || doc?.title || artifact.title).trim() || artifact.title;
@@ -155,16 +131,6 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
         </View>
 
         <ScrollView style={c.body} contentContainerStyle={c.bodyContent} showsVerticalScrollIndicator={false}>
-          {deck && (
-            <SlideDeckView
-              key={artifact.id}
-              deck={deck}
-              fonts={fonts}
-              theme={theme}
-              onThemeChange={setTheme}
-              onPresent={() => setPresenting(true)}
-            />
-          )}
           {doc && isEssay && (
             <EssayCollaboration
               key={artifact.id}
@@ -185,15 +151,9 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
         </ScrollView>
 
         <View style={c.footer}>
-          {deck && actionBtn('present', 'play', 'Present', () => setPresenting(true), null, true)}
-          {deck && actionBtn('pptx', 'download-outline', 'PPTX', exportPptx, 'pptx')}
           {doc && actionBtn('pdf', 'download-outline', 'PDF', exportPdf, 'pdf')}
           {doc && actionBtn('docx', 'document-text-outline', 'DOCX', exportDocxFile, 'docx')}
         </View>
-
-        {deck && presenting && (
-          <SlidePresenter deck={deck} fonts={fonts} theme={theme} onClose={() => setPresenting(false)} />
-        )}
       </SafeAreaView>
     </Modal>
   );
