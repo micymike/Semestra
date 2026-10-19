@@ -183,9 +183,21 @@ function pruneIntentCache(): void {
   }
 }
 
+function intentCacheKey(query: string, history?: ConversationTurn[]): string {
+  const context = (history || [])
+    .slice(-4)
+    .map((turn) => `${turn.role}:${turn.content.slice(-300)}`)
+    .join('\n');
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < context.length; i++) {
+    hash = Math.imul(hash ^ context.charCodeAt(i), 0x01000193);
+  }
+  return `${query.toLowerCase()}:${(hash >>> 0).toString(36)}`;
+}
+
 export async function classifyIntentWithLLM(
   query: string,
-  _conversationHistory?: ConversationTurn[],
+  conversationHistory?: ConversationTurn[],
 ): Promise<QueryIntent> {
   const trimmedQuery = query.trim();
 
@@ -199,7 +211,7 @@ export async function classifyIntentWithLLM(
     return "general";
   }
 
-  const cacheKey = trimmedQuery.toLowerCase();
+  const cacheKey = intentCacheKey(trimmedQuery, conversationHistory);
   const cached = INTENT_CACHE.get(cacheKey);
   if (cached && cached.expires > Date.now()) {
     return cached.intent;
@@ -229,9 +241,16 @@ CRITICAL RULES:
 - If the message contains a MATH problem (equations, calculations, numbers with operators), choose math.
 - Respond with ONLY the intent name, nothing else — no punctuation, no explanation.`;
 
+    const recentHistory = (conversationHistory || [])
+      .slice(-4)
+      .map((turn) => `${turn.role}: ${turn.content.slice(-300)}`)
+      .join('\n');
     const messages: Array<{ role: string; content: unknown }> = [
       { role: "system", content: classificationPrompt },
-      { role: "user", content: query.slice(0, 500) },
+      {
+        role: "user",
+        content: `${recentHistory ? `Recent conversation for context only:\n${recentHistory}\n\n` : ''}Current student message to classify:\n${query.slice(0, 500)}`,
+      },
     ];
 
     const response: ModelResponse = await simpleFreeAI.chatCompletion(messages, "general", {

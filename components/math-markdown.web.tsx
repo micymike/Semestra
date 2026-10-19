@@ -2,9 +2,9 @@
  * MathMarkdownText — web build.
  *
  * Renders tutor markdown with KaTeX-typeset math:
- *   - display math \[...\] / $$...$$ is lifted into its own centered
- *     block BEFORE markdown parsing, so it never gets swallowed into
- *     a list item or paragraph
+ *   - display math \[...\] / $$...$$ / LaTeX environments are lifted
+ *     into centered blocks BEFORE markdown parsing, so they never get
+ *     swallowed into a list item or paragraph
  *   - inline math $...$ / \(...\) is typeset in place
  *   - everything else (headers, lists, tables, code, quotes, links)
  *     maps to HTML matching the native MarkdownText look
@@ -18,6 +18,7 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 import { parseBlocks, type Block } from './markdown-text';
 import type { MathMarkdownTextProps } from './math-markdown';
+import { looksLikeMath } from '@/lib/latex-renderer';
 
 // ─── Styles (injected once) ──────────────────────────────────────────
 
@@ -107,17 +108,6 @@ function renderMath(tex: string, display: boolean): string {
 }
 
 /** Is the text between two `$` actually math, or currency/prose? */
-const MATH_SIGNAL =
-  /[\\^{}_]|[^\x00-\x7F]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i;
-
-function looksLikeMath(body: string): boolean {
-  if (!body || body.length > 400) return false;
-  if (/^\s|\s$/.test(body)) return false; // "$5 and $10"
-  if (/^[\d.,]+$/.test(body)) return false; // "$42.50"
-  if (/^\d[\d.,]*\s*(million|billion|k|m|bn)?$/i.test(body)) return false;
-  return MATH_SIGNAL.test(body) || /^[a-zA-Z]$/.test(body);
-}
-
 // ─── Display math extraction ─────────────────────────────────────────
 
 const MATH_BLOCK_PREFIX = '[MATH_BLOCK:';
@@ -128,7 +118,7 @@ interface Extracted {
 }
 
 /**
- * Pull \[...\] and $$...$$ (including multi-line) out of the text and
+ * Pull display delimiters and LaTeX environments out of the text and
  * replace them with placeholder lines. Placeholders form their own
  * paragraphs, so display math renders centered instead of inheriting
  * a list bullet or running into surrounding prose.
@@ -148,6 +138,20 @@ function extractDisplayMath(text: string): Extracted {
       out += text.slice(i, close);
       i = close;
       continue;
+    }
+    if (text.startsWith('\\begin{', i)) {
+      const nameEnd = text.indexOf('}', i + 7);
+      if (nameEnd !== -1) {
+        const environment = text.slice(i + 7, nameEnd);
+        const endTag = `\\end{${environment}}`;
+        const end = text.indexOf(endTag, nameEnd + 1);
+        if (end !== -1) {
+          out += `\n\n${MATH_BLOCK_PREFIX}${blocks.length}]\n\n`;
+          blocks.push(text.slice(i, end + endTag.length));
+          i = end + endTag.length;
+          continue;
+        }
+      }
     }
     if (text.startsWith('\\[', i)) {
       const end = text.indexOf('\\]', i + 2);

@@ -545,13 +545,13 @@ function indentBlock(s: string, indent: string): string {
  * Heuristic: is the text between two `$` signs actually math, or is it
  * currency / prose? LLMs emit both.
  */
-function looksLikeMath(body: string): boolean {
+export function looksLikeMath(body: string): boolean {
   if (!body || body.length > 400) return false;
   if (/^\s|\s$/.test(body)) return false;          // "$5 and $10"
   if (/\n\s*\n/.test(body)) return false;          // spans a blank line
-  if (/^[\d.,]+$/.test(body)) return false;        // "$42.50"
-  if (/^\d[\d.,]*\s*(million|billion|k|m|bn)?$/i.test(body)) return false;
-  return true;
+  return /[\\^{}_]|[^\x00-\x7F]|[+\-*/=<>]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i.test(body)
+    || /^[a-zA-Z]$/.test(body.trim())
+    || /^\d[\d.,]*$/.test(body);
 }
 
 export interface RenderLatexOptions {

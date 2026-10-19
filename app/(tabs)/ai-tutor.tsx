@@ -28,6 +28,7 @@ import { EssayCollaboration } from "@/components/essay-collaboration";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
 import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
+import { findGuidedSessionForConversation, getGuidedTopicName, isNewTopicRequest } from "@/lib/guided-learning-session";
 import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
@@ -106,29 +107,6 @@ const QUICK_PROMPTS = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const formatTime = (date: Date) =>
   date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-
-// ── Guided Learning: topic-switch / exit detection ─────────────────────────
-// Fixes sticky-session bug: once guidedSession exists every message was
-// appended to the OLD topic (e.g. balloon related-rates) even when the
-// student clearly asked for something new (e.g. linear algebra 2).
-function isNewTopicRequest(text: string, session: StudySession | null): boolean {
-  if (!session) return false;
-  const t = text.toLowerCase();
-  const switchPhrases = [
-    "let's study", "lets study", "teach me", "help me learn",
-    "my exam", "exam tomorrow", "switch to", "new topic",
-    "start over", "i want to study", "i mean lets", "i mean let's",
-    "beginner to pro", "learn ", "study ",
-  ];
-  if (!switchPhrases.some((p) => t.includes(p))) return false;
-  const topicWords = session.topicName
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 2);
-  if (topicWords.length === 0) return true;
-  const overlap = topicWords.filter((w) => t.includes(w)).length;
-  return overlap / topicWords.length < 0.5;
-}
 
 function isExitGuidedRequest(text: string): boolean {
   const t = text.toLowerCase().trim();
@@ -331,38 +309,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const convos = await AIConversationService.listConversations();
         setConversations(convos);
 
-        // Load most recent conversation's messages from Supabase
+        // Restore the visible chat and its guided-learning state together.
+        let activeConversationId: string | null = null;
+        let activeTranscript: Message[] = [];
         if (convos.length > 0) {
           const latest = convos[0];
+          activeConversationId = latest.id;
           setConversationId(latest.id);
           const dbMessages = await AIConversationService.loadMessages(latest.id);
           if (dbMessages.length > 0) {
-            const parsedMessages: Message[] = dbMessages.map((msg) => ({
+            activeTranscript = dbMessages.map((msg) => ({
               role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
               content: msg.content,
               timestamp: new Date(msg.created_at),
             }));
-            setMessages(parsedMessages);
-          } else {
-            // Conversation exists but messages empty — fall back to AsyncStorage
-            const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
-            if (cachedMessages && Array.isArray(cachedMessages) && cachedMessages.length > 0) {
-              const parsedMessages = cachedMessages.map((msg: any) => ({
-                ...msg,
-                timestamp: new Date(msg.timestamp)
-              }));
-              setMessages(parsedMessages);
-            }
+            setMessages(activeTranscript);
           }
         } else {
           // Fallback to AsyncStorage for migration
           const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
           if (cachedMessages && Array.isArray(cachedMessages)) {
-            const parsedMessages = cachedMessages.map((msg: any) => ({
+            activeTranscript = cachedMessages.map((msg: any) => ({
               ...msg,
               timestamp: new Date(msg.timestamp)
             }));
-            setMessages(parsedMessages);
+            setMessages(activeTranscript);
           }
         }
 
@@ -374,14 +345,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const history = aiTutorTools.getExecutionHistory();
         setToolHistory(history);
 
-        // Restore in-progress guided learning session
-        const sessions = await getSessionHistory(user.id);
-        const inProgress = sessions.find(
-          (s) => !s.completed && s.messages.length > 0,
-        );
-        if (inProgress) {
-          setGuidedSession(inProgress);
+        // Never restore an unrelated unfinished study session into this chat.
+        const cloudSession = activeConversationId
+          ? await AIConversationService.loadGuidedSession(activeConversationId)
+          : null;
+        let matchingSession = cloudSession?.completed ? null : cloudSession;
+        let matchingSessionFromLocal = false;
+        if (!cloudSession && activeConversationId) {
+          matchingSession = findGuidedSessionForConversation(
+            await getSessionHistory(user.id),
+            activeConversationId,
+            activeTranscript,
+          );
+          matchingSessionFromLocal = !!matchingSession;
+        }
+        if (matchingSession && activeConversationId) {
+          const associatedSession = { ...matchingSession, conversationId: activeConversationId };
+          setGuidedSession(associatedSession);
           setCurrentAIMode('guided');
+          if (matchingSessionFromLocal) {
+            await saveSession(user.id, associatedSession);
+            await AIConversationService.saveGuidedSession(activeConversationId, associatedSession);
+          }
+        } else {
+          setGuidedSession(null);
+          setCurrentAIMode('normal');
         }
       } catch (error) {
         console.error("[AITutor] Error loading messages:", error);
@@ -546,6 +534,25 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
+  const persistGuidedSession = async (
+    session: StudySession,
+    convoId: string | null = conversationId,
+  ) => {
+    if (!user?.id) return;
+    const associatedSession = {
+      ...session,
+      conversationId: convoId || session.conversationId,
+    };
+    try {
+      await saveSession(user.id, associatedSession);
+    } catch (error) {
+      console.error('[AITutor] Failed to save guided session locally:', error);
+    }
+    if (associatedSession.conversationId) {
+      await AIConversationService.saveGuidedSession(associatedSession.conversationId, associatedSession);
+    }
+  };
+
   // ── Maybe generate and save conversation summary ─────────────────────────
   const maybeUpdateSummary = async (allMessages: Message[], convoId?: string | null) => {
     const cid = convoId || conversationId;
@@ -625,6 +632,32 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           timestamp: new Date(msg.created_at),
         }));
         setMessages(parsedMessages);
+        if (user?.id) {
+          const cloudSession = await AIConversationService.loadGuidedSession(convoId);
+          let matchingSession = cloudSession?.completed ? null : cloudSession;
+          let matchingSessionFromLocal = false;
+          if (!cloudSession) {
+            matchingSession = findGuidedSessionForConversation(
+              await getSessionHistory(user.id),
+              convoId,
+              parsedMessages,
+            );
+            matchingSessionFromLocal = !!matchingSession;
+          }
+          if (matchingSession) {
+            const associatedSession = { ...matchingSession, conversationId: convoId };
+            setGuidedSession(associatedSession);
+            setCurrentAIMode('guided');
+            if (matchingSessionFromLocal) {
+              await saveSession(user.id, associatedSession);
+              await AIConversationService.saveGuidedSession(convoId, associatedSession);
+            }
+          } else {
+            setGuidedSession(null);
+            setGuidedReferenceMaterial(null);
+            setCurrentAIMode('normal');
+          }
+        }
       }
       const convos = await AIConversationService.listConversations();
       setConversations(convos);
@@ -963,9 +996,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  const sendMessage = async (overrideText?: string, opts?: { skipUserMessage?: boolean }) => {
+  const sendMessage = async (
+    overrideText?: string,
+    opts?: { skipUserMessage?: boolean; retryMessageIndex?: number; hintLevel?: number; imageUri?: string },
+  ) => {
     const textContent = (overrideText || input).trim();
-    const hasImage = !!pendingImage;
+    const hasImage = !!pendingImage || !!opts?.imageUri;
     if (!textContent && !hasImage) return;
     if (isLoading) return;
 
@@ -973,12 +1009,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     // ── Guided escape hatch: "exit guided" drops back to normal chat ────────
     if (currentAIMode === 'guided' && isExitGuidedRequest(textContent)) {
-      try {
-        const { data: { user: exitUser } } = await supabase.auth.getUser();
-        if (exitUser?.id && guidedSession) {
-          await saveSession(exitUser.id, { ...guidedSession, completed: true, endTime: new Date() });
-        }
-      } catch {}
+      if (guidedSession) {
+        await persistGuidedSession({
+          ...guidedSession,
+          completed: true,
+          endTime: new Date(),
+        });
+      }
       setGuidedSession(null);
       setGuidedReferenceMaterial(null);
       setGuidedHintLevel(0);
@@ -986,11 +1023,25 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       activeMode = 'normal';
     }
 
+    const userText = textContent || "Please analyze this image and describe what you see.";
+    const skipUserMessage = !!opts?.skipUserMessage;
+    const userMsg: Message = {
+      role: "user",
+      content: userText,
+      timestamp: new Date(),
+      imageUri: opts?.imageUri || pendingImage?.uri,
+    };
+    const baseMessages = opts?.retryMessageIndex === undefined
+      ? messages
+      : messages.slice(0, opts.retryMessageIndex);
+    const priorMessages = skipUserMessage ? baseMessages.slice(0, -1) : baseMessages;
+    const chatMessagesForPrompt = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
+
     // ── Normal mode: fire LLM classification in parallel, don't block ────────
     let classifiedIntent: QueryIntent | undefined;
     let intentPromise: Promise<QueryIntent> | null = null;
     if (currentAIMode === 'normal' && textContent && !isGuest) {
-      const history = messages.slice(-5).map(m => ({
+      const history = priorMessages.slice(-5).map(m => ({
         role: m.role === "user" ? "user" : "assistant",
         content: m.content,
       }));
@@ -998,14 +1049,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
 
     // ── Show user message + typing indicator IMMEDIATELY ──────────────────────
-    const userText = textContent || "Please analyze this image and describe what you see.";
-    const skipUserMessage = !!opts?.skipUserMessage;
-    const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
     if (!skipUserMessage) {
       setMessages(prev => [...prev, userMsg]);
     }
     // In the skip path (essay confirm) the user message is already in `messages`
-    const summaryHistory = skipUserMessage ? messages : [...messages, userMsg];
+    const summaryHistory = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
     setInput("");
     setSuggestions([]);
 
@@ -1015,7 +1063,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       await saveMessageToSupabase('user', userText, activeConvoId);
     }
 
-    const imageSnapshot = pendingImage;
+    const imageSnapshot = pendingImage || (opts?.imageUri
+      ? { uri: opts.imageUri, name: 'retry-image', size: 0, mimeType: 'image/jpeg' }
+      : null);
     setPendingImage(null);
     setIsLoading(true);
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
@@ -1095,7 +1145,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : docBlock;
         }
 
-        const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = priorMessages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const memoryContext = await getMemoryContext();
         const context = {
@@ -1122,7 +1172,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
         // Start video suggestion in parallel with streaming
-        const videosPromise = suggestVideos(userText);
+        const videosPromise = suggestVideos(userText).catch((error) => {
+          console.error("[AITutor] Essay video suggestions failed:", error);
+          return [] as YouTubeVideo[];
+        });
 
         // Stream the essay
         let fullEssayText = '';
@@ -1165,28 +1218,32 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       } else if (activeMode === 'guided') {
         // ── Inline Guided Learning flow ────────────────────────────────────
         let session = guidedSession;
+        let activeGuidedReference = guidedReferenceMaterial;
 
         // Topic-switch fix: "lets study linear algebra 2" while a balloon
         // session is open must archive the old session and start fresh —
         // otherwise the old topicName + phase stick forever.
         if (session && isNewTopicRequest(userText, session)) {
-          try {
-            if (user?.id) {
-              await saveSession(user.id, { ...session, completed: true, endTime: new Date() });
-            }
-          } catch {}
+          await persistGuidedSession({
+            ...session,
+            completed: true,
+            endTime: new Date(),
+          });
           session = null;
           setGuidedSession(null);
           setGuidedHintLevel(0);
           setGuidedReferenceMaterial(null);
+          activeGuidedReference = null;
         }
 
         if (!session) {
           // First message in guided mode — create the session from the user's message
-          const topicName = userText.length > 80
-            ? userText.slice(0, 77) + '…'
-            : userText;
-          const topicId = topicName.toLowerCase().replace(/\s+/g, '-').slice(0, 60);
+          const topicName = getGuidedTopicName(userText);
+          const topicId = topicName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '')
+            .slice(0, 60);
           const studyTopicObj: StudyTopic = {
             id: topicId,
             name: topicName,
@@ -1195,11 +1252,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           };
 
           const existingMastery = user?.id ? await getTopicMastery(user.id, topicId) : null;
-          session = createSession(studyTopicObj, existingMastery);
+          session = {
+            ...createSession(studyTopicObj, existingMastery),
+            conversationId: activeConvoId || undefined,
+          };
           setGuidedSession(session);
 
           // Capture uploaded note as reference material
           if (extractedPDFText) {
+            activeGuidedReference = extractedPDFText;
             setGuidedReferenceMaterial(extractedPDFText);
             setExtractedPDFText(null);
             setPendingFile(null);
@@ -1222,19 +1283,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           questionsAsked: session.questionsAsked + 1,
         };
         setGuidedSession(updatedSession);
+        await persistGuidedSession(updatedSession, activeConvoId);
+
+        const requestedHintLevel = opts?.hintLevel ?? guidedHintLevel;
 
         // Build the guided learning system prompt
         const guidedSystemPrompt = buildGuidedLearningPrompt(updatedSession, {
           unitContext: unitName,
           vaultContext: undefined,
-          referenceMaterial: guidedReferenceMaterial || extractedPDFText || undefined,
-          requestedHintLevel: guidedHintLevel > 0 ? guidedHintLevel : undefined,
+          referenceMaterial: activeGuidedReference || extractedPDFText || undefined,
+          requestedHintLevel: requestedHintLevel > 0 ? requestedHintLevel : undefined,
           studentName: user?.user_metadata?.full_name,
         });
 
-        const allGuidedMsgs = updatedSession.messages.map((m) => ({
-          role: m.role === 'tutor' ? 'assistant' : 'user',
-          content: m.content,
+        const allGuidedMsgs = chatMessagesForPrompt.map((message) => ({
+          role: message.role === 'ai' ? 'assistant' : 'user',
+          content: message.content,
         }));
         const MAX_GUIDED_TOKENS = 8000;
         const selectedGuidedMsgs: typeof allGuidedMsgs = [];
@@ -1380,9 +1444,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         });
 
         // Save session periodically
-        if (user?.id) {
-          try { await saveSession(user.id, finalSession); } catch { }
-        }
+        await persistGuidedSession(finalSession, activeConvoId);
 
         const guidedResponseText = cleanGuidedText || "I'm here — what would you like to explore?";
         await saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
@@ -1482,7 +1544,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             });
             setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
           }
-        }, imageData, classifiedIntent as any);
+        }, imageData, classifiedIntent);
 
         // Add videos to the final message
         const videos = await videosPromise;
@@ -1523,15 +1585,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const retryAIMessage = (aiMessageIndex: number) => {
     if (isLoading) return;
     let userText = '';
+    let imageUri: string | undefined;
     for (let j = aiMessageIndex - 1; j >= 0; j--) {
       if (messages[j].role === 'user') {
         userText = messages[j].content;
+        imageUri = messages[j].imageUri;
         break;
       }
     }
     if (!userText) return;
     setMessages((prev) => prev.slice(0, aiMessageIndex));
-    setTimeout(() => sendMessage(userText), 100);
+    setTimeout(() => sendMessage(userText, {
+      skipUserMessage: true,
+      retryMessageIndex: aiMessageIndex,
+      imageUri,
+    }), 100);
   };
 
   const copyAIMessage = async (content: string) => {
@@ -1545,6 +1613,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
+  const activeConversationTitle = conversations.find((conversation) => conversation.id === conversationId)?.title;
 
   // ── Confirm Essay Page Count ───────────────────────────────────────────────
   // Sources are pre-fetched when the modal opens (see effect below) so the
@@ -1678,11 +1747,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           <TouchableOpacity
             style={guidedPhaseStyles.newTopicBtn}
             onPress={async () => {
-              try {
-                if (user?.id && guidedSession) {
-                  await saveSession(user.id, { ...guidedSession, completed: true, endTime: new Date() });
-                }
-              } catch {}
+              if (guidedSession) {
+                await persistGuidedSession({
+                  ...guidedSession,
+                  completed: true,
+                  endTime: new Date(),
+                });
+              }
               setGuidedSession(null);
               setGuidedReferenceMaterial(null);
               setGuidedHintLevel(0);
@@ -1697,11 +1768,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           <TouchableOpacity
             style={guidedPhaseStyles.exitBtn}
             onPress={async () => {
-              try {
-                if (user?.id && guidedSession) {
-                  await saveSession(user.id, { ...guidedSession, completed: true, endTime: new Date() });
-                }
-              } catch {}
+              if (guidedSession) {
+                await persistGuidedSession({
+                  ...guidedSession,
+                  completed: true,
+                  endTime: new Date(),
+                });
+              }
               setGuidedSession(null);
               setGuidedReferenceMaterial(null);
               setGuidedHintLevel(0);
@@ -2058,11 +2131,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <View style={styles.brandDot} />
               <Text style={styles.brandLabel}>AI TUTOR</Text>
             </View>
+            {activeConversationTitle ? (
+              <Text style={styles.headerContext} numberOfLines={1}>
+                Chat: {activeConversationTitle}
+              </Text>
+            ) : null}
             {unitName ? (
               <Text style={styles.headerContext}>{unitName}</Text>
-            ) : (
+            ) : !activeConversationTitle ? (
               <Text style={styles.headerTitle}>How can I help?</Text>
-            )}
+            ) : null}
           </View>
 
           <View style={styles.headerActions}>
@@ -2148,17 +2226,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               return (
               <View
                 key={i}
-                style={[styles.msgRow, msg.role === "user" ? styles.msgRowUser : styles.msgRowAI]}
+                style={[
+                  styles.msgRow,
+                  msg.role === "user" ? styles.msgRowUser : styles.msgRowAI,
+                  msg.role === "user" && msg.imageUri && styles.msgRowWithImage,
+                ]}
               >
+                {msg.role === "user" && msg.imageUri && (
+                  <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
+                )}
                 <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI}>
                   {msg.role === "ai" && <View style={styles.msgAccent} />}
                   {msg.role === "ai" && msg.content?.trim() && (
                     <Text style={{ fontSize: 10, color: '#10b981', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
                   )}
                   <View style={styles.msgContent}>
-                    {msg.imageUri && (
-                      <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
-                    )}
                     {(() => {
                       const markingSegments = msg.role === "ai" ? parseMarkingSegments(msg.content) : null;
                       if (markingSegments) {
@@ -2570,6 +2652,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     setPendingImage(null);
                     setPendingFile(null);
                     setExtractedPDFText(null);
+                    setGuidedReferenceMaterial(null);
                     setExtractionProgress("");
                     setIsExtracting(false);
                     setShowPDFOptions(false);
@@ -2591,9 +2674,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <TouchableOpacity
                   style={styles.hintBtn}
                   onPress={() => {
-                    setGuidedHintLevel((prev) => Math.min(prev + 1, 5));
-                    setInput("Can you give me a hint? I'm stuck.");
-                    setTimeout(() => sendMessage("Can you give me a hint? I'm stuck."), 50);
+                    const nextHintLevel = Math.min(guidedHintLevel + 1, 5);
+                    const hintRequest = "Can you give me a hint? I'm stuck.";
+                    setGuidedHintLevel(nextHintLevel);
+                    setInput(hintRequest);
+                    setTimeout(() => sendMessage(hintRequest, { hintLevel: nextHintLevel }), 50);
                   }}
                   disabled={isLoading}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -3043,6 +3128,7 @@ const styles = StyleSheet.create({
   msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   msgRowUser: { justifyContent: "flex-end" },
   msgRowAI: { justifyContent: "flex-start" },
+  msgRowWithImage: { flexDirection: "column", alignItems: "flex-end" },
   msgAvatar: {
     width: 26, height: 26, borderRadius: 8,
     backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
@@ -3091,7 +3177,7 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     fontWeight: '600',
   },
-  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
+  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 6, resizeMode: "cover" },
   videoSuggestions: { marginTop: 12, gap: 8 },
   videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },
   videoCard: {
@@ -3715,6 +3801,7 @@ const modePickerStyles = StyleSheet.create({
 const guidedPhaseStyles = StyleSheet.create({
   banner: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 10,
     paddingHorizontal: 16,
@@ -3787,10 +3874,3 @@ const guidedPhaseStyles = StyleSheet.create({
     color: '#9ca3af',
   },
 });
-
-
-
-
-
-
-

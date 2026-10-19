@@ -122,6 +122,7 @@ export interface StudyPlanTopic {
 
 export interface StudySession {
   id: string;
+  conversationId?: string;
   topicId: string;
   topicName: string;
   unitCode?: string;

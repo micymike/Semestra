@@ -1,4 +1,5 @@
 import { supabase } from './supabase-client';
+import type { StudySession } from './study-session';
 
 export interface AIConversation {
   id: string;
@@ -7,6 +8,7 @@ export interface AIConversation {
   created_at: string;
   updated_at: string;
   last_message_at: string;
+  guided_session?: StudySession | null;
 }
 
 export interface AIMessage {
@@ -15,6 +17,30 @@ export interface AIMessage {
   role: 'user' | 'ai' | 'system';
   content: string;
   created_at: string;
+}
+
+function parseGuidedSession(value: unknown): StudySession | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<StudySession>;
+  if (
+    typeof candidate.id !== 'string' ||
+    typeof candidate.topicId !== 'string' ||
+    typeof candidate.topicName !== 'string' ||
+    !Array.isArray(candidate.messages) ||
+    typeof candidate.completed !== 'boolean'
+  ) {
+    return null;
+  }
+
+  return {
+    ...candidate,
+    startTime: new Date(candidate.startTime || Date.now()),
+    endTime: candidate.endTime ? new Date(candidate.endTime) : undefined,
+    messages: candidate.messages.map((message) => ({
+      ...message,
+      timestamp: new Date(message.timestamp || Date.now()),
+    })),
+  } as StudySession;
 }
 
 export const AIConversationService = {
@@ -52,6 +78,36 @@ export const AIConversationService = {
 
     if (error) { console.error('[AIConversation] Load messages failed:', error); return []; }
     return data || [];
+  },
+
+  async loadGuidedSession(conversationId: string): Promise<StudySession | null> {
+    const { data, error } = await supabase
+      .from('ai_conversations')
+      .select('guided_session')
+      .eq('id', conversationId)
+      .maybeSingle();
+
+    if (error) {
+      console.error('[AIConversation] Load guided session failed:', error);
+      return null;
+    }
+    return parseGuidedSession(data?.guided_session);
+  },
+
+  async saveGuidedSession(conversationId: string, session: StudySession): Promise<boolean> {
+    const { error } = await supabase
+      .from('ai_conversations')
+      .update({
+        guided_session: session,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', conversationId);
+
+    if (error) {
+      console.error('[AIConversation] Save guided session failed:', error);
+      return false;
+    }
+    return true;
   },
 
   async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string): Promise<void> {
