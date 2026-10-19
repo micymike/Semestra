@@ -29,9 +29,10 @@ import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
 import { findGuidedSessionForConversation, getGuidedTopicName, isNewTopicRequest } from "@/lib/guided-learning-session";
 import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
+import { isExplicitQuizRequest } from "@/lib/tutor-context";
 import { parseTutorVisualSegments, stripTutorVisualBlocks } from "@/lib/tutor-visual-protocol";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
-import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
+import { MCQBlock, getMCQPreamble, parseMCQ, sanitizeQuizResponse } from "@/components/ai/mcq-block";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
 import { parseChallengeSegments } from "@/lib/challenge-protocol";
 import { parseMarkingSegments } from "@/lib/marking-protocol";
@@ -1154,6 +1155,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       } catch { /* fall back to normal mode */ }
     }
 
+    const isQuizQuestionRequest = (classifiedIntent === 'quiz' || isExplicitQuizRequest(userText))
+      && !userText.toLowerCase().startsWith('my answers:');
+    const isQuizTurn = classifiedIntent === 'quiz'
+      || isExplicitQuizRequest(userText)
+      || userText.toLowerCase().startsWith('my answers:');
+
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -1370,7 +1377,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         const allGuidedMsgs = chatMessagesForPrompt.map((message) => ({
           role: message.role === 'ai' ? 'assistant' : 'user',
-          content: message.content,
+          content: message.role === 'ai' && (isQuizTurn || parseMCQ(message.content) !== null)
+            ? sanitizeQuizResponse(message.content)
+            : message.content,
         }));
         const MAX_GUIDED_TOKENS = 8000;
         const selectedGuidedMsgs: typeof allGuidedMsgs = [];
@@ -1420,14 +1429,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               const cleanStream = stripTutorVisualBlocks(guidedText
                 .replace(/\[ACTION:[^\]]*\]/gi, '')
                 .replace(/\[CONCEPT:[^\]]*\]/gi, ''));
-              setMessages(prev => { if (convoGenRef.current !== gen) return prev;                 const updated = [...prev];
-                const lastIdx = updated.length - 1;
-                if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-                  updated[lastIdx] = { ...updated[lastIdx], content: cleanStream };
-                }
-                return updated;
-              });
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+              if (!isQuizTurn) {
+                  const safeStream = parseMCQ(cleanStream)
+                    ? sanitizeQuizResponse(cleanStream)
+                    : cleanStream;
+                  setMessages(prev => { if (convoGenRef.current !== gen) return prev;                 const updated = [...prev];
+                  const lastIdx = updated.length - 1;
+                  if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                    updated[lastIdx] = { ...updated[lastIdx], content: safeStream };
+                  }
+                  return updated;
+                });
+                setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+              }
             }
           });
         } catch (streamErr) {
@@ -1442,10 +1456,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }
 
         // Strip action markers and concept tags for display
-        const cleanGuidedText = (guidedText || '')
+        const cleanGuidedTextBase = (guidedText || '')
           .replace(/\[ACTION:[^\]]*\]/gi, '')
           .replace(/\[CONCEPT:[^\]]*\]/gi, '')
           .trim();
+        const cleanGuidedText = isQuizTurn || parseMCQ(cleanGuidedTextBase)
+          ? sanitizeQuizResponse(cleanGuidedTextBase, isQuizQuestionRequest)
+          : cleanGuidedTextBase;
 
         // An empty response means BOTH the streaming call and the non-stream
         // fallback produced nothing — that's a failure, not a greeting. Throw
@@ -1517,8 +1534,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         const guidedResponseText = cleanGuidedText || "I'm here — what would you like to explore?";
         await saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
-        maybeUpdateSummary([...summaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...summaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
+        const safeGuidedSummaryHistory = isQuizTurn
+          ? summaryHistory.map((message) => ({
+            ...message,
+            content: message.role === 'ai' && (isQuizTurn || parseMCQ(message.content) !== null)
+              ? sanitizeQuizResponse(message.content)
+              : message.content,
+          }))
+          : summaryHistory;
+        maybeUpdateSummary([...safeGuidedSummaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...safeGuidedSummaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
       } else {
         // Normal (non-essay) flow
         let extraContext: Record<string, any> = {};
@@ -1559,7 +1584,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : docBlock;
         }
 
-        const conversationHistory = historyBase.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = historyBase.slice(-30).map(m => ({
+          role: m.role === "user" ? "user" : "assistant",
+          content: m.role === 'ai' && (isQuizTurn || parseMCQ(m.content) !== null)
+            ? sanitizeQuizResponse(m.content)
+            : m.content,
+        }));
+        const safeSummaryHistory = isQuizTurn
+          ? summaryHistory.map((message) => ({
+            ...message,
+            content: message.role === 'ai' && (isQuizTurn || parseMCQ(message.content) !== null)
+              ? sanitizeQuizResponse(message.content)
+              : message.content,
+          }))
+          : summaryHistory;
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const memoryContext = await getMemoryContext();
         const context = {
@@ -1568,7 +1606,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
-          conversationSummary: currentConvo?.summary,
+          conversationSummary: (isQuizTurn || (!!currentConvo?.summary && parseMCQ(currentConvo.summary) !== null)) && currentConvo?.summary
+            ? sanitizeQuizResponse(currentConvo.summary)
+            : currentConvo?.summary,
           vaultContext: tutorContext.vaultContext,
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
@@ -1603,30 +1643,42 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const aiResponse = await queryAIStream(userText, context, (chunk) => {
           if (!chunk.done && chunk.data) {
             streamedText += chunk.data;
-            setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
-              const lastIdx = updated.length - 1;
-              if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-                updated[lastIdx] = { ...updated[lastIdx], content: streamedText };
-              }
-              return updated;
-            });
-            setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+            if (!isQuizTurn) {
+                const safeStream = parseMCQ(streamedText)
+                  ? sanitizeQuizResponse(streamedText)
+                  : streamedText;
+                setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
+                const lastIdx = updated.length - 1;
+                if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                  updated[lastIdx] = { ...updated[lastIdx], content: safeStream };
+                }
+                return updated;
+              });
+              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+            }
           }
         }, imageData, classifiedIntent);
 
+        const safeAIResponse = isQuizTurn || parseMCQ(aiResponse)
+          ? sanitizeQuizResponse(aiResponse, isQuizQuestionRequest)
+          : aiResponse;
         // Add videos to the final message
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-            updated[lastIdx] = { ...updated[lastIdx], content: aiResponse, videos: videos.length > 0 ? videos : undefined };
+            updated[lastIdx] = {
+              ...updated[lastIdx],
+              content: safeAIResponse,
+              videos: videos.length > 0 ? videos : undefined,
+            };
           }
           return updated;
         });
 
-        await saveMessageToSupabase('ai', aiResponse, activeConvoId);
-        maybeUpdateSummary([...summaryHistory, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...summaryHistory, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
+        await saveMessageToSupabase('ai', safeAIResponse, activeConvoId);
+        maybeUpdateSummary([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
       }
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
@@ -2488,9 +2540,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                               ) : (() => {
                                 const questions = parseMCQ(seg.text);
                                 if (questions?.length) {
-                                  const firstMatch = seg.text.match(/Q\d+:/i);
-                                  const splitIdx = firstMatch?.index ?? 0;
-                                  const preText = splitIdx > 0 ? seg.text.slice(0, splitIdx).trim() : '';
+                                  const preText = getMCQPreamble(seg.text);
                                   return (
                                     <View key={i}>
                                       {preText ? (
@@ -2605,9 +2655,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       }
                       const mcqQuestions = msg.role === "ai" ? parseMCQ(msg.content) : null;
                       if (mcqQuestions && mcqQuestions.length > 0) {
-                        const firstMatch = msg.content.match(/Q\d+:/i);
-                        const splitIdx = firstMatch ? firstMatch.index : 0;
-                        const preText = splitIdx && splitIdx > 0 ? msg.content.slice(0, splitIdx).trim() : '';
+                        const preText = getMCQPreamble(msg.content);
                         return (
                           <View>
                             {preText && (
