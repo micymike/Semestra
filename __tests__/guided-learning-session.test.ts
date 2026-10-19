@@ -99,6 +99,7 @@ describe('Guided Learning teaching prompt', () => {
     expect(prompt).toContain('light, affectionate sarcasm or a quick joke about the subject');
     expect(prompt).toContain('Q1: question');
     expect(prompt).toContain('valid LaTeX');
+    expect(prompt).toContain('never repeat an equation in plain text/Unicode');
     expect(prompt).not.toContain('2-4 connected ideas');
   });
 

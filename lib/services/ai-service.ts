@@ -5,6 +5,8 @@ import {
   mapIntentToTutor,
   buildTutorContextFromQuery,
   buildEducationalSummaryPrompt,
+  isExplicitQuizRequest,
+  QUIZ_INSTRUCTIONS,
   type TutorContext,
 } from "../tutor-context";
 import { IntentType, simpleFreeAI, EssayChunk } from "../simple-free-ai";
@@ -119,6 +121,9 @@ const MAX_RETRIEVED_CHARS = 12000;
 function classifyIntent(query: string): QueryIntent {
   const q = query.toLowerCase();
 
+  if (q.startsWith('my answers:')) return "quiz";
+  if (isExplicitQuizRequest(query)) return "quiz";
+
   // Challenge attempt submission — always route to guided_learning so the AI
   // sees the conversation history (including the challenge question) and
   // either marks the attempt or helps the student start. Without this, "My
@@ -202,6 +207,13 @@ export async function classifyIntentWithLLM(
   conversationHistory?: ConversationTurn[],
 ): Promise<QueryIntent> {
   const trimmedQuery = query.trim();
+
+  if (trimmedQuery.toLowerCase().startsWith('my answers:')) {
+    return "quiz";
+  }
+  if (isExplicitQuizRequest(trimmedQuery)) {
+    return "quiz";
+  }
 
   // Challenge attempt submission — short-circuit before LLM classification.
   if (trimmedQuery.toLowerCase().startsWith('my attempt:')) {
@@ -310,7 +322,7 @@ function extractTaggedNotes(query: string): string[] {
 }
 
 // ─── Intent-specific instruction blocks ────────────────────────────────────────
-function getIntentInstructions(intent: QueryIntent, context: QueryContext): string {
+export function getIntentInstructions(intent: QueryIntent, context: QueryContext): string {
   switch (intent) {
     case "deadline":
       return `Task: Answer about deadlines. Use provided data only. Never fabricate dates. If no deadlines found, say so honestly.
@@ -346,35 +358,7 @@ Approach:
 Never dismiss their feelings. Never say "just relax" or "don't worry". Be real.`;
 
     case "quiz":
-      return `Task: Generate practice questions based on the provided context.
-
-CRITICAL FORMAT REQUIREMENT — use EXACTLY this format for multiple choice questions:
-
-Q1: [Question text here]
-A) [option]
-B) [option]
-C) [option]
-D) [option]
-
-Q2: [Question text here]
-A) [option]
-B) [option]
-C) [option]
-D) [option]
-
-Rules:
-- Generate 3-5 multiple choice questions in the Q1/A/B/C/D format above
-- 4 options per question, one clearly correct, plausible distractors
-- Do NOT use markdown tables, do NOT use numbered lists for options
-- Do NOT use emojis or special formatting in the question text
-- After all questions, provide an answer key:
-  Answer Key:
-  Q1: B
-  Q2: D
-  (with brief explanations)
-- Base questions on the vault context or unit material when available
-- Label difficulty in parentheses after the question: (Easy) / (Medium) / (Hard)
-- Make questions realistic and relatable to university students`;
+      return QUIZ_INSTRUCTIONS;
 
     case "study_plan":
       return `Task: Create a realistic, personalized study plan.
@@ -749,7 +733,7 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
     context: tutorContext,
     intent: tutorIntent,
     taskSpecificInstructions: intentInstructions,
-    protocols: { challenge: !isEssay, marking: !isEssay },
+    protocols: { challenge: !isEssay && intent !== "quiz", marking: !isEssay && intent !== "quiz" },
   });
 
   return `You are Semestra AI, an expert academic tutor for university students.

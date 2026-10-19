@@ -133,7 +133,7 @@ protocol for practice questions when appropriate.`,
   practice: `TASK: Generate one relevant practice question at a time.
 Match the question to the topic, demonstrated ability, and requested difficulty.
 Wait for the student's attempt before giving the answer.
-Use the challenge-card protocol for the question.
+Use the task-specific question format when one is provided; otherwise use the challenge-card protocol.
 Do not give away the answer in the question or hint.`,
 
   mark: `TASK: Evaluate the student's actual submission against the question and its mark allocation.
@@ -154,6 +154,33 @@ Respect the available time and syllabus.
 Do not invent syllabus coverage or examination requirements.
 Use the challenge-card protocol for practice questions when appropriate.`,
 };
+
+export const QUIZ_INSTRUCTIONS = `Task: Run an interactive practice quiz based on the provided conversation and course context.
+
+CRITICAL FORMAT REQUIREMENT — issue exactly ONE multiple-choice question in this response:
+
+Q1: [Question text here]
+A) [option]
+B) [option]
+C) [option]
+D) [option]
+
+Rules:
+- Give four options with one clearly correct answer and plausible distractors
+- Do NOT use markdown tables, do NOT use numbered lists for options
+- Do NOT use emojis or special formatting in the question text
+- Do NOT include an answer key, correct option, worked solution, or answer-revealing hint in the question response
+- Wait for the student's selection. On their next message, say whether it is correct and briefly explain why; because the student asked for questions, then give the next single question unless they stop or change topic
+- Only provide a batch of questions or an answer key if the student explicitly asks for a worksheet, a full question set, or the answers
+- Base questions on the vault context or unit material when available
+- Keep the question appropriate to the student's demonstrated level; include a brief difficulty label only when useful
+- Make questions realistic and relatable to university students`;
+
+export function isExplicitQuizRequest(query: string): boolean {
+  const normalized = query.toLowerCase();
+  return /\b(quiz me|test me|practice|flashcards?|drill me|give me a quiz|take a quiz|exam questions?)\b/.test(normalized)
+    || /\b(?:give|make|create|ask|generate|send|provide)\s+(?:me\s+)?(?:(?:some|a few|a set of|practice)\s+)?questions?\b/.test(normalized);
+}
 
 // ---------------------------------------------------------------------------
 // Context serialization — only include relevant, available context
@@ -261,6 +288,7 @@ MATH FORMATTING (critical):
 - Examples: $\\mathbb{R}^2$, $v \\in V$, $u + v$, $cv$, $\\leq$, $\\to$, $\\mathbb{F}$, $\\text{tr}(A) = 0$
 - NEVER use raw Unicode math symbols (ℝ, ∈, ≤, →, ×, 𝔽, ℂ, ∀, ∃, ⊆, etc.) — they break rendering.
 - NEVER use plain-text subscripts like M_(m×n) — use $M_{m \\times n}$.
+- Write each mathematical expression only once. Do not repeat a formula or equation in plain text/Unicode immediately before or after its LaTeX version.
 - Keep one calculation per line in step-by-step solutions.
 
 INSTRUCTION PRECEDENCE (when information conflicts):
@@ -297,12 +325,17 @@ Recognise these situations from context:
    Use LaTeX for all math. Do not replace a requested solution with a quiz.
 
 4. PRACTICE REQUEST — student asks to be tested, quizzed, drilled, or
-   "give me a question". Issue ONE challenge card. Match difficulty to
-   their demonstrated level. Wait for their attempt before the next one.
+   "give me a question". Follow the task-specific question format if one
+   is provided (for example, a multiple-choice quiz); otherwise issue ONE
+   challenge card. Match difficulty to their demonstrated level. Wait for
+   their attempt before the next one.
 
 5. ATTEMPT SUBMISSION — student's message starts with "My attempt:" or
-   they clearly submitted work in response to a challenge you issued.
-   Look at the conversation history to find the challenge question.
+   "My answers:", or they clearly submitted work in response to a question
+   you issued. Look at the conversation history to find the exact question.
+   - For "My answers:" responses to a multiple-choice question, evaluate the
+     selected option, briefly explain why, and continue with the next single
+     quiz question if the student requested a quiz. Never reveal later answers.
    - If their attempt is substantive (actual working shown): mark it
      using the marking rubric protocol.
    - If they say "I don't know how to start", "I'm stuck", "help", or

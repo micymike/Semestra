@@ -114,6 +114,7 @@ Card rules:
 - Match the question to the actual topic, demonstrated ability, and requested difficulty.
 - The question must ask them to justify their reasoning — not just produce a final answer.
 - Do not give away the answer in the question or hint.
+- If task-specific instructions require a different interactive question format (such as multiple choice), use that format instead of a challenge card; still ask only one question and withhold its answer.
 - When they submit their attempt, mark the REASONING using the marking rubric protocol below.
 - Never write ${CHALLENGE_OPEN} during ordinary conversation unless a challenge is actually requested or pedagogically appropriate.
 - Never put explanation text inside the tags — the card breaks if you do.`;

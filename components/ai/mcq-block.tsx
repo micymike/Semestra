@@ -94,6 +94,9 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
                   onPress={() => handleSelect(qi, oi)}
                   activeOpacity={0.7}
                   disabled={submitted}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${String.fromCharCode(65 + oi)}: ${opt}`}
+                  accessibilityState={{ selected: isSelected, disabled: submitted }}
                 >
                   <View style={[
                     mcqStyles.radio,
@@ -114,8 +117,15 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
       })}
 
       {!submitted && allAnswered && (
-        <TouchableOpacity style={mcqStyles.submitBtn} onPress={handleSubmit} activeOpacity={0.7}>
-          <Text style={mcqStyles.submitText}>{hasKnownAnswers ? 'Check Answers' : 'Submit Answers'}</Text>
+        <TouchableOpacity
+          style={mcqStyles.submitBtn}
+          onPress={handleSubmit}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+        >
+          <Text style={mcqStyles.submitText}>
+            {hasKnownAnswers ? 'Check answer' : questions.length === 1 ? 'Submit answer' : 'Submit answers'}
+          </Text>
         </TouchableOpacity>
       )}
 
