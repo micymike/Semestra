@@ -93,9 +93,13 @@ describe('Guided Learning teaching prompt', () => {
     const prompt = buildGuidedLearningPrompt(session);
 
     expect(prompt).toContain('messages before the current student message are the history of this exact chat');
-    expect(prompt).toContain('one connected idea per turn in about 100-200 words');
+    expect(prompt).toContain('about 60-100 words');
+    expect(prompt).toContain('never deliver the whole topic');
+    expect(prompt).toContain('one quick check');
+    expect(prompt).toContain('light, affectionate sarcasm or a quick joke about the subject');
+    expect(prompt).toContain('Q1: question');
     expect(prompt).toContain('valid LaTeX');
-    expect(prompt).not.toContain('Cover 2-4 related ideas per turn');
+    expect(prompt).not.toContain('2-4 connected ideas');
   });
 
   it('does not invent a subject when the student asks what to study', () => {

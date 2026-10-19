@@ -29,12 +29,14 @@ import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
 import { findGuidedSessionForConversation, getGuidedTopicName, isNewTopicRequest } from "@/lib/guided-learning-session";
 import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
+import { parseTutorVisualSegments, stripTutorVisualBlocks } from "@/lib/tutor-visual-protocol";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
 import { parseChallengeSegments } from "@/lib/challenge-protocol";
 import { parseMarkingSegments } from "@/lib/marking-protocol";
 import { MarkingResult } from "@/components/ai/marking-result";
+import { TutorVisualCard } from "@/components/ai/tutor-visual";
 import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 import { getMemoryContext } from "@/lib/ai-memory-import";
@@ -1415,10 +1417,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }, (chunk) => {
             if (!chunk.done && chunk.data) {
               guidedText += chunk.data;
-              const cleanStream = guidedText
+              const cleanStream = stripTutorVisualBlocks(guidedText
                 .replace(/\[ACTION:[^\]]*\]/gi, '')
-                .replace(/\[CONCEPT:[^\]]*\]/gi, '')
-                .trim();
+                .replace(/\[CONCEPT:[^\]]*\]/gi, ''));
               setMessages(prev => { if (convoGenRef.current !== gen) return prev;                 const updated = [...prev];
                 const lastIdx = updated.length - 1;
                 if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
@@ -2473,6 +2474,56 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                   onOpen={setCanvasArtifact}
                                 />
                               ),
+                            )}
+                          </View>
+                        );
+                      }
+                      const visualSegments = msg.role === "ai" ? parseTutorVisualSegments(msg.content) : null;
+                      if (visualSegments) {
+                        return (
+                          <View>
+                            {visualSegments.map((seg, i) =>
+                              seg.type === "visual" ? (
+                                <TutorVisualCard key={i} visual={seg.visual} />
+                              ) : (() => {
+                                const questions = parseMCQ(seg.text);
+                                if (questions?.length) {
+                                  const firstMatch = seg.text.match(/Q\d+:/i);
+                                  const splitIdx = firstMatch?.index ?? 0;
+                                  const preText = splitIdx > 0 ? seg.text.slice(0, splitIdx).trim() : '';
+                                  return (
+                                    <View key={i}>
+                                      {preText ? (
+                                        <MathMarkdownText
+                                          text={preText}
+                                          fontSize={13.5}
+                                          color="#d1fae5"
+                                          lineHeight={21}
+                                          fontWeight="400"
+                                          fontFamily={aiFontFamily}
+                                          boldFontFamily={boldFontFamily}
+                                        />
+                                      ) : null}
+                                      <MCQBlock
+                                        questions={questions}
+                                        onAllAnswered={(answers) => sendMessage(`My answers:\n${answers.join('\n')}`)}
+                                      />
+                                    </View>
+                                  );
+                                }
+                                return (
+                                  <MathMarkdownText
+                                    key={i}
+                                    text={seg.text}
+                                    fontSize={13.5}
+                                    color="#d1fae5"
+                                    lineHeight={21}
+                                    fontWeight="400"
+                                    fontFamily={aiFontFamily}
+                                    boldFontFamily={boldFontFamily}
+                                  />
+                                );
+                              })(),
                             )}
                           </View>
                         );
