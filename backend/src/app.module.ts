@@ -16,6 +16,7 @@ import { AuthModule } from './auth/auth.module';
 import { AudioModule } from './audio/audio.module';
 import { PaymentModule } from './payment/payment.module';
 
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -39,6 +40,7 @@ import { PaymentModule } from './payment/payment.module';
     AuthModule,
     AudioModule,
     PaymentModule,
+
   ],
   providers: [
     {

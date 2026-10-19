@@ -15,7 +15,9 @@
 
 import React from 'react';
 import katex from 'katex';
-import 'katex/dist/katex.min.css';
+// KaTeX CSS (incl. webfonts) is loaded via CDN <link> in app/+html.tsx —
+// importing 'katex/dist/katex.min.css' here makes Metro warn
+// "Importing local resources in CSS is not supported yet" and drops the fonts.
 import { parseBlocks, type Block } from './markdown-text';
 import type { MathMarkdownTextProps } from './math-markdown';
 import { looksLikeMath } from '@/lib/latex-renderer';
@@ -34,10 +36,11 @@ function ensureStyles(): void {
   style.id = 'semestra-math-markdown';
   style.textContent = `
     .mm-root { word-wrap: break-word; overflow-wrap: break-word; }
-    .mm-root p { margin: 0 0 4px; }
+    .mm-root p { margin: 0 0 8px; }
+    .mm-root p:last-child { margin-bottom: 0; }
     .mm-root h1, .mm-root h2, .mm-root h3,
     .mm-root h4, .mm-root h5, .mm-root h6 {
-      color: #ffffff; font-weight: 700; margin: 10px 0 4px; line-height: 1.3;
+      color: #ffffff; font-weight: 700; margin: 14px 0 6px; line-height: 1.3;
     }
     .mm-root h1 { font-size: 1.45em; }
     .mm-root h2 { font-size: 1.3em; }
@@ -51,33 +54,33 @@ function ensureStyles(): void {
     }
     .mm-root pre {
       background: rgba(0,0,0,0.4); border: 1px solid rgba(16,185,129,0.15);
-      border-radius: 8px; padding: 10px; margin: 6px 0; overflow-x: auto;
+      border-radius: 8px; padding: 10px; margin: 8px 0; overflow-x: auto;
     }
     .mm-root pre code { background: transparent; padding: 0; color: #10b981; }
     .mm-root a { color: #10b981; text-decoration: underline; }
-    .mm-root ul, .mm-root ol { margin: 4px 0; padding-left: 22px; }
-    .mm-root li { margin: 2px 0; }
+    .mm-root ul, .mm-root ol { margin: 6px 0; padding-left: 22px; }
+    .mm-root li { margin: 4px 0; line-height: 1.5; }
     .mm-root li::marker { color: #10b981; font-weight: 600; }
     .mm-root blockquote {
       border-left: 3px solid rgba(16,185,129,0.4); padding-left: 10px;
-      margin: 6px 0; color: rgba(209,250,229,0.7); font-style: italic;
+      margin: 8px 0; color: rgba(209,250,229,0.7); font-style: italic;
     }
     .mm-root table {
-      border-collapse: collapse; margin: 8px 0;
+      border-collapse: collapse; margin: 10px 0;
       border: 1px solid rgba(16,185,129,0.2); border-radius: 8px;
       overflow: hidden; display: block; max-width: 100%;
     }
     .mm-root th {
       background: rgba(16,185,129,0.08); color: #ffffff; font-weight: 700;
-      padding: 8px; border-right: 1px solid rgba(16,185,129,0.15);
+      padding: 8px 10px; border-right: 1px solid rgba(16,185,129,0.15);
       text-align: left; white-space: nowrap;
     }
     .mm-root td {
-      padding: 8px; border-right: 1px solid rgba(16,185,129,0.1);
+      padding: 8px 10px; border-right: 1px solid rgba(16,185,129,0.1);
       border-top: 1px solid rgba(16,185,129,0.1); vertical-align: top;
     }
     .mm-root tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
-    .mm-display { text-align: center; margin: 10px 0; overflow-x: auto; }
+    .mm-display { text-align: center; margin: 12px 0; overflow-x: auto; padding: 4px 0; }
   `;
   document.head.appendChild(style);
   stylesInjected = true;
@@ -350,6 +353,15 @@ function blockToHtml(block: Block, displayBlocks: string[]): string {
 
 // ─── Component ───────────────────────────────────────────────────────
 
+// React Native treats numeric lineHeight/fontSize as px; React DOM appends
+// px to numeric fontSize but treats numeric lineHeight as a unitless
+// multiplier (21 => 21x the font size!). Normalize to px strings so the
+// web bubble matches native sizing.
+function toPx(v: number | string | undefined): string | undefined {
+  if (v === undefined) return undefined;
+  return typeof v === 'number' ? `${v}px` : v;
+}
+
 export function MathMarkdownText({
   text,
   fontSize = 13.5,
@@ -357,6 +369,8 @@ export function MathMarkdownText({
   lineHeight = 21,
   fontWeight = '400',
   style,
+  fontFamily,
+  boldFontFamily,
 }: MathMarkdownTextProps) {
   if (!text) return null;
 
@@ -368,10 +382,29 @@ export function MathMarkdownText({
   const extraStyle =
     style && typeof style === 'object' && !Array.isArray(style) ? style : undefined;
 
+  // Roboto is loaded via Google Fonts <link> in app/+html.tsx. Native gets
+  // exact family names; on web the family name doubles as the "use Roboto"
+  // flag and maps to the web stack (weights come through fontWeight).
+  const webFamily =
+    fontFamily || boldFontFamily
+      ? "'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+      : undefined;
+
   return (
     <div
       className="mm-root"
-      style={{ fontSize, color, lineHeight, fontWeight, ...extraStyle }}
+      style={{
+        fontSize: toPx(fontSize),
+        color,
+        lineHeight: toPx(lineHeight),
+        fontWeight,
+        fontFamily: webFamily,
+        // Plain divs inside RN-Web flex parents default to shrinkable with
+        // auto minimums; lock to content sizing like the native <View>.
+        flexShrink: 0,
+        minWidth: 0,
+        ...extraStyle,
+      }}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

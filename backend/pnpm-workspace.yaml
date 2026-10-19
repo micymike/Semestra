@@ -1,2 +1,4 @@
 allowBuilds:
   '@nestjs/core': false
+minimumReleaseAgeExclude:
+  - ts-jest@29.4.15

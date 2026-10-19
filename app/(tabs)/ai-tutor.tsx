@@ -24,7 +24,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf } from "../../lib/essay-export";
-import { EssayCollaboration } from "@/components/essay-collaboration";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
 import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
@@ -41,6 +40,23 @@ import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 import { getMemoryContext } from "@/lib/ai-memory-import";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { generateConversationSummary } from "@/lib/services/ai-service";
+import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
+import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
+import {
+  makeArtifact,
+  parseArtifactSegments,
+  encodeReportBlock,
+  extractReportTopic,
+  type Artifact,
+} from "@/lib/artifacts";
+import { buildReportPrompt } from "@/lib/report-prompt";
+import {
+  useFonts,
+  Roboto_400Regular,
+  Roboto_400Regular_Italic,
+  Roboto_500Medium,
+  Roboto_700Bold,
+} from "@expo-google-fonts/roboto";
 
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -55,6 +71,7 @@ type Message = {
   timestamp: Date;
   imageUri?: string;
   videos?: YouTubeVideo[];
+  artifact?: Artifact;
 };
 
 type UploadedFile = {
@@ -90,7 +107,7 @@ function buildGuestTutorResponse(content: string) {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'guided';
+type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 'guided';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -196,6 +213,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<AIConversation[]>([]);
+  const convoGenRef = useRef(0);
   const [showConversations, setShowConversations] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [userFiles, setUserFiles] = useState<any[]>([]);
@@ -210,6 +228,24 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [currentAIMode, setCurrentAIMode] = useState<AIMode>('normal');
   const [availableTools, setAvailableTools] = useState<AITool[]>([]);
   const [toolHistory, setToolHistory] = useState<ToolExecution[]>([]);
+
+  // ── Roboto (ChatGPT-style chat font) ────────────────────────────────────
+  // Bundled via @expo-google-fonts/roboto on native; Google Fonts <link> on
+  // web (app/+html.tsx). Render never blocks — families apply once loaded.
+  const [robotoLoaded] = useFonts({
+    Roboto_400Regular,
+    Roboto_400Regular_Italic,
+    Roboto_500Medium,
+    Roboto_700Bold,
+  });
+  const aiFontFamily = robotoLoaded ? "Roboto_400Regular" : undefined;
+  const userFontFamily = robotoLoaded ? "Roboto_500Medium" : undefined;
+  const boldFontFamily = robotoLoaded ? "Roboto_700Bold" : undefined;
+
+  // ── Edit-prompt state (ChatGPT-style edit & resubmit) ───────────────────
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [retryMenuIndex, setRetryMenuIndex] = useState<number | null>(null);
+  const [editDraft, setEditDraft] = useState("");
 
   // Flashcard state
   const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
@@ -234,11 +270,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [completedEssayText, setCompletedEssayText] = useState('');
   const [completedEssayTopic, setCompletedEssayTopic] = useState('');
   const [isExporting, setIsExporting] = useState(false);
-  const [showEssayCanvas, setShowEssayCanvas] = useState(false);
 
   const [showModePicker, setShowModePicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showAISettings, setShowAISettings] = useState(false);
+
+  // ── Canvas: the unified workspace for made artifacts (slides / documents)
+  const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
 
 
   // ── Inline Guided Learning state ──────────────────────────────────────────
@@ -478,6 +516,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // ── Clear ─────────────────────────────────────────────────────────────────
   const clearHistory = async () => {
+    convoGenRef.current++;
     try {
       if (user?.id) {
         await storage.saveData(`ai_tutor_messages_${user.id}`, null);
@@ -565,6 +604,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       const summary = await generateConversationSummary(turns);
       if (summary) {
         await AIConversationService.updateSummary(cid, summary);
+        setConversations(prev => prev.map(c => c.id === cid ? { ...c, summary } : c));
       }
     } catch (e) {
       console.error('[AITutor] Failed to update summary:', e);
@@ -615,6 +655,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Load a specific conversation ─────────────────────────────────────────
   const loadConversation = async (convoId: string) => {
     try {
+      convoGenRef.current++;
       setShowConversations(false);
       setConversationId(convoId);
       setMessages([]);
@@ -998,8 +1039,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Send ──────────────────────────────────────────────────────────────────
   const sendMessage = async (
     overrideText?: string,
-    opts?: { skipUserMessage?: boolean; retryMessageIndex?: number; hintLevel?: number; imageUri?: string },
+    opts?: {
+      skipUserMessage?: boolean;
+      retryMessageIndex?: number;
+      hintLevel?: number;
+      imageUri?: string;
+      historyOverride?: Message[];
+      forceSaveUser?: boolean;
+    },
   ) => {
+    const gen = convoGenRef.current;
     const textContent = (overrideText || input).trim();
     const hasImage = !!pendingImage || !!opts?.imageUri;
     if (!textContent && !hasImage) return;
@@ -1031,9 +1080,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       timestamp: new Date(),
       imageUri: opts?.imageUri || pendingImage?.uri,
     };
+    // Retry/edit callers pass the branch explicitly because setMessages is
+    // asynchronous and this handler may still hold the previous transcript.
+    const historyBase = opts?.historyOverride ?? messages;
     const baseMessages = opts?.retryMessageIndex === undefined
-      ? messages
-      : messages.slice(0, opts.retryMessageIndex);
+      ? historyBase
+      : historyBase.slice(0, opts.retryMessageIndex);
     const priorMessages = skipUserMessage ? baseMessages.slice(0, -1) : baseMessages;
     const chatMessagesForPrompt = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
 
@@ -1052,6 +1104,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     if (!skipUserMessage) {
       setMessages(prev => [...prev, userMsg]);
     }
+    // Retry / edit-prompt resends pass the already-updated branch as
+    // historyOverride so the model never sees the discarded branch (and the
+    // stale render-scope `messages` closure is not used).
     // In the skip path (essay confirm) the user message is already in `messages`
     const summaryHistory = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
     setInput("");
@@ -1059,7 +1114,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     // ── Persist user message to Supabase ──────────────────────────────────────
     const activeConvoId = await ensureConversation(userText);
-    if (!skipUserMessage) {
+    if (!skipUserMessage || opts?.forceSaveUser) {
       await saveMessageToSupabase('user', userText, activeConvoId);
     }
 
@@ -1078,8 +1133,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         if (routedMode === 'guided') {
           activeMode = 'guided';
           setCurrentAIMode('guided');
-        } else if (routedMode === 'essay') {
-          // Essay mode: show modal, keep user message visible
+        } else if (routedMode === 'essay') {          // Essay mode: show modal, keep user message visible
           pendingEssayQueryRef.current = userText;
           setCurrentAIMode('essay');
           setShowEssayModal(true);
@@ -1090,6 +1144,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         } else if (routedMode === 'thinking') {
           activeMode = 'thinking';
           setCurrentAIMode('thinking');
+        } else if (routedMode === 'slides' || routedMode === 'report') {
+          // Canvas artifact modes: one-shot generation, then back to normal.
+          activeMode = routedMode as AIMode;
+          setCurrentAIMode(routedMode as AIMode);
         }
       } catch { /* fall back to normal mode */ }
     }
@@ -1102,6 +1160,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
 
       // Handle essay mode with streaming
+      // ── Canvas artifact modes: build slides / report, not chat text ──────
+      if (activeMode === 'slides' || activeMode === 'report') {
+        if (isGuest) {
+          setMessages(prev => [...prev, {
+            role: "ai",
+            content: `I can build that ${activeMode === 'slides' ? 'slide deck' : 'report'} once you sign in — guest mode is for browsing. Sign in, then ask again.`,
+            timestamp: new Date(),
+          }]);
+          setIsLoading(false);
+          return;
+        }
+        await generateArtifactMessage(userText, activeMode, activeConvoId, summaryHistory);
+        return;
+      }
       if (activeMode === 'essay') {
         setIsEssayStreaming(true);
         setStreamingEssayText('');
@@ -1184,8 +1256,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             fullEssayText += chunk.data;
             setStreamingEssayText(fullEssayText);
             // Update the last message with streaming content
-            setMessages(prev => {
-              const updated = [...prev];
+            setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
               const lastIdx = updated.length - 1;
               if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
                 updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText };
@@ -1199,8 +1270,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setStreamingEssayText('');
 
         const videos = await videosPromise;
-        setMessages(prev => {
-          const updated = [...prev];
+        setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
             updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined };
@@ -1210,7 +1280,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         setCompletedEssayText(fullEssayText);
         setCompletedEssayTopic(userText);
-        setShowEssayCanvas(true);
+        openEssayInCanvas(fullEssayText, userText);
 
         await saveMessageToSupabase('ai', fullEssayText, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
@@ -1349,8 +1419,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 .replace(/\[ACTION:[^\]]*\]/gi, '')
                 .replace(/\[CONCEPT:[^\]]*\]/gi, '')
                 .trim();
-              setMessages(prev => {
-                const updated = [...prev];
+              setMessages(prev => { if (convoGenRef.current !== gen) return prev;                 const updated = [...prev];
                 const lastIdx = updated.length - 1;
                 if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
                   updated[lastIdx] = { ...updated[lastIdx], content: cleanStream };
@@ -1434,8 +1503,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setGuidedHintLevel(0);
 
         // Update the final message content
-        setMessages(prev => {
-          const updated = [...prev];
+        setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
             updated[lastIdx] = { ...updated[lastIdx], content: cleanGuidedText || "I'm here — what would you like to explore?" };
@@ -1490,7 +1558,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : docBlock;
         }
 
-        const conversationHistory = messages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = historyBase.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const memoryContext = await getMemoryContext();
         const context = {
@@ -1534,8 +1602,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const aiResponse = await queryAIStream(userText, context, (chunk) => {
           if (!chunk.done && chunk.data) {
             streamedText += chunk.data;
-            setMessages(prev => {
-              const updated = [...prev];
+            setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
               const lastIdx = updated.length - 1;
               if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
                 updated[lastIdx] = { ...updated[lastIdx], content: streamedText };
@@ -1548,8 +1615,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Add videos to the final message
         const videos = await videosPromise;
-        setMessages(prev => {
-          const updated = [...prev];
+        setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
             updated[lastIdx] = { ...updated[lastIdx], content: aiResponse, videos: videos.length > 0 ? videos : undefined };
@@ -1564,8 +1630,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     } catch (error) {
       console.error("[AITutor] AI request failed:", error);
       const errorText = "Sorry, I encountered an error. Please try again.";
-      setMessages(prev => {
-        const updated = [...prev];
+      setMessages(prev => {         const updated = [...prev];
         const lastIdx = updated.length - 1;
         // Replace the empty typing placeholder if it's still the last bubble
         // (otherwise the user sees an empty bubble followed by the error).
@@ -1582,8 +1647,75 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
-  const retryAIMessage = (aiMessageIndex: number) => {
+  // ── Canvas generation: slides / report → artifact + Canvas auto-open ────
+  // One-shot modes: the user bubble is already appended; this appends a
+  // placeholder AI message, replaces it with intro + fenced payload (which
+  // persists via Supabase and re-renders as a card on reload), then opens
+  // Canvas. Mode resets to normal so follow-ups chat normally.
+  const generateArtifactMessage = async (
+    userText: string,
+    mode: 'slides' | 'report',
+    activeConvoId: string | null,
+    summaryHistory: Message[],
+  ) => {
+    try {
+      setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
+
+      const finishWith = async (content: string, artifact: Artifact) => {
+        setMessages(prev => {           const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
+            updated[lastIdx] = { ...updated[lastIdx], content, artifact };
+          } else {
+            updated.push({ role: 'ai', content, timestamp: new Date(), artifact });
+          }
+          return updated;
+        });
+        setCanvasArtifact(artifact);
+        await saveMessageToSupabase('ai', content, activeConvoId);
+        maybeUpdateSummary([...summaryHistory, { role: 'ai', content, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...summaryHistory, { role: 'ai', content, timestamp: new Date() }], activeConvoId);
+      };
+
+        const topic = extractReportTopic(userText);
+        const res = await simpleFreeAI.chatCompletion(
+          [
+            { role: 'system', content: 'You output only the requested Markdown report, nothing else.' },
+            { role: 'user', content: buildReportPrompt(topic, unitName ? `Course/unit: ${unitName}` : undefined) },
+          ],
+          'report',
+          { temperature: 0.5, maxTokens: 7000 },
+        );
+        let body = typeof res === 'string' ? res : (res as any)?.choices?.[0]?.message?.content || (res as any)?.content || '';
+        body = body.replace(/^```(?:markdown|md)?\s*\n/i, '').replace(/\n```\s*$/, '').trim();
+        if (!body) throw new Error('empty report');
+        const titleLine = body.split('\n').find((l) => l.trim().startsWith('#'));
+        const title = (titleLine ? titleLine.replace(/^#+\s*/, '').trim() : topic).slice(0, 120) || topic;
+        const artifact = makeArtifact('document', title, { flavor: 'report', title, body, topic });
+        const content = `Your report on **${topic}** is ready — open it in Canvas to read or export as PDF / Word.\n${encodeReportBlock(body)}`;
+        await finishWith(content, artifact);
+
+    } catch (e) {
+      console.error('[AITutor] artifact generation failed:', e);
+      const errorText = "I couldn't build that report just now — please try again or rephrase the topic.";
+      setMessages(prev => {         const updated = [...prev];
+        const lastIdx = updated.length - 1;
+        if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
+          updated[lastIdx] = { ...updated[lastIdx], content: errorText };
+          return updated;
+        }
+        return [...updated, { role: "ai", content: errorText, timestamp: new Date() }];
+      });
+    } finally {
+      setCurrentAIMode('normal');
+      setIsLoading(false);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
+    }
+  };
+
+  const retryAIMessage = (aiMessageIndex: number, modifier?: 'longer' | 'shorter' | 'think') => {
     if (isLoading) return;
+    setRetryMenuIndex(null);
     let userText = '';
     let imageUri: string | undefined;
     for (let j = aiMessageIndex - 1; j >= 0; j--) {
@@ -1594,12 +1726,50 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
     }
     if (!userText) return;
-    setMessages((prev) => prev.slice(0, aiMessageIndex));
-    setTimeout(() => sendMessage(userText, {
+    const suffix =
+      modifier === 'longer' ? '\n\n[Give a more detailed, in-depth response.]' :
+      modifier === 'shorter' ? '\n\n[Give a shorter, more concise response.]' :
+      modifier === 'think' ? '\n\n[Think step by step and give a thorough, well-reasoned response.]' :
+      '';
+    const base = sliceBefore(messages, aiMessageIndex);
+    setMessages(base);
+    sendMessage(userText + suffix, {
       skipUserMessage: true,
       retryMessageIndex: aiMessageIndex,
       imageUri,
-    }), 100);
+      historyOverride: base,
+    });
+  };
+
+  // ── Edit prompt (ChatGPT-style): rewrite + resubmit as a new branch ──────
+  const startEditPrompt = (idx: number) => {
+    if (isLoading) return;
+    setEditingIndex(idx);
+    setEditDraft(messages[idx]?.content ?? '');
+  };
+
+  const saveEditedPrompt = (idx: number) => {
+    const newText = editDraft.trim();
+    if (!newText || isLoading) return;
+    // Replace the prompt, drop everything after it, and resend without
+    // appending a second user bubble. forceSaveUser persists the edited
+    // prompt (append-only store) since the skip path doesn't save.
+    const base = replaceMessageAt(messages, idx, newText);
+    if (base === messages) return;
+    setEditingIndex(null);
+    setEditDraft('');
+    setMessages(base);
+    sendMessage(newText, { skipUserMessage: true, historyOverride: base, forceSaveUser: true });
+  };
+
+  // ── Open a finished essay in Canvas (replaces the old essay modal) ──────
+  const openEssayInCanvas = (text: string, topic: string) => {
+    if (!text) return;
+    const firstLine = text.split('\n').find((l) => l.trim()) ?? topic;
+    const title = (firstLine.replace(/^#+\s*/, '').trim().slice(0, 120) || topic || 'Essay').slice(0, 120);
+    setCanvasArtifact(
+      makeArtifact('document', title, { flavor: 'essay', title, body: text, topic, pages: essayPages }),
+    );
   };
 
   const copyAIMessage = async (content: string) => {
@@ -2237,11 +2407,76 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 )}
                 <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI}>
                   {msg.role === "ai" && <View style={styles.msgAccent} />}
-                  {msg.role === "ai" && msg.content?.trim() && (
-                    <Text style={{ fontSize: 10, color: '#10b981', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
-                  )}
-                  <View style={styles.msgContent}>
-                    {(() => {
+                  <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
+                    {msg.role === "ai" && msg.content?.trim() && (
+                      <Text style={{ fontSize: 10, color: '#10b981', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
+                    )}
+                    {editingIndex === i && msg.role === "user" ? (
+                      <View style={styles.editBox}>
+                        <TextInput
+                          style={[styles.editInput, robotoLoaded && { fontFamily: "Roboto_400Regular" }]}
+                          value={editDraft}
+                          onChangeText={setEditDraft}
+                          multiline
+                          autoFocus
+                          placeholder="Edit your prompt…"
+                          placeholderTextColor="#9ca3af"
+                        />
+                        <View style={styles.editBtnRow}>
+                          <TouchableOpacity
+                            style={styles.editCancelBtn}
+                            onPress={() => { setEditingIndex(null); setEditDraft(""); }}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Text style={[styles.editCancelText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.editSaveBtn, !editDraft.trim() && styles.editSaveBtnOff]}
+                            onPress={() => saveEditedPrompt(i)}
+                            disabled={!editDraft.trim()}
+                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          >
+                            <Text style={[styles.editSaveText, robotoLoaded && { fontFamily: "Roboto_700Bold", fontWeight: undefined }]}>Save</Text>
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    ) : (
+                    (() => {
+                      // Canvas artifacts persist as fenced blocks — render intro
+                      // text plus an artifact card, never the raw payload.
+                      const artSegs = msg.role === "ai" ? parseArtifactSegments(msg.content) : null;
+                      if (artSegs) {
+                        return (
+                          <View>
+                            {artSegs.map((seg, i) =>
+                              seg.type === "text" ? (
+                                <MathMarkdownText
+                                  key={i}
+                                  text={seg.text}
+                                  fontSize={13.5}
+                                  color="#d1fae5"
+                                  lineHeight={21}
+                                  fontWeight="400"
+                                  fontFamily={aiFontFamily}
+                                  boldFontFamily={boldFontFamily}
+                                />
+
+
+
+
+
+
+                              ) : (
+                                <ArtifactCard
+                                  key={i}
+                                  artifact={msg.artifact ?? makeArtifact('document', seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
+                                  onOpen={setCanvasArtifact}
+                                />
+                              ),
+                            )}
+                          </View>
+                        );
+                      }
                       const markingSegments = msg.role === "ai" ? parseMarkingSegments(msg.content) : null;
                       if (markingSegments) {
                         return (
@@ -2260,6 +2495,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                           color="#d1fae5"
                                           lineHeight={21}
                                           fontWeight="400"
+                                          fontFamily={aiFontFamily}
+                                          boldFontFamily={boldFontFamily}
                                         />
                                       ) : (
                                         <ChallengeBlock
@@ -2271,14 +2508,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                     );
                                   }
                                   return (
-                                    <MathMarkdownText
-                                      key={i}
-                                      text={seg.text}
-                                      fontSize={13.5}
-                                      color="#d1fae5"
-                                      lineHeight={21}
-                                      fontWeight="400"
-                                    />
+                                        <MathMarkdownText
+                                          key={i}
+                                          text={seg.text}
+                                          fontSize={13.5}
+                                          color="#d1fae5"
+                                          lineHeight={21}
+                                          fontWeight="400"
+                                          fontFamily={aiFontFamily}
+                                          boldFontFamily={boldFontFamily}
+                                        />
                                   );
                                 })()
                               ) : (
@@ -2327,6 +2566,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                 color="#d1fae5"
                                 lineHeight={21}
                                 fontWeight="400"
+                                fontFamily={aiFontFamily}
+                                boldFontFamily={boldFontFamily}
                               />
                             )}
                             <MCQBlock
@@ -2346,10 +2587,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           color={msg.role === "user" ? "#000000" : "#d1fae5"}
                           lineHeight={21}
                           fontWeight={msg.role === "user" ? "500" : "400"}
+                          fontFamily={msg.role === "user" ? userFontFamily : aiFontFamily}
+                          boldFontFamily={boldFontFamily}
                         />
                       );
-                    })()}
-                    {msg.videos && msg.videos.length > 0 && (
+                    })()
+                    )}
+                    {editingIndex !== i && msg.videos && msg.videos.length > 0 && (
                       <View style={styles.videoSuggestions}>
                         <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
                         {msg.videos.map((video, vi) => (
@@ -2384,18 +2628,30 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         ))}
                       </View>
                     )}
-                    <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
+                    <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
                       {formatTime(msg.timestamp)}
                     </Text>
+                    {msg.role === "user" && editingIndex !== i && !isLoading && (
+                      <View style={[styles.msgActions, styles.msgActionsUser]}>
+                        <TouchableOpacity
+                          style={styles.msgActionBtn}
+                          onPress={() => startEditPrompt(i)}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        >
+                          <IconSymbol name="pencil" size={11} color="rgba(0,0,0,0.55)" />
+                          <Text style={[styles.msgActionText, styles.msgActionTextUser, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Edit</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
                     {msg.role === "ai" && msg.content?.trim() && !isLoading && (
                       <View style={styles.msgActions}>
                         <TouchableOpacity
                           style={styles.msgActionBtn}
-                          onPress={() => retryAIMessage(i)}
+                          onPress={() => setRetryMenuIndex(retryMenuIndex === i ? null : i)}
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
                           <IconSymbol name="arrow.clockwise" size={11} color="#6b7280" />
-                          <Text style={styles.msgActionText}>Retry</Text>
+                          <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Retry</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.msgActionBtn}
@@ -2403,7 +2659,33 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
                           <IconSymbol name="doc.on.doc" size={11} color="#6b7280" />
-                          <Text style={styles.msgActionText}>Copy</Text>
+                          <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                    {retryMenuIndex === i && (
+                      <View style={styles.retryMenu}>
+                        {([
+                          { label: 'Retry', icon: 'arrow.clockwise', action: () => retryAIMessage(i) },
+                          { label: 'Longer', icon: 'text.increase', action: () => retryAIMessage(i, 'longer') },
+                          { label: 'Shorter', icon: 'text.decrease', action: () => retryAIMessage(i, 'shorter') },
+                          { label: 'Think more', icon: 'brain.head.profile', action: () => retryAIMessage(i, 'think') },
+                        ] as const).map((opt) => (
+                          <TouchableOpacity
+                            key={opt.label}
+                            style={styles.retryMenuItem}
+                            onPress={opt.action}
+                          >
+                            <IconSymbol name={opt.icon as any} size={13} color="#10b981" />
+                            <Text style={[styles.retryMenuText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>{opt.label}</Text>
+                          </TouchableOpacity>
+                        ))}
+                        <TouchableOpacity
+                          style={styles.retryMenuItem}
+                          onPress={() => setRetryMenuIndex(null)}
+                        >
+                          <IconSymbol name="xmark" size={13} color="#6b7280" />
+                          <Text style={[styles.retryMenuText, { color: '#6b7280' }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -2418,9 +2700,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={styles.msgAvatar}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
-                <View style={[styles.msgCard, styles.msgCardAI]}>
-                  <View style={styles.msgAccent} />
-                  <View style={styles.msgContent}>
+                <View style={styles.msgBubbleAI}>
+                  <View style={styles.msgContentAI}>
                     <ThinkingStatus />
                   </View>
                 </View>
@@ -2433,9 +2714,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={styles.msgAvatar}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
-                <View style={[styles.msgCard, styles.msgCardAI]}>
-                  <View style={styles.msgAccent} />
-                  <View style={styles.msgContent}>
+                <View style={styles.msgBubbleAI}>
+                  <View style={styles.msgContentAI}>
                     <View style={essayStreamStyles.progressRow}>
                       <View style={essayStreamStyles.progressDot} />
                       <Text style={essayStreamStyles.progressText}>
@@ -2457,7 +2737,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={essayStreamStyles.downloadBtns}>
                   <TouchableOpacity
                     style={[essayStreamStyles.downloadBtn, essayStreamStyles.downloadBtnOutline]}
-                    onPress={() => setShowEssayCanvas(true)}
+                    onPress={() => openEssayInCanvas(completedEssayText, completedEssayTopic)}
                     activeOpacity={0.8}
                   >
                     <Text style={essayStreamStyles.downloadBtnText}>
@@ -2688,7 +2968,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               )}
               <TextInput
                 ref={inputRef}
-                style={styles.textInput}
+                style={[styles.textInput, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}
                 placeholder={
                   pendingImage ? "Ask about this image…"
                   : currentAIMode === 'guided' && !guidedSession
@@ -2977,13 +3257,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       </LinearGradient>
 
 
-      <EssayCollaboration
-        visible={showEssayCanvas}
-        essayText={completedEssayText}
-        essayTopic={completedEssayTopic}
-        essayPages={essayPages}
-        onClose={() => setShowEssayCanvas(false)}
-      />
+      <ArtifactCanvas artifact={canvasArtifact} onClose={() => setCanvasArtifact(null)} />
     </View>
   );
 }
@@ -3042,7 +3316,7 @@ const styles = StyleSheet.create({
   // ── Layout ────────────────────────────────────────────────────────────────
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
-  chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14 },
+  chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14, width: "100%", maxWidth: 768, alignSelf: "center" },
 
   // ── Web Split Layout ──────────────────────────────────────────────────────
   webSplitContainer: { flex: 1, flexDirection: "row" },
@@ -3142,21 +3416,14 @@ const styles = StyleSheet.create({
     backgroundColor: "#10b981",
     borderTopRightRadius: 4, borderBottomRightRadius: 14,
   },
-  msgCardAI: {
-    backgroundColor: "#0b0b0b",
-    borderWidth: 1, borderColor: "#161616",
-    borderTopLeftRadius: 4, borderBottomLeftRadius: 14,
-  },
-  // AI replies: full-width plain text, no bubble (ChatGPT/Gemini style)
-  msgBubbleAI: {
-    flex: 1, maxWidth: "100%",
-    flexDirection: "row", overflow: "hidden",
-  },
-  msgAccent: {
-    width: 3,
-    backgroundColor: "#10b981",
-  },
+  // AI replies: full-width plain text in the centered column, no bubble
+  // (ChatGPT-style). The column already provides horizontal padding.
+  msgBubbleAI: { flex: 1, maxWidth: "100%", flexDirection: "row", overflow: "hidden" },
+  msgAccent: { width: 3, backgroundColor: "#10b981" },
   msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
+  // AI content sits directly in the centered column (which already pads
+  // horizontally), so only vertical breathing room here.
+  msgContentAI: { flex: 1, paddingVertical: 11 },
   msgText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
   msgTextUser: { color: "#000000", fontWeight: "500" },
   msgTime: { fontSize: 9, color: "#6b7280", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
@@ -3177,7 +3444,45 @@ const styles = StyleSheet.create({
     color: '#6b7280',
     fontWeight: '600',
   },
-  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 6, resizeMode: "cover" },
+  retryMenu: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 4,
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+    borderRadius: 10,
+    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.12)',
+  },
+  retryMenuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    backgroundColor: 'rgba(255,255,255,0.04)',
+  },
+  retryMenuText: {
+    fontSize: 11,
+    color: '#10b981',
+    fontWeight: '600',
+  },
+  // User-bubble actions sit on green — dark-on-green, right aligned.
+  msgActionsUser: { justifyContent: "flex-end", paddingLeft: 0, paddingRight: 2 },
+  msgActionTextUser: { color: "rgba(0,0,0,0.55)" },
+  // ── Inline prompt editor (ChatGPT-style edit & resubmit) ───────────────
+  editBox: { backgroundColor: "#ffffff", borderRadius: 10, padding: 10, marginBottom: 6, minHeight: 90 },
+  editInput: { color: "#111111", fontSize: 13.5, lineHeight: 20, minHeight: 60, textAlignVertical: "top" },
+  editBtnRow: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 8 },
+  editCancelBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#f3f4f6" },
+  editCancelText: { fontSize: 12, color: "#374151", fontWeight: "600" },
+  editSaveBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#10b981" },
+  editSaveBtnOff: { opacity: 0.5 },
+  editSaveText: { fontSize: 12, color: "#000000", fontWeight: "700" },
+  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
   videoSuggestions: { marginTop: 12, gap: 8 },
   videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },
   videoCard: {

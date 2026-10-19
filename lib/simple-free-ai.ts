@@ -13,6 +13,8 @@ type IntentType =
   | "vault_search"
   | "vision"
   | "essay"
+
+  | "report"
   | "guided_learning"
   | "deep_thinking"
   | "math"
