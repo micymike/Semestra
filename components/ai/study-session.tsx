@@ -21,7 +21,7 @@ import {
 } from '@/lib/study-session';
 import { buildGuidedLearningPrompt } from '@/lib/guided-learning-prompt';
 import { simpleFreeAI } from '@/lib/simple-free-ai';
-import { MCQBlock, parseMCQ } from '@/components/ai/mcq-block';
+import { MCQBlock, QuizAnswerInput, parseMCQ, parseOpenQuizQuestion } from '@/components/ai/mcq-block';
 import { renderLatex } from '@/lib/latex-renderer';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -477,6 +477,7 @@ function MessageBubble({ message, onMCQAnswer }: { message: StudyMessage; onMCQA
   const isTutor = message.role === 'tutor';
   const isHint = message.action === 'HINT';
   const mcqQuestions = isTutor ? parseMCQ(message.content) : null;
+  const openQuizQuestion = isTutor && !mcqQuestions ? parseOpenQuizQuestion(message.content) : null;
 
   return (
     <View
@@ -500,6 +501,13 @@ function MessageBubble({ message, onMCQAnswer }: { message: StudyMessage; onMCQA
       >
         {mcqQuestions ? (
           <MCQBlock questions={mcqQuestions} onAllAnswered={onMCQAnswer || (() => {})} />
+        ) : openQuizQuestion ? (
+          <>
+            <Text style={s.msgText}>{renderLatex(message.content)}</Text>
+            <QuizAnswerInput
+              onSubmit={(answer) => onMCQAnswer?.([`Free response: ${answer}`])}
+            />
+          </>
         ) : (
           <Text
             style={[

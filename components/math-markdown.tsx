@@ -9,19 +9,9 @@
 import React from 'react';
 import { MarkdownText } from './markdown-text';
 import { renderLatex } from '@/lib/latex-renderer';
+import type { MathMarkdownTextProps } from './math-markdown.types';
 
-export interface MathMarkdownTextProps {
-  text: string;
-  fontSize?: number;
-  color?: string;
-  lineHeight?: number;
-  fontWeight?: 'normal' | 'bold' | '100' | '200' | '300' | '400' | '500' | '600' | '700' | '800' | '900';
-  style?: any;
-  /** Custom families (e.g. Roboto). Native: exact family names.
-      Web: presence switches the div to the Roboto web stack. */
-  fontFamily?: string;
-  boldFontFamily?: string;
-}
+export type { MathMarkdownTextProps } from './math-markdown.types';
 
 export function MathMarkdownText(props: MathMarkdownTextProps) {
   return <MarkdownText {...props} text={renderLatex(props.text ?? '')} />;

@@ -1,4 +1,4 @@
-import { getMCQPreamble, parseMCQ, sanitizeQuizResponse } from '@/components/ai/mcq-block';
+import { getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse } from '@/components/ai/mcq-block';
 
 describe('parseMCQ', () => {
   it('parses one chat-answerable question with four radio options', () => {
@@ -50,6 +50,39 @@ D. No, because it is not a set`;
     ]);
   });
 
+  it('parses common model formatting with a bold Question heading and bold options', () => {
+    expect(parseMCQ(`**Question:** Which condition must every subspace satisfy?
+**A)** It must contain the zero vector
+**B)** It must be finite
+**C)** It must contain every vector in the ambient space
+**D)** It must be closed under multiplication by positive scalars only`)).toEqual([
+      {
+        question: 'Which condition must every subspace satisfy?',
+        options: [
+          'It must contain the zero vector',
+          'It must be finite',
+          'It must contain every vector in the ambient space',
+          'It must be closed under multiplication by positive scalars only',
+        ],
+        correctIndex: null,
+      },
+    ]);
+  });
+
+  it('parses a complete A-D quiz even when the model omits its question number', () => {
+    const response = `Quick check:
+
+Which condition must every subspace satisfy?
+
+A. It must contain the zero vector
+B. It must be finite
+C. It must contain every vector in the ambient space
+D. It must be closed under multiplication by positive scalars only`;
+
+    expect(getMCQPreamble(response)).toBe('Quick check:');
+    expect(parseMCQ(response)?.[0].question).toBe('Which condition must every subspace satisfy?');
+  });
+
   it('keeps one question and removes answer keys and subsequent questions', () => {
     const raw = `Try this:
 
@@ -94,9 +127,18 @@ Is V closed under addition?`);
     expect(safe).not.toContain('Question 2');
   });
 
-  it('does not present a malformed quiz as a usable radio question', () => {
-    expect(sanitizeQuizResponse('Question 1: Is W a subspace?\nAnswer: No.', true).startsWith(
-      'I could not format this as an in-chat multiple-choice question.',
-    )).toBe(true);
+  it('keeps a malformed multiple-choice request answerable with a free-response input', () => {
+    const safe = sanitizeQuizResponse('Question 1: Is W a subspace?\nAnswer: No.', true);
+
+    expect(safe).toBe('Question 1: Is W a subspace?');
+    expect(parseMCQ(safe)).toBeNull();
+    expect(parseOpenQuizQuestion(safe)?.question).toBe('Is W a subspace?');
+  });
+
+  it('marks a headerless free-response quiz prompt for the in-chat answer field', () => {
+    const safe = sanitizeQuizResponse('Quick check:\n\nIs the zero vector in every subspace?', true);
+
+    expect(safe).toBe('Question: Is the zero vector in every subspace?');
+    expect(parseOpenQuizQuestion(safe)?.question).toBe('Is the zero vector in every subspace?');
   });
 });

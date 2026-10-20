@@ -11,7 +11,7 @@
  */
 
 import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { MathMarkdownText } from '@/components/math-markdown';
 
 const EM = '#10b981';
@@ -26,6 +26,42 @@ export interface MCQQuestion {
 interface MCQBlockProps {
   questions: MCQQuestion[];
   onAllAnswered: (answers: string[]) => void;
+}
+
+interface QuizAnswerInputProps {
+  onSubmit: (answer: string) => void;
+}
+
+export function QuizAnswerInput({ onSubmit }: QuizAnswerInputProps) {
+  const [answer, setAnswer] = useState('');
+  const canSubmit = answer.trim().length > 0;
+
+  return (
+    <View style={mcqStyles.freeResponse}>
+      <TextInput
+        value={answer}
+        onChangeText={setAnswer}
+        placeholder="Type your answer…"
+        placeholderTextColor="#6b7280"
+        multiline
+        style={mcqStyles.answerInput}
+        accessibilityLabel="Type your quiz answer"
+      />
+      <TouchableOpacity
+        style={[mcqStyles.submitBtn, !canSubmit && mcqStyles.submitBtnDisabled]}
+        onPress={() => {
+          if (!canSubmit) return;
+          onSubmit(answer.trim());
+          setAnswer('');
+        }}
+        activeOpacity={0.7}
+        disabled={!canSubmit}
+        accessibilityRole="button"
+      >
+        <Text style={mcqStyles.submitText}>Submit answer</Text>
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
@@ -155,8 +191,8 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
   );
 }
 
-const QUESTION_HEADER = /^\s*(?:Q(?:uestion)?\s*\d+\s*[:.)-]|Question\s+\d+\s*[–—:-])\s*(.*?)\s*$/i;
-const OPTION_LINE = /^\s*([A-D])[).:]\s*(.+?)\s*$/i;
+const QUESTION_HEADER = /^\s*(?:Q(?:uestion)?\s*\d*\s*[:.)–—-]|Question\s+\d+\s*[–—:-])\s*(.*?)\s*$/i;
+const OPTION_LINE = /^\s*(?:[-*+]\s+)?(?:\*\*)?([A-D])(?:[).:]|\s+-)(?:\*\*)?\s*(.+?)\s*$/i;
 const ANSWER_SECTION = /^\s*(?:answer(?:\s*(?:key|sketch|s))?|correct answers?|solutions?|explanations?)(?:\s*:|\s*$|\s+(?:follows?|below|are)\b)/i;
 
 interface ParsedMCQ {
@@ -165,18 +201,45 @@ interface ParsedMCQ {
   endLine: number;
 }
 
-function parseFirstMCQ(text: string): ParsedMCQ | null {
+interface ParsedOpenQuizQuestion {
+  question: string;
+  startLine: number;
+  endLine: number;
+}
+
+export function parseOpenQuizQuestion(text: string): ParsedOpenQuizQuestion | null {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
 
   for (let startLine = 0; startLine < lines.length; startLine++) {
-    const header = lines[startLine].match(QUESTION_HEADER);
-    if (!header) continue;
+    const line = lines[startLine].replace(/\*\*/g, '').trim();
+    const header = line.match(QUESTION_HEADER);
+    if (!header || ANSWER_SECTION.test(line)) continue;
 
-    const questionLines = header[1] ? [header[1]] : [];
-    const options = new Map<string, string>();
+    const questionLines = header?.[1] ? [header[1]] : [];
+
     let endLine = startLine;
-
     for (let lineIndex = startLine + 1; lineIndex < lines.length; lineIndex++) {
+      const nextLine = lines[lineIndex].replace(/\*\*/g, '').trim();
+      if (ANSWER_SECTION.test(nextLine) || QUESTION_HEADER.test(nextLine)) break;
+      if (!nextLine && questionLines.length > 0) break;
+      if (nextLine) questionLines.push(lines[lineIndex]);
+      endLine = lineIndex;
+    }
+
+    const question = questionLines.join('\n').trim();
+    if (question) return { question, startLine, endLine };
+  }
+
+  return null;
+}
+
+function parseFirstMCQ(text: string): ParsedMCQ | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+
+  const parseCandidate = (questionLines: string[], optionStart: number, startLine: number) => {
+    const options = new Map<string, string>();
+    let endLine = optionStart;
+    for (let lineIndex = optionStart; lineIndex < lines.length; lineIndex++) {
       const line = lines[lineIndex];
       if (ANSWER_SECTION.test(line) || QUESTION_HEADER.test(line)) break;
 
@@ -184,10 +247,7 @@ function parseFirstMCQ(text: string): ParsedMCQ | null {
       if (option) {
         options.set(option[1].toUpperCase(), option[2].trim());
         endLine = lineIndex;
-      } else if (options.size === 0) {
-        questionLines.push(line);
-        endLine = lineIndex;
-      } else if (line.trim()) {
+      } else if (options.size > 0 && line.trim()) {
         break;
       }
 
@@ -207,6 +267,39 @@ function parseFirstMCQ(text: string): ParsedMCQ | null {
         endLine,
       };
     }
+    return null;
+  };
+
+  for (let startLine = 0; startLine < lines.length; startLine++) {
+    const normalizedHeader = lines[startLine].replace(/\*\*/g, '').trim();
+    const header = normalizedHeader.match(QUESTION_HEADER);
+    if (!header) continue;
+    const questionLines = header[1] ? [header[1]] : [];
+    for (let lineIndex = startLine + 1; lineIndex < lines.length; lineIndex++) {
+      if (OPTION_LINE.test(lines[lineIndex])) {
+        const parsed = parseCandidate(questionLines, lineIndex, startLine);
+        if (parsed) return parsed;
+        break;
+      }
+      if (QUESTION_HEADER.test(lines[lineIndex].replace(/\*\*/g, '').trim())) break;
+      questionLines.push(lines[lineIndex]);
+    }
+  }
+
+  // Some model responses omit a "Q1:" header. If they still provide the
+  // complete A-D option set, treat the text immediately above it as the
+  // question rather than leaving a requested quiz as unanswerable prose.
+  for (let optionStart = 0; optionStart < lines.length; optionStart++) {
+    const firstOption = lines[optionStart].match(OPTION_LINE);
+    if (!firstOption || firstOption[1].toUpperCase() !== 'A') continue;
+
+    let questionEnd = optionStart - 1;
+    while (questionEnd >= 0 && !lines[questionEnd].trim()) questionEnd--;
+    let questionStart = questionEnd;
+    while (questionStart > 0 && lines[questionStart - 1].trim()) questionStart--;
+    const questionLines = lines.slice(questionStart, questionEnd + 1);
+    const parsed = parseCandidate(questionLines, optionStart, questionStart);
+    if (parsed) return parsed;
   }
   return null;
 }
@@ -221,9 +314,9 @@ export function parseMCQ(text: string): MCQQuestion[] | null {
 }
 
 export function getMCQPreamble(text: string): string {
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const questionLine = lines.findIndex((line) => QUESTION_HEADER.test(line));
-  return questionLine === -1 ? text.trim() : lines.slice(0, questionLine).join('\n').trim();
+  const parsed = parseFirstMCQ(text);
+  if (!parsed) return text.trim();
+  return text.replace(/\r\n?/g, '\n').split('\n').slice(0, parsed.startLine).join('\n').trim();
 }
 
 /**
@@ -245,7 +338,19 @@ export function sanitizeQuizResponse(text: string, requireQuestion = false): str
   }
 
   if (requireQuestion) {
-    return 'I could not format this as an in-chat multiple-choice question. Tap Retry to try again.';
+    const openQuestion = parseOpenQuizQuestion(text);
+    if (openQuestion) {
+      return lines.slice(openQuestion.startLine, openQuestion.endLine + 1).join('\n').trim();
+    }
+    const unheadedQuestionLine = lines.findIndex((line) => /\?\s*$/.test(line.trim()));
+    if (unheadedQuestionLine !== -1) {
+      let questionStart = unheadedQuestionLine;
+      while (questionStart > 0 && lines[questionStart - 1].trim()) questionStart--;
+      const questionLines = lines.slice(questionStart, unheadedQuestionLine + 1);
+      questionLines[0] = `Question: ${questionLines[0].trim()}`;
+      return questionLines.join('\n').trim();
+    }
+    return 'I could not find a question to answer. Tap Retry to try again.';
   }
 
   let end = lines.findIndex((line) => ANSWER_SECTION.test(line));
@@ -287,6 +392,19 @@ const mcqStyles = StyleSheet.create({
     borderColor: RED,
   },
   optionContent: { flex: 1 },
+  freeResponse: { gap: 8, paddingTop: 4 },
+  answerInput: {
+    minHeight: 72,
+    maxHeight: 180,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+    borderRadius: 10,
+    padding: 10,
+    color: '#e5e7eb',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    textAlignVertical: 'top',
+  },
+  submitBtnDisabled: { opacity: 0.45 },
   radio: {
     width: 20,
     height: 20,

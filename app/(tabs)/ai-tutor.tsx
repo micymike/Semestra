@@ -32,7 +32,7 @@ import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-lear
 import { isExplicitQuizRequest } from "@/lib/tutor-context";
 import { parseTutorVisualSegments, stripTutorVisualBlocks } from "@/lib/tutor-visual-protocol";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
-import { MCQBlock, getMCQPreamble, parseMCQ, sanitizeQuizResponse } from "@/components/ai/mcq-block";
+import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse } from "@/components/ai/mcq-block";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
 import { parseChallengeSegments } from "@/lib/challenge-protocol";
 import { parseMarkingSegments } from "@/lib/marking-protocol";
@@ -2506,9 +2506,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                 <MathMarkdownText
                                   key={i}
                                   text={seg.text}
-                                  fontSize={13.5}
+                                  fontSize={14.5}
                                   color="#d1fae5"
-                                  lineHeight={21}
+                                  lineHeight={22}
                                   fontWeight="400"
                                   fontFamily={aiFontFamily}
                                   boldFontFamily={boldFontFamily}
@@ -2546,9 +2546,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                       {preText ? (
                                         <MathMarkdownText
                                           text={preText}
-                                          fontSize={13.5}
+                                          fontSize={14.5}
                                           color="#d1fae5"
-                                          lineHeight={21}
+                                          lineHeight={22}
                                           fontWeight="400"
                                           fontFamily={aiFontFamily}
                                           boldFontFamily={boldFontFamily}
@@ -2565,9 +2565,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                   <MathMarkdownText
                                     key={i}
                                     text={seg.text}
-                                    fontSize={13.5}
+                                    fontSize={14.5}
                                     color="#d1fae5"
-                                    lineHeight={21}
+                                    lineHeight={22}
                                     fontWeight="400"
                                     fontFamily={aiFontFamily}
                                     boldFontFamily={boldFontFamily}
@@ -2592,9 +2592,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                         <MathMarkdownText
                                           key={`${i}-${j}`}
                                           text={sub.text}
-                                          fontSize={13.5}
+                                          fontSize={14.5}
                                           color="#d1fae5"
-                                          lineHeight={21}
+                                          lineHeight={22}
                                           fontWeight="400"
                                           fontFamily={aiFontFamily}
                                           boldFontFamily={boldFontFamily}
@@ -2612,9 +2612,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                         <MathMarkdownText
                                           key={i}
                                           text={seg.text}
-                                          fontSize={13.5}
+                                          fontSize={14.5}
                                           color="#d1fae5"
-                                          lineHeight={21}
+                                          lineHeight={22}
                                           fontWeight="400"
                                           fontFamily={aiFontFamily}
                                           boldFontFamily={boldFontFamily}
@@ -2637,9 +2637,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                 <MathMarkdownText
                                   key={i}
                                   text={seg.text}
-                                  fontSize={13.5}
+                                  fontSize={14.5}
                                   color="#d1fae5"
-                                  lineHeight={21}
+                                  lineHeight={22}
                                   fontWeight="400"
                                 />
                               ) : (
@@ -2661,9 +2661,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                             {preText && (
                               <MathMarkdownText
                                 text={preText}
-                                fontSize={13.5}
+                                fontSize={14.5}
                                 color="#d1fae5"
-                                lineHeight={21}
+                                lineHeight={22}
                                 fontWeight="400"
                                 fontFamily={aiFontFamily}
                                 boldFontFamily={boldFontFamily}
@@ -2679,12 +2679,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           </View>
                         );
                       }
+                      const openQuizQuestion = msg.role === "ai" ? parseOpenQuizQuestion(msg.content) : null;
+                      if (openQuizQuestion) {
+                        return (
+                          <View>
+                            <MathMarkdownText
+                              text={msg.content}
+                              fontSize={14.5}
+                              color="#d1fae5"
+                              lineHeight={22}
+                              fontWeight="400"
+                              fontFamily={aiFontFamily}
+                              boldFontFamily={boldFontFamily}
+                            />
+                            <QuizAnswerInput
+                              onSubmit={(answer) => sendMessage(`My answers:\nFree response: ${answer}`)}
+                            />
+                          </View>
+                        );
+                      }
                       return (
                         <MathMarkdownText
                           text={msg.content}
-                          fontSize={13.5}
+                          fontSize={14.5}
                           color={msg.role === "user" ? "#000000" : "#d1fae5"}
-                          lineHeight={21}
+                          lineHeight={22}
                           fontWeight={msg.role === "user" ? "500" : "400"}
                           fontFamily={msg.role === "user" ? userFontFamily : aiFontFamily}
                           boldFontFamily={boldFontFamily}
@@ -3360,7 +3379,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     </View>
   );
 }
-
 // ── Typing dots styles ────────────────────────────────────────────────────────
 
 // ── Main styles ───────────────────────────────────────────────────────────────
@@ -3523,7 +3541,7 @@ const styles = StyleSheet.create({
   // AI content sits directly in the centered column (which already pads
   // horizontally), so only vertical breathing room here.
   msgContentAI: { flex: 1, paddingVertical: 11 },
-  msgText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
+  msgText: { fontSize: 14.5, color: "#d1fae5", lineHeight: 22, fontWeight: "400" },
   msgTextUser: { color: "#000000", fontWeight: "500" },
   msgTime: { fontSize: 9, color: "#6b7280", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
   msgTimeUser: { color: "rgba(0,0,0,0.3)" },

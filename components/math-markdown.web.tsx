@@ -19,7 +19,7 @@ import katex from 'katex';
 // importing 'katex/dist/katex.min.css' here makes Metro warn
 // "Importing local resources in CSS is not supported yet" and drops the fonts.
 import { parseBlocks, type Block } from './markdown-text';
-import type { MathMarkdownTextProps } from './math-markdown';
+import type { MathMarkdownTextProps } from './math-markdown.types';
 import { looksLikeMath } from '@/lib/latex-renderer';
 
 // ─── Styles (injected once) ──────────────────────────────────────────
@@ -38,6 +38,12 @@ function ensureStyles(): void {
     .mm-root { word-wrap: break-word; overflow-wrap: break-word; }
     .mm-root p { margin: 0 0 8px; }
     .mm-root p:last-child { margin-bottom: 0; }
+    /* Keep KaTeX's accessible MathML available to assistive tech, but never
+       let it render as a second visible copy when the CDN stylesheet is late. */
+    .mm-root .katex-mathml {
+      position: absolute; clip: rect(1px, 1px, 1px, 1px);
+      padding: 0; border: 0; height: 1px; width: 1px; overflow: hidden;
+    }
     .mm-root h1, .mm-root h2, .mm-root h3,
     .mm-root h4, .mm-root h5, .mm-root h6 {
       color: #ffffff; font-weight: 700; margin: 14px 0 6px; line-height: 1.3;
