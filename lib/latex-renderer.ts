@@ -561,6 +561,13 @@ export interface RenderLatexOptions {
   displayIndent?: string;
   /** Put display math on its own lines. Default true. */
   blockDisplayMath?: boolean;
+  /**
+   * Web mode: leave delimited math verbatim so the KaTeX pipeline can typeset
+   * it, while still converting stray LaTeX commands in prose (the safety net
+   * for models that drop a `\frac{a}{b}` outside any delimiter). Default
+   * false — native wants everything converted to Unicode.
+   */
+  preserveDelimited?: boolean;
 }
 
 /**
@@ -575,6 +582,7 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
     processBareCommands = true,
     displayIndent = '  ',
     blockDisplayMath = true,
+    preserveDelimited = false,
   } = options;
 
   let out = '';
@@ -595,13 +603,22 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
       : converted;
   };
 
+  /** Preserve mode: emit the delimited region verbatim for KaTeX. */
+  const emitDelimited = (raw: string, convert: () => void) => {
+    if (preserveDelimited) {
+      out += raw;
+      return;
+    }
+    convert();
+  };
+
   while (i < text.length) {
     // --- \[ ... \] ---------------------------------------------------
     if (text.startsWith('\\[', i)) {
       const end = text.indexOf('\\]', i + 2);
       if (end !== -1) {
         flushPlain(i);
-        emitDisplay(text.slice(i + 2, end));
+        emitDelimited(text.slice(i, end + 2), () => emitDisplay(text.slice(i + 2, end)));
         i = end + 2;
         plainStart = i;
         continue;
@@ -613,7 +630,9 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
       const end = text.indexOf('\\)', i + 2);
       if (end !== -1) {
         flushPlain(i);
-        out += convertMath(text.slice(i + 2, end));
+        emitDelimited(text.slice(i, end + 2), () =>
+          out += convertMath(text.slice(i + 2, end)),
+        );
         i = end + 2;
         plainStart = i;
         continue;
@@ -629,7 +648,9 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
         const end = text.indexOf(endTag, close);
         if (end !== -1) {
           flushPlain(i);
-          emitDisplay(text.slice(i, end + endTag.length));
+          emitDelimited(text.slice(i, end + endTag.length), () =>
+            emitDisplay(text.slice(i, end + endTag.length)),
+          );
           i = end + endTag.length;
           plainStart = i;
           continue;
@@ -642,7 +663,7 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
       const end = text.indexOf('$$', i + 2);
       if (end !== -1) {
         flushPlain(i);
-        emitDisplay(text.slice(i + 2, end));
+        emitDelimited(text.slice(i, end + 2), () => emitDisplay(text.slice(i + 2, end)));
         i = end + 2;
         plainStart = i;
         continue;
@@ -660,7 +681,7 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
         const body = text.slice(i + 1, end);
         if (looksLikeMath(body)) {
           flushPlain(i);
-          out += convertMath(body);
+          emitDelimited(text.slice(i, end + 1), () => out += convertMath(body));
           i = end + 1;
           plainStart = i;
           continue;

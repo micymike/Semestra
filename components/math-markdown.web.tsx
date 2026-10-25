@@ -20,7 +20,8 @@ import katex from 'katex';
 // "Importing local resources in CSS is not supported yet" and drops the fonts.
 import { parseBlocks, type Block } from './markdown-text';
 import type { MathMarkdownTextProps } from './math-markdown.types';
-import { looksLikeMath } from '@/lib/latex-renderer';
+import { looksLikeMath, renderLatex } from '@/lib/latex-renderer';
+import { mathNormalise } from '@/lib/math-normalize';
 
 // ─── Styles (injected once) ──────────────────────────────────────────
 
@@ -381,7 +382,12 @@ export function MathMarkdownText({
   if (!text) return null;
 
   ensureStyles();
-  const { text: cleaned, blocks } = extractDisplayMath(text);
+  // Safety net before extraction: canonicalise delimiters the model was told
+  // not to use (\(, \[, \\(...\\)) and convert stray bare LaTeX that would
+  // otherwise leak into the chat as raw text. Delimited math is left intact
+  // for the KaTeX path below (preserveDelimited).
+  const protectedText = renderLatex(mathNormalise(text), { preserveDelimited: true });
+  const { text: cleaned, blocks } = extractDisplayMath(protectedText);
   const mdBlocks = parseBlocks(cleaned);
   const html = mdBlocks.map((b) => blockToHtml(b, blocks)).join('');
 

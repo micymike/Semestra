@@ -1,0 +1,62 @@
+import { mathNormalise } from '@/lib/math-normalize';
+
+describe('mathNormalise — delimiter canonicalisation', () => {
+  it('converts \\( \\) inline delimiters to $', () => {
+    expect(mathNormalise('The area is \\( \\pi r^2 \\) square units.')).toBe(
+      'The area is $ \\pi r^2 $ square units.',
+    );
+  });
+
+  it('converts \\[ \\] display delimiters to $$', () => {
+    expect(mathNormalise('Solve \\[ x = \\frac{-b}{2a} \\] now.')).toBe(
+      'Solve $$ x = \\frac{-b}{2a} $$ now.',
+    );
+  });
+
+  it('converts double-backslash variants (LLMs copy them from JSON prompts)', () => {
+    expect(mathNormalise('Given \\\\( x + y \\\\) then')).toBe('Given $ x + y $ then');
+    expect(mathNormalise('Show \\\\[ E = mc^2 \\\\] here')).toBe(
+      'Show $$ E = mc^2 $$ here',
+    );
+  });
+
+  it('tolerates mixed backslash counts between open and close', () => {
+    expect(mathNormalise('value \\\\( a b \\) end')).toBe('value $ a b $ end');
+  });
+
+  it('leaves text already using $ / $$ untouched', () => {
+    const text = 'Inline $x^2$ and display $$\\int_0^1 f\\,dx$$ stay.';
+    expect(mathNormalise(text)).toBe(text);
+  });
+
+  it('never converts unpaired delimiters', () => {
+    expect(mathNormalise('missing closer \\( x stays')).toBe(
+      'missing closer \\( x stays',
+    );
+  });
+
+  it('does not touch LaTeX rowbreaks (\\\\)', () => {
+    expect(
+      mathNormalise('$$\\begin{pmatrix} a \\\\ c \\end{pmatrix}$$'),
+    ).toBe('$$\\begin{pmatrix} a \\\\ c \\end{pmatrix}$$');
+  });
+
+  it('skips fenced code blocks', () => {
+    const text = '```\n\\( x \\)\n```';
+    expect(mathNormalise(text)).toBe(text);
+  });
+
+  it('skips inline code spans', () => {
+    const text = 'write `\\( x \\)` in docs';
+    expect(mathNormalise(text)).toBe(text);
+  });
+
+  it('is idempotent', () => {
+    const once = mathNormalise('mix \\( a \\) and \\\\[ b \\\\] plus $ c $');
+    expect(mathNormalise(once)).toBe(once);
+  });
+
+  it('leaves backslash dollars: escaped \\$ currency and markdown escapes', () => {
+    expect(mathNormalise('cost \\$5 today')).toBe('cost \\$5 today');
+  });
+});

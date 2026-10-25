@@ -285,6 +285,7 @@ export const SEMESTRA_CORE_RULES = `CORE RULES:
 MATH FORMATTING (critical):
 - ALWAYS use LaTeX notation for ALL mathematical symbols, expressions, and equations.
 - Inline math: $...$    Display math: $$...$$
+- ONLY those two delimiters — never write \\( \\) \\[ \\] and never double your backslashes (\\\\frac is wrong, $\\frac{a}{b}$ is right). Put display math on its own lines.
 - Examples: $\\mathbb{R}^2$, $v \\in V$, $u + v$, $cv$, $\\leq$, $\\to$, $\\mathbb{F}$, $\\text{tr}(A) = 0$
 - NEVER use raw Unicode math symbols (ℝ, ∈, ≤, →, ×, 𝔽, ℂ, ∀, ∃, ⊆, etc.) — they break rendering.
 - NEVER use plain-text subscripts like M_(m×n) — use $M_{m \\times n}$.
