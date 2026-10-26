@@ -721,6 +721,8 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
     courseName: context.courseName,
     academicContext: context.academicContext as Record<string, unknown> | undefined,
     conversationSummary: context.conversationSummary,
+    vaultContext: context.vaultContext,
+    retrievedContext: context.retrievedContext,
     customInstructions: context.customInstructions,
     persona: context.persona,
     memory: context.memory,

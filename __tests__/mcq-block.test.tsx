@@ -1,4 +1,4 @@
-import { getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse } from '@/components/ai/mcq-block';
+import { getMCQPreamble, hasAnswerInputPair, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse } from '@/components/ai/mcq-block';
 
 describe('parseMCQ', () => {
   it('parses one chat-answerable question with four radio options', () => {
@@ -140,5 +140,63 @@ Is V closed under addition?`);
 
     expect(safe).toBe('Question: Is the zero vector in every subspace?');
     expect(parseOpenQuizQuestion(safe)?.question).toBe('Is the zero vector in every subspace?');
+  });
+
+  it('does not infer a response field from conversational prose alone', () => {
+    expect(parseOpenQuizQuestion('Would you like me to explain further?')).toBeNull();
+  });
+});
+
+describe('hasAnswerInputPair', () => {
+  it('detects a well-formed pair', () => {
+    expect(hasAnswerInputPair('[ACTION: ASK]\n[ANSWER_INPUT]What is your next step?[/ANSWER_INPUT]')).toBe(true);
+  });
+
+  it('rejects a dangling open marker (mid-stream partial output)', () => {
+    expect(hasAnswerInputPair('Let me check: [ANSWER_INPUT]What is')).toBe(false);
+  });
+});
+
+describe('sanitizeTutorFinalResponse', () => {
+  const guidedPre = (text: string) => text.replace(/\[ACTION:[^\]]*\]/gi, '').trim();
+
+  it('keeps an [ANSWER_INPUT] question intact on a quiz turn triggered by a submitted answer', () => {
+    // Turn N: student submitted "My answers:\nFree response: x = 3" -> turn N is a quiz turn,
+    // and the tutor's reply is the next answerable practice question.
+    const response = guidedPre('[ACTION: ASK][ANSWER_INPUT]What is the derivative at x = 2?[/ANSWER_INPUT]');
+    const result = sanitizeTutorFinalResponse(response, true, false);
+    expect(result).toContain('[ANSWER_INPUT]What is the derivative at x = 2?[/ANSWER_INPUT]');
+    expect(result).not.toContain('could not find a question');
+  });
+
+  it('keeps the pair intact even when the student explicitly requested a quiz', () => {
+    const response = guidedPre('[ACTION: ASK][ANSWER_INPUT]Explain what happens to the exponent?[/ANSWER_INPUT]');
+    expect(sanitizeTutorFinalResponse(response, true, true)).toBe(response);
+  });
+
+  it('lets a complete MCQ block win so answer keys are still stripped', () => {
+    const response = `Quick quiz:
+Q1: Is 4 prime?
+A) No
+B) Yes
+C) 2
+D) 9
+
+Answer:
+C`;
+    const result = sanitizeTutorFinalResponse(response, true, true);
+    expect(result).toContain('Q1: Is 4 prime?');
+    expect(result).not.toContain('Answer:');
+    expect(result).not.toContain('[ANSWER_INPUT]');
+  });
+
+  it('still forces a question on quiz turns without structured output', () => {
+    const result = sanitizeTutorFinalResponse('Quick check below.\nPlease compute 7 x 8?', true, true);
+    expect(result).toContain('Question: Quick check below.\nPlease compute 7 x 8?');
+  });
+
+  it('returns ordinary prose unchanged on non-quiz turns', () => {
+    const text = 'Nice work — that reasoning holds.';
+    expect(sanitizeTutorFinalResponse(text, false, false)).toBe(text);
   });
 });

@@ -365,6 +365,49 @@ export function sanitizeQuizResponse(text: string, requireQuestion = false): str
   return sanitized || 'I could not format a usable question. Please ask me to try again.';
 }
 
+const ANSWER_INPUT_PAIR = /\[ANSWER_INPUT\][\s\S]*\[\/ANSWER_INPUT\]/i;
+
+/** True when the response contains a well-formed [ANSWER_INPUT]...[/ANSWER_INPUT] pair
+ *  that the segment parser can render as a free-response field. */
+export function hasAnswerInputPair(text: string): boolean {
+  return ANSWER_INPUT_PAIR.test(text);
+}
+
+/**
+ * Final-response policy shared by the AI Tutor chat flows (guided and general).
+ *
+ * 1. A complete MCQ block wins: keep the first question + options and strip any
+ *    leaked answer key.
+ * 2. Otherwise a well-formed [ANSWER_INPUT]...[/ANSWER_INPUT] pair is the
+ *    display contract for an answerable free-response question — keep it
+ *    intact so the segment parser can render the response field and the tutor
+ *    keeps seeing the marker in later conversation turns. This is why a quiz
+ *    turn triggered by a submitted answer ("My answers: …") must NOT run the
+ *    quiz sanitizer over the tutor's next [ANSWER_INPUT] question: that
+ *    sanitizer has no answer-input awareness and would mangle it.
+ * 3. On quiz turns with no structured output, force a question out of the
+ *    response; otherwise return the text unchanged.
+ */
+export function sanitizeTutorFinalResponse(
+  text: string,
+  isQuizTurn: boolean,
+  requestedQuestion = false,
+): string {
+  if (parseMCQ(text)) {
+    return sanitizeQuizResponse(text, requestedQuestion);
+  }
+
+  if (hasAnswerInputPair(text)) {
+    return text.trim();
+  }
+
+  if (isQuizTurn) {
+    return sanitizeQuizResponse(text, requestedQuestion);
+  }
+
+  return text.trim();
+}
+
 const mcqStyles = StyleSheet.create({
   container: { gap: 16, paddingVertical: 4 },
   questionBlock: { gap: 6 },

@@ -28,16 +28,15 @@ import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
 import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
 import { findGuidedSessionForConversation, getGuidedTopicName, isNewTopicRequest } from "@/lib/guided-learning-session";
-import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
+import { buildGuidedLearningPrompt, MAX_HINT_LEVEL, parseTutorResponse } from "@/lib/guided-learning-prompt";
 import { isExplicitQuizRequest } from "@/lib/tutor-context";
-import { parseTutorVisualSegments, stripTutorVisualBlocks } from "@/lib/tutor-visual-protocol";
+import { stripTutorVisualBlocks } from "@/lib/tutor-visual-protocol";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
-import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse } from "@/components/ai/mcq-block";
+import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse } from "@/components/ai/mcq-block";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
-import { parseChallengeSegments } from "@/lib/challenge-protocol";
-import { parseMarkingSegments } from "@/lib/marking-protocol";
 import { MarkingResult } from "@/components/ai/marking-result";
 import { TutorVisualCard } from "@/components/ai/tutor-visual";
+import { parseTutorOutputSegments } from "@/lib/tutor-output";
 import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 import { getMemoryContext } from "@/lib/ai-memory-import";
@@ -47,7 +46,6 @@ import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
 import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
 import {
   makeArtifact,
-  parseArtifactSegments,
   encodeReportBlock,
   extractReportTopic,
   type Artifact,
@@ -114,7 +112,7 @@ type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
-  { icon: "clock.arrow.circlepath", label: "Missed this week?", text: "What did I miss this week? Please summarize my recent notifications." },
+  { icon: "clock.arrow.circlepath", label: "Announcements", text: "Summarize recent announcements for my units." },
   { icon: "calendar.badge.exclamationmark", label: "Deadlines", text: "Show my upcoming deadlines for my units." },
   { icon: "calendar.badge.exclamationmark", label: "Plan my week", action: "plan" },
   { icon: "doc.text.magnifyingglass", label: "Summarise", text: "Summarise lecture notes I tagged." },
@@ -1365,14 +1363,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         await persistGuidedSession(updatedSession, activeConvoId);
 
         const requestedHintLevel = opts?.hintLevel ?? guidedHintLevel;
+        const authorizedHintLevel = Number.isFinite(requestedHintLevel)
+          ? Math.min(Math.max(Math.trunc(requestedHintLevel), 0), MAX_HINT_LEVEL)
+          : 0;
+        const memoryContext = await getMemoryContext();
 
         // Build the guided learning system prompt
         const guidedSystemPrompt = buildGuidedLearningPrompt(updatedSession, {
           unitContext: unitName,
           vaultContext: undefined,
           referenceMaterial: activeGuidedReference || extractedPDFText || undefined,
-          requestedHintLevel: requestedHintLevel > 0 ? requestedHintLevel : undefined,
+          requestedHintLevel: authorizedHintLevel > 0 ? authorizedHintLevel : undefined,
           studentName: user?.user_metadata?.full_name,
+          persona: memoryContext.persona,
+          memory: memoryContext.memory,
         });
 
         const allGuidedMsgs = chatMessagesForPrompt.map((message) => ({
@@ -1460,9 +1464,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           .replace(/\[ACTION:[^\]]*\]/gi, '')
           .replace(/\[CONCEPT:[^\]]*\]/gi, '')
           .trim();
-        const cleanGuidedText = isQuizTurn || parseMCQ(cleanGuidedTextBase)
-          ? sanitizeQuizResponse(cleanGuidedTextBase, isQuizQuestionRequest)
-          : cleanGuidedTextBase;
+        // Quiz turns must not run the quiz sanitizer over a well-formed
+        // [ANSWER_INPUT] question: "My answers:" turns happen right after a
+        // submitted free-response answer, and the tutor's PRACTICE reply is
+        // precisely the next answerable question. MCQs still win.
+        const cleanGuidedText = sanitizeTutorFinalResponse(cleanGuidedTextBase, isQuizTurn, isQuizQuestionRequest);
 
         // An empty response means BOTH the streaming call and the non-stream
         // fallback produced nothing — that's a failure, not a greeting. Throw
@@ -1488,7 +1494,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // Parse the raw AI response for phase transitions, evaluations, and concepts
         const parsed = parseTutorResponse(guidedText || '', {
           phase: updatedSession.phase,
-          authorizedHintLevel: guidedHintLevel,
+          authorizedHintLevel,
         });
 
         // Advance phase if the model signaled completion
@@ -1509,7 +1515,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               finalSession.topicId,
               finalSession.topicName,
               parsed.correct,
-              guidedHintLevel,
+              authorizedHintLevel,
             );
             finalSession = { ...finalSession, mastery: updatedMastery };
           } catch { /* mastery update is non-critical */ }
@@ -1659,9 +1665,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
         }, imageData, classifiedIntent);
 
-        const safeAIResponse = isQuizTurn || parseMCQ(aiResponse)
-          ? sanitizeQuizResponse(aiResponse, isQuizQuestionRequest)
-          : aiResponse;
+        const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest);
         // Add videos to the final message
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];
@@ -2495,14 +2499,79 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       </View>
                     ) : (
                     (() => {
-                      // Canvas artifacts persist as fenced blocks — render intro
-                      // text plus an artifact card, never the raw payload.
-                      const artSegs = msg.role === "ai" ? parseArtifactSegments(msg.content) : null;
-                      if (artSegs) {
+                      if (msg.role === "ai") {
+                        const outputSegments = parseTutorOutputSegments(msg.content);
                         return (
                           <View>
-                            {artSegs.map((seg, i) =>
-                              seg.type === "text" ? (
+                            {outputSegments.map((seg, i) => {
+                              if (seg.type === "document") {
+                                return (
+                                  <ArtifactCard
+                                    key={i}
+                                    artifact={msg.artifact ?? makeArtifact('document', seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
+                                    onOpen={setCanvasArtifact}
+                                  />
+                                );
+                              }
+                              if (seg.type === "visual") {
+                                return <TutorVisualCard key={i} visual={seg.visual} />;
+                              }
+                              if (seg.type === "marking") {
+                                return <MarkingResult key={i} marking={seg.marking} />;
+                              }
+                              if (seg.type === "challenge") {
+                                return (
+                                  <ChallengeBlock
+                                    key={i}
+                                    challenge={seg.challenge}
+                                    onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
+                                  />
+                                );
+                              }
+                              if (seg.type === "answerInput") {
+                                return (
+                                  <View key={i}>
+                                    <MathMarkdownText
+                                      text={seg.question}
+                                      fontSize={14.5}
+                                      color="#d1fae5"
+                                      lineHeight={22}
+                                      fontWeight="400"
+                                      fontFamily={aiFontFamily}
+                                      boldFontFamily={boldFontFamily}
+                                    />
+                                    <QuizAnswerInput
+                                      onSubmit={(answer) => sendMessage(`My answers:\nFree response: ${answer}`)}
+                                    />
+                                  </View>
+                                );
+                              }
+
+                              const questions = parseMCQ(seg.text);
+                              if (questions?.length) {
+                                const preText = getMCQPreamble(seg.text);
+                                return (
+                                  <View key={i}>
+                                    {preText ? (
+                                      <MathMarkdownText
+                                        text={preText}
+                                        fontSize={14.5}
+                                        color="#d1fae5"
+                                        lineHeight={22}
+                                        fontWeight="400"
+                                        fontFamily={aiFontFamily}
+                                        boldFontFamily={boldFontFamily}
+                                      />
+                                    ) : null}
+                                    <MCQBlock
+                                      questions={questions}
+                                      onAllAnswered={(answers) => sendMessage(`My answers:\n${answers.join('\n')}`)}
+                                    />
+                                  </View>
+                                );
+                              }
+
+                              return (
                                 <MathMarkdownText
                                   key={i}
                                   text={seg.text}
@@ -2513,188 +2582,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                   fontFamily={aiFontFamily}
                                   boldFontFamily={boldFontFamily}
                                 />
-
-
-
-
-
-
-                              ) : (
-                                <ArtifactCard
-                                  key={i}
-                                  artifact={msg.artifact ?? makeArtifact('document', seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
-                                  onOpen={setCanvasArtifact}
-                                />
-                              ),
-                            )}
-                          </View>
-                        );
-                      }
-                      const visualSegments = msg.role === "ai" ? parseTutorVisualSegments(msg.content) : null;
-                      if (visualSegments) {
-                        return (
-                          <View>
-                            {visualSegments.map((seg, i) =>
-                              seg.type === "visual" ? (
-                                <TutorVisualCard key={i} visual={seg.visual} />
-                              ) : (() => {
-                                const questions = parseMCQ(seg.text);
-                                if (questions?.length) {
-                                  const preText = getMCQPreamble(seg.text);
-                                  return (
-                                    <View key={i}>
-                                      {preText ? (
-                                        <MathMarkdownText
-                                          text={preText}
-                                          fontSize={14.5}
-                                          color="#d1fae5"
-                                          lineHeight={22}
-                                          fontWeight="400"
-                                          fontFamily={aiFontFamily}
-                                          boldFontFamily={boldFontFamily}
-                                        />
-                                      ) : null}
-                                      <MCQBlock
-                                        questions={questions}
-                                        onAllAnswered={(answers) => sendMessage(`My answers:\n${answers.join('\n')}`)}
-                                      />
-                                    </View>
-                                  );
-                                }
-                                return (
-                                  <MathMarkdownText
-                                    key={i}
-                                    text={seg.text}
-                                    fontSize={14.5}
-                                    color="#d1fae5"
-                                    lineHeight={22}
-                                    fontWeight="400"
-                                    fontFamily={aiFontFamily}
-                                    boldFontFamily={boldFontFamily}
-                                  />
-                                );
-                              })(),
-                            )}
-                          </View>
-                        );
-                      }
-                      const markingSegments = msg.role === "ai" ? parseMarkingSegments(msg.content) : null;
-                      if (markingSegments) {
-                        return (
-                          <View>
-                            {markingSegments.map((seg, i) =>
-                              seg.type === "text" ? (
-                                (() => {
-                                  const subSegs = parseChallengeSegments(seg.text);
-                                  if (subSegs) {
-                                    return subSegs.map((sub, j) =>
-                                      sub.type === "text" ? (
-                                        <MathMarkdownText
-                                          key={`${i}-${j}`}
-                                          text={sub.text}
-                                          fontSize={14.5}
-                                          color="#d1fae5"
-                                          lineHeight={22}
-                                          fontWeight="400"
-                                          fontFamily={aiFontFamily}
-                                          boldFontFamily={boldFontFamily}
-                                        />
-                                      ) : (
-                                        <ChallengeBlock
-                                          key={`${i}-${j}`}
-                                          challenge={sub.challenge}
-                                          onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
-                                        />
-                                      ),
-                                    );
-                                  }
-                                  return (
-                                        <MathMarkdownText
-                                          key={i}
-                                          text={seg.text}
-                                          fontSize={14.5}
-                                          color="#d1fae5"
-                                          lineHeight={22}
-                                          fontWeight="400"
-                                          fontFamily={aiFontFamily}
-                                          boldFontFamily={boldFontFamily}
-                                        />
-                                  );
-                                })()
-                              ) : (
-                                <MarkingResult key={i} marking={seg.marking} />
-                              ),
-                            )}
-                          </View>
-                        );
-                      }
-                      const segments = msg.role === "ai" ? parseChallengeSegments(msg.content) : null;
-                      if (segments) {
-                        return (
-                          <View>
-                            {segments.map((seg, i) =>
-                              seg.type === "text" ? (
-                                <MathMarkdownText
-                                  key={i}
-                                  text={seg.text}
-                                  fontSize={14.5}
-                                  color="#d1fae5"
-                                  lineHeight={22}
-                                  fontWeight="400"
-                                />
-                              ) : (
-                                <ChallengeBlock
-                                  key={i}
-                                  challenge={seg.challenge}
-                                  onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
-                                />
-                              ),
-                            )}
-                          </View>
-                        );
-                      }
-                      const mcqQuestions = msg.role === "ai" ? parseMCQ(msg.content) : null;
-                      if (mcqQuestions && mcqQuestions.length > 0) {
-                        const preText = getMCQPreamble(msg.content);
-                        return (
-                          <View>
-                            {preText && (
-                              <MathMarkdownText
-                                text={preText}
-                                fontSize={14.5}
-                                color="#d1fae5"
-                                lineHeight={22}
-                                fontWeight="400"
-                                fontFamily={aiFontFamily}
-                                boldFontFamily={boldFontFamily}
-                              />
-                            )}
-                            <MCQBlock
-                              questions={mcqQuestions}
-                              onAllAnswered={(answers) => {
-                                const answerText = `My answers:\n${answers.join('\n')}`;
-                                sendMessage(answerText);
-                              }}
-                            />
-                          </View>
-                        );
-                      }
-                      const openQuizQuestion = msg.role === "ai" ? parseOpenQuizQuestion(msg.content) : null;
-                      if (openQuizQuestion) {
-                        return (
-                          <View>
-                            <MathMarkdownText
-                              text={msg.content}
-                              fontSize={14.5}
-                              color="#d1fae5"
-                              lineHeight={22}
-                              fontWeight="400"
-                              fontFamily={aiFontFamily}
-                              boldFontFamily={boldFontFamily}
-                            />
-                            <QuizAnswerInput
-                              onSubmit={(answer) => sendMessage(`My answers:\nFree response: ${answer}`)}
-                            />
+                              );
+                            })}
                           </View>
                         );
                       }
@@ -2702,10 +2591,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         <MathMarkdownText
                           text={msg.content}
                           fontSize={14.5}
-                          color={msg.role === "user" ? "#000000" : "#d1fae5"}
+                          color="#000000"
                           lineHeight={22}
-                          fontWeight={msg.role === "user" ? "500" : "400"}
-                          fontFamily={msg.role === "user" ? userFontFamily : aiFontFamily}
+                          fontWeight="500"
+                          fontFamily={userFontFamily}
                           boldFontFamily={boldFontFamily}
                         />
                       );

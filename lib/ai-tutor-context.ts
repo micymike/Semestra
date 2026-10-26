@@ -291,7 +291,7 @@ export async function buildAITutorContext(
     academicContext: academicInfo || undefined,
     units,
     announcements,
-    notifications: announcements,
+    notifications: [],
     vaultContext: [academicSummary, enhancedContext].filter(Boolean).join("\n\n"),
   };
 }
