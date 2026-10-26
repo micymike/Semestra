@@ -1,6 +1,8 @@
 import { storage } from './storage';
 import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
+import { apiErrorMessage } from './api-error';
+import { formatSummaryForClipboard } from './summary-format';
 
 export type SummaryStyle = 'bullet' | 'paragraph' | 'cornell' | 'key-terms';
 
@@ -48,14 +50,11 @@ export const SummaryService = {
     style: SummaryStyle = 'bullet',
     targetPages?: number,
   ): Promise<SummaryResult> {
-    const cacheKey = `${sourceId}_${style}_${targetPages || 1}`;
-    const cache = (await storage.getRawData<Record<string, SummaryResult>>(SUMMARY_CACHE_KEY)) ?? {};
-
     const contentHash = hashContent(sourceContent + style + (targetPages || 1));
+    const cacheKey = `${sourceId}_${style}_${targetPages || 1}_${contentHash}`;
+    const cache = (await storage.getRawData<Record<string, SummaryResult>>(SUMMARY_CACHE_KEY)) ?? {};
     const cached = cache[cacheKey];
-    if (cached && hashContent(cached.sourceTitle + cached.style + cached.mainIdea) === contentHash) {
-      return cached;
-    }
+    if (cached) return cached;
 
     const headers = await getAuthHeaders();
     const response = await fetch(`${BACKEND_URL}/summary/generate`, {
@@ -71,7 +70,10 @@ export const SummaryService = {
       }),
     });
 
-    if (!response.ok) throw new Error('Summary generation failed');
+    if (!response.ok) {
+      const body = await response.text();
+      throw new Error(apiErrorMessage(body, response.status, 'Summary generation failed'));
+    }
     const result: SummaryResult = await response.json();
 
     cache[cacheKey] = result;
@@ -82,7 +84,8 @@ export const SummaryService = {
 
   async getCachedSummary(sourceId: string, style: SummaryStyle): Promise<SummaryResult | null> {
     const cache = (await storage.getRawData<Record<string, SummaryResult>>(SUMMARY_CACHE_KEY)) ?? {};
-    return cache[`${sourceId}_${style}`] ?? null;
+    const prefix = `${sourceId}_${style}_`;
+    return Object.entries(cache).find(([key]) => key.startsWith(prefix))?.[1] ?? null;
   },
 
   async getAllSummariesForSource(sourceId: string): Promise<SummaryResult[]> {
@@ -92,7 +95,10 @@ export const SummaryService = {
 
   async deleteSummary(sourceId: string, style: SummaryStyle): Promise<void> {
     const cache = (await storage.getRawData<Record<string, SummaryResult>>(SUMMARY_CACHE_KEY)) ?? {};
-    delete cache[`${sourceId}_${style}`];
+    const prefix = `${sourceId}_${style}_`;
+    for (const key of Object.keys(cache)) {
+      if (key.startsWith(prefix) || key === `${sourceId}_${style}`) delete cache[key];
+    }
     await storage.saveRawData(SUMMARY_CACHE_KEY, cache);
   },
 
@@ -102,17 +108,6 @@ export const SummaryService = {
   },
 
   formatSummary(result: SummaryResult): string {
-    let formatted = `**Main Idea:** ${result.mainIdea}\n\n`;
-    formatted += `**Key Points:**\n`;
-    for (let i = 0; i < result.keyPoints.length; i++) {
-      formatted += `${i + 1}. ${result.keyPoints[i]}\n`;
-    }
-    if (Object.keys(result.definitions).length > 0) {
-      formatted += `\n**Key Terms:**\n`;
-      for (const [term, def] of Object.entries(result.definitions)) {
-        formatted += `- **${term}**: ${def}\n`;
-      }
-    }
-    return formatted;
+    return formatSummaryForClipboard(result);
   },
 };
