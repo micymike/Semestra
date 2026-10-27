@@ -34,13 +34,26 @@ db_psql() {
     sh -U "$SUPABASE_DB_USER" -d "$SUPABASE_DB_NAME" "$@"
 }
 
-db_psql <<'SQL'
+# Bootstrap the runner's bookkeeping table (idempotent). Newer Supabase
+# Postgres images own schema `public` with supabase_admin and revoke CREATE
+# from `postgres` — if the create fails, self-heal by granting (needs no
+# password: supabase_admin connects from inside the container) and retry.
+bootstrap_migration_table() {
+  db_psql <<'SQL'
 CREATE TABLE IF NOT EXISTS public.semestra_deployment_migrations (
   version TEXT PRIMARY KEY,
   applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 REVOKE ALL ON TABLE public.semestra_deployment_migrations FROM PUBLIC, anon, authenticated;
 SQL
+}
+
+if ! bootstrap_migration_table; then
+  log "postgres cannot create in schema public — granting via supabase_admin"
+  docker exec -i "$SUPABASE_DB_CONTAINER" psql -X -d "$SUPABASE_DB_NAME" \
+    -c "GRANT USAGE, CREATE ON SCHEMA public TO postgres;" || true
+  bootstrap_migration_table
+fi
 
 shopt -s nullglob
 for migration_file in "$MIGRATIONS_DIR"/*.sql; do
