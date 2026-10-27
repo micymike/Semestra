@@ -39,6 +39,11 @@ describe('math expression detection', () => {
     expect(renderLatex('The answer is $x + y$.')).toBe('The answer is x + y.');
   });
 
+  it('recognizes formulas with whitespace inside dollar delimiters', () => {
+    expect(looksLikeMath(' A^2 ')).toBe(true);
+    expect(renderLatex('The answer is $ A^2 $.')).toBe('The answer is A².');
+  });
+
   it('does not mistake currency and prose for math', () => {
     expect(looksLikeMath('5 and ')).toBe(false);
     expect(looksLikeMath('42.50')).toBe(true);

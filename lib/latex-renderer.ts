@@ -546,12 +546,16 @@ function indentBlock(s: string, indent: string): string {
  * currency / prose? LLMs emit both.
  */
 export function looksLikeMath(body: string): boolean {
-  if (!body || body.length > 400) return false;
-  if (/^\s|\s$/.test(body)) return false;          // "$5 and $10"
-  if (/\n\s*\n/.test(body)) return false;          // spans a blank line
-  return /[\\^{}_]|[^\x00-\x7F]|[+\-*/=<>]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i.test(body)
-    || /^[a-zA-Z]$/.test(body.trim())
-    || /^\d[\d.,]*$/.test(body);
+  // LLMs commonly pad inline delimiters (`$ x^2 $`). Ignore that padding
+  // for classification; passing the original body to KaTeX is safe, while
+  // native convertMath trims it during conversion. Trimming here still leaves
+  // currency prose such as `$5 and $10` unclassified as math.
+  const candidate = body.trim();
+  if (!candidate || candidate.length > 400) return false;
+  if (/\n\s*\n/.test(candidate)) return false;    // spans a blank line
+  return /[\\^{}_]|[^\x00-\x7F]|[+\-*/=<>]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i.test(candidate)
+    || /^[a-zA-Z]$/.test(candidate)
+    || /^\d[\d.,]*$/.test(candidate);
 }
 
 export interface RenderLatexOptions {

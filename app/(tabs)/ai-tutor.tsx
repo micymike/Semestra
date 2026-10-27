@@ -1471,8 +1471,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // [ANSWER_INPUT] question: "My answers:" turns happen right after a
         // submitted free-response answer, and the tutor's PRACTICE reply is
         // precisely the next answerable question. MCQs still win.
-        const cleanGuidedTextBaseNormalized = mathNormalise(cleanGuidedTextBase || '');
-const cleanGuidedText = sanitizeTutorFinalResponse(cleanGuidedTextBaseNormalized, isQuizTurn, isQuizQuestionRequest);
+        const cleanGuidedText = sanitizeTutorFinalResponse(cleanGuidedTextBase, isQuizTurn, isQuizQuestionRequest);
 
         // An empty response means BOTH the streaming call and the non-stream
         // fallback produced nothing — that's a failure, not a greeting. Throw
@@ -3308,7 +3307,7 @@ const styles = StyleSheet.create({
   // ── Header ────────────────────────────────────────────────────────────────
   header: {
     flexDirection: "row", flexWrap: "wrap", alignItems: "center",
-    paddingHorizontal: 16, paddingBottom: 14, gap: 10, rowGap: 18,
+    paddingHorizontal: 16, paddingBottom: 8, gap: 6, rowGap: 12,
   },
   backBtn: {
     width: 34, height: 34, borderRadius: 10,
@@ -3352,7 +3351,7 @@ const styles = StyleSheet.create({
   // ── Layout ────────────────────────────────────────────────────────────────
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
-  chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14, width: "100%", maxWidth: 768, alignSelf: "center" },
+  chatContent: { paddingHorizontal: 14, paddingTop: 8, gap: 14, width: "100%", maxWidth: 768, alignSelf: "center" },
 
   // ── Web Split Layout ──────────────────────────────────────────────────────
   webSplitContainer: { flex: 1, flexDirection: "row" },
@@ -3620,7 +3619,7 @@ const styles = StyleSheet.create({
   inputBar: {
     flexShrink: 0, backgroundColor: "#000000",
     borderTopWidth: 1, borderTopColor: "#0e0e0e",
-    paddingHorizontal: 14, paddingTop: 8, gap: 6,
+    paddingHorizontal: 14, paddingTop: 4, gap: 6,
   },
   inputShell: {
     flexDirection: "row", alignItems: "center",
