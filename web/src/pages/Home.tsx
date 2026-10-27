@@ -1,4 +1,4 @@
-import { ArrowRight, BookOpen, ChevronRight, Download, Globe, Search, Sparkles, Users, WifiOff, Zap, Youtube, Layers, FileText, PenTool, GraduationCap } from 'lucide-react'
+import { ArrowRight, BookOpen, ChevronRight, Download, Globe, Headphones, Sparkles, Users, WifiOff, Zap, Youtube, Layers, FileText, PenTool } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useSEO } from '../hooks/useSEO'
 
@@ -6,62 +6,67 @@ import { useSEO } from '../hooks/useSEO'
 const FEATURES = [
   {
     icon: BookOpen,
-    title: 'Course Management',
-    description: 'Track your courses, units, and semesters without spreadsheets or group-chat panic. Switch periods, archive old stuff, stay sane.',
-    tag: 'CORE',
+    title: 'Courses & units',
+    description: 'Keep your courses, units, and study materials organized in one place throughout the semester.',
+    tag: 'ORGANIZE',
   },
   {
     icon: Sparkles,
     title: 'AI Tutor',
-    description: 'Ask questions, get answers grounded in YOUR notes and uploaded files — not just whatever the internet thinks is relevant.',
-    tag: 'AI',
+    description: 'Ask questions about your studies with GPT-6 Luna. Add your notes or documents as context for more relevant help.',
+    tag: 'GPT-6 LUNA',
   },
   {
     icon: FileText,
-    title: 'Document Vault',
-    description: 'Upload lecture slides, past papers, and notes. Find them instantly with global search. Works offline too, because campus Wi-Fi is a gamble.',
+    title: 'Course materials',
+    description: 'Store lecture slides, past papers, and notes together. Saved materials can be available offline; AI features need an internet connection.',
     tag: 'VAULT',
   },
   {
     icon: Layers,
-    title: 'Flashcards & Notes',
-    description: 'Turn your notes into flashcards and quiz yourself before the exam actually happens. Better than cramming at 3am. We think.',
+    title: 'Practice & revise',
+    description: 'Make flashcards, quizzes, and practice questions to help review what you are learning.',
     tag: 'STUDY',
   },
   {
     icon: Zap,
-    title: 'Timetable Extraction',
-    description: 'Upload your timetable PDF or screenshot. We pull out your classes automatically. No manual entry, no tears.',
-    tag: 'SCAN',
+    title: 'Timetable import',
+    description: 'Import unit names and codes from a timetable image, review the extracted details, then add the units you need.',
+    tag: 'IMPORT',
   },
   {
-    icon: Youtube,
-    title: 'YouTube Suggestions',
-    description: 'Ask a question and get relevant YouTube videos alongside the answer. Because sometimes you just need someone to explain it on a whiteboard.',
-    tag: 'VIDEO',
+    icon: Zap,
+    title: 'Plan your study',
+    description: 'Keep track of study plans, deadlines, and progress as you work through the semester.',
+    tag: 'PLANNING',
+  },
+  {
+    icon: Headphones,
+    title: 'Listen to your notes',
+    description: 'Turn selected study notes into a conversational audio recap you can listen to.',
+    tag: 'AUDIO',
   },
 ]
 
 const MORE_FEATURES = [
-  { icon: WifiOff, label: 'Offline Mode' },
+  { icon: WifiOff, label: 'Offline access for saved materials' },
   { icon: Users, label: 'Guest Mode' },
   { icon: PenTool, label: 'LaTeX Math Rendering' },
   { icon: FileText, label: 'Essay Export' },
-  { icon: Search, label: 'Global Search' },
-  { icon: GraduationCap, label: 'Semester Archive' },
+  { icon: Youtube, label: 'YouTube suggestions in the tutor' },
 ]
 
 const STATS = [
-  { value: '1', label: 'App For Everything' },
-  { value: '6+', label: 'Built-in Tools' },
-  { value: '100%', label: 'Free To Start' },
-  { value: '0', label: 'Excuses Left' },
+  { value: '01', label: 'Ask your AI tutor' },
+  { value: '02', label: 'Study from your materials' },
+  { value: '03', label: 'Practice and revise' },
+  { value: '04', label: 'Plan your semester' },
 ]
 
 export default function Home() {
   useSEO({
-    title: 'Semestra - Smart Academic Management for Students',
-    description: 'AI tutor, notes organizer, flashcards, timetable extraction, YouTube suggestions, and real-time class updates — all in one app for university students.',
+    title: 'Semestra — Your AI-powered study space',
+    description: 'Study with an AI tutor, organize course materials, make flashcards and quizzes, and keep track of your learning in one place.',
     path: '/',
   })
   return (
@@ -89,7 +94,7 @@ export default function Home() {
           <div className="flex justify-center mb-8 sm:mb-10">
             <div className="inline-flex items-center gap-2 border border-emerald-500/30 bg-emerald-500/5 px-3 sm:px-4 py-2 rounded-full">
               <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span className="text-emerald-400 text-xs sm:text-sm font-bold tracking-[0.2em]">ANDROID & WEB • iOS COMING SOON</span>
+              <span className="text-emerald-400 text-xs sm:text-sm font-bold tracking-[0.2em]">AVAILABLE ON ANDROID & WEB</span>
             </div>
           </div>
 
@@ -97,23 +102,22 @@ export default function Home() {
           <div className="text-center max-w-4xl sm:max-w-5xl lg:max-w-6xl mx-auto mb-8 sm:mb-10">
             <h1 className="text-4xl sm:text-5xl lg:text-7xl lg:text-8xl font-black leading-[0.95] tracking-tighter mb-6 sm:mb-8"
               style={{ fontFamily: "'DM Serif Display', Georgia, serif" }}>
-              <span className="block text-white">Your semester,</span>
+              <span className="block text-white">Study with more</span>
               <span className="block" style={{ WebkitTextStroke: '1.5px #10b981', color: 'transparent' }}>
-                less chaotic.
+                clarity.
               </span>
             </h1>
 
             <p className="text-gray-400 text-base sm:text-lg lg:text-xl leading-relaxed max-w-xl sm:max-w-2xl lg:max-w-3xl mx-auto mb-8 sm:mb-10"
               style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-              Courses, notes, AI tutor, flashcards, and deadlines — all in one place.
-              So you can stop juggling tabs and start actually studying.
+              Semestra brings your course materials, AI tutor, study tools, and planning together — so you can spend less time organizing and more time learning.
             </p>
 
             {/* CTAs */}
             <div className="flex flex-col sm:flex-row gap-3 sm:gap-4 justify-center mb-12 sm:mb-16">
               <a href="https://app.semestra.co.ke"
                 className="group inline-flex items-center justify-center gap-2 sm:gap-3 px-6 sm:px-8 py-3 sm:py-4 bg-emerald-500 text-black font-bold rounded-xl hover:bg-emerald-400 transition-all duration-200 hover:shadow-[0_0_32px_rgba(16,185,129,0.4)] text-xs sm:text-sm tracking-wide w-full sm:w-auto">
-                Get Started
+                Open Semestra
                 <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 group-hover:translate-x-1 transition-transform" />
               </a>
               <Link to="/about"
@@ -166,7 +170,7 @@ export default function Home() {
             </h2>
             <p className="text-gray-400 text-lg max-w-xl leading-relaxed"
               style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-              The tools you actually use, without the ones you don't.
+              Practical tools for the way students study.
             </p>
           </div>
 
@@ -241,15 +245,14 @@ export default function Home() {
               </h2>
               <p className="text-gray-400 text-base sm:text-lg leading-relaxed mb-6 sm:mb-8 text-center lg:text-left"
                 style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-                Semestra AI reads your vault notes and uploaded documents, so every answer is grounded in
-                your actual course content — not just the internet's best guess.
+                 Ask GPT-6 Luna about a topic, or include your notes and uploaded documents as context. The tutor streams a concise reasoning summary as it works through your question.
               </p>
 
               <div className="space-y-3 sm:space-y-4">
                 {[
-                  { icon: Sparkles, label: 'RAG-powered answers sourced from your own files' },
-                  { icon: Youtube, label: 'Suggests YouTube videos when they\'d actually help' },
-                  { icon: Zap, label: 'Pulls deadlines from class announcements automatically' },
+                  { icon: Sparkles, label: 'GPT-6 Luna is the primary model for AI tutor conversations' },
+                  { icon: Youtube, label: 'Can suggest relevant YouTube videos alongside an explanation' },
+                  { icon: FileText, label: 'Use your course notes and documents as context when you ask' },
                 ].map((item, i) => {
                   const Icon = item.icon
                   return (
@@ -277,7 +280,7 @@ export default function Home() {
                     <Sparkles className="w-3 h-3 sm:w-4 sm:h-4 text-emerald-400" />
                   </div>
                   <div>
-                    <div className="text-white text-sm sm:text-base font-bold">Semestra AI</div>
+                    <div className="text-white text-sm sm:text-base font-bold">GPT-6 Luna Tutor</div>
                     <div className="flex items-center gap-1.5">
                       <div className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                       <div className="text-emerald-400 text-[10px] sm:text-xs font-semibold tracking-wider">ONLINE</div>
@@ -352,7 +355,7 @@ export default function Home() {
         <div className="relative z-10 max-w-4xl mx-auto px-6 lg:px-8 text-center">
           <div className="inline-flex items-center gap-2 border border-emerald-500/25 bg-emerald-500/5 px-4 py-2 rounded-full mb-8">
             <Sparkles className="w-3.5 h-3.5 text-emerald-400" />
-            <span className="text-emerald-400 text-xs font-bold tracking-[0.2em]">FREE TO START</span>
+            <span className="text-emerald-400 text-xs font-bold tracking-[0.2em]">FREE TIER AVAILABLE</span>
           </div>
 
           <h2 className="text-4xl lg:text-6xl font-black tracking-tight mb-6 leading-tight"
@@ -364,7 +367,7 @@ export default function Home() {
 
           <p className="text-gray-400 text-lg mb-12 max-w-xl mx-auto leading-relaxed"
             style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-            Get organized, study with AI, and maybe — just maybe — get a full night's sleep before the exam.
+            Organize your materials, study with AI, and make a little more room for rest before exam day.
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center mb-8">
@@ -375,11 +378,6 @@ export default function Home() {
               <Download className="w-4 h-4" />
               Get it on Google Play
             </a>
-            <button
-              className="inline-flex items-center justify-center gap-3 px-8 py-4 border border-emerald-500/40 text-emerald-400 font-bold rounded-xl hover:bg-emerald-500/8 hover:border-emerald-500/60 transition-all duration-200 text-sm tracking-wide cursor-default">
-              <Download className="w-4 h-4" />
-              App Store — Coming Soon
-            </button>
           </div>
 
           <div className="flex justify-center mb-12">
@@ -397,12 +395,12 @@ export default function Home() {
           <div className="flex flex-wrap items-center justify-center gap-6 text-gray-600 text-xs font-semibold tracking-wider">
             <div className="flex items-center gap-2">
               <WifiOff className="w-3.5 h-3.5 text-emerald-700" />
-              WORKS OFFLINE
+              SAVED MATERIALS CAN BE USED OFFLINE
             </div>
             <div className="w-px h-3 bg-gray-800" />
             <div className="flex items-center gap-2">
               <Zap className="w-3.5 h-3.5 text-emerald-700" />
-              FREE TO START
+              FREE TIER AVAILABLE
             </div>
             <div className="w-px h-3 bg-gray-800" />
             <div className="flex items-center gap-2">

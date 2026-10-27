@@ -6,60 +6,60 @@ const PRIVACY_SECTIONS = [
   {
     icon: Database,
     title: 'Information We Collect',
-    content: 'We collect personal information (name, email, academic institution), usage data (feature usage patterns, device information), and content data (uploaded documents, AI conversations) to provide better services.',
+    content: 'Depending on how you use Semestra, we may process account details such as your name and email, course and study information you add, files or notes you upload, AI prompts and responses, and basic technical or usage information needed to operate and troubleshoot the service.',
   },
   {
     icon: Eye,
     title: 'How We Use Your Information',
-    content: 'We use your information to provide and maintain our services, personalize your learning experience, send important notifications, respond to your questions, develop new features, ensure platform security, and comply with legal obligations.',
+    content: 'We use information to operate your account and study features, respond to your requests, provide AI-assisted features you choose to use, maintain and improve the service, protect its security, and meet legal obligations.',
   },
   {
     icon: UserCheck,
     title: 'Information Sharing',
-    content: 'We do not sell, trade, or transfer your personal information to third parties, except with your explicit consent, to service providers, to comply with legal requirements, in connection with business transfers, or within your academic institution for educational purposes.',
+    content: 'Semestra uses third-party providers for services such as hosting, authentication, file storage, email, and AI processing. When you use the AI tutor, the prompts and relevant context you provide are sent to AI service providers to generate a response. Providers process information under their own applicable terms and privacy policies. We may also disclose information when required by law or to protect the service and its users.',
   },
   {
     icon: Shield,
     title: 'Data Security',
-    content: 'We implement industry-standard security measures including encryption in transit and at rest, strict access controls, regular security audits, secure redundant storage systems, and compliance with GDPR, CCPA, and educational privacy laws.',
+    content: 'We take reasonable steps to protect information, but no online service or method of storage can be guaranteed completely secure. Please avoid submitting sensitive personal information in study materials or AI prompts unless it is needed for your request.',
   },
 ]
 
 const ADDITIONAL_SECTIONS = [
   {
     title: 'AI and Machine Learning',
-    content: 'Our AI tutoring system processes your academic data to provide personalized assistance. AI models are trained on anonymized, aggregated data. Personal conversations are not used for training without consent. You can opt out of AI data collection in your settings.',
+    content: 'AI features process the messages and any study context you choose to provide so they can generate a response. AI responses may be inaccurate and should be checked before you rely on them. Semestra does not operate or train the third-party foundation models used to provide these features; those providers process requests under their own terms and policies. Do not include sensitive personal information in prompts.',
   },
   {
-    title: 'Cookies and Tracking',
-    content: 'We use cookies and similar technologies to remember your preferences and login status, analyze platform usage and performance, personalize content and recommendations, and measure effectiveness of our features. You can control cookies through your browser settings.',
+    title: 'Device Storage and Website Data',
+    content: 'The app and web app may store information locally on your device, such as sign-in state, preferences, or cached study data, to support features you use. Browser controls can be used to clear site data; clearing it may sign you out or remove locally cached information.',
   },
   {
     title: 'Your Rights',
-    content: 'Depending on your location, you may have the following rights: access to your personal data, correction of inaccurate information, deletion of your data, data portability, restriction of data processing, and objection to certain processing activities.',
+    content: 'You can contact us to ask about personal information associated with your account, request correction, or request deletion. Requests may require identity verification and may be subject to applicable legal requirements.',
   },
   {
-    title: 'Data Retention',
-    content: 'We retain your information only as long as necessary to provide our services and comply with legal obligations. When you delete your account, we remove or anonymize your personal information within 30 days, except where required by law to retain it longer.',
+    title: 'Data Retention and Deletion',
+    content: 'We retain information for as long as needed to provide and secure the service, meet legal obligations, and resolve disputes. Retention periods can vary by information type and provider. To request account deletion, email info@semestra.co.ke from the email address associated with your account. Some records may need to be retained where required by law or for legitimate security and operational purposes.',
   },
   {
-    title: 'International Data Transfers',
-    content: 'Your information may be transferred to and processed in countries other than your own. We ensure appropriate safeguards are in place for international data transfers, including standard contractual clauses and other legal mechanisms as required.',
+    title: 'Processing in Other Countries',
+    content: 'Some providers that support Semestra may process or store information in countries outside Kenya. The location and handling of information depend on the provider and service involved. See the relevant providers’ privacy information for details about their processing.',
   },
   {
     title: 'Changes to This Policy',
-    content: 'We may update this privacy policy from time to time. We will notify you of any material changes by email or by posting a prominent notice on our platform before the changes take effect.',
+    content: 'We may update this policy as the service changes. The current version will be published on this page with an updated date.',
   },
   {
-    title: 'Account Deletion',
-    content: 'You can delete your account at any time through the mobile app settings or by contacting us directly. To delete via app: Go to Settings > Account > Delete Account. To delete via email: Send a request to mosesmichael878@gmail.com or callhernonne@gmail.com with "Delete Account" in the subject line. Upon deletion, all your personal data, uploaded documents, and AI conversations will be permanently removed within 30 days, except where required by law to retain certain information.',
+    title: 'Contact Us',
+    content: 'For privacy questions, account-data requests, or account deletion requests, email info@semestra.co.ke. Please write from the email address associated with your Semestra account where possible so we can verify your request.',
   },
 ]
 
 export default function Privacy() {
   useSEO({
     title: 'Privacy Policy | Semestra',
-    description: 'How Semestra collects, uses, and protects your data. Read our full privacy policy for the academic management platform.',
+    description: 'Learn what information Semestra processes to provide its AI-powered study platform, including course materials and AI tutor requests.',
     path: '/privacy',
   })
   return (
@@ -186,13 +186,11 @@ export default function Privacy() {
               <span className="text-emerald-400 text-sm font-bold tracking-wide">Your Privacy Matters</span>
             </div>
             <div className="mt-6 space-y-2">
-              <p className="text-gray-400">Email: <span className="text-emerald-400">privacy@semestra.app</span></p>
-              <p className="text-gray-400">Address: <span className="text-emerald-400">123 Education Street, Learning City, LC 12345</span></p>
-              <p className="text-gray-400">Phone: <span className="text-emerald-400">+1 (555) 123-4567</span></p>
+              <p className="text-gray-400">Email: <a href="mailto:info@semestra.co.ke" className="text-emerald-400 hover:text-emerald-300">info@semestra.co.ke</a></p>
             </div>
             <p className="text-gray-500 text-sm mt-4 leading-relaxed"
               style={{ fontFamily: "'DM Sans', system-ui, sans-serif" }}>
-              We will respond to your inquiry within 30 days of receipt.
+              Send requests from your Semestra account email where possible.
             </p>
           </div>
         </div>

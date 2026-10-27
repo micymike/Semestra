@@ -1,5 +1,4 @@
 import { ArrowRight, Rocket } from 'lucide-react'
-import { Link } from 'react-router-dom'
 import { useSEO } from '../hooks/useSEO'
 
 const TEAM = {
@@ -36,15 +35,15 @@ const TEAM = {
 }
 
 const MISSION_STEPS = [
-  { number: '01', title: 'One Place For Everything', description: 'Announcements, notes, deadlines, and study tools — no more jumping between five apps and a group chat.' },
-  { number: '02', title: 'AI That Reads Your Stuff', description: 'Ask questions and get answers grounded in your actual course materials, not just the internet.' },
-  { number: '03', title: 'Built For Real Students', description: 'Made by students who got tired of the chaos. Simple to use, works offline, free to start.' },
+  { number: '01', title: 'Bring study into one space', description: 'Organize courses and materials, then use flashcards, quizzes, practice, and summaries to revise.' },
+  { number: '02', title: 'Get help from an AI tutor', description: 'Ask GPT-6 Luna questions and include your notes or uploaded course materials as context when useful.' },
+  { number: '03', title: 'Make progress through the semester', description: 'Plan study sessions, keep an eye on deadlines, and follow your learning progress.' },
 ]
 
 export default function About() {
   useSEO({
     title: 'About Semestra - Our Team & Mission',
-    description: 'Meet the team behind Semestra — a smart academic management platform built to enhance the university experience with AI-powered study tools.',
+    description: 'Learn about Semestra, an AI-powered study platform for organizing course materials, getting tutor help, revising, and planning your semester.',
     path: '/about',
   })
   return (
@@ -68,7 +67,7 @@ export default function About() {
             <span className="text-emerald-500 italic">for students.</span>
           </h1>
           <p className="text-gray-400 text-lg md:text-xl max-w-2xl mx-auto leading-relaxed font-light">
-            Semestra started as a way to stop losing track of assignments and lecture notes. It grew into a full academic toolkit — AI tutor, flashcards, document vault, and more.
+            Semestra is an AI-powered study platform built to help students organize course materials, get help from an AI tutor, create study tools, and plan their progress through the semester.
           </p>
         </div>
       </section>
@@ -104,9 +103,9 @@ export default function About() {
             <h3 className="text-2xl font-bold mb-4 tracking-tight">Our Goal</h3>
             <p className="font-medium leading-snug">Build the academic tool we wish we had in school — and make it accessible to every student who needs it.</p>
             <div className="mt-8 pt-8 border-t border-black/10">
-                <Link to="/" className="flex items-center gap-2 font-bold text-sm uppercase tracking-widest">
-                    Live Demo <ArrowRight className="w-4 h-4" />
-                </Link>
+                <a href="https://app.semestra.co.ke" className="flex items-center gap-2 font-bold text-sm uppercase tracking-widest">
+                    Open Semestra <ArrowRight className="w-4 h-4" />
+                </a>
             </div>
           </div>
 
