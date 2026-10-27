@@ -3,9 +3,8 @@ import type React from 'react';
 
 /**
  * Web-only root HTML shell (Expo Router convention: `app/+html.tsx`).
- * Adds the KaTeX stylesheet via CDN so math fonts load without Metro
- * having to bundle the `url(fonts/...)` assets referenced by
- * `katex/dist/katex.min.css` (which it warns about and skips).
+ * Serves KaTeX styles and fonts locally so math remains correctly typeset
+ * when the browser cannot reach a third-party CDN.
  */
 export default function Root({ children }: { children: React.ReactNode }) {
   return (
@@ -20,8 +19,7 @@ export default function Root({ children }: { children: React.ReactNode }) {
         <ScrollViewStyleReset />
         <link
           rel="stylesheet"
-          href="https://cdn.jsdelivr.net/npm/katex@0.19.0/dist/katex.min.css"
-          crossOrigin="anonymous"
+          href="/katex/katex.min.css"
         />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
