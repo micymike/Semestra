@@ -1,4 +1,5 @@
 import { mathNormalise } from '@/lib/math-normalize';
+import katex from 'katex';
 
 describe('mathNormalise — delimiter canonicalisation', () => {
   it('converts \\( \\) inline delimiters to $', () => {
@@ -39,6 +40,21 @@ describe('mathNormalise — delimiter canonicalisation', () => {
     expect(
       mathNormalise('$$\\begin{pmatrix} a \\\\ c \\end{pmatrix}$$'),
     ).toBe('$$\\begin{pmatrix} a \\\\ c \\end{pmatrix}$$');
+  });
+
+  it('repairs stray dollars in and around a matrix and leaves valid math for KaTeX', () => {
+    const malformed = 'For A = $\\begin{pmatrix}7 & 10$\\\\15 & 22\\end{pmatrix}$, compute $A^2$.';
+    const normalized = mathNormalise(malformed);
+
+    expect(normalized).toBe('For A = $$\\begin{pmatrix}7 & 10\\\\15 & 22\\end{pmatrix}$$, compute $A^2$.');
+    const matrix = normalized.match(/\\begin\{pmatrix\}[\s\S]*?\\end\{pmatrix\}/)?.[0];
+    expect(matrix).toBeDefined();
+    expect(katex.renderToString(matrix!, { displayMode: true, throwOnError: true })).toContain('katex');
+  });
+
+  it('does not repair matrix-like text inside code spans', () => {
+    const code = '`$\\begin{pmatrix}7 & 10$\\\\15 & 22\\end{pmatrix}$`';
+    expect(mathNormalise(code)).toBe(code);
   });
 
   it('skips fenced code blocks', () => {

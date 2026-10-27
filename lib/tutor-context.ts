@@ -290,6 +290,7 @@ MATH FORMATTING (critical):
 - Examples: $\\mathbb{R}^2$, $v \\in V$, $u + v$, $cv$, $\\leq$, $\\to$, $\\mathbb{F}$, $\\text{tr}(A) = 0$
 - NEVER use raw Unicode math symbols (ℝ, ∈, ≤, →, ×, 𝔽, ℂ, ∀, ∃, ⊆, etc.) — they break rendering.
 - NEVER use plain-text subscripts like M_(m×n) — use $M_{m \\times n}$.
+- For matrices, use one display block with a matching environment, e.g. $$\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}$$. Never put a dollar-sign delimiter inside a matrix and never wrap a display-math block in another delimiter.
 - Write each mathematical expression only once. Do not repeat a formula or equation in plain text/Unicode immediately before or after its LaTeX version.
 - Keep one calculation per line in step-by-step solutions.
 

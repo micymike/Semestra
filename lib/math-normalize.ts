@@ -32,6 +32,42 @@ interface Occurrence {
 }
 
 const BACKSLASH = '\\';
+const MATRIX_ENV = '(?:matrix|pmatrix|bmatrix|Bmatrix|vmatrix|Vmatrix|smallmatrix)';
+
+/** Remove unescaped `$` characters inside a matrix environment. They are not
+ * valid matrix syntax and models sometimes accidentally emit them between
+ * cells/rows, which makes KaTeX reject the entire matrix. Escaped `\$` stays. */
+function removeStrayMatrixDollars(environment: string): string {
+  let out = '';
+  for (let i = 0; i < environment.length; i++) {
+    if (environment[i] !== '$') {
+      out += environment[i];
+      continue;
+    }
+
+    let slashCount = 0;
+    for (let j = i - 1; j >= 0 && environment[j] === BACKSLASH; j--) slashCount++;
+    if (slashCount % 2 === 1) out += '$';
+  }
+  return out;
+}
+
+/**
+ * Repair a common malformed model response: a matrix wrapped in single-dollar
+ * inline delimiters, sometimes with another stray `$` inside the environment.
+ * Matrices are display content, so canonicalise that wrapper to `$$...$$`.
+ */
+function repairMatrixMath(segment: string): string {
+  const matrixPattern = new RegExp(`\\\\begin\\{(${MATRIX_ENV})\\}[\\s\\S]*?\\\\end\\{\\1\\}`, 'g');
+  const cleaned = segment.replace(matrixPattern, removeStrayMatrixDollars);
+  const wrappedMatrixPattern = new RegExp(
+    `(^|[^$])\\$\\s*(\\\\begin\\{(${MATRIX_ENV})\\}[\\s\\S]*?\\\\end\\{\\3\\})\\s*\\$(?!\\$)`,
+    'g',
+  );
+  return cleaned.replace(wrappedMatrixPattern, (_match, prefix: string, matrix: string) =>
+    `${prefix}$$${matrix}$$`,
+  );
+}
 
 /** Collect \( \) \\( \\) \\[ \\] occurrences outside code regions. */
 function collectOccurrences(segment: string): Occurrence[] {
@@ -74,8 +110,8 @@ function collectOccurrences(segment: string): Occurrence[] {
  * Pair opens with closers of the same kind, tolerating a mixed backslash
  * count (`\( x \\)` still pairs — model inconsistency is the bug being fixed).
  */
-function pairOccurrences(occurrences: Occurrence[]): Array<[Occurrence, Occurrence]> {
-  const pairs: Array<[Occurrence, Occurrence]> = [];
+function pairOccurrences(occurrences: Occurrence[]): [Occurrence, Occurrence][] {
+  const pairs: [Occurrence, Occurrence][] = [];
   const openStack: Record<string, Occurrence[]> = { paren: [], bracket: [] };
 
   for (const occ of occurrences) {
@@ -147,6 +183,7 @@ function codeAwareSegments(
  */
 function convertSegment(segment: string): string {
   if (segment.indexOf(BACKSLASH) === -1) return segment;
+  segment = repairMatrixMath(segment);
   const occurrences = collectOccurrences(segment);
   if (occurrences.length === 0) return segment;
 

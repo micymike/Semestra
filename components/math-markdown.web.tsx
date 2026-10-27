@@ -88,6 +88,7 @@ function ensureStyles(): void {
     }
     .mm-root tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
     .mm-display { text-align: center; margin: 12px 0; overflow-x: auto; padding: 4px 0; }
+    .mm-math-fallback { white-space: pre-wrap; font-family: ui-monospace, monospace; }
   `;
   document.head.appendChild(style);
   stylesInjected = true;
@@ -107,13 +108,16 @@ function renderMath(tex: string, display: boolean): string {
   try {
     return katex.renderToString(tex, {
       displayMode: display,
-      throwOnError: false,
+      throwOnError: true,
       strict: false,
       trust: false,
       errorColor: '#ef4444',
     });
   } catch {
-    return `<code>${escapeHtml(tex)}</code>`;
+    // Malformed model output should degrade to readable Unicode/plain math,
+    // not KaTeX's red parse-error message or a wall of raw LaTeX commands.
+    const readable = renderLatex(tex, { blockDisplayMath: false }).trim();
+    return `<span class="mm-math-fallback">${escapeHtml(readable || tex)}</span>`;
   }
 }
 
