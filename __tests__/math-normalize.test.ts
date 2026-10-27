@@ -52,6 +52,20 @@ describe('mathNormalise — delimiter canonicalisation', () => {
     expect(katex.renderToString(matrix!, { displayMode: true, throwOnError: true })).toContain('katex');
   });
 
+  it('preserves TeX row spacing like \\\\[4pt] while normalizing surrounding math delimiters', () => {
+    const inline = String.raw`A = \(\begin{pmatrix}1 & 2\\[4pt]3 & 4\end{pmatrix}\)`;
+    const display = String.raw`\[A^2 = \begin{pmatrix}7 & 10\\[4pt]15 & 22\end{pmatrix}\]`;
+
+    const normalizedInline = mathNormalise(inline);
+    const normalizedDisplay = mathNormalise(display);
+
+    expect(normalizedInline).toBe(String.raw`A = $\begin{pmatrix}1 & 2\\[4pt]3 & 4\end{pmatrix}$`);
+    expect(normalizedDisplay).toBe(String.raw`$$A^2 = \begin{pmatrix}7 & 10\\[4pt]15 & 22\end{pmatrix}$$`);
+
+    const tex = normalizedDisplay.replace(/^\$\$|\$\$$/g, '');
+    expect(katex.renderToString(tex, { displayMode: true, throwOnError: true })).toContain('katex');
+  });
+
   it('does not repair matrix-like text inside code spans', () => {
     const code = '`$\\begin{pmatrix}7 & 10$\\\\15 & 22\\end{pmatrix}$`';
     expect(mathNormalise(code)).toBe(code);

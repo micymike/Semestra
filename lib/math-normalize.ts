@@ -86,6 +86,20 @@ function collectOccurrences(segment: string): Occurrence[] {
     while (i + run < n && segment[i + run] === BACKSLASH && run < 8) run++;
 
     const c = segment[i + run];
+
+    // In matrix/alignment LaTeX, `\\[4pt]` means “break the row and add
+    // 4pt of vertical space”. It is not the model's escaped display opener
+    // `\\[`. Treat a bracket followed by a TeX dimension as row spacing.
+    if (run === 2 && c === '[') {
+      const rowSpacing = /^\[\s*[-+]?(?:\d+(?:\.\d*)?|\.\d+)\s*(?:pt|em|ex|mu|mm|cm|in|pc|bp|dd|cc)\s*\]/i.exec(
+        segment.slice(i + run),
+      );
+      if (rowSpacing) {
+        i += run + rowSpacing[0].length;
+        continue;
+      }
+    }
+
     if ((c === '(' || c === ')' || c === '[' || c === ']') && (run === 1 || run === 2)) {
       found.push({
         start: i,
