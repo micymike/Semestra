@@ -55,6 +55,27 @@ if ! bootstrap_migration_table; then
   bootstrap_migration_table
 fi
 
+# Normalize ownership: tables/views/created before this runner (by the
+# dashboard, CLI, or supabase_admin) block ALTER TABLE from `postgres` with
+# "must be owner of table X". Migrations run as postgres, so hand everything
+# in the public schema to it. Idempotent; skipped silently when the
+# container has no supabase_admin role (already-owned setups lose nothing).
+docker exec -i "$SUPABASE_DB_CONTAINER" psql -X -d "$SUPABASE_DB_NAME" <<'SQL' || true
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT tablename FROM pg_tables WHERE schemaname = 'public' LOOP
+    EXECUTE format('ALTER TABLE public.%I OWNER TO postgres', r.tablename);
+  END LOOP;
+  FOR r IN SELECT sequencename FROM pg_sequences WHERE schemaname = 'public' LOOP
+    EXECUTE format('ALTER SEQUENCE public.%I OWNER TO postgres', r.sequencename);
+  END LOOP;
+  FOR r IN SELECT viewname FROM pg_views WHERE schemaname = 'public' LOOP
+    EXECUTE format('ALTER VIEW public.%I OWNER TO postgres', r.viewname);
+  END LOOP;
+END $$;
+SQL
+
 shopt -s nullglob
 for migration_file in "$MIGRATIONS_DIR"/*.sql; do
   filename="${migration_file##*/}"
