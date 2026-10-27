@@ -1471,7 +1471,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // [ANSWER_INPUT] question: "My answers:" turns happen right after a
         // submitted free-response answer, and the tutor's PRACTICE reply is
         // precisely the next answerable question. MCQs still win.
-        const cleanGuidedText = sanitizeTutorFinalResponse(cleanGuidedTextBase, isQuizTurn, isQuizQuestionRequest);
+        const cleanGuidedTextBaseNormalized = mathNormalise(cleanGuidedTextBase || '');
+const cleanGuidedText = sanitizeTutorFinalResponse(cleanGuidedTextBaseNormalized, isQuizTurn, isQuizQuestionRequest);
 
         // An empty response means BOTH the streaming call and the non-stream
         // fallback produced nothing — that's a failure, not a greeting. Throw
