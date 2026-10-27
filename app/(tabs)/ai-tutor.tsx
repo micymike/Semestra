@@ -217,6 +217,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const convoGenRef = useRef(0);
   const [showConversations, setShowConversations] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [streamReasoning, setStreamReasoning] = useState<string | null>(null);
   const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [pendingImage, setPendingImage] = useState<UploadedFile | null>(null);
@@ -1428,6 +1429,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             temperature: 0.7,
             maxTokens: 4000,
           }, (chunk) => {
+            // Reasoning summaries (gpt-6 tutor) are not part of the guided reply.
+            if ((chunk as any).reasoning) return;
             if (!chunk.done && chunk.data) {
               guidedText += chunk.data;
               const cleanStream = stripTutorVisualBlocks(guidedText
@@ -1646,7 +1649,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Stream the AI response with progressive text display
         let streamedText = "";
+        setStreamReasoning(null);
         const aiResponse = await queryAIStream(userText, context, (chunk) => {
+          // gpt-6 tutor: reasoning summary streams BEFORE the answer — show it
+          // in the thinking bubble, never append it to the reply.
+          if ((chunk as any).reasoning) {
+            if (chunk.data) {
+              setStreamReasoning(prev => ((prev ?? "") + chunk.data).slice(-1500));
+            }
+            return;
+          }
           if (!chunk.done && chunk.data) {
             streamedText += chunk.data;
             if (!isQuizTurn) {
@@ -1700,6 +1712,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     } finally {
       setIsLoading(false);
       setIsEssayStreaming(false);
+      setStreamReasoning(null);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
     }
   };
@@ -1937,7 +1950,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
-  // ── Render ────────────────────────────────────────────────────────────────
+
+  // Streaming answer already flowing into the last AI bubble → hide the
+  // "thinking" row once real content replaces it.
+  const lastRenderMessage = messages[messages.length - 1];
+  const answerStreaming = isLoading && lastRenderMessage?.role === "ai" && !!lastRenderMessage?.content;
 
   return (
     <View style={styles.root}>
@@ -2702,14 +2719,26 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               );
             })}
 
-            {isLoading && !isEssayStreaming && (
+            {isLoading && !isEssayStreaming && !answerStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
                 <View style={styles.msgBubbleAI}>
                   <View style={styles.msgContentAI}>
-                    <ThinkingStatus />
+                    {streamReasoning ? (
+                      <>
+                        <ThinkingStatus color="#64748b" />
+                        <Text style={styles.reasoningStreamText} numberOfLines={5}>
+                          {streamReasoning
+                            .replace(/\*\*/g, "")
+                            .replace(/\\(\(|\))/g, "")
+                            .replace(/^[\s-*]+/, "")}
+                        </Text>
+                      </>
+                    ) : (
+                      <ThinkingStatus />
+                    )}
                   </View>
                 </View>
               </View>
@@ -3406,6 +3435,13 @@ const styles = StyleSheet.create({
 
   // ── Messages ──────────────────────────────────────────────────────────────
   msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  reasoningStreamText: {
+    fontSize: 11.5,
+    color: "#8b93a3",
+    fontStyle: "italic",
+    lineHeight: 16,
+    marginTop: 6,
+  },
   msgRowUser: { justifyContent: "flex-end" },
   msgRowAI: { justifyContent: "flex-start" },
   msgRowWithImage: { flexDirection: "column", alignItems: "flex-end" },

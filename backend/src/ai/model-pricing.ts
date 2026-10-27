@@ -18,12 +18,23 @@ interface ModelRate {
   match: string;
   inputUsdPerMillion: number;
   outputUsdPerMillion: number;
+  /** Discounted rate for input tokens served from the provider's cache.
+   *  Optional — when absent, cached input bills at the full input rate. */
+  cachedInputUsdPerMillion?: number;
 }
 
 const MODEL_RATES: ModelRate[] = [
   // ── Azure AI Foundry — text chat (EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME) ──────
   { match: 'deepseek-v4-flash', inputUsdPerMillion: 0.19, outputUsdPerMillion: 0.51 },
   { match: 'deepseek-v3.2', inputUsdPerMillion: 0.58, outputUsdPerMillion: 1.68 },
+
+  // ── Azure AI Foundry — AI tutor (AZURE_TUTOR_MODEL) ─────────────────────
+  // GPT-6 Luna, Global Standard SHORT-context rates ($0.10/$0.01 cached/
+  // $0.125 cache-write/$0.50 out per 1M) — tutor requests never exceed the
+  // 272K short-context threshold. Cache WRITES ($0.125) aren't billable from
+  // what providers surface, so they stay unpriced (slight underestimate).
+  // Long-context ($0.20/$0.75) not applicable.
+  { match: 'gpt-6-luna', inputUsdPerMillion: 0.10, cachedInputUsdPerMillion: 0.01, outputUsdPerMillion: 0.5 },
 
   // ── Azure AI Foundry — vision / OCR (AZURE_VISION_DEPLOYMENT_NAME) ──────
   // Oct 10: gpt-5-nano verified for OCR on prod files (1,292 clean chars off
@@ -92,6 +103,8 @@ export function estimateCostKes(params: {
   model?: string | null;
   inputTokens?: number;
   outputTokens?: number;
+  /** Input tokens served from the provider's cache (billed at the cached rate). */
+  cachedTokens?: number;
 }): number {
   const inputTokens = params.inputTokens || 0;
   const outputTokens = params.outputTokens || 0;
@@ -101,8 +114,12 @@ export function estimateCostKes(params: {
   if (FREE_PROVIDERS.has(provider)) return 0;
 
   const rate = rateFor(params.model || '');
+  const cachedTokens = Math.min(params.cachedTokens || 0, inputTokens);
+  const billableInput = inputTokens - cachedTokens;
+  const cachedRateUsd = rate.cachedInputUsdPerMillion ?? rate.inputUsdPerMillion;
   const usd =
-    (inputTokens / 1_000_000) * rate.inputUsdPerMillion +
+    (billableInput / 1_000_000) * rate.inputUsdPerMillion +
+    (cachedTokens / 1_000_000) * cachedRateUsd +
     (outputTokens / 1_000_000) * rate.outputUsdPerMillion;
   return usd * usdToKesRate();
 }

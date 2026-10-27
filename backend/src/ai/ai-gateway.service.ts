@@ -71,13 +71,17 @@ export class AiGatewayService {
     }
 
     // --- Redis cache check (skip for vision requests) ---
+    // The tutor's cached replies are per-model: bumping AZURE_TUTOR_MODEL must
+    // not keep serving answers phrased by the previous model.
     const hasImages = messages.some((m) => containsImagePart(m.content));
     const action = input.action || 'ai_chat';
     const feature = input.feature || action;
+    const tutorModel = this.config.get<string>('AZURE_TUTOR_MODEL');
+    const cacheAction = action === 'ai_chat' && tutorModel ? `${action}#${tutorModel}` : action;
     const cacheable = !hasImages && (action === 'ai_chat' || action === 'quiz_generator');
 
     if (cacheable) {
-      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, action);
+      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, cacheAction);
       const cached = await this.redis.get<{ response: any }>(key);
       if (cached) {
         this.logger.debug(`Cache HIT for ${action} (${key})`);
@@ -88,15 +92,53 @@ export class AiGatewayService {
       }
     }
 
-    // Text requests go to Groq first (cheaper/faster); Azure is the fallback.
-    // Vision must use Azure - Groq's text models can't take image_url parts.
+    // Provider order depends on the surface:
+    //   AI tutor chat (action 'ai_chat', text-only): gpt-6-luna (AZURE_TUTOR_MODEL)
+    //   is the PRIMARY — the tutor is the flagship feature and a GPT-6-class
+    //   reasoning model is a materially better teacher than gpt-oss-120b.
+    //   Everything else (quiz gen, flashcards, summaries, essays): Groq first
+    //   (free), Azure DeepSeek (global deployment) fallback.
+    //   Vision must use Azure — Groq's text models can't take image_url parts.
     let result: any;
     let provider = 'azure';
     let modelUsed = '';
     const startTime = Date.now();
     let success = true;
 
-    if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
+    const runningAzureDefault = this.config.get<string>('AZURE_DEPLOYMENT_NAME')
+      || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
+    const groqConfigured = !!this.config.get<string>('GROQ_API_KEY');
+
+    // `fallback_used` in ai_usage_logs means "the request did not complete on
+    // its surface's primary provider" — kept honest per surface below.
+    const fallbackUsed = () => (tutorModel && action === 'ai_chat' && !hasImages
+      ? provider !== 'azure'
+      : provider === 'azure');
+
+    if (tutorModel && !hasImages && action === 'ai_chat') {
+      // Tutor: Azure gpt-6-luna → Groq → Azure default (DeepSeek).
+      try {
+        result = await this.callAzure(messages, input.options, tutorModel);
+        provider = 'azure';
+        modelUsed = result?.model || tutorModel;
+      } catch (err: any) {
+        this.logger.warn(
+          `Azure tutor call (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Groq`,
+        );
+      }
+
+      if (!result && groqConfigured) {
+        try {
+          result = await this.callGroq(messages, input.options, input.model);
+          provider = 'groq';
+          modelUsed = result?.model || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
+        } catch (err: any) {
+          this.logger.warn(
+            `Groq call failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure default`,
+          );
+        }
+      }
+    } else if (!hasImages && groqConfigured) {
       try {
         result = await this.callGroq(messages, input.options, input.model);
         provider = 'groq';
@@ -112,7 +154,7 @@ export class AiGatewayService {
       try {
         result = await this.callAzure(messages, input.options);
         provider = 'azure';
-        modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
+        modelUsed = result?.model || runningAzureDefault;
       } catch (err: any) {
         success = false;
         // Failures used to vanish from ai_usage_logs — log them so success
@@ -129,6 +171,7 @@ export class AiGatewayService {
           false,
           0,
           err?.message || 'provider call failed',
+          true, // every provider on the chain failed — nothing served on a primary
         ).catch(() => {});
         throw err;
       }
@@ -142,11 +185,11 @@ export class AiGatewayService {
     const totalTokens = usage?.total_tokens || (inputTokens + outputTokens);
     const costKes = estimateCostKes({ provider, model: modelUsed, inputTokens, outputTokens });
 
-    this.logUsage(input.userId, feature, provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
+    this.logUsage(input.userId, feature, provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes, undefined, fallbackUsed()).catch(() => {});
 
     // --- Cache the response ---
     if (cacheable) {
-      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, action);
+      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, cacheAction);
       const ttl = action === 'quiz_generator' ? REDIS_TTL.AI_QUIZ : REDIS_TTL.AI_CHAT;
       await this.redis.set(key, { response: result }, ttl);
       this.logger.debug(`Cached ${action} response (${key}, TTL ${ttl}s)`);
@@ -166,10 +209,12 @@ export class AiGatewayService {
     userId: string;
     messages: AiMessage[];
     options?: { temperature?: number; maxTokens?: number };
-  }): Observable<{ data: string; done: boolean }> {
+    /** Label written to ai_usage_logs (e.g. the client's intent). Defaults to 'ai_chat_stream'. */
+    feature?: string;
+  }): Observable<{ data: string; done: boolean; reasoning?: boolean }> {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
 
-    return new Observable((observer: Observer<{ data: string; done: boolean }>) => {
+    return new Observable((observer: Observer<{ data: string; done: boolean; reasoning?: boolean }>) => {
       void (async () => {
         const hasImages = input.messages.some((m) => containsImagePart(m.content));
         let chunksEmitted = false;
@@ -178,16 +223,26 @@ export class AiGatewayService {
         let collectedText = '';
         const startTime = Date.now();
         let usageLogged = false;
+        const lunaPrimary = !hasImages && !!this.config.get<string>('AZURE_TUTOR_MODEL');
+        // Real token counts from the Responses API stream (response.completed),
+        // replacing the chars/4 estimate when the tutor runs on luna.
+        let realUsage: { inputTokens?: number; outputTokens?: number; cachedTokens?: number } | null = null;
 
         const logStreamUsage = (success: boolean) => {
           if (usageLogged) return;
           usageLogged = true;
           const latencyMs = Date.now() - startTime;
-          const outputTokens = Math.ceil(collectedText.length / 4);
-          const inputTokens = Math.ceil(JSON.stringify(input.messages).length / 4);
+          const outputTokens = realUsage?.outputTokens ?? Math.ceil(collectedText.length / 4);
+          const inputTokens = realUsage?.inputTokens ?? Math.ceil(JSON.stringify(input.messages).length / 4);
           const totalTokens = inputTokens + outputTokens;
-          const costKes = estimateCostKes({ provider, model: modelUsed, inputTokens, outputTokens });
-          this.logUsage(input.userId, 'ai_chat_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes).catch(() => {});
+          const costKes = estimateCostKes({
+            provider,
+            model: modelUsed,
+            inputTokens,
+            outputTokens,
+            cachedTokens: realUsage?.cachedTokens,
+          });
+          this.logUsage(input.userId, input.feature || 'ai_chat_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes, undefined, lunaPrimary ? provider !== 'azure' : provider === 'azure').catch(() => {});
         };
 
         const trackingObserver: Observer<{ data: string; done: boolean }> = {
@@ -197,7 +252,58 @@ export class AiGatewayService {
         };
 
         try {
-          // Groq is the primary LLM — stream first
+          // Tutor chat: gpt-6 family streams on the RESPONSES API so the app
+          // gets live reasoning summaries before the answer. Failures fall
+          // back to the chat-completions chain (luna → Groq → DeepSeek).
+          const tutorModel = this.config.get<string>('AZURE_TUTOR_MODEL');
+          if (!hasImages && tutorModel && /^(gpt-[5-9]|o[1-4])/i.test(tutorModel)) {
+            try {
+              provider = 'azure';
+              modelUsed = tutorModel;
+              realUsage = await this.streamTutorResponses(
+                input.messages,
+                input.options,
+                trackingObserver,
+                (tokens) => { realUsage = tokens; },
+              );
+              return;
+            } catch (err: any) {
+              this.logger.warn(
+                `Azure tutor responses-api stream (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to chat-completions chain`,
+              );
+              // If luna already emitted partial data, don't fallback — emit error to avoid garbled output
+              if (chunksEmitted) {
+                observer.next({ data: '\n\n[Connection interrupted. Please try again.]', done: true });
+                logStreamUsage(false);
+                observer.complete();
+                return;
+              }
+            }
+          }
+
+          // Tutor chat streams from Azure gpt-6-luna first (same reasoning as
+          // complete()); Groq free tier is the streaming fallback.
+          if (!hasImages && tutorModel) {
+            try {
+              provider = 'azure';
+              modelUsed = tutorModel;
+              await this.streamAzure(input.messages, input.options, trackingObserver, tutorModel);
+              return;
+            } catch (err: any) {
+              this.logger.warn(
+                `Azure tutor stream (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Groq`,
+              );
+              // If luna already emitted partial data, don't fallback — emit error to avoid garbled output
+              if (chunksEmitted) {
+                observer.next({ data: '\n\n[Connection interrupted. Please try again.]', done: true });
+                logStreamUsage(false);
+                observer.complete();
+                return;
+              }
+            }
+          }
+
+          // Groq is the primary LLM for non-tutor surfaces — stream first
           if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
             try {
               provider = 'groq';
@@ -248,12 +354,137 @@ export class AiGatewayService {
   }
 
   /**
+   * Tutor streaming via the RESPONSES API (gpt-5/6 + o-series only).
+   * Differences from chat completions that matter here:
+   *  - `reasoning: { summary: 'auto' }` makes the model's reasoning SUMMARY
+   *    stream live BEFORE the answer (`response.reasoning_summary_text.delta`
+   *    events) — verified Oct 27: ~40s→4.9s to first summary delta.
+   *  - System prompts go in `instructions`; roles in `input`.
+   *  - `store: false` — the tutor's conversations must not be retained by the
+   *    provider for 30 days (the default).
+   * Emits reasoning deltas tagged `reasoning: true` so the client can render
+   * "thinking" before the answer, and resolves with the real token usage.
+   */
+  private async streamTutorResponses(
+    messages: AiMessage[],
+    options: { temperature?: number; maxTokens?: number } | undefined,
+    observer: Observer<{ data: string; done: boolean; reasoning?: boolean }>,
+    /** Called with the real token usage BEFORE the observer completes, so
+     *  the caller's usage logging never races the stream close. */
+    onUsage?: (tokens: { inputTokens?: number; outputTokens?: number; cachedTokens?: number }) => void,
+  ): Promise<{ inputTokens?: number; outputTokens?: number; cachedTokens?: number }> {
+    const apiKey = this.config.get<string>('AZURE_API_KEY') || this.config.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
+    const baseUrl = this.config.get<string>('AZURE_BASE_URL') || this.config.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
+    const tutorModel = this.config.get<string>('AZURE_TUTOR_MODEL');
+    if (!apiKey || !baseUrl || !tutorModel) {
+      throw new InternalServerErrorException('Azure OpenAI configuration is incomplete');
+    }
+
+    const systemParts = messages
+      .filter((m) => m.role === 'system')
+      .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
+    const input = messages
+      .filter((m) => m.role !== 'system')
+      .map((m) => ({ role: m.role, content: m.content }));
+
+    const body: Record<string, unknown> = {
+      model: tutorModel,
+      stream: true,
+      store: false,
+      // Reasoning tokens count toward the output budget — floor at 2048 so a
+      // small intent budget can't leave the actual answer starved.
+      max_output_tokens: Math.max(2048, Math.min(options?.maxTokens ?? 4096, 8192)),
+      reasoning: { summary: 'auto' },
+    };
+    if (systemParts.length) body.instructions = systemParts.join('\n\n');
+    if (input.length) body.input = input;
+
+    const url = `${baseUrl.replace(/\/$/, '')}/responses`;
+    const response = await axios.post(url, body, {
+      headers: { 'api-key': apiKey, 'Content-Type': 'application/json' },
+      timeout: 120000,
+      responseType: 'stream',
+    });
+
+    const stream = response.data;
+    let buffer = '';
+
+    return new Promise<{ inputTokens?: number; outputTokens?: number; cachedTokens?: number }>((resolve, reject) => {
+      stream.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString();
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed || !trimmed.startsWith('data: ')) continue;
+          const dataStr = trimmed.slice(6);
+          if (dataStr === '[DONE]') continue;
+          let evt: any;
+          try {
+            evt = JSON.parse(dataStr);
+          } catch {
+            continue;
+          }
+          switch (evt?.type) {
+            case 'response.reasoning_summary_text.delta':
+              if (evt.delta) {
+                observer.next({ data: evt.delta, done: false, reasoning: true });
+              }
+              break;
+            case 'response.output_text.delta':
+              if (evt.delta) {
+                observer.next({ data: evt.delta, done: false });
+              }
+              break;
+            case 'response.completed': {
+              const usage = evt.response?.usage;
+              const tokens = {
+                inputTokens: usage?.input_tokens,
+                outputTokens: usage?.output_tokens,
+                cachedTokens: usage?.input_tokens_details?.cached_tokens,
+              };
+              onUsage?.(tokens);
+              observer.next({ data: '', done: true });
+              observer.complete();
+              resolve(tokens);
+              return;
+            }
+            case 'response.failed':
+            case 'response.error':
+            case 'error':
+              observer.error(new Error(evt?.error?.message || evt?.response?.error?.message || 'Responses stream failed'));
+              reject(new Error('Responses stream failed'));
+              return;
+            default:
+              break;
+          }
+        }
+      });
+
+      stream.on('end', () => {
+        // Graceful close without a completed event (shouldn't happen, but an
+        // unhandled 'end' would hang the observer forever).
+        observer.next({ data: '', done: true });
+        observer.complete();
+        resolve({});
+      });
+
+      stream.on('error', (err: Error) => {
+        observer.error(err);
+        reject(err);
+      });
+    });
+  }
+
+  /**
    * Stream from Azure OpenAI using SSE (stream: true).
    */
   private async streamAzure(
     messages: AiMessage[],
     options: { temperature?: number; maxTokens?: number } | undefined,
     observer: Observer<{ data: string; done: boolean }>,
+    deploymentOverride?: string,
   ) {
     const apiKey = this.config.get<string>('AZURE_API_KEY') || this.config.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
     const baseUrl = this.config.get<string>('AZURE_BASE_URL') || this.config.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
@@ -266,8 +497,11 @@ export class AiGatewayService {
     }
 
     const hasImages = messages.some((m) => containsImagePart(m.content));
-    const model = hasImages ? (visionDeployment as string) : deployment;
-    const isNewModelFamily = /^gpt-5|^o[1-4]/i.test(model);
+    const model = hasImages ? (visionDeployment as string) : (deploymentOverride || deployment);
+    // gpt-5/6 families and all o-series reasoning models reject `max_tokens`
+    // (400 "unsupported_parameter") — they take `max_completion_tokens` and
+    // no `temperature`. Verified live against gpt-6-luna (Oct 27).
+    const isNewModelFamily = /^(gpt-[5-9]|o[1-4])/i.test(model);
     const tokenLimitParam = isNewModelFamily ? 'max_completion_tokens' : 'max_tokens';
 
     // Oct 10: gpt-5-nano burns ~3k reasoning tokens before emitting (verified
@@ -552,7 +786,7 @@ export class AiGatewayService {
     return res.data;
   }
 
-  private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }) {
+  private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, deploymentOverride?: string) {
     const apiKey = this.config.get<string>('AZURE_API_KEY') || this.config.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
     const baseUrl = this.config.get<string>('AZURE_BASE_URL') || this.config.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
     const deployment = this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME');
@@ -569,9 +803,10 @@ export class AiGatewayService {
         'Vision requests require AZURE_VISION_DEPLOYMENT_NAME to point at a multimodal deployment (e.g. gpt-5-nano, gpt-4o-mini, gpt-5-mini).',
       );
     }
-    const model = hasImages ? (visionDeployment as string) : deployment;
+    const model = hasImages ? (visionDeployment as string) : (deploymentOverride || deployment);
 
-    const isNewModelFamily = /^gpt-5|^o[1-4]/i.test(model);
+    // Same new-family rule as streamAzure (verified live against gpt-6-luna).
+    const isNewModelFamily = /^(gpt-[5-9]|o[1-4])/i.test(model);
     const tokenLimitParam = isNewModelFamily ? 'max_completion_tokens' : 'max_tokens';
 
     // Oct 10: same reasoning-budget rule as streamAzure — nano needs 10k.
@@ -648,6 +883,7 @@ export class AiGatewayService {
     success: boolean,
     estimatedCostKes: number,
     errorMessage?: string,
+    fallbackUsed?: boolean,
   ): Promise<void> {
     try {
       const client = this.supabaseService.getClient();
@@ -673,7 +909,7 @@ export class AiGatewayService {
         total_tokens: totalTokens || 0,
         latency_ms: latencyMs || 0,
         success,
-        fallback_used: provider === 'azure',
+        fallback_used: fallbackUsed ?? provider === 'azure',
         estimated_cost_kes: estimatedCostKes || 0,
         error_message: errorMessage || null,
       });

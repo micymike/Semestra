@@ -857,7 +857,7 @@ export async function queryAI(
 export async function queryAIStream(
   query: string,
   context: QueryContext,
-  onChunk: (chunk: { data: string; done: boolean }) => void,
+  onChunk: (chunk: { data: string; done: boolean; reasoning?: boolean }) => void,
   imageData?: string,
   preClassifiedIntent?: QueryIntent,
 ): Promise<string> {

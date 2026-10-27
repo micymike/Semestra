@@ -298,7 +298,7 @@ export class SimpleFreeAI {
     messages: Array<{ role: string; content: any }>,
     intent: IntentType = "general",
     options: CompletionOptions = {},
-    onChunk: (chunk: { data: string; done: boolean }) => void,
+    onChunk: (chunk: { data: string; done: boolean; reasoning?: boolean }) => void,
   ): Promise<string> {
     const token = await getAuthHeader();
     const endpoint = `${API_BASE}/ai/complete-stream`;
@@ -376,7 +376,12 @@ export class SimpleFreeAI {
               }
               return;
             }
-            if (parsed.data && !parsed.done) {
+            // Reasoning summary deltas (gpt-6 tutor): forwarded untouched but
+            // NEVER appended to fullText — they are the model's thinking, not
+            // the answer.
+            if (parsed.reasoning && parsed.data) {
+              onChunk({ data: parsed.data, done: false, reasoning: true });
+            } else if (parsed.data && !parsed.done) {
               fullText += parsed.data;
               onChunk({ data: parsed.data, done: false });
             } else if (parsed.done) {
