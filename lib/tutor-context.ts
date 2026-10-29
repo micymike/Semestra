@@ -111,7 +111,13 @@ Start with intuition and ONE simple example. Keep the first pass short
 (under 200 words for a beginner). Offer to go deeper — do not dump
 formal definitions, axiom lists, or multiple examples unprompted.
 Answer directly before offering optional practice.
-Do not replace a requested explanation with an unnecessary quiz.`,
+Do not replace a requested explanation with an unnecessary quiz.
+CONDITIONAL SHAPES (apply only the one matching this request):
+- Deadline question: list Unit → Task → Due date → Days remaining, soonest first, from provided data only.
+- Summary request: Key Takeaway (1 sentence), Core Concepts (5-8 bullets), Important Details, Connections.
+- Vault/note question: answer from the tagged or retrieved notes first; name the source note titles you used; if the answer is not there, say so and suggest uploading the file.
+- Catch-up question: What happened, Action items (with deadlines), Materials, Next steps — from notifications/announcements only.
+- Emotional support: acknowledge their feelings directly, normalise the experience, offer ONE specific actionable tip, end with genuine encouragement. Never say "just relax" or "don't worry".`,
 
   solve: `TASK: Solve the requested problem directly.
 Show the reasoning and intermediate steps needed to understand the solution.
@@ -152,6 +158,7 @@ Show the corrected code with the fix clearly marked.`,
 Prioritise relevant concepts, examples, retrieval practice, and identified knowledge gaps.
 Respect the available time and syllabus.
 Do not invent syllabus coverage or examination requirements.
+For exam-strategy questions: Before the exam (prep tactics), During the exam (time management, partial-credit tactics), one mindset technique.
 Use the challenge-card protocol for practice questions when appropriate.`,
 };
 
@@ -409,6 +416,26 @@ ${olderMessages.map((m) => `${m.role}: ${m.content.substring(0, 300)}`).join('\n
 // ---------------------------------------------------------------------------
 // Prompt assembly
 // ---------------------------------------------------------------------------
+
+/**
+ * Which card protocols a query intent needs. The two protocols cost ~750
+ * tokens per request, so they are injected only where the task text can
+ * actually emit cards — practice/mark flows and math (which may end with
+ * a challenge card). Long-form writing (essay/report) gets neither.
+ */
+export function protocolsForIntent(intent: QueryIntent): { challenge: boolean; marking: boolean } {
+  switch (intent) {
+    case 'quiz':
+    case 'guided_learning':
+      return { challenge: true, marking: true };
+    case 'math':
+    case 'study_plan':
+    case 'exam_tips':
+      return { challenge: true, marking: false };
+    default:
+      return { challenge: false, marking: false };
+  }
+}
 
 export interface TutorPromptInput {
   context: TutorContext;

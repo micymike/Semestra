@@ -233,39 +233,6 @@ Respond to whatever the student says with genuine empathy and helpfulness. Be co
     return 'General essay topic';
   }
 
-  // Helper methods for /thinking
-  private isMathProblem(prompt: string): boolean {
-    return /\b(solve|calculate|compute|find|determine)\b.*\b(equation|problem|math|formula)\b/i.test(prompt);
-  }
-
-  private isConceptExplanation(prompt: string): boolean {
-    return /\b(explain|understand|what is|how does|define)\b/i.test(prompt);
-  }
-
-  private isCaseStudy(prompt: string): boolean {
-    return /\b(case study|analysis|report|scenario|situation)\b/i.test(prompt);
-  }
-
-  private async solveMathProblem(prompt: string): Promise<string> {
-    return '**Mathematical Solution:**\n\n1. **Problem Identification**\n2. **Formula Selection**\n3. **Step-by-Step Calculation**\n4. **Final Answer**\n\n*Detailed mathematical reasoning with verification*';
-  }
-
-  private async explainConcept(prompt: string): Promise<string> {
-    return '**Concept Explanation:**\n\n1. **Core Definition**\n2. **Key Components**\n3. **Real-World Examples**\n4. **Common Misconceptions**\n5. **Practical Applications**\n\n*Comprehensive explanation with analogies*';
-  }
-
-  private async analyzeCase(prompt: string): Promise<string> {
-    return '**Case Analysis:**\n\n1. **Situation Overview**\n2. **Key Stakeholders**\n3. **Problem Statement**\n4. **Analysis Framework**\n5. **Recommendations**\n6. **Expected Outcomes**\n\n*Structured case study methodology*';
-  }
-
-  private async generalAnalysis(prompt: string): Promise<string> {
-    return '**General Analysis:**\n\n1. **Topic Breakdown**\n2. **Context Understanding**\n3. **Multi-perspective Evaluation**\n4. **Synthesis**\n5. **Conclusions**\n\n*Comprehensive analytical approach*';
-  }
-
-  private async generateInsights(prompt: string): Promise<string> {
-    return '• **Critical Insight 1**: Core principle identification\n• **Critical Insight 2**: Pattern recognition\n• **Critical Insight 3**: Practical application\n• **Critical Insight 4**: Future implications';
-  }
-
   // Helper methods for /agents
   private detectDomain(prompt: string): string {
     if (/\b(medical|health|patient|diagnosis|treatment)\b/i.test(prompt)) return 'medical';
@@ -305,68 +272,6 @@ Respond to whatever the student says with genuine empathy and helpfulness. Be co
     };
     
     return agents[domain] || agents.general;
-  }
-
-  private async generateProfessionalReport(prompt: string, agent: any): Promise<string> {
-    return `**Professional Report**\n\n**Executive Summary:**\n${this.generateSummary(prompt)}\n\n**Detailed Analysis:**\n${this.generateDetailedAnalysis(prompt, agent)}\n\n**Recommendations:**\n${this.generateRecommendations(prompt, agent)}\n\n**Conclusion:**\n${this.generateConclusion(prompt)}`;
-  }
-
-  private generateSummary(prompt: string): string {
-    return 'Comprehensive analysis of the provided topic with key findings and actionable insights.';
-  }
-
-  private generateDetailedAnalysis(prompt: string, agent: any): string {
-    return `Detailed domain-specific analysis using ${agent.specialization} framework and methodologies.`;
-  }
-
-  private generateRecommendations(prompt: string, agent: any): string {
-    return 'Evidence-based recommendations tailored to the specific domain and context.';
-  }
-
-  private generateConclusion(prompt: string): string {
-    return 'Synthesis of findings with clear next steps and expected outcomes.';
-  }
-
-  // Helper methods for /human
-  private analyzeEmotionalContext(prompt: string): string {
-    if (/\b(hi|hello|hey)\b/i.test(prompt)) return 'Friendly Greeting';
-    if (/\b(help|stuck|confused|don't understand)\b/i.test(prompt)) return 'Supportive';
-    if (/\b(sad|angry|frustrated|worried)\b/i.test(prompt)) return 'Empathetic';
-    if (/\b(excited|happy|great|awesome)\b/i.test(prompt)) return 'Enthusiastic';
-    return 'Neutral Conversational';
-  }
-
-  private isGreeting(prompt: string): boolean {
-    return /^(hi|hello|hey|good morning|good afternoon|good evening)/i.test(prompt.trim());
-  }
-
-  private isQuestion(prompt: string): boolean {
-    return /\?$/i.test(prompt.trim()) || /\b(how|what|why|when|where|which|who)\b/i.test(prompt);
-  }
-
-  private isEmotional(prompt: string): boolean {
-    return /\b(sad|happy|angry|excited|worried|frustrated)\b/i.test(prompt);
-  }
-
-  private generateGreeting(): string {
-    const greetings = [
-      "Hello there! I'm here to help you learn and explore. What would you like to discuss today? 😊",
-      "Hi! Great to see you! How can I assist you on your learning journey today?",
-      "Hey there! Ready to dive into something interesting? What's on your mind?"
-    ];
-    return greetings[Math.floor(Math.random() * greetings.length)];
-  }
-
-  private async generateHelpfulResponse(prompt: string): Promise<string> {
-    return `I'd be happy to help you with that! Let me think through this step by step and give you a clear, easy-to-understand explanation. Here's what I understand from your question...`;
-  }
-
-  private generateEmpatheticResponse(prompt: string): string {
-    return "I hear you, and it's completely okay to feel that way. Learning can be challenging sometimes, but you're doing great by reaching out. Let's work through this together at your pace.";
-  }
-
-  private async generateNaturalResponse(prompt: string): Promise<string> {
-    return "That's an interesting point! Let me share my thoughts on this in a way that makes sense to you. I think what you're getting at is...";
   }
 
   // Utility methods

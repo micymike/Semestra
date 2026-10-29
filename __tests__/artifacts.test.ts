@@ -3,6 +3,7 @@ import {
   artifactFileBase,
   parseArtifactSegments,
   encodeReportBlock,
+  encodeEssayBlock,
   isDocumentPayload,
   extractReportTopic,
   withoutLeadingH1,
@@ -27,6 +28,32 @@ describe('artifacts', () => {
 
   it('returns null without artifact fences', () => {
     expect(parseArtifactSegments('plain reply')).toBeNull();
+  });
+
+  it('round-trips an essay through a chat message', () => {
+    const content = `Your essay is ready:\n${encodeEssayBlock('# Photosynthesis\n\nPlants convert light...')}`;
+    const segs = parseArtifactSegments(content);
+    expect(segs).not.toBeNull();
+    expect(segs!.map((s) => s.type)).toEqual(['text', 'document']);
+    const doc = segs!.find((s) => s.type === 'document');
+    expect(doc && doc.type === 'document' && doc.doc.flavor).toBe('essay');
+    expect(doc && doc.type === 'document' && doc.doc.title).toContain('Photosynthesis');
+  });
+
+  it('parses mixed report and essay fences in order', () => {
+    const content = [
+      'Intro',
+      encodeReportBlock('# R\n\nbody'),
+      'Middle',
+      encodeEssayBlock('essay body here'),
+      'Outro',
+    ].join('\n');
+    const segs = parseArtifactSegments(content);
+    expect(segs!.map((s) => s.type)).toEqual(['text', 'document', 'text', 'document', 'text']);
+    const flavors = segs!
+      .filter((s) => s.type === 'document')
+      .map((s) => (s.type === 'document' ? s.doc.flavor : null));
+    expect(flavors).toEqual(['report', 'essay']);
   });
 
   it('makes file-safe export names', () => {

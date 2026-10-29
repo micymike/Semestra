@@ -21,9 +21,11 @@ function containsImagePart(content: unknown): boolean {
   );
 }
 
-/** Hash messages to a stable cache key. */
-function messagesHash(messages: AiMessage[], action?: string): string {
-  const payload = JSON.stringify({ action, messages: messages.map((m) => ({ r: m.role, c: m.content })) });
+/** Hash messages to a stable cache key. The model is part of the key so a
+ * model-override caller can never receive a cached response from a
+ * different model. */
+function messagesHash(messages: AiMessage[], action?: string, model?: string): string {
+  const payload = JSON.stringify({ action, model: model || '', messages: messages.map((m) => ({ r: m.role, c: m.content })) });
   return createHash('sha256').update(payload).digest('hex').slice(0, 32);
 }
 
@@ -48,7 +50,9 @@ export class AiGatewayService {
   }) {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
 
-    // Per-user rate limiting: 30 AI requests per 60s window
+    // Per-user rate limiting: 30 AI requests per 60s window.
+    // Rejections are logged client-side (rejected-before-gateway), so the
+    // gateway stays silent here to avoid double-counting the same event.
     const rlCount = await this.redis.incrementRateLimit(`ai-gen:${input.userId}`);
     if (rlCount > 30) {
       throw new HttpException(
@@ -81,7 +85,7 @@ export class AiGatewayService {
     const cacheable = !hasImages && (action === 'ai_chat' || action === 'quiz_generator');
 
     if (cacheable) {
-      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, cacheAction);
+      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, cacheAction, input.model);
       const cached = await this.redis.get<{ response: any }>(key);
       if (cached) {
         this.logger.debug(`Cache HIT for ${action} (${key})`);
@@ -189,7 +193,7 @@ export class AiGatewayService {
 
     // --- Cache the response ---
     if (cacheable) {
-      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, cacheAction);
+      const key = REDIS_KEYS.AI_RESPONSE + ':' + input.userId + ':' + messagesHash(messages, cacheAction, input.model);
       const ttl = action === 'quiz_generator' ? REDIS_TTL.AI_QUIZ : REDIS_TTL.AI_CHAT;
       await this.redis.set(key, { response: result }, ttl);
       this.logger.debug(`Cached ${action} response (${key}, TTL ${ttl}s)`);
