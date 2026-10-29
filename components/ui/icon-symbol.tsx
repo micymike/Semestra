@@ -57,6 +57,7 @@ const MAPPING = {
   'line.3.horizontal': 'menu',
   'open_in_full': 'open-in-full',
   'close_fullscreen': 'close-fullscreen',
+  'square.and.arrow.down': 'download',
   'graduationcap.fill': 'school',
   'eye.fill': 'visibility',
   'checklist': 'fact-check',

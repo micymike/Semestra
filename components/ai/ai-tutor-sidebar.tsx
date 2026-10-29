@@ -23,16 +23,31 @@ import {
   clearAllMemory,
 } from '@/lib/ai-memory-import';
 import { Alert as SemAlert } from '@/lib/alert';
+import { IconSymbol } from '@/components/ui/icon-symbol';
+import type { AIConversation } from '@/lib/ai-conversation-service';
 
-interface AISettingsModalProps {
+interface AITutorSidebarProps {
   isVisible: boolean;
   onClose: () => void;
+  conversations: AIConversation[];
+  activeConversationId: string | null;
+  onNewChat: () => void | Promise<void>;
+  onSelectConversation: (conversationId: string) => void | Promise<void>;
+  onDeleteConversation: (conversationId: string) => void | Promise<void>;
 }
 
-type SettingsSection = 'persona' | 'import';
+type SidebarPage = 'home' | 'persona' | 'import';
 
-export function AISettingsModal({ isVisible, onClose }: AISettingsModalProps) {
-  const [expandedSection, setExpandedSection] = useState<SettingsSection | null>('persona');
+export function AITutorSidebar({
+  isVisible,
+  onClose,
+  conversations,
+  activeConversationId,
+  onNewChat,
+  onSelectConversation,
+  onDeleteConversation,
+}: AITutorSidebarProps) {
+  const [page, setPage] = useState<SidebarPage>('home');
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const drawerWidth = Math.min(windowWidth * 0.9, 360);
@@ -46,6 +61,7 @@ export function AISettingsModal({ isVisible, onClose }: AISettingsModalProps) {
 
   useEffect(() => {
     if (isVisible) {
+      setPage('home');
       loadData();
       drawerTranslateX.setValue(-drawerWidth);
       Animated.timing(drawerTranslateX, {
@@ -119,11 +135,32 @@ export function AISettingsModal({ isVisible, onClose }: AISettingsModalProps) {
     setPersona(newPersona);
     setMemory(newMemory);
     setImportText('');
-    setExpandedSection('persona');
+    setPage('persona');
 
     SemAlert.alert(
       'Imported!',
       'Your personality profile has been imported. Tap Save to keep it.',
+    );
+  };
+
+  const startNewChat = async () => {
+    onClose();
+    await onNewChat();
+  };
+
+  const openConversation = async (conversationId: string) => {
+    onClose();
+    await onSelectConversation(conversationId);
+  };
+
+  const confirmDeleteConversation = (conversation: AIConversation) => {
+    SemAlert.alert(
+      'Delete conversation?',
+      `“${conversation.title}” will be permanently removed.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => { void onDeleteConversation(conversation.id); } },
+      ],
     );
   };
 
@@ -152,12 +189,24 @@ export function AISettingsModal({ isVisible, onClose }: AISettingsModalProps) {
           },
         ]}>
           <View style={s.header}>
-            <View>
-              <Text style={s.eyebrow}>TUTOR PREFERENCES</Text>
-              <Text style={s.title}>AI Settings</Text>
+            {page !== 'home' ? (
+              <TouchableOpacity
+                style={s.headerBack}
+                onPress={() => setPage('home')}
+                accessibilityRole="button"
+                accessibilityLabel="Back to tutor sidebar"
+              >
+                <IconSymbol name="chevron.left" size={17} color="#d1d5db" />
+              </TouchableOpacity>
+            ) : null}
+            <View style={s.headerTitleWrap}>
+              <Text style={s.eyebrow}>{page === 'home' ? 'SEMESTRA' : 'AI TUTOR SETTINGS'}</Text>
+              <Text style={s.title} numberOfLines={1}>
+                {page === 'home' ? 'AI Tutor' : page === 'persona' ? 'Personality' : 'Import memory'}
+              </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={s.closeBtn} accessibilityLabel="Close AI settings">
-              <Text style={s.closeBtnText}>Done</Text>
+            <TouchableOpacity onPress={onClose} style={s.closeBtn} accessibilityLabel="Close AI Tutor sidebar">
+              <IconSymbol name="xmark" size={17} color="#9ca3af" />
             </TouchableOpacity>
           </View>
 
@@ -165,22 +214,83 @@ export function AISettingsModal({ isVisible, onClose }: AISettingsModalProps) {
             <View style={s.loadingBox}>
               <ActivityIndicator size="large" color="#10b981" />
             </View>
+          ) : page === 'home' ? (
+            <View style={s.homePage}>
+              <TouchableOpacity
+                style={s.newChatButton}
+                onPress={startNewChat}
+                activeOpacity={0.78}
+                accessibilityRole="button"
+                accessibilityLabel="Start a new chat"
+              >
+                <IconSymbol name="plus" size={17} color="#f3f4f6" />
+                <Text style={s.newChatText}>New chat</Text>
+              </TouchableOpacity>
+
+              <View style={s.navigationGroup}>
+                <TouchableOpacity
+                  style={s.navigationItem}
+                  onPress={() => setPage('persona')}
+                  accessibilityRole="button"
+                >
+                  <View style={s.navigationIcon}><IconSymbol name="gearshape" size={16} color="#a7b0aa" /></View>
+                  <Text style={s.navigationText}>Personality</Text>
+                  <IconSymbol name="chevron.right" size={14} color="#59635d" />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.navigationItem}
+                  onPress={() => setPage('import')}
+                  accessibilityRole="button"
+                >
+                  <View style={s.navigationIcon}><IconSymbol name="square.and.arrow.down" size={16} color="#a7b0aa" /></View>
+                  <Text style={s.navigationText}>Import memory</Text>
+                  <IconSymbol name="chevron.right" size={14} color="#59635d" />
+                </TouchableOpacity>
+              </View>
+
+              <View style={s.recentsHeader}>
+                <Text style={s.recentsTitle}>Recents</Text>
+              </View>
+              <ScrollView style={s.recentsList} contentContainerStyle={s.recentsContent}>
+                {conversations.length === 0 ? (
+                  <Text style={s.recentsEmpty}>Your saved chats will appear here.</Text>
+                ) : conversations.map((conversation) => (
+                  <View
+                    key={conversation.id}
+                    style={[
+                      s.recentRow,
+                      conversation.id === activeConversationId && s.recentRowActive,
+                    ]}
+                  >
+                    <TouchableOpacity
+                      style={s.recentChatButton}
+                      onPress={() => { void openConversation(conversation.id); }}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open chat ${conversation.title}`}
+                    >
+                      <Text style={s.recentChatTitle} numberOfLines={1}>{conversation.title}</Text>
+                      {conversation.summary ? (
+                        <Text style={s.recentChatSummary} numberOfLines={1}>{conversation.summary}</Text>
+                      ) : null}
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={s.deleteRecentButton}
+                      onPress={() => confirmDeleteConversation(conversation)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Delete chat ${conversation.title}`}
+                    >
+                      <IconSymbol name="trash" size={14} color="#64706a" />
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </ScrollView>
+              <Text style={s.sidebarFooter}>Your study chats, together.</Text>
+            </View>
           ) : (
             <ScrollView style={s.body} keyboardShouldPersistTaps="handled">
-              <TouchableOpacity
-                style={[s.sectionHeader, expandedSection === 'persona' && s.sectionHeaderOpen]}
-                onPress={() => setExpandedSection(expandedSection === 'persona' ? null : 'persona')}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: expandedSection === 'persona' }}
-              >
-                <View style={s.sectionIcon}><Text style={s.sectionIconText}>A</Text></View>
-                <View style={s.sectionTitleWrap}>
-                  <Text style={s.sectionTitle}>Personality</Text>
-                  <Text style={s.sectionSubtitle}>How your tutor communicates</Text>
-                </View>
-                <Text style={s.chevron}>{expandedSection === 'persona' ? '−' : '+'}</Text>
-              </TouchableOpacity>
-              {expandedSection === 'persona' && (
+              {page === 'persona' ? (
                 <View style={s.sectionBody}>
                   <Text style={s.label}>AI Personality</Text>
                   <Text style={s.hint}>
@@ -225,22 +335,7 @@ export function AISettingsModal({ isVisible, onClose }: AISettingsModalProps) {
                     </TouchableOpacity>
                   </View>
                 </View>
-              )}
-
-              <TouchableOpacity
-                style={[s.sectionHeader, expandedSection === 'import' && s.sectionHeaderOpen]}
-                onPress={() => setExpandedSection(expandedSection === 'import' ? null : 'import')}
-                accessibilityRole="button"
-                accessibilityState={{ expanded: expandedSection === 'import' }}
-              >
-                <View style={s.sectionIcon}><Text style={s.sectionIconText}>↗</Text></View>
-                <View style={s.sectionTitleWrap}>
-                  <Text style={s.sectionTitle}>Import Memory</Text>
-                  <Text style={s.sectionSubtitle}>Bring preferences from another AI</Text>
-                </View>
-                <Text style={s.chevron}>{expandedSection === 'import' ? '−' : '+'}</Text>
-              </TouchableOpacity>
-              {expandedSection === 'import' && (
+              ) : (
                 <View style={s.sectionBody}>
                   <Text style={s.stepNumber}>Step 1</Text>
                   <Text style={s.label}>Copy this prompt</Text>
@@ -310,6 +405,16 @@ const s = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: '#15201b',
   },
+  headerBack: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10,
+    backgroundColor: '#111613',
+  },
+  headerTitleWrap: { flex: 1 },
   eyebrow: { color: '#10b981', fontSize: 9, fontWeight: '700', letterSpacing: 1.6, marginBottom: 4 },
   title: {
     fontSize: 18,
@@ -320,27 +425,49 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  closeBtnText: {
-    color: '#10b981',
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  sectionHeader: {
-    minHeight: 66,
+  homePage: { flex: 1, paddingTop: 16, paddingHorizontal: 12 },
+  newChatButton: {
+    minHeight: 46,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    gap: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: '#141a17',
+    gap: 11,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#252c28',
+    backgroundColor: '#111513',
   },
-  sectionHeaderOpen: { backgroundColor: 'rgba(16,185,129,0.045)' },
-  sectionIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: '#101713', borderWidth: 1, borderColor: '#1c2a22' },
-  sectionIconText: { color: '#10b981', fontSize: 15, fontWeight: '700' },
-  sectionTitleWrap: { flex: 1, gap: 3 },
-  sectionTitle: { color: '#e5e7eb', fontSize: 13, fontWeight: '700' },
-  sectionSubtitle: { color: '#6b7280', fontSize: 10 },
-  chevron: { color: '#10b981', fontSize: 20, width: 24, textAlign: 'center' },
+  newChatText: { color: '#f3f4f6', fontSize: 13, fontWeight: '600' },
+  navigationGroup: { marginTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#1b211d' },
+  navigationItem: {
+    minHeight: 42,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 8,
+    gap: 10,
+    borderRadius: 8,
+  },
+  navigationIcon: { width: 23, alignItems: 'center' },
+  navigationText: { flex: 1, color: '#d1d5db', fontSize: 12, fontWeight: '500' },
+  recentsHeader: { paddingHorizontal: 8, paddingTop: 18, paddingBottom: 8 },
+  recentsTitle: { color: '#a7b0aa', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  recentsList: { flex: 1 },
+  recentsContent: { paddingBottom: 12, gap: 3 },
+  recentsEmpty: { paddingHorizontal: 8, paddingTop: 8, color: '#68736c', fontSize: 11, lineHeight: 17 },
+  recentRow: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 8,
+    paddingLeft: 9,
+    paddingRight: 5,
+  },
+  recentRowActive: { backgroundColor: '#1a1d1b' },
+  recentChatButton: { flex: 1, justifyContent: 'center', minHeight: 40, gap: 2 },
+  recentChatTitle: { color: '#d1d5db', fontSize: 12 },
+  recentChatSummary: { color: '#6b7280', fontSize: 10 },
+  deleteRecentButton: { width: 30, height: 34, alignItems: 'center', justifyContent: 'center' },
+  sidebarFooter: { color: '#4b554e', fontSize: 10, paddingTop: 10, paddingHorizontal: 8 },
   sectionBody: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 22, borderBottomWidth: 1, borderBottomColor: '#18211c' },
   loadingBox: {
     flex: 1,

@@ -39,7 +39,7 @@ import { MarkingResult } from "@/components/ai/marking-result";
 import { TutorVisualCard } from "@/components/ai/tutor-visual";
 import { parseTutorOutputSegments } from "@/lib/tutor-output";
 import { ThinkingStatus } from "@/components/ai/thinking-status";
-import { AISettingsModal } from "@/components/ai/ai-settings-modal";
+import { AITutorSidebar } from "@/components/ai/ai-tutor-sidebar";
 import { getMemoryContext } from "@/lib/ai-memory-import";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { generateConversationSummary } from "@/lib/services/ai-service";
@@ -216,7 +216,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<AIConversation[]>([]);
   const convoGenRef = useRef(0);
-  const [showConversations, setShowConversations] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [streamReasoning, setStreamReasoning] = useState<string | null>(null);
   const [userFiles, setUserFiles] = useState<any[]>([]);
@@ -672,7 +671,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const loadConversation = async (convoId: string) => {
     try {
       convoGenRef.current++;
-      setShowConversations(false);
       setConversationId(convoId);
       setMessages([]);
       // Switching conversations must not carry the old guided topic over —
@@ -1971,7 +1969,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const answerStreaming = isLoading && lastRenderMessage?.role === "ai" && !!lastRenderMessage?.content;
 
   return (
-    <View style={styles.root}>
+      <View style={styles.root}>
       {/* Guided Learning Phase Indicator */}
       {!isFocusedMode && currentAIMode === 'guided' && guidedSession && (
         <View style={guidedPhaseStyles.banner}>
@@ -2057,81 +2055,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </Modal>
       )}
 
-      {/* AI Settings Modal */}
-      <AISettingsModal isVisible={showAISettings} onClose={() => setShowAISettings(false)} />
-
-      {/* Conversation List Modal */}
-      <Modal
-        transparent
-        animationType="fade"
-        visible={showConversations}
-        onRequestClose={() => setShowConversations(false)}
-      >
-        <View style={convoModalStyles.overlay}>
-          <View style={convoModalStyles.modal}>
-            <View style={convoModalStyles.header}>
-              <Text style={convoModalStyles.title}>💬 Conversations</Text>
-              <TouchableOpacity onPress={() => setShowConversations(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                <IconSymbol name="xmark" size={18} color="#6b7280" />
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              style={convoModalStyles.newBtn}
-              onPress={async () => {
-                setShowConversations(false);
-                await clearHistory();
-              }}
-            >
-              <IconSymbol name="plus" size={16} color="#10b981" />
-              <Text style={convoModalStyles.newBtnText}>New Conversation</Text>
-            </TouchableOpacity>
-
-            <ScrollView style={convoModalStyles.list} contentContainerStyle={{ paddingBottom: 16 }}>
-              {conversations.length === 0 ? (
-                <Text style={convoModalStyles.emptyText}>No conversations yet. Start chatting! 🚀</Text>
-              ) : (
-                conversations.map((convo) => (
-                  <View key={convo.id} style={convoModalStyles.convoItem}>
-                    <TouchableOpacity
-                      style={convoModalStyles.convoContent}
-                      onPress={() => loadConversation(convo.id)}
-                    >
-                      <Text style={convoModalStyles.convoTitle} numberOfLines={1}>
-                        {convo.title}
-                      </Text>
-                      {convo.summary ? (
-                        <Text style={convoModalStyles.convoSummary} numberOfLines={1}>
-                          {convo.summary}
-                        </Text>
-                      ) : null}
-                      <Text style={convoModalStyles.convoDate}>
-                        {new Date(convo.last_message_at).toLocaleDateString()} · {new Date(convo.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={convoModalStyles.deleteBtn}
-                      onPress={() => {
-                        Alert.alert(
-                          'Delete Conversation',
-                          `Delete "${convo.title}"? This cannot be undone.`,
-                          [
-                            { text: 'Cancel', style: 'cancel' },
-                            { text: 'Delete', style: 'destructive', onPress: () => deleteConversation(convo.id) },
-                          ]
-                        );
-                      }}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <IconSymbol name="trash" size={13} color="#6b7280" />
-                    </TouchableOpacity>
-                  </View>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <AITutorSidebar
+        isVisible={showAISettings}
+        onClose={() => setShowAISettings(false)}
+        conversations={conversations}
+        activeConversationId={conversationId}
+        onNewChat={clearHistory}
+        onSelectConversation={loadConversation}
+        onDeleteConversation={deleteConversation}
+      />
 
       {/* Essay Page Count Modal */}
       <Modal
@@ -2374,7 +2306,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           )}
 
           {/* ── AI Chat ─────────────────────────────────────────────────── */}
-          <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
+        <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
+        {!isFocusedMode && (
+          <>
         <View style={[styles.header, { paddingTop: 12 }]}>
           <TouchableOpacity
             style={styles.backBtn}
@@ -2412,15 +2346,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             {/* Photo / File / Notes moved into the input-bar 📎 menu — the
                 unlabeled header icons confused users (where am I supposed to
                 click to attach?). */}
-            <TouchableOpacity
-              style={styles.attachBtn}
-              onPress={() => setShowConversations(true)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Conversation history"
-            >
-              <IconSymbol name="clock.arrow.circlepath" size={14} color="#6b7280" />
-              {isWeb && <Text style={styles.iconTooltip}>Chats</Text>}
-            </TouchableOpacity>
             <TouchableOpacity
               style={styles.attachBtn}
               onPress={() => setShowAISettings(true)}
@@ -2467,6 +2392,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
 
         <View style={styles.headerDivider} />
+          </>
+        )}
 
         {/* ── Body ────────────────────────────────────────────────────────── */}
         <KeyboardAvoidingView
@@ -2478,7 +2405,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           <ScrollView
             ref={scrollRef}
             style={styles.chatScroll}
-            contentContainerStyle={[styles.chatContent, { paddingBottom: hasMessages ? 24 : 8 }]}
+            contentContainerStyle={[
+              styles.chatContent,
+              { paddingTop: isFocusedMode ? 56 : 8, paddingBottom: hasMessages ? 24 : 8 },
+            ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
@@ -3328,6 +3258,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
       </LinearGradient>
 
+      {isFocusedMode && (
+        <TouchableOpacity
+          style={styles.focusExitFloating}
+          onPress={toggleFocusedMode}
+          accessibilityRole="button"
+          accessibilityLabel="Exit focused study mode"
+          accessibilityHint="Restores the tutor toolbar, guided phase controls, and app navigation"
+          hitSlop={10}
+        >
+          <IconSymbol name="close_fullscreen" size={16} color="#d1fae5" />
+        </TouchableOpacity>
+      )}
 
       <ArtifactCanvas artifact={canvasArtifact} onClose={() => setCanvasArtifact(null)} />
     </View>
@@ -3337,7 +3279,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
 // ── Main styles ───────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000" },
+  root: { flex: 1, backgroundColor: "#000000", position: 'relative' },
   gradient: { flex: 1 },
 
   // ── Header ────────────────────────────────────────────────────────────────
@@ -3372,6 +3314,20 @@ const styles = StyleSheet.create({
   focusModeBtnActive: {
     backgroundColor: "rgba(16,185,129,0.12)",
     borderColor: "rgba(16,185,129,0.32)",
+  },
+  focusExitFloating: {
+    position: 'absolute',
+    top: 10,
+    right: 14,
+    zIndex: 30,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(9,13,11,0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.35)',
   },
   clearBtn: {
     width: 34, height: 34, borderRadius: 10,
@@ -3736,92 +3692,6 @@ const styles = StyleSheet.create({
 
 
 // ── Conversation modal styles ──────────────────────────────────────────────
-const convoModalStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    padding: 20,
-  },
-  modal: {
-    backgroundColor: '#0a0a0a',
-    borderRadius: 16,
-    width: '100%',
-    maxWidth: 460,
-    maxHeight: '80%',
-    borderWidth: 1,
-    borderColor: '#1a1a1a',
-    overflow: 'hidden',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a1a1a',
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#f9fafb',
-  },
-  newBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a1a1a',
-  },
-  newBtnText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#10b981',
-  },
-  list: {
-    flex: 1,
-  },
-  emptyText: {
-    textAlign: 'center',
-    color: '#6b7280',
-    fontSize: 14,
-    paddingVertical: 40,
-  },
-  convoItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#1a1a1a',
-  },
-  convoContent: {
-    flex: 1,
-    gap: 2,
-  },
-  convoTitle: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#e5e7eb',
-  },
-  convoSummary: {
-    fontSize: 12,
-    color: '#9ca3af',
-  },
-  convoDate: {
-    fontSize: 12,
-    color: '#6b7280',
-  },
-  deleteBtn: {
-    padding: 8,
-  },
-});
-
-
 // ── Essay modal styles ──────────────────────────────────────────────────────
 const essayModalStyles = StyleSheet.create({
   overlay: {
