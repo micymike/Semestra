@@ -60,12 +60,16 @@ function removeStrayMatrixDollars(environment: string): string {
 function repairMatrixMath(segment: string): string {
   const matrixPattern = new RegExp(`\\\\begin\\{(${MATRIX_ENV})\\}[\\s\\S]*?\\\\end\\{\\1\\}`, 'g');
   const cleaned = segment.replace(matrixPattern, removeStrayMatrixDollars);
+  // Models wrap the whole expression, not just the environment: `$2I=\begin{...}$`
+  // or `$\begin{...}.$`. Allow a short prefix/suffix inside the span, but never
+  // whitespace — that keeps two independent `$...$` spans on one line from being
+  // merged into a single display block.
   const wrappedMatrixPattern = new RegExp(
-    `(^|[^$])\\$\\s*(\\\\begin\\{(${MATRIX_ENV})\\}[\\s\\S]*?\\\\end\\{\\3\\})\\s*\\$(?!\\$)`,
+    `(^|[^$])\\$([^$\\s]*?\\\\begin\\{(${MATRIX_ENV})\\}[\\s\\S]*?\\\\end\\{\\3\\}[^$\\s]*?)\\$(?!\\$)`,
     'g',
   );
-  return cleaned.replace(wrappedMatrixPattern, (_match, prefix: string, matrix: string) =>
-    `${prefix}$$${matrix}$$`,
+  return cleaned.replace(wrappedMatrixPattern, (_match, prefix: string, body: string) =>
+    `${prefix}$$${body}$$`,
   );
 }
 
@@ -227,7 +231,11 @@ function convertSegment(segment: string): string {
     i++;
   }
 
-  return out;
+  // Matrices that arrived as `\(...\)` only became `$...$` just now, so the
+  // repair above could not see them. Canonicalise again so a matrix never
+  // stays single-dollar wrapped — the web extractor lifts bare environments
+  // out of inline spans and would leave the `$` behind as literal text.
+  return repairMatrixMath(out);
 }
 
 /**

@@ -59,11 +59,37 @@ describe('mathNormalise — delimiter canonicalisation', () => {
     const normalizedInline = mathNormalise(inline);
     const normalizedDisplay = mathNormalise(display);
 
-    expect(normalizedInline).toBe(String.raw`A = $\begin{pmatrix}1 & 2\\[4pt]3 & 4\end{pmatrix}$`);
+    // A matrix is display content, so `\(...\)` is canonicalised all the way
+    // to `$$...$$` (a single-dollar wrapper is what leaked `$` into the chat).
+    expect(normalizedInline).toBe(String.raw`A = $$\begin{pmatrix}1 & 2\\[4pt]3 & 4\end{pmatrix}$$`);
     expect(normalizedDisplay).toBe(String.raw`$$A^2 = \begin{pmatrix}7 & 10\\[4pt]15 & 22\end{pmatrix}$$`);
 
     const tex = normalizedDisplay.replace(/^\$\$|\$\$$/g, '');
     expect(katex.renderToString(tex, { displayMode: true, throwOnError: true })).toContain('katex');
+  });
+
+  it('canonicalises a matrix that arrived inside \\(...\\) to a display block', () => {
+    // Screenshot regression: `\(matrix\)` became `$matrix$`, the web extractor
+    // then lifted the environment and left the `$` as literal text:
+    // "Show that B = $ [matrix] $ is a root of ...".
+    const line = String.raw`Show that B = \(\begin{pmatrix}1 & 2\\[4pt]0 & 1\end{pmatrix}\) is a root of \(h(t)=t^2-2t+1\) by computing \(h(B)\).`;
+
+    expect(mathNormalise(line)).toBe(
+      String.raw`Show that B = $$\begin{pmatrix}1 & 2\\[4pt]0 & 1\end{pmatrix}$$ is a root of $h(t)=t^2-2t+1$ by computing $h(B)$.`,
+    );
+  });
+
+  it('repairs a single-dollar matrix that carries a math prefix inside the span', () => {
+    const line = String.raw`Now subtract \(2I=\begin{pmatrix}2 & 0\\[4pt]0 & 2\end{pmatrix}\) to get the zero matrix.`;
+
+    expect(mathNormalise(line)).toBe(
+      String.raw`Now subtract $$2I=\begin{pmatrix}2 & 0\\[4pt]0 & 2\end{pmatrix}$$ to get the zero matrix.`,
+    );
+  });
+
+  it('never merges two separate inline spans into one display block', () => {
+    const line = String.raw`Given $x$ and \begin{pmatrix}1 & 2\\0 & 1\end{pmatrix} plus $y$`;
+    expect(mathNormalise(line)).toBe(line);
   });
 
   it('does not repair matrix-like text inside code spans', () => {

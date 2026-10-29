@@ -137,7 +137,7 @@ interface Extracted {
  * paragraphs, so display math renders centered instead of inheriting
  * a list bullet or running into surrounding prose.
  */
-function extractDisplayMath(text: string): Extracted {
+export function extractDisplayMath(text: string): Extracted {
   const blocks: string[] = [];
   let out = '';
   let i = 0;
@@ -152,6 +152,17 @@ function extractDisplayMath(text: string): Extracted {
       out += text.slice(i, close);
       i = close;
       continue;
+    }
+    // Inline math is typeset in place by renderInline. Copy the whole span
+    // through untouched: lifting a matrix environment out of `$...$` would
+    // leave its dollar delimiters behind as literal text mid-sentence.
+    if (text[i] === '$' && text[i + 1] !== '$') {
+      const end = findInlineMathEnd(text, i + 1);
+      if (end !== -1 && looksLikeMath(text.slice(i + 1, end))) {
+        out += text.slice(i, end + 1);
+        i = end + 1;
+        continue;
+      }
     }
     if (text.startsWith('\\begin{', i)) {
       const nameEnd = text.indexOf('}', i + 7);

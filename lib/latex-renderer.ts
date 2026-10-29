@@ -555,7 +555,12 @@ export function looksLikeMath(body: string): boolean {
   if (/\n\s*\n/.test(candidate)) return false;    // spans a blank line
   return /[\\^{}_]|[^\x00-\x7F]|[+\-*/=<>]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i.test(candidate)
     || /^[a-zA-Z]$/.test(candidate)
-    || /^\d[\d.,]*$/.test(candidate);
+    || /^\d[\d.,]*$/.test(candidate)
+    // Function application like `h(B)`, `f(x)`, `AB(c)`: a short identifier
+    // directly applied to an argument. Models write these inside `\(...\)`,
+    // which we convert to `$h(B)$`; without this branch the converted span
+    // keeps its dollar signs as literal text in the chat.
+    || /^[A-Za-z]{1,2}\s*\([^()\n]{0,80}\)$/.test(candidate);
 }
 
 export interface RenderLatexOptions {
