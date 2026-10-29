@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase-client";
 import { storage } from "@/lib/storage";
 import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
 import { useAuth } from "@/contexts/auth-context";
+import { useTabBarVisibility } from "@/contexts/tab-bar-visibility-context";
 import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
@@ -293,7 +294,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const retitledConvosRef = useRef<Set<string>>(new Set());
 
   const scrollRef = useRef<ScrollView>(null);
+  const lastChatScrollYRef = useRef(0);
+  const userChatScrollRef = useRef(false);
   const inputRef = useRef<TextInput>(null);
+  const setTabBarVisible = useTabBarVisibility();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
 
@@ -325,6 +329,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
       () => {
         setIsKeyboardVisible(true);
+        setTabBarVisible(false);
         setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
       },
     );
@@ -332,10 +337,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
       () => {
         setIsKeyboardVisible(false);
+        setTabBarVisible(true);
       },
     );
     return () => { show.remove(); hide.remove(); };
-  }, []);
+  }, [setTabBarVisible]);
 
   // Load messages from storage on mount or when user becomes available
   const historyLoadedRef = useRef<string | null>(null);
@@ -2361,7 +2367,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
           {/* ── AI Chat ─────────────────────────────────────────────────── */}
           <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
-        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <View style={[styles.header, { paddingTop: 12 }]}>
           <TouchableOpacity
             style={styles.backBtn}
             onPress={() => router.back()}
@@ -2404,9 +2410,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               style={styles.attachBtn}
               onPress={() => setShowAISettings(true)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="AI settings"
+              accessibilityLabel="Open AI settings menu"
             >
-              <IconSymbol name="gearshape" size={14} color="#6b7280" />
+              <IconSymbol name="line.3.horizontal" size={16} color="#9ca3af" />
               {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
             </TouchableOpacity>
             <TouchableOpacity
@@ -2446,6 +2452,27 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
+            scrollEventThrottle={16}
+            onScrollBeginDrag={() => { userChatScrollRef.current = true; }}
+            onMomentumScrollBegin={() => { userChatScrollRef.current = true; }}
+            onScrollEndDrag={(event) => {
+              if (!event.nativeEvent.velocity?.y) userChatScrollRef.current = false;
+            }}
+            onMomentumScrollEnd={() => { userChatScrollRef.current = false; }}
+            onScroll={(event) => {
+              const offsetY = event.nativeEvent.contentOffset.y;
+              const delta = offsetY - lastChatScrollYRef.current;
+              lastChatScrollYRef.current = offsetY;
+              if (!userChatScrollRef.current) return;
+              if (offsetY <= 36 || delta < -8) setTabBarVisible(true);
+              else if (offsetY > 80 && delta > 8) setTabBarVisible(false);
+            }}
+            {...(isWeb ? {
+              onWheel: () => {
+                userChatScrollRef.current = true;
+                setTimeout(() => { userChatScrollRef.current = false; }, 500);
+              },
+            } as any : {})}
           >
             {/* Empty state */}
             {!hasMessages && (
@@ -2950,11 +2977,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             style={[
               styles.inputBar,
               {
-                paddingBottom: isKeyboardVisible
-                  ? 8
-                  : insets.bottom > 0
-                  ? insets.bottom
-                  : 14,
+                // The tab navigator already reserves the device's bottom
+                // inset (including while collapsed to its restore handle).
+                // Reapplying it here made the disclaimer/composer crowd the
+                // visible chat and duplicated the navigation safe-area gap.
+                paddingBottom: isKeyboardVisible ? 8 : 6,
               },
             ]}
           >
@@ -3021,6 +3048,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 onChangeText={text => { setInput(text); updateSuggestions(text); }}
                 onFocus={() => {
                   setInputFocused(true);
+                  setTabBarVisible(false);
                   setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
                 }}
                 onBlur={() => setInputFocused(false)}
@@ -3281,9 +3309,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </View>
             </Modal>
 
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3, paddingTop: 4, opacity: 0.35 }}>
-              <Text style={{ color: "#9ca3af", fontSize: 9, fontStyle: "italic" }}>
-                AI-generated content — it may be inaccurate
+            <View style={styles.disclaimerWrap}>
+              <Text style={styles.disclaimerText}>
+                AI-generated content may be inaccurate
               </Text>
             </View>
           </View>
@@ -3347,6 +3375,14 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   headerDivider: { height: 1, backgroundColor: "#0e0e0e", marginHorizontal: 16 },
+  disclaimerWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 16,
+    paddingTop: 1,
+    opacity: 0.48,
+  },
+  disclaimerText: { color: '#9ca3af', fontSize: 9, fontStyle: 'italic' },
 
   // ── Layout ────────────────────────────────────────────────────────────────
   kav: { flex: 1 },

@@ -4,6 +4,7 @@ import { FloatingTimerIndicator } from '@/components/timer/floating-timer-indica
 
 import { WhatsNewTour } from '@/components/ui/whats-new-tour';
 import { useAuth } from '@/contexts/auth-context';
+import { TabBarVisibilityContext } from '@/contexts/tab-bar-visibility-context';
 import { checkConnectivity, useNetwork } from '@/contexts/network-context';
 import { useRouter, Tabs } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -139,11 +140,12 @@ function TabItem({
 // TabBar — the main container
 // ─────────────────────────────────────────────────────────────────────────────
 
-function TabBar({ state, navigation }: any) {
+function TabBar({ state, navigation, visible, setVisible }: any) {
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const isGuest = !user;
   const activeRouteName = state.routes[state.index]?.name;
+  const visibility = useRef(new Animated.Value(1)).current;
   const visibleTabs = isGuest
     ? TABS.filter((tab) => ['index', 'ai-tools', 'ai-tutor', 'settings'].includes(tab.name))
     : TABS;
@@ -166,6 +168,18 @@ function TabBar({ state, navigation }: any) {
     });
   }, [activeRouteName, isGuest, visibleTabs]);
 
+  useEffect(() => {
+    Animated.timing(visibility, {
+      toValue: visible ? 1 : 0,
+      duration: 180,
+      useNativeDriver: false,
+    }).start();
+  }, [visible, visibility]);
+
+  useEffect(() => {
+    if (activeRouteName !== 'ai-tutor' && !visible) setVisible(true);
+  }, [activeRouteName, setVisible, visible]);
+
   const handlePress = (name: string) => {
     const route = state.routes.find((item: any) => item.name === name);
     if (!route || name === activeRouteName) return;
@@ -178,6 +192,8 @@ function TabBar({ state, navigation }: any) {
 
     if (event.defaultPrevented) return;
 
+    setVisible(true);
+
     if (Platform.OS !== 'web' && Platform.OS !== 'windows') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
@@ -186,25 +202,48 @@ function TabBar({ state, navigation }: any) {
 
 
   return (
-    <View style={[styles.wrapper, { paddingBottom: insets.bottom || 20 }]}>
-
-      {/* Hairline emerald glow line at the top edge */}
-      <View style={styles.topAccent} />
-
-      {/* Simple tab bar */}
-      <View style={styles.barOuter}>
-        {visibleTabs.map((tab, i) => (
-          <TabItem
-            key={tab.name}
-            tab={tab}
-            isActive={tab.name === activeRouteName}
-            anim={anims.current[tab.name]}
-            onPress={() => handlePress(tab.name)}
-          />
-        ))}
-      </View>
-
-    </View>
+    <Animated.View
+      style={[
+        styles.wrapper,
+        {
+          height: visibility.interpolate({
+            inputRange: [0, 1],
+            outputRange: [34 + insets.bottom, PILL_H + 15 + insets.bottom],
+          }),
+          overflow: 'hidden',
+        },
+      ]}
+    >
+      <Animated.View
+        pointerEvents={visible ? 'auto' : 'none'}
+        style={{ opacity: visibility }}
+      >
+        <View style={styles.topAccent} />
+        <View style={styles.barOuter}>
+          {visibleTabs.map((tab) => (
+            <TabItem
+              key={tab.name}
+              tab={tab}
+              isActive={tab.name === activeRouteName}
+              anim={anims.current[tab.name]}
+              onPress={() => handlePress(tab.name)}
+            />
+          ))}
+        </View>
+      </Animated.View>
+      {!visible && (
+        <Pressable
+          style={[styles.revealTabs, { paddingBottom: insets.bottom }]}
+          onPress={() => setVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Show navigation tabs"
+          accessibilityHint="Expands the app navigation tabs"
+        >
+          <Ionicons name="chevron-up" size={15} color={EM} />
+          <Text style={styles.revealTabsText}>Show tabs</Text>
+        </Pressable>
+      )}
+    </Animated.View>
   );
 }
 
@@ -324,19 +363,22 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 export default function TabLayout() {
   const { user } = useAuth();
   const isGuest = !user;
+  const [tabBarVisible, setTabBarVisible] = useState(true);
 
   return (
     <AuthGuard>
-      <Tabs
-        tabBar={(props) => <TabBar {...props} />}
-        screenOptions={{ headerShown: false }}
-      >
-        <Tabs.Screen name="index" />
-        <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
-        <Tabs.Screen name="ai-tools" />
-        <Tabs.Screen name="ai-tutor" />
-        <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
-      </Tabs>
+      <TabBarVisibilityContext.Provider value={setTabBarVisible}>
+        <Tabs
+          tabBar={(props) => <TabBar {...props} visible={tabBarVisible} setVisible={setTabBarVisible} />}
+          screenOptions={{ headerShown: false }}
+        >
+          <Tabs.Screen name="index" />
+          <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
+          <Tabs.Screen name="ai-tools" />
+          <Tabs.Screen name="ai-tutor" />
+          <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
+        </Tabs>
+      </TabBarVisibilityContext.Provider>
     </AuthGuard>
   );
 }
@@ -348,7 +390,22 @@ export default function TabLayout() {
 const styles = StyleSheet.create({
   wrapper: {
     backgroundColor: '#050505',
+    position: 'relative',
   },
+
+  revealTabs: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    minHeight: 34,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 5,
+    backgroundColor: '#050505',
+  },
+  revealTabsText: { color: '#9ca3af', fontSize: 10, fontWeight: '600', letterSpacing: 0.4 },
 
   // Hairline across the very top — emits an emerald glow on iOS
   topAccent: {

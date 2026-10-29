@@ -5,6 +5,8 @@ import { buildTutorContextFromQuery, SEMESTRA_CORE_RULES } from '@/lib/tutor-con
 describe('AI tutor prompt context', () => {
   it('documents the answer-input marker in the shared tutor contract', () => {
     expect(SEMESTRA_CORE_RULES).toContain('[ANSWER_INPUT]...[/ANSWER_INPUT]');
+    expect(SEMESTRA_CORE_RULES).toContain('separate the intro, steps, and takeaway with blank lines');
+    expect(SEMESTRA_CORE_RULES).toContain('declared domain/codomain matches the formula\'s output');
   });
 
   it('includes the requested hint level and its limit in guided prompts', () => {
@@ -39,6 +41,7 @@ describe('AI tutor prompt context', () => {
     expect(prompt).toContain('HINT REQUEST — ACTIVE');
     expect(prompt).toContain('[ACTION: HINT level=2]');
     expect(prompt).toContain('Point at the relevant idea or relationship by name.');
+    expect(prompt).toContain('blank lines and short labels should make longer answers easy to scan');
     expect(prompt).not.toContain('Do not emit [ACTION: HINT] in this turn.');
   });
 

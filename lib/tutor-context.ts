@@ -293,6 +293,8 @@ MATH FORMATTING (critical):
 - For matrices, use one display block with a matching environment, e.g. $$\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}$$. Never put a dollar-sign delimiter inside a matrix and never wrap a display-math block in another delimiter.
 - Write each mathematical expression only once. Do not repeat a formula or equation in plain text/Unicode immediately before or after its LaTeX version.
 - Keep one calculation per line in step-by-step solutions.
+- For a worked explanation, use short labels such as **Key idea**, **Work**, and **Conclusion** when they improve scanning; separate the intro, steps, and takeaway with blank lines. Put important substitutions/results in display math on their own lines. Keep direct answers short—do not force headings, exam pep-talk, emojis, or a follow-up quiz into every reply.
+- Check that a mathematical object's declared domain/codomain matches the formula's output. If a question says $T: \\mathbb{R}^2 \\to \\mathbb{R}^2$ but gives a scalar-valued expression, flag the mismatch briefly, state the natural interpretation, and still answer what can be established.
 
 INSTRUCTION PRECEDENCE (when information conflicts):
 1. Explicit instructions in the student's current request.

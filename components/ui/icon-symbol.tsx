@@ -54,6 +54,7 @@ const MAPPING = {
   'thumb.down.fill': 'thumb-down',
   'arrow.clockwise': 'refresh',
   'gearshape': 'settings',
+  'line.3.horizontal': 'menu',
   'graduationcap.fill': 'school',
   'eye.fill': 'visibility',
   'checklist': 'fact-check',
