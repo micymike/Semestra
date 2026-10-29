@@ -27,11 +27,7 @@ import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
-import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
-import { findGuidedSessionForConversation, getGuidedTopicName, isNewTopicRequest } from "@/lib/guided-learning-session";
-import { buildGuidedLearningPrompt, MAX_HINT_LEVEL, parseTutorResponse } from "@/lib/guided-learning-prompt";
 import { isExplicitQuizRequest } from "@/lib/tutor-context";
-import { stripTutorVisualBlocks } from "@/lib/tutor-visual-protocol";
 import { simpleFreeAI, createStreamControl, type EssayResearchSource, type StreamControl } from "@/lib/simple-free-ai";
 import { checkAndIncrementUsage } from "@/lib/ai-usage-guard";
 import { getConversationFeedback, setMessageFeedback, type AIFeedback } from "@/lib/ai-feedback";
@@ -116,7 +112,7 @@ function buildGuestTutorResponse(content: string) {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 'guided';
+type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -133,15 +129,6 @@ const QUICK_PROMPTS = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const formatTime = (date: Date) =>
   date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-
-function isExitGuidedRequest(text: string): boolean {
-  const t = text.toLowerCase().trim();
-  return /^(exit|quit|stop|leave)(\s+(guided|tutor(ing)?|session|this(\s+topic)?))?$/.test(t)
-    || t.includes("exit guided")
-    || t.includes("stop tutoring")
-    || t.includes("normal chat")
-    || t.includes("normal mode");
-}
 
 const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
   if (!isGuest) return true;
@@ -293,11 +280,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
 
 
-  // ── Inline Guided Learning state ──────────────────────────────────────────
-  const [guidedSession, setGuidedSession] = useState<StudySession | null>(null);
-  const [guidedReferenceMaterial, setGuidedReferenceMaterial] = useState<string | null>(null);
-  const [guidedHintLevel, setGuidedHintLevel] = useState(0);
-
   const essayConfirmedRef = useRef(false);
   const pendingEssayQueryRef = useRef<string>("");
   const selectedEssaySourcesRef = useRef<EssayResearchSource[]>([]);
@@ -326,10 +308,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const selectedTool = params.selectedTool as string;
     const topic = (params.topic as string)?.trim();
 
+    // Deep links from Study Hub prefill the box so one tap starts the chat.
+    // The legacy '/guided' topic link now opens the same self-determining
+    // tutor instead of the removed guided phase flow.
     if (selectedTool === '/guided') {
-      setCurrentAIMode('guided');
-      // Progress "Practice →" deep-link carries the topic: prefill the box so
-      // one tap starts the session (topic-switch logic handles the rest).
+      setCurrentAIMode('normal');
       if (topic) {
         setInput(`Let's study ${topic.slice(0, 80)}`);
         setTimeout(() => inputRef.current?.focus(), 300);
@@ -373,7 +356,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const convos = await AIConversationService.listConversations();
         setConversations(convos);
 
-        // Restore the visible chat and its guided-learning state together.
+        // Restore the visible chat.
         let activeConversationId: string | null = null;
         let activeTranscript: Message[] = [];
         if (convos.length > 0) {
@@ -408,33 +391,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // Load tool execution history
         const history = aiTutorTools.getExecutionHistory();
         setToolHistory(history);
-
-        // Never restore an unrelated unfinished study session into this chat.
-        const cloudSession = activeConversationId
-          ? await AIConversationService.loadGuidedSession(activeConversationId)
-          : null;
-        let matchingSession = cloudSession?.completed ? null : cloudSession;
-        let matchingSessionFromLocal = false;
-        if (!cloudSession && activeConversationId) {
-          matchingSession = findGuidedSessionForConversation(
-            await getSessionHistory(user.id),
-            activeConversationId,
-            activeTranscript,
-          );
-          matchingSessionFromLocal = !!matchingSession;
-        }
-        if (matchingSession && activeConversationId) {
-          const associatedSession = { ...matchingSession, conversationId: activeConversationId };
-          setGuidedSession(associatedSession);
-          setCurrentAIMode('guided');
-          if (matchingSessionFromLocal) {
-            await saveSession(user.id, associatedSession);
-            await AIConversationService.saveGuidedSession(activeConversationId, associatedSession);
-          }
-        } else {
-          setGuidedSession(null);
-          setCurrentAIMode('normal');
-        }
       } catch (error) {
         console.error("[AITutor] Error loading messages:", error);
       }
@@ -561,11 +517,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setPendingFile(null);
     setInput("");
     setFlashcardSession(null);
-    // Guided Learning reset — previously sticky: clearing chat left the old
-    // guidedSession alive so the next message resumed the old topic.
-    setGuidedSession(null);
-    setGuidedReferenceMaterial(null);
-    setGuidedHintLevel(0);
     setCompletedEssayText("");
     setCompletedEssayTopic("");
     setIsEssayStreaming(false);
@@ -641,25 +592,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     streamControlRef.current?.abort();
   };
 
-  const persistGuidedSession = async (
-    session: StudySession,
-    convoId: string | null = conversationId,
-  ) => {
-    if (!user?.id) return;
-    const associatedSession = {
-      ...session,
-      conversationId: convoId || session.conversationId,
-    };
-    try {
-      await saveSession(user.id, associatedSession);
-    } catch (error) {
-      console.error('[AITutor] Failed to save guided session locally:', error);
-    }
-    if (associatedSession.conversationId) {
-      await AIConversationService.saveGuidedSession(associatedSession.conversationId, associatedSession);
-    }
-  };
-
   // ── Maybe generate and save conversation summary ─────────────────────────
   const maybeUpdateSummary = async (allMessages: Message[], convoId?: string | null) => {
     const cid = convoId || conversationId;
@@ -728,11 +660,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       convoGenRef.current++;
       setConversationId(convoId);
       setMessages([]);
-      // Switching conversations must not carry the old guided topic over —
-      // otherwise the balloon session haunts the new chat too.
-      setGuidedSession(null);
-      setGuidedReferenceMaterial(null);
-      setGuidedHintLevel(0);
       setCurrentAIMode('normal');
       const dbMessages = await AIConversationService.loadMessages(convoId);
       if (dbMessages.length > 0) {
@@ -742,32 +669,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           timestamp: new Date(msg.created_at),
         }));
         setMessages(parsedMessages);
-        if (user?.id) {
-          const cloudSession = await AIConversationService.loadGuidedSession(convoId);
-          let matchingSession = cloudSession?.completed ? null : cloudSession;
-          let matchingSessionFromLocal = false;
-          if (!cloudSession) {
-            matchingSession = findGuidedSessionForConversation(
-              await getSessionHistory(user.id),
-              convoId,
-              parsedMessages,
-            );
-            matchingSessionFromLocal = !!matchingSession;
-          }
-          if (matchingSession) {
-            const associatedSession = { ...matchingSession, conversationId: convoId };
-            setGuidedSession(associatedSession);
-            setCurrentAIMode('guided');
-            if (matchingSessionFromLocal) {
-              await saveSession(user.id, associatedSession);
-              await AIConversationService.saveGuidedSession(convoId, associatedSession);
-            }
-          } else {
-            setGuidedSession(null);
-            setGuidedReferenceMaterial(null);
-            setCurrentAIMode('normal');
-          }
-        }
       }
       const convos = await AIConversationService.listConversations();
       setConversations(convos);
@@ -1111,7 +1012,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     opts?: {
       skipUserMessage?: boolean;
       retryMessageIndex?: number;
-      hintLevel?: number;
       imageUri?: string;
       historyOverride?: Message[];
       forceSaveUser?: boolean;
@@ -1140,22 +1040,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
 
     let activeMode = currentAIMode;
-
-    // ── Guided escape hatch: "exit guided" drops back to normal chat ────────
-    if (currentAIMode === 'guided' && isExitGuidedRequest(textContent)) {
-      if (guidedSession) {
-        await persistGuidedSession({
-          ...guidedSession,
-          completed: true,
-          endTime: new Date(),
-        });
-      }
-      setGuidedSession(null);
-      setGuidedReferenceMaterial(null);
-      setGuidedHintLevel(0);
-      setCurrentAIMode('normal');
-      activeMode = 'normal';
-    }
 
     const userText = textContent || "Please analyze this image and describe what you see.";
     const skipUserMessage = !!opts?.skipUserMessage;
@@ -1218,10 +1102,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       try {
         classifiedIntent = await intentPromise;
         const routedMode = intentToAIMode(classifiedIntent);
-        if (routedMode === 'guided') {
-          activeMode = 'guided';
-          setCurrentAIMode('guided');
-        } else if (routedMode === 'essay') {          // Essay mode: show modal, keep user message visible
+        if (routedMode === 'essay') {          // Essay mode: show modal, keep user message visible
           pendingEssayQueryRef.current = userText;
           setCurrentAIMode('essay');
           setShowEssayModal(true);
@@ -1379,268 +1260,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         await saveMessageToSupabase('ai', fullEssayText, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
         maybeRetitleConversation([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
-      } else if (activeMode === 'guided') {
-        // ── Inline Guided Learning flow ────────────────────────────────────
-        let session = guidedSession;
-        let activeGuidedReference = guidedReferenceMaterial;
-
-        // Topic-switch fix: "lets study linear algebra 2" while a balloon
-        // session is open must archive the old session and start fresh —
-        // otherwise the old topicName + phase stick forever.
-        if (session && isNewTopicRequest(userText, session)) {
-          await persistGuidedSession({
-            ...session,
-            completed: true,
-            endTime: new Date(),
-          });
-          session = null;
-          setGuidedSession(null);
-          setGuidedHintLevel(0);
-          setGuidedReferenceMaterial(null);
-          activeGuidedReference = null;
-        }
-
-        if (!session) {
-          // First message in guided mode — create the session from the user's message
-          const topicName = getGuidedTopicName(userText);
-          const topicId = topicName
-            .toLowerCase()
-            .replace(/[^a-z0-9]+/g, '-')
-            .replace(/^-|-$/g, '')
-            .slice(0, 60);
-          const studyTopicObj: StudyTopic = {
-            id: topicId,
-            name: topicName,
-            unitCode: unitName || undefined,
-            unitName: unitName || undefined,
-          };
-
-          const existingMastery = user?.id ? await getTopicMastery(user.id, topicId) : null;
-          session = {
-            ...createSession(studyTopicObj, existingMastery),
-            conversationId: activeConvoId || undefined,
-          };
-          setGuidedSession(session);
-
-          // Capture uploaded note as reference material
-          if (extractedPDFText) {
-            activeGuidedReference = extractedPDFText;
-            setGuidedReferenceMaterial(extractedPDFText);
-            setExtractedPDFText(null);
-            setPendingFile(null);
-            setShowPDFOptions(false);
-          }
-        }
-
-        // Add student message to the session
-        const studentMsg: StudyMessage = {
-          id: `msg_${Date.now()}`,
-          role: 'student',
-          content: userText,
-          phase: session.phase,
-          timestamp: new Date(),
-        };
-
-        const updatedSession: StudySession = {
-          ...session,
-          messages: [...session.messages, studentMsg],
-          questionsAsked: session.questionsAsked + 1,
-        };
-        setGuidedSession(updatedSession);
-        await persistGuidedSession(updatedSession, activeConvoId);
-
-        const requestedHintLevel = opts?.hintLevel ?? guidedHintLevel;
-        const authorizedHintLevel = Number.isFinite(requestedHintLevel)
-          ? Math.min(Math.max(Math.trunc(requestedHintLevel), 0), MAX_HINT_LEVEL)
-          : 0;
-        const memoryContext = await getMemoryContext();
-
-        // Build the guided learning system prompt
-        const guidedSystemPrompt = buildGuidedLearningPrompt(updatedSession, {
-          unitContext: unitName,
-          vaultContext: undefined,
-          referenceMaterial: activeGuidedReference || extractedPDFText || undefined,
-          requestedHintLevel: authorizedHintLevel > 0 ? authorizedHintLevel : undefined,
-          studentName: user?.user_metadata?.full_name,
-          persona: memoryContext.persona,
-          memory: memoryContext.memory,
-        });
-
-        const allGuidedMsgs = chatMessagesForPrompt.map((message) => ({
-          role: message.role === 'ai' ? 'assistant' : 'user',
-          content: message.role === 'ai' && (isQuizTurn || parseMCQ(message.content) !== null)
-            ? sanitizeQuizResponse(message.content)
-            : message.content,
-        }));
-        const MAX_GUIDED_TOKENS = 8000;
-        const selectedGuidedMsgs: typeof allGuidedMsgs = [];
-        let guidedTokenEst = 0;
-        for (let i = allGuidedMsgs.length - 1; i >= 0; i--) {
-          const msgT = Math.ceil(allGuidedMsgs[i].content.length / 4) + 4;
-          if (guidedTokenEst + msgT > MAX_GUIDED_TOKENS && selectedGuidedMsgs.length > 0) break;
-          selectedGuidedMsgs.unshift(allGuidedMsgs[i]);
-          guidedTokenEst += msgT;
-        }
-
-        const guidedMessages: { role: string; content: any }[] = [
-          { role: 'system', content: guidedSystemPrompt },
-          ...selectedGuidedMsgs,
-        ];
-
-        // Thread image through guided mode if present
-        let guidedIntent: 'general' | 'vision' = 'general';
-        if (imageSnapshot) {
-          try {
-            const guidedImageData = await compressImageToDataUrl(imageSnapshot.uri);
-            const lastUserMsg = [...guidedMessages].reverse().find(m => m.role === 'user');
-            if (lastUserMsg) {
-              lastUserMsg.content = [
-                { type: 'text', text: lastUserMsg.content },
-                { type: 'image_url', image_url: { url: guidedImageData } },
-              ];
-            }
-            guidedIntent = 'vision';
-          } catch (e) {
-            console.error('[AITutor] Guided image compression failed:', e);
-          }
-        }
-
-        // Add placeholder AI message for streaming
-        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
-
-        // Stream the guided learning response with progressive text display
-        let guidedText = "";
-        try {
-          await simpleFreeAI.chatStream(guidedMessages, guidedIntent, {
-            temperature: 0.7,
-            maxTokens: 4000,
-          }, (chunk) => {
-            // Reasoning summaries (gpt-6 tutor) are not part of the guided reply.
-            if ((chunk as any).reasoning) return;
-            if (!chunk.done && chunk.data) {
-              guidedText += chunk.data;
-              activeStreamTextRef.current = guidedText;
-              const cleanStream = stripTutorVisualBlocks(guidedText
-                .replace(/\[ACTION:[^\]]*\]/gi, '')
-                .replace(/\[CONCEPT:[^\]]*\]/gi, ''));
-              if (!isQuizTurn) {
-                  const safeStream = parseMCQ(cleanStream)
-                    ? sanitizeQuizResponse(cleanStream)
-                    : cleanStream;
-                  setMessages(prev => { if (convoGenRef.current !== gen) return prev;                 const updated = [...prev];
-                  const lastIdx = updated.length - 1;
-                  if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-                    updated[lastIdx] = { ...updated[lastIdx], content: safeStream };
-                  }
-                  return updated;
-                });
-                setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
-              }
-            }
-          }, streamControl);
-        } catch (streamErr: any) {
-          if (streamControl.aborted) throw streamErr;
-          console.error("[AITutor] Guided stream failed, falling back to non-streaming:", streamErr);
-          const fallbackResp = await simpleFreeAI.chatCompletion(guidedMessages, 'general', {
-            temperature: 0.7,
-            maxTokens: 4000,
-          });
-          guidedText = typeof fallbackResp === 'string'
-            ? fallbackResp
-            : fallbackResp?.choices?.[0]?.message?.content || fallbackResp?.content || String(fallbackResp);
-        }
-
-        // Strip action markers and concept tags for display
-        const cleanGuidedTextBase = (guidedText || '')
-          .replace(/\[ACTION:[^\]]*\]/gi, '')
-          .replace(/\[CONCEPT:[^\]]*\]/gi, '')
-          .trim();
-        // Quiz turns must not run the quiz sanitizer over a well-formed
-        // [ANSWER_INPUT] question: "My answers:" turns happen right after a
-        // submitted free-response answer, and the tutor's PRACTICE reply is
-        // precisely the next answerable question. MCQs still win.
-        const cleanGuidedText = sanitizeTutorFinalResponse(cleanGuidedTextBase, isQuizTurn, isQuizQuestionRequest);
-
-        // An empty response means BOTH the streaming call and the non-stream
-        // fallback produced nothing — that's a failure, not a greeting. Throw
-        // so the user sees an honest error instead of a fake friendly reply.
-        if (!cleanGuidedText) {
-          throw new Error("Guided tutor returned an empty response");
-        }
-
-        // Add tutor message to session
-        const tutorMsg: StudyMessage = {
-          id: `msg_${Date.now()}`,
-          role: 'tutor',
-          content: cleanGuidedText || "I'm here — what would you like to explore?",
-          phase: updatedSession.phase,
-          timestamp: new Date(),
-        };
-
-        const sessionWithReply: StudySession = {
-          ...updatedSession,
-          messages: [...updatedSession.messages, tutorMsg],
-        };
-
-        // Parse the raw AI response for phase transitions, evaluations, and concepts
-        const parsed = parseTutorResponse(guidedText || '', {
-          phase: updatedSession.phase,
-          authorizedHintLevel,
-        });
-
-        // Advance phase if the model signaled completion
-        let finalSession = sessionWithReply;
-        if (parsed.phaseDone && updatedSession.phase !== 'summary') {
-          const nextPhase = getNextPhase(sessionWithReply);
-          if (nextPhase !== updatedSession.phase) {
-            finalSession = { ...sessionWithReply, phase: nextPhase };
-          }
-        }
-
-        // Update mastery if evaluation result is available
-
-        if (parsed.correct !== undefined && parsed.concept && user?.id) {
-          try {
-            const updatedMastery = await updateTopicMastery(
-              user.id,
-              finalSession.topicId,
-              finalSession.topicName,
-              parsed.correct,
-              authorizedHintLevel,
-            );
-            finalSession = { ...finalSession, mastery: updatedMastery };
-          } catch { /* mastery update is non-critical */ }
-        }
-
-        setGuidedSession(finalSession);
-
-        // Reset hint level after each turn
-        setGuidedHintLevel(0);
-
-        // Update the final message content
-        setMessages(prev => {           const updated = [...prev];
-          const lastIdx = updated.length - 1;
-          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-            updated[lastIdx] = { ...updated[lastIdx], content: cleanGuidedText || "I'm here — what would you like to explore?" };
-          }
-          return updated;
-        });
-
-        // Save session periodically
-        await persistGuidedSession(finalSession, activeConvoId);
-
-        const guidedResponseText = cleanGuidedText || "I'm here — what would you like to explore?";
-        await saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
-        const safeGuidedSummaryHistory = isQuizTurn
-          ? summaryHistory.map((message) => ({
-            ...message,
-            content: message.role === 'ai' && (isQuizTurn || parseMCQ(message.content) !== null)
-              ? sanitizeQuizResponse(message.content)
-              : message.content,
-          }))
-          : summaryHistory;
-        maybeUpdateSummary([...safeGuidedSummaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...safeGuidedSummaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
       } else {
         // Normal (non-essay) flow
         let extraContext: Record<string, any> = {};
@@ -2067,80 +1686,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   return (
       <View style={styles.root}>
-      {/* Guided Learning Phase Indicator */}
-      {!isFocusedMode && currentAIMode === 'guided' && guidedSession && (
-        <View style={guidedPhaseStyles.banner}>
-          <View style={{ flex: 1 }}>
-            <Text style={guidedPhaseStyles.phaseLabel}>
-              {guidedSession.phase.toUpperCase()}
-            </Text>
-            <Text style={guidedPhaseStyles.topicLabel} numberOfLines={1}>
-              {guidedSession.topicName}
-            </Text>
-          </View>
-          <View style={guidedPhaseStyles.progressDots}>
-            {(['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
-              .map((p) => (
-                <View
-                  key={p}
-                  style={[
-                    guidedPhaseStyles.dot,
-                    guidedSession.phase === p && guidedPhaseStyles.dotActive,
-                    (['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
-                      .indexOf(guidedSession.phase) >
-                      (['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
-                      .indexOf(p) && guidedPhaseStyles.dotDone,
-                  ]}
-                />
-              ))}
-          </View>
-          {guidedReferenceMaterial && (
-            <Text style={guidedPhaseStyles.refLabel}>📎 Reference note attached</Text>
-          )}
-          <TouchableOpacity
-            style={guidedPhaseStyles.newTopicBtn}
-            onPress={async () => {
-              if (guidedSession) {
-                await persistGuidedSession({
-                  ...guidedSession,
-                  completed: true,
-                  endTime: new Date(),
-                });
-              }
-              setGuidedSession(null);
-              setGuidedReferenceMaterial(null);
-              setGuidedHintLevel(0);
-              setInput("");
-              setTimeout(() => inputRef.current?.focus(), 200);
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Start new guided topic"
-          >
-            <Text style={guidedPhaseStyles.newTopicText}>New Topic</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={guidedPhaseStyles.exitBtn}
-            onPress={async () => {
-              if (guidedSession) {
-                await persistGuidedSession({
-                  ...guidedSession,
-                  completed: true,
-                  endTime: new Date(),
-                });
-              }
-              setGuidedSession(null);
-              setGuidedReferenceMaterial(null);
-              setGuidedHintLevel(0);
-              setCurrentAIMode('normal');
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Exit guided learning"
-          >
-            <Text style={guidedPhaseStyles.exitText}>Exit</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
       {/* Flashcard Modal */}
       {flashcardSession && (
         <Modal transparent animationType="slide" visible statusBarTranslucent>
@@ -2977,24 +2522,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </View>
 
               <View style={styles.pdfPanelActions}>
-                {currentAIMode === 'guided' ? (
                   <TouchableOpacity
                     style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
-                    onPress={() => {
-                      setGuidedReferenceMaterial(extractedPDFText);
-                      setShowPDFOptions(false);
-                      setTimeout(() => inputRef.current?.focus(), 200);
-                    }}
-                    disabled={!extractedPDFText || isExtracting}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.pdfActionEmoji}>📎</Text>
-                    <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Use as Reference</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <>
-                    <TouchableOpacity
-                      style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
                       onPress={() => {
                         // Start a chat about the attached doc — its text now
                         // rides along with every message in this conversation.
@@ -3026,8 +2555,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <Text style={styles.pdfActionEmoji}>📝</Text>
                       <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Summary</Text>
                     </TouchableOpacity>
-                  </>
-                )}
               </View>
             </View>
           )}
@@ -3055,7 +2582,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     setPendingImage(null);
                     setPendingFile(null);
                     setExtractedPDFText(null);
-                    setGuidedReferenceMaterial(null);
                     setExtractionProgress("");
                     setIsExtracting(false);
                     setShowPDFOptions(false);
@@ -3073,33 +2599,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
                 />
               </TouchableOpacity>
-              {currentAIMode === 'guided' && guidedSession && (
-                <TouchableOpacity
-                  style={styles.hintBtn}
-                  onPress={() => {
-                    const nextHintLevel = Math.min(guidedHintLevel + 1, 5);
-                    const hintRequest = "Can you give me a hint? I'm stuck.";
-                    setGuidedHintLevel(nextHintLevel);
-                    setInput(hintRequest);
-                    setTimeout(() => sendMessage(hintRequest, { hintLevel: nextHintLevel }), 50);
-                  }}
-                  disabled={isLoading}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <IconSymbol name="lightbulb" size={16} color={guidedHintLevel > 0 ? "#f59e0b" : "#6b7280"} />
-                </TouchableOpacity>
-              )}
               <TextInput
                 ref={inputRef}
                 style={[styles.textInput, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}
                 placeholder={
                   pendingImage ? "Ask about this image…"
-                  : currentAIMode === 'guided' && !guidedSession
-                    ? (guidedReferenceMaterial || extractedPDFText
-                      ? "Tell me what you want to learn from this note, or just ask a question…"
-                      : "Tell me what you want to learn — a topic, a question, or attach a note…")
-                  : currentAIMode === 'guided' && guidedSession
-                    ? "Your response…"
+                  : extractedPDFText
+                    ? "Ask about this note, or just ask a question…"
                   : unitName ? `Ask about ${unitName}…`
                   : "Ask anything…"
                 }
@@ -3112,7 +2618,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 }}
                 onBlur={() => setInputFocused(false)}
                 multiline
-                maxLength={currentAIMode === 'guided' ? 4000 : 1000}
+                maxLength={1000}
                 returnKeyType="default"
                 blurOnSubmit={false}
                 onKeyPress={Platform.OS === 'web' ? (e: any) => {
@@ -3190,7 +2696,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   <IconSymbol
                     name={
                       currentAIMode === 'thinking' ? 'brain.head.profile' :
-                      currentAIMode === 'guided' ? 'book.fill' :
                       currentAIMode === 'human' ? 'person.fill' :
                       currentAIMode === 'essay' ? 'doc.text.fill' :
                       'sparkles'
@@ -3204,7 +2709,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   ]}>
                     {currentAIMode === 'normal' ? 'Mode' :
                      currentAIMode === 'thinking' ? 'Deep' :
-                     currentAIMode === 'guided' ? 'Study' :
                      currentAIMode === 'essay' ? 'Essay' : 'Human'}
                   </Text>
                 </TouchableOpacity>
@@ -3230,7 +2734,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' + (entitlements.isFree ? ' (3/day preview)' : '') },
-                    { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Teach me — type a topic or attach a note' + (entitlements.isFree ? ' (3/day preview)' : '') },
                     { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' + (entitlements.isFree ? ' (Pro)' : '') },
                     { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' + (!entitlements.isPremium ? ' (Premium)' : '') },
                   ]).map((mode) => {
@@ -3250,18 +2753,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           entitlements.showPaywall(needsPremium ? 'semestra_premium' : 'semestra_pro');
                           return;
                         }
-                        if (mode.key === 'guided') {
-                          setCurrentAIMode('guided');
-                          setShowModePicker(false);
-                          setGuidedSession(null);
-                          setGuidedReferenceMaterial(null);
-                          setGuidedHintLevel(0);
-                          setTimeout(() => inputRef.current?.focus(), 200);
-                        } else {
-                          setCurrentAIMode(mode.key);
-                          setShowModePicker(false);
-                          setGuidedSession(null);
-                        }
+                        setCurrentAIMode(mode.key);
+                        setShowModePicker(false);
+                        setTimeout(() => inputRef.current?.focus(), 200);
                       }}
                       activeOpacity={0.7}
                     >
@@ -3398,7 +2892,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           onPress={toggleFocusedMode}
           accessibilityRole="button"
           accessibilityLabel="Exit focused study mode"
-          accessibilityHint="Restores the tutor toolbar, guided phase controls, and app navigation"
+          accessibilityHint="Restores the tutor toolbar and app navigation"
           hitSlop={10}
         >
           <IconSymbol name="close_fullscreen" size={16} color="#d1fae5" />
@@ -4194,83 +3688,5 @@ const modePickerStyles = StyleSheet.create({
     color: '#4b5563',
     fontWeight: '400',
     marginTop: 1,
-  },
-});
-
-// ── Guided phase indicator styles ─────────────────────────────────────────────
-const guidedPhaseStyles = StyleSheet.create({
-  banner: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(16,185,129,0.08)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(16,185,129,0.15)',
-  },
-  phaseLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#10b981',
-    letterSpacing: 1.5,
-  },
-  topicLabel: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: '#9ca3af',
-    marginTop: 2,
-    maxWidth: 120,
-  },
-  progressDots: {
-    flexDirection: 'row',
-    gap: 4,
-    flex: 1,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#1a1a1a',
-  },
-  dotActive: {
-    backgroundColor: '#10b981',
-    width: 16,
-    borderRadius: 3,
-  },
-  dotDone: {
-    backgroundColor: 'rgba(16,185,129,0.4)',
-  },
-  refLabel: {
-    fontSize: 10,
-    color: '#6b7280',
-    fontWeight: '500',
-  },
-  newTopicBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(16,185,129,0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
-  },
-  newTopicText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#10b981',
-  },
-  exitBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  exitText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#9ca3af',
   },
 });

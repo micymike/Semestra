@@ -286,7 +286,9 @@ CRITICAL RULES:
 // ─── Intent → AI Mode routing ──────────────────────────────────────────────────
 export function intentToAIMode(intent: QueryIntent): string | null {
   switch (intent) {
-    case "guided_learning": return "guided";
+    // Guided phases were removed: teaching/quiz requests stay in the normal
+    // self-determining tutor flow instead of a phase state machine.
+    case "guided_learning": return "normal";
     case "essay": return "essay";
 
     case "report": return "report";

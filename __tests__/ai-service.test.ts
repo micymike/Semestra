@@ -69,7 +69,9 @@ describe('extractTaggedNotes', () => {
 
 describe('intentToAIMode', () => {
   it.each([
-    ['guided_learning', 'guided'],
+    // Guided phases were removed: teaching requests stay in the normal
+    // self-determining tutor flow instead of a phase state machine.
+    ['guided_learning', 'normal'],
     ['essay', 'essay'],
     ['report', 'report'],
     ['deep_thinking', 'thinking'],
