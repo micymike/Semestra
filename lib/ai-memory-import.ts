@@ -14,6 +14,8 @@ PERSONALITY: [Describe your preferred AI personality - e.g., casual, formal, enc
 
 COMMUNICATION STYLE: [How you prefer to communicate - e.g., brief answers, detailed explanations, bullet points, visual examples, etc.]
 
+VIBE & HUMOR: [What makes an AI feel enjoyable to talk to - e.g., cheerful, calm, playful, gently sassy, occasional jokes, emoji preference. If unclear from our chats, say "not specified" rather than guessing.]
+
 LEARNING PREFERENCES: [How you learn best - e.g., step-by-step, big picture first, examples, analogies, etc.]
 
 INTERESTS & TOPICS: [Main subjects/topics you frequently discuss or study]
@@ -64,6 +66,7 @@ export function parseImportedProfile(text: string): ParsedProfile | null {
       sections['MY NAME'] && `The user's name is ${sections['MY NAME']}. Always address them by this name.`,
       sections['PERSONALITY'] && `Personality: ${sections['PERSONALITY']}`,
       sections['COMMUNICATION STYLE'] && `Communication: ${sections['COMMUNICATION STYLE']}`,
+      sections['VIBE & HUMOR'] && `Vibe and humor preference: ${sections['VIBE & HUMOR']}`,
       sections['PREFERRED TONE'] && `Tone: ${sections['PREFERRED TONE']}`,
     ].filter(Boolean);
 

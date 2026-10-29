@@ -7,7 +7,9 @@ describe('AI tutor prompt context', () => {
     expect(SEMESTRA_CORE_RULES).toContain('[ANSWER_INPUT]...[/ANSWER_INPUT]');
     expect(SEMESTRA_CORE_RULES).toContain('separate the intro, steps, and takeaway with blank lines');
     expect(SEMESTRA_CORE_RULES).toContain('declared domain/codomain matches the formula\'s output');
-    expect(SEMESTRA_CORE_RULES).toContain('Use an occasional light, relevant joke or playful analogy');
+    expect(SEMESTRA_CORE_RULES).toContain('Use occasional light, relevant humor and emojis naturally');
+    expect(SEMESTRA_CORE_RULES).toContain('Be a cheerful, encouraging study partner by default');
+    expect(SEMESTRA_CORE_RULES).toContain('honor their saved/imported personality preference');
     expect(SEMESTRA_CORE_RULES).toContain('Put every subscript/superscript expression inside math delimiters');
   });
 
@@ -44,7 +46,8 @@ describe('AI tutor prompt context', () => {
     expect(prompt).toContain('[ACTION: HINT level=2]');
     expect(prompt).toContain('Point at the relevant idea or relationship by name.');
     expect(prompt).toContain('blank lines and short labels should make longer answers easy to scan');
-    expect(prompt).toContain('a quick light joke or playful analogy is welcome when it fits');
+    expect(prompt).toContain('match clear conversational energy modestly');
+    expect(prompt).toContain('a quick light joke, playful analogy, or occasional emoji is welcome');
     expect(prompt).not.toContain('Do not emit [ACTION: HINT] in this turn.');
   });
 
