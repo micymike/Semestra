@@ -15,10 +15,10 @@ import { useAuth } from "@/contexts/auth-context";
 import { useTabBarVisibility } from "@/contexts/tab-bar-visibility-context";
 import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -277,6 +277,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [showModePicker, setShowModePicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showAISettings, setShowAISettings] = useState(false);
+  const [isFocusedMode, setIsFocusedMode] = useState(false);
 
   // ── Canvas: the unified workspace for made artifacts (slides / documents)
   const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
@@ -294,12 +295,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const retitledConvosRef = useRef<Set<string>>(new Set());
 
   const scrollRef = useRef<ScrollView>(null);
-  const lastChatScrollYRef = useRef(0);
-  const userChatScrollRef = useRef(false);
   const inputRef = useRef<TextInput>(null);
-  const setTabBarVisible = useTabBarVisibility();
+  const { setMode: setTabBarMode } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
+
+  useFocusEffect(useCallback(() => {
+    setTabBarMode(isFocusedMode ? 'hidden' : 'visible');
+    return () => setTabBarMode('visible');
+  }, [isFocusedMode, setTabBarMode]));
+
+  const toggleFocusedMode = () => {
+    const nextFocusedMode = !isFocusedMode;
+    setIsFocusedMode(nextFocusedMode);
+    setTabBarMode(nextFocusedMode ? 'hidden' : 'visible');
+  };
 
   // Handle selected tool from AI tools page (Study Hub, Progress nudge…)
   useEffect(() => {
@@ -329,7 +339,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
       () => {
         setIsKeyboardVisible(true);
-        setTabBarVisible(false);
         setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
       },
     );
@@ -337,11 +346,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
       () => {
         setIsKeyboardVisible(false);
-        setTabBarVisible(true);
       },
     );
     return () => { show.remove(); hide.remove(); };
-  }, [setTabBarVisible]);
+  }, []);
 
   // Load messages from storage on mount or when user becomes available
   const historyLoadedRef = useRef<string | null>(null);
@@ -1965,7 +1973,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   return (
     <View style={styles.root}>
       {/* Guided Learning Phase Indicator */}
-      {currentAIMode === 'guided' && guidedSession && (
+      {!isFocusedMode && currentAIMode === 'guided' && guidedSession && (
         <View style={guidedPhaseStyles.banner}>
           <View style={{ flex: 1 }}>
             <Text style={guidedPhaseStyles.phaseLabel}>
@@ -2370,7 +2378,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         <View style={[styles.header, { paddingTop: 12 }]}>
           <TouchableOpacity
             style={styles.backBtn}
-            onPress={() => router.back()}
+            onPress={() => {
+              if (isFocusedMode) {
+                setIsFocusedMode(false);
+                setTabBarMode('visible');
+                return;
+              }
+              router.back();
+            }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
             <IconSymbol name="chevron.left" size={16} color="#10b981" />
@@ -2416,6 +2431,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
             </TouchableOpacity>
             <TouchableOpacity
+              style={[styles.attachBtn, isFocusedMode && styles.focusModeBtnActive]}
+              onPress={toggleFocusedMode}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={isFocusedMode ? 'Exit focused study mode' : 'Enter focused study mode'}
+              accessibilityHint={isFocusedMode ? 'Restores the study controls and navigation tabs' : 'Expands the tutor chat to fill the screen'}
+            >
+              <IconSymbol
+                name={isFocusedMode ? 'close_fullscreen' : 'open_in_full'}
+                size={15}
+                color={isFocusedMode ? '#10b981' : '#9ca3af'}
+              />
+              {isWeb && <Text style={styles.iconTooltip}>{isFocusedMode ? 'Exit focus' : 'Focus'}</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity
               style={styles.clearBtn}
               onPress={() =>
                 Alert.alert(
@@ -2452,27 +2482,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
-            scrollEventThrottle={16}
-            onScrollBeginDrag={() => { userChatScrollRef.current = true; }}
-            onMomentumScrollBegin={() => { userChatScrollRef.current = true; }}
-            onScrollEndDrag={(event) => {
-              if (!event.nativeEvent.velocity?.y) userChatScrollRef.current = false;
-            }}
-            onMomentumScrollEnd={() => { userChatScrollRef.current = false; }}
-            onScroll={(event) => {
-              const offsetY = event.nativeEvent.contentOffset.y;
-              const delta = offsetY - lastChatScrollYRef.current;
-              lastChatScrollYRef.current = offsetY;
-              if (!userChatScrollRef.current) return;
-              if (offsetY <= 36 || delta < -8) setTabBarVisible(true);
-              else if (offsetY > 80 && delta > 8) setTabBarVisible(false);
-            }}
-            {...(isWeb ? {
-              onWheel: () => {
-                userChatScrollRef.current = true;
-                setTimeout(() => { userChatScrollRef.current = false; }, 500);
-              },
-            } as any : {})}
           >
             {/* Empty state */}
             {!hasMessages && (
@@ -2977,11 +2986,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             style={[
               styles.inputBar,
               {
-                // The tab navigator already reserves the device's bottom
-                // inset (including while collapsed to its restore handle).
-                // Reapplying it here made the disclaimer/composer crowd the
-                // visible chat and duplicated the navigation safe-area gap.
-                paddingBottom: isKeyboardVisible ? 8 : 6,
+                paddingBottom: isKeyboardVisible
+                  ? 8
+                  : isFocusedMode
+                    ? Math.max(insets.bottom, 8)
+                    : 6,
               },
             ]}
           >
@@ -3048,7 +3057,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 onChangeText={text => { setInput(text); updateSuggestions(text); }}
                 onFocus={() => {
                   setInputFocused(true);
-                  setTabBarVisible(false);
                   setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
                 }}
                 onBlur={() => setInputFocused(false)}
@@ -3109,34 +3117,34 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
             <View style={styles.inputFooter}>
               <Text style={styles.inputHint}>@ to mention · 📎 to attach</Text>
-              <TouchableOpacity
-                onPress={() => setShowModePicker(!showModePicker)}
-                style={styles.modeBtn}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <IconSymbol
-                  name={
-                    currentAIMode === 'thinking' ? 'brain.head.profile' :
-                    currentAIMode === 'guided' ? 'book.fill' :
-
-                    currentAIMode === 'human' ? 'person.fill' :
-                    currentAIMode === 'essay' ? 'doc.text.fill' :
-                    'sparkles'
-                  }
-                  size={12}
-                  color={currentAIMode !== 'normal' ? '#ffffff' : '#10b981'}
-                />
-                <Text style={[
-                  styles.modeBtnText,
-                  currentAIMode !== 'normal' && styles.modeBtnTextActive
-                ]}>
-                  {currentAIMode === 'normal' ? 'Mode' : 
-                   currentAIMode === 'thinking' ? 'Deep' :
-                   currentAIMode === 'guided' ? 'Study' :
-
-                   currentAIMode === 'essay' ? 'Essay' : 'Human'}
-                </Text>
-              </TouchableOpacity>
+              {!isFocusedMode && (
+                <TouchableOpacity
+                  onPress={() => setShowModePicker(!showModePicker)}
+                  style={styles.modeBtn}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <IconSymbol
+                    name={
+                      currentAIMode === 'thinking' ? 'brain.head.profile' :
+                      currentAIMode === 'guided' ? 'book.fill' :
+                      currentAIMode === 'human' ? 'person.fill' :
+                      currentAIMode === 'essay' ? 'doc.text.fill' :
+                      'sparkles'
+                    }
+                    size={12}
+                    color={currentAIMode !== 'normal' ? '#ffffff' : '#10b981'}
+                  />
+                  <Text style={[
+                    styles.modeBtnText,
+                    currentAIMode !== 'normal' && styles.modeBtnTextActive
+                  ]}>
+                    {currentAIMode === 'normal' ? 'Mode' :
+                     currentAIMode === 'thinking' ? 'Deep' :
+                     currentAIMode === 'guided' ? 'Study' :
+                     currentAIMode === 'essay' ? 'Essay' : 'Human'}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {/* Mode picker — RN Modal (the old absolute overlay lived inside
@@ -3360,6 +3368,10 @@ const styles = StyleSheet.create({
   attachBtnActive: {
     backgroundColor: "rgba(16,185,129,0.12)",
     borderColor: "rgba(16,185,129,0.3)",
+  },
+  focusModeBtnActive: {
+    backgroundColor: "rgba(16,185,129,0.12)",
+    borderColor: "rgba(16,185,129,0.32)",
   },
   clearBtn: {
     width: 34, height: 34, borderRadius: 10,

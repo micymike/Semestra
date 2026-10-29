@@ -35,8 +35,8 @@ export function AISettingsModal({ isVisible, onClose }: AISettingsModalProps) {
   const [expandedSection, setExpandedSection] = useState<SettingsSection | null>('persona');
   const { width: windowWidth } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const drawerWidth = Math.min(windowWidth, 420);
-  const drawerTranslateX = useRef(new Animated.Value(drawerWidth)).current;
+  const drawerWidth = Math.min(windowWidth * 0.9, 360);
+  const drawerTranslateX = useRef(new Animated.Value(-drawerWidth)).current;
   const [persona, setPersona] = useState('');
   const [memory, setMemory] = useState('');
   const [importText, setImportText] = useState('');
@@ -47,7 +47,7 @@ export function AISettingsModal({ isVisible, onClose }: AISettingsModalProps) {
   useEffect(() => {
     if (isVisible) {
       loadData();
-      drawerTranslateX.setValue(drawerWidth);
+      drawerTranslateX.setValue(-drawerWidth);
       Animated.timing(drawerTranslateX, {
         toValue: 0,
         duration: 220,
@@ -286,16 +286,16 @@ const s = StyleSheet.create({
   overlay: {
     flex: 1,
     flexDirection: 'row',
-    justifyContent: 'flex-end',
+    justifyContent: 'flex-start',
     backgroundColor: 'rgba(0,0,0,0.56)',
   },
   drawer: {
     height: '100%',
     backgroundColor: '#080b0a',
-    borderLeftWidth: 1,
-    borderLeftColor: 'rgba(16,185,129,0.18)',
+    borderRightWidth: 1,
+    borderRightColor: 'rgba(16,185,129,0.18)',
     shadowColor: '#000',
-    shadowOffset: { width: -12, height: 0 },
+    shadowOffset: { width: 12, height: 0 },
     shadowOpacity: 0.35,
     shadowRadius: 24,
     elevation: 18,

@@ -55,6 +55,8 @@ const MAPPING = {
   'arrow.clockwise': 'refresh',
   'gearshape': 'settings',
   'line.3.horizontal': 'menu',
+  'open_in_full': 'open-in-full',
+  'close_fullscreen': 'close-fullscreen',
   'graduationcap.fill': 'school',
   'eye.fill': 'visibility',
   'checklist': 'fact-check',
