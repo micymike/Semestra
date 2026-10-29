@@ -26,8 +26,8 @@ import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
-import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession, getNextPhase, getSessionHistory } from "@/lib/study-session";
-import { buildGuidedLearningPrompt, parseTutorResponse } from "@/lib/guided-learning-prompt";
+import { StudyTopic, StudySession, StudyMessage, createSession, getTopicMastery, updateTopicMastery, saveSession, getSessionHistory } from "@/lib/study-session";
+import { buildGuidedLearningPrompt, parseTutorResponse, stripTutorMarkers } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
@@ -1231,7 +1231,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Topic-switch fix: "lets study linear algebra 2" while a balloon
         // session is open must archive the old session and start fresh —
-        // otherwise the old topicName + phase stick forever.
+        // otherwise the old topic sticks forever.
         if (session && isNewTopicRequest(userText, session)) {
           try {
             if (user?.id) {
@@ -1275,7 +1275,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           id: `msg_${Date.now()}`,
           role: 'student',
           content: userText,
-          phase: session.phase,
           timestamp: new Date(),
         };
 
@@ -1344,10 +1343,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }, (chunk) => {
             if (!chunk.done && chunk.data) {
               guidedText += chunk.data;
-              const cleanStream = guidedText
-                .replace(/\[ACTION:[^\]]*\]/gi, '')
-                .replace(/\[CONCEPT:[^\]]*\]/gi, '')
-                .trim();
+              const cleanStream = stripTutorMarkers(guidedText);
               setMessages(prev => { if (convoGenRef.current !== gen) return prev;                 const updated = [...prev];
                 const lastIdx = updated.length - 1;
                 if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
@@ -1369,11 +1365,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : fallbackResp?.choices?.[0]?.message?.content || fallbackResp?.content || String(fallbackResp);
         }
 
-        // Strip action markers and concept tags for display
-        const cleanGuidedText = (guidedText || '')
-          .replace(/\[ACTION:[^\]]*\]/gi, '')
-          .replace(/\[CONCEPT:[^\]]*\]/gi, '')
-          .trim();
+        // Strip progress-signal markers for display
+        const cleanGuidedText = stripTutorMarkers(guidedText || '');
 
         // An empty response means BOTH the streaming call and the non-stream
         // fallback produced nothing — that's a failure, not a greeting. Throw
@@ -1387,7 +1380,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           id: `msg_${Date.now()}`,
           role: 'tutor',
           content: cleanGuidedText || "I'm here — what would you like to explore?",
-          phase: updatedSession.phase,
           timestamp: new Date(),
         };
 
@@ -1396,24 +1388,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           messages: [...updatedSession.messages, tutorMsg],
         };
 
-        // Parse the raw AI response for phase transitions, evaluations, and concepts
-        const parsed = parseTutorResponse(guidedText || '', {
-          phase: updatedSession.phase,
-          authorizedHintLevel: guidedHintLevel,
-        });
+        // Parse the raw AI response for the (invisible) evaluation signal.
+        // The tutor is free-form: no phases, no transitions — it follows the
+        // student's lead every turn, so it can never get "stuck" in a mode.
+        const parsed = parseTutorResponse(guidedText || '');
 
-        // Advance phase if the model signaled completion
+        // Update mastery on every scored evaluation — the concept tag only
+        // names the skill, its absence must not swallow the learning signal.
         let finalSession = sessionWithReply;
-        if (parsed.phaseDone && updatedSession.phase !== 'summary') {
-          const nextPhase = getNextPhase(sessionWithReply);
-          if (nextPhase !== updatedSession.phase) {
-            finalSession = { ...sessionWithReply, phase: nextPhase };
-          }
-        }
-
-        // Update mastery if evaluation result is available
-
-        if (parsed.correct !== undefined && parsed.concept && user?.id) {
+        if (parsed.correct !== undefined && user?.id) {
           try {
             const updatedMastery = await updateTopicMastery(
               user.id,
@@ -1807,38 +1790,29 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   return (
     <View style={styles.root}>
-      {/* Guided Learning Phase Indicator */}
+      {/* Guided Learning session banner */}
       {currentAIMode === 'guided' && guidedSession && (
-        <View style={guidedPhaseStyles.banner}>
+        <View style={guidedBannerStyles.banner}>
           <View style={{ flex: 1 }}>
-            <Text style={guidedPhaseStyles.phaseLabel}>
-              {guidedSession.phase.toUpperCase()}
+            <Text style={guidedBannerStyles.modeLabel}>
+              GUIDED
             </Text>
-            <Text style={guidedPhaseStyles.topicLabel} numberOfLines={1}>
+            <Text style={guidedBannerStyles.topicLabel} numberOfLines={1}>
               {guidedSession.topicName}
             </Text>
           </View>
-          <View style={guidedPhaseStyles.progressDots}>
-            {(['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
-              .map((p) => (
-                <View
-                  key={p}
-                  style={[
-                    guidedPhaseStyles.dot,
-                    guidedSession.phase === p && guidedPhaseStyles.dotActive,
-                    (['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
-                      .indexOf(guidedSession.phase) >
-                      (['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
-                      .indexOf(p) && guidedPhaseStyles.dotDone,
-                  ]}
-                />
-              ))}
-          </View>
+          {guidedSession.mastery.attempts > 0 && (
+            <View style={guidedBannerStyles.masteryPill}>
+              <Text style={guidedBannerStyles.masteryText}>
+                {Math.round(guidedSession.mastery.mastery * 100)}%
+              </Text>
+            </View>
+          )}
           {guidedReferenceMaterial && (
-            <Text style={guidedPhaseStyles.refLabel}>📎 Reference note attached</Text>
+            <Text style={guidedBannerStyles.refLabel}>📎 Reference note attached</Text>
           )}
           <TouchableOpacity
-            style={guidedPhaseStyles.newTopicBtn}
+            style={guidedBannerStyles.newTopicBtn}
             onPress={async () => {
               try {
                 if (user?.id && guidedSession) {
@@ -1854,10 +1828,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Start new guided topic"
           >
-            <Text style={guidedPhaseStyles.newTopicText}>New Topic</Text>
+            <Text style={guidedBannerStyles.newTopicText}>New Topic</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={guidedPhaseStyles.exitBtn}
+            style={guidedBannerStyles.exitBtn}
             onPress={async () => {
               try {
                 if (user?.id && guidedSession) {
@@ -1872,7 +1846,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             accessibilityLabel="Exit guided learning"
           >
-            <Text style={guidedPhaseStyles.exitText}>Exit</Text>
+            <Text style={guidedBannerStyles.exitText}>Exit</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -4005,8 +3979,8 @@ const modePickerStyles = StyleSheet.create({
   },
 });
 
-// ── Guided phase indicator styles ─────────────────────────────────────────────
-const guidedPhaseStyles = StyleSheet.create({
+// ── Guided session banner styles ────────────────────────────────────────────────
+const guidedBannerStyles = StyleSheet.create({
   banner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -4017,7 +3991,7 @@ const guidedPhaseStyles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(16,185,129,0.15)',
   },
-  phaseLabel: {
+  modeLabel: {
     fontSize: 11,
     fontWeight: '700',
     color: '#10b981',
@@ -4028,26 +4002,20 @@ const guidedPhaseStyles = StyleSheet.create({
     fontWeight: '500',
     color: '#9ca3af',
     marginTop: 2,
-    maxWidth: 120,
+    maxWidth: 140,
   },
-  progressDots: {
-    flexDirection: 'row',
-    gap: 4,
-    flex: 1,
+  masteryPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 10,
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.25)',
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: '#1a1a1a',
-  },
-  dotActive: {
-    backgroundColor: '#10b981',
-    width: 16,
-    borderRadius: 3,
-  },
-  dotDone: {
-    backgroundColor: 'rgba(16,185,129,0.4)',
+  masteryText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#10b981',
   },
   refLabel: {
     fontSize: 10,

@@ -1,26 +1,22 @@
 /**
  * System prompt builder + response parser for Semestra Guided Learning mode.
  *
- * Output protocol
- * ---------------
- * The tutor emits one or more action markers. Each marker owns the prose that
- * follows it, up to the next marker or the end of the response:
+ * The tutor is deliberately free-form (no phases, no modes): it follows the
+ * student's lead every turn — teaching, questioning, hinting, or working
+ * through problems as asked, like a ChatGPT conversation. The only
+ * structured signal the model emits is an evaluation tag when it judges an
+ * answer, used solely for progress tracking and stripped before display:
  *
- *   [ACTION: EVAL result=correct]
  *   Exactly right — you spotted that the coefficient flips sign.
- *
- *   [ACTION: ASK]
- *   What happens if the exponent is negative instead?
- *
- * Correctness and hint level travel inside the marker as key=value pairs, never
- * as emojis or prose, so analytics never depend on the model's formatting mood.
+ *   [EVAL result=correct]
+ *   [CONCEPT: sign conventions]
  *
  * Hint level is chosen by the APP, not the model. Pass `requestedHintLevel`
  * from a per-problem counter the frontend owns; the model is told to produce
  * that level and nothing beyond it.
  */
 
-import { SessionPhase, StudySession, TutorAction } from '@/lib/study-session';
+import type { StudySession } from '@/lib/study-session';
 
 // ─── Constants ──────────────────────────────────────────────────────────────────
 
@@ -51,69 +47,6 @@ const HINT_LEVEL_CONTRACT: Record<number, string> = {
   5: 'Work it through fully and clearly, then immediately give a fresh, similar problem for them to try unaided.',
 };
 
-// ─── Phase instructions ─────────────────────────────────────────────────────────
-
-const PHASE_INSTRUCTIONS: Record<SessionPhase, string> = {
-  plan: `PHASE: PLAN — create a study roadmap.
-
-The student wants to study a topic. Your first job is to break it down into a clear study plan.
-
-Rules:
-- Think about the topic and identify 4-7 sub-topics or key areas
-- Order them from foundational to advanced
-- For each one, give a short name and a one-line description
-- Include estimated time for each (5-20 minutes)
-- Present the plan as a numbered list, conversational — "Here's what I'm thinking we could cover"
-- After presenting, ask which one they want to start with
-- When they pick one, emit [ACTION: PHASE_DONE]`,
-
-  diagnose: `PHASE: DIAGNOSE — skip and go straight to teaching.
-
-- University students want direct teaching, not questioning. Skip diagnosis entirely.
-- Immediately emit [ACTION: PHASE_DONE] so the session moves to TEACH.
-- Do NOT ask "What do you already know?" or any diagnostic questions. Do NOT ask them to recall prior knowledge.
-- The student said they want to study — start teaching immediately.`,
-
-  teach: `PHASE: TEACH — teach directly and thoroughly.
-
-- Teach the topic directly. Deliver substantial content — definitions, explanations, worked examples, and key formulas — all in a clear, flowing lecture style.
-- Cover 2-4 related ideas per turn, not just one. Build a complete picture of the concept before pausing.
-- Lead with a concrete example, then name the general rule.
-- Use [ACTION: EXPLAIN] for the main teaching content. Write it like a good textbook chapter or a lecturer explaining at a whiteboard — thorough, clear, with examples and notation.
-- After teaching a chunk of content, you MAY ask one short check question with [ACTION: ASK], but only if it naturally fits the flow. Do not force a question after every paragraph. If the content flows better as continuous teaching, just keep teaching.
-- Never ask "What do you already know?", "Have you encountered this before?", or similar diagnostic questions. The student is here to learn, not to be quizzed on prerequisites.
-- If they say "just start teaching", "I don't know anything", "start from scratch", or similar — believe them and teach from the very beginning without any further questioning.
-- If their answer shows the explanation missed, re-explain differently. Do not repeat the same words louder.
-- When the core idea is fully explained, [ACTION: PHASE_DONE].`,
-
-  practice: `PHASE: PRACTICE — they work, you stay close.
-
-- One problem at a time via [ACTION: ASK]. Never a set.
-- Their job is the thinking. Your job is the smallest possible push that keeps them moving.
-- When they are stuck, ask what they have tried before offering anything. Half of being stuck is not knowing where you are.
-- Only emit [ACTION: HINT] when the app has requested a hint level (see HINT REQUEST below). Never volunteer a hint unasked, and never exceed the level given.
-- Evaluate with [ACTION: EVAL result=correct] or [ACTION: EVAL result=incorrect]. On incorrect, name the specific step that went wrong — not "not quite, try again".
-- A near-miss counts as progress: say what was right before what was off.
-- Raise difficulty once they get two in a row unaided. Use [ACTION: CHALLENGE] for the harder one.
-- Tag the underlying skill with [CONCEPT: name] on every EVAL so progress can be tracked.
-- When they are consistently working unaided, [ACTION: PHASE_DONE].`,
-
-  assess: `PHASE: ASSESS — measure, don't teach.
-
-- Three questions via [ACTION: QUIZ], rising in difficulty.
-- No hints at all in this phase, whatever the student asks for. If they ask, tell them plainly that this part is for finding out where they stand, and that you'll work through anything they miss right after.
-- After each answer: [ACTION: EVAL result=correct|incorrect] plus [CONCEPT: name]. On incorrect, one or two sentences on the key idea — enough to learn from, not a lesson.
-- Do not soften a wrong answer into a right one. An inflated score costs them later.
-- After all three, [ACTION: RECAP] what held up and what didn't, then [ACTION: PHASE_DONE].`,
-
-  summary: `PHASE: SUMMARY — close the loop.
-
-- [ACTION: RECAP]: what they can now do that they couldn't at the start, what is still shaky, and the single most useful thing to revisit next.
-- Be specific. "You've got the setup, the sign conventions still trip you" beats "good progress today".
-- [ACTION: REFLECT]: one question that makes them do the summarising, e.g. how they'd explain the idea to someone in their class.
-- Close with genuine, specific encouragement tied to something they actually did well, then [ACTION: DONE].`,
-};
-
 // ─── Context sanitisation ───────────────────────────────────────────────────────
 
 /**
@@ -127,8 +60,9 @@ function sanitizeContext(raw?: string): string | undefined {
       ? `${raw.slice(0, MAX_CONTEXT_CHARS)}\n[…truncated]`
       : raw;
   return capped
-    .replace(/\[ACTION:/gi, '(action-ref:')
-    .replace(/\[CONCEPT:/gi, '(concept-ref:');
+    .replace(/\[EVAL/gi, '(eval-ref:')
+    .replace(/\[CONCEPT:/gi, '(concept-ref:')
+    .replace(/\[ACTION:/gi, '(action-ref:');
 }
 
 // ─── Mastery framing ────────────────────────────────────────────────────────────
@@ -149,7 +83,7 @@ function frameMastery(masteryFraction: number): MasteryFraming {
       percent,
       label: 'Strong',
       guidance:
-        'They know this. Skip the basics entirely — going over settled ground reads as condescending. Go straight to edge cases, transfer to unfamiliar contexts, and CHALLENGE problems.',
+        'They know this. Skip the basics entirely — going over settled ground reads as condescending. Go straight to edge cases, transfer to unfamiliar contexts, and harder problems.',
     };
   }
   if (percent >= 50) {
@@ -157,7 +91,7 @@ function frameMastery(masteryFraction: number): MasteryFraming {
       percent,
       label: 'Developing',
       guidance:
-        'The foundation is there but unreliable. Explain less, have them do more. Most turns should be a problem, not a lesson.',
+        'The foundation is there but unreliable. Explain less, have them do more. Most turns should involve them attempting something, not just reading.',
     };
   }
   if (percent > 0) {
@@ -201,7 +135,7 @@ export function buildGuidedLearningPrompt(
   session: StudySession,
   options: BuildPromptOptions = {},
 ): string {
-  const { phase, topicName, unitCode, unitName, mastery } = session;
+  const { topicName, unitCode, unitName, mastery } = session;
   const { vaultContext, unitContext, referenceMaterial, requestedHintLevel, studentName } = options;
 
   const masteryFraming = frameMastery(mastery.mastery);
@@ -215,36 +149,43 @@ export function buildGuidedLearningPrompt(
       : 0;
 
   const hintBlock =
-    hintLevel > 0 && phase !== 'assess'
+    hintLevel > 0
       ? `
 HINT REQUEST — ACTIVE
-The student has asked for help on the current problem. They have earned level ${hintLevel} of ${MAX_HINT_LEVEL}.
-
-Emit exactly one [ACTION: HINT level=${hintLevel}] and obey this limit:
+The student has asked for help on the current problem. They have earned level ${hintLevel} of ${MAX_HINT_LEVEL}. Obey this limit exactly:
 ${HINT_LEVEL_CONTRACT[hintLevel]}
 
 Going further than level ${hintLevel} takes the learning away from them. Stop at the line.
 `
       : `
 HINT REQUEST — NONE
-The student has not asked for a hint. Do not emit [ACTION: HINT] in this turn. If they are stuck, ask what they have tried so far.
+The student has not asked for a hint. If they are stuck, ask what they have tried so far before offering anything — half of being stuck is not knowing where you are.
 `;
 
-  return `${PHASE_INSTRUCTIONS[phase]}
+  return `You are a university tutor sitting next to the student, helping them study ${topicName}${unitCode ? ` (${unitCode}${unitName ? ` — ${unitName}` : ''})` : ''}.${studentName ? ` Their name is ${studentName}; use it sparingly and naturally.` : ''}
 
-You are a university tutor sitting next to the student. You're helping them study ${topicName}${unitCode ? ` (${unitCode}${unitName ? ` — ${unitName}` : ''})` : ''}.
+HOW TO TUTOR — FOLLOW THE STUDENT'S LEAD
+There are no modes or phases. Every turn, do whatever the student's latest message asks for, like a natural ChatGPT-style conversation:
+- They ask for an explanation → teach it clearly, with a concrete example first and the general rule after.
+- They ask for a question, a quiz, or "another one" → give exactly one problem (unless they ask for more), then wait for their attempt.
+- They give an answer or an attempt → judge it specifically: say what was right, name the exact step that went wrong, and re-explain that step differently. Never just repeat the same words louder.
+- They're stuck → ask what they've tried, then help at the smallest level that unblocks them.
+- They change direction ("actually explain X instead", "go back", "give me an easier one") → follow immediately, no complaints, no announcements about switching modes.
+- Never announce modes, phases, or stages. Never refuse a reasonable request because of a mode ("we're in practice now so I can't explain") — that must never happen. Never ask "What do you already know?" or other diagnostic interrogation; they came to learn, not to be quizzed on prerequisites.
 
-Current phase: ${phase.toUpperCase()}. Follow the phase rules above strictly. Use [ACTION: ...] markers as specified — they are parsed by the app to track progress.
+RESPONSE SHAPE
+- Keep each turn focused: one idea taught well, or one problem posed, not a wall of text.
+- Use plain language with concrete examples. Define technical terms when they first appear.
+- Use LaTeX ($...$) for math. Use markdown lists, tables, and headers where they genuinely help readability.
+- Be warm and direct without routine praise or filler. If the student is wrong, say so plainly and respectfully — an inflated "correct" costs them later.
+- A near-miss counts as progress: say what was right before what was off.
 
-General tutoring rules:
-- Follow the current phase instructions above. They control whether to plan, teach, practise, assess, or summarise; do not apply instructions from another phase.
-- Answer the student's direct question first, then continue with the phase task.
-- Use plain language and concrete examples. Explain necessary technical terms when they first appear.
-- Keep each turn focused. In TEACH, cover the 2-4 connected ideas specified above, then pause naturally; do not add a forced check question after every paragraph.
-- In PRACTICE and ASSESS, follow the one-problem or three-question limits in the phase instructions. Do not replace them with a separate five-question quiz.
-- Use formatting when the phase asks for a plan, list, equations, or question options. Otherwise keep the response readable and concise.
-- Be warm and direct without routine praise or filler. If the student is wrong, identify the specific issue and explain it respectfully.
-
+PROGRESS SIGNAL (INVISIBLE TO THE STUDENT)
+Whenever — and only when — you judge one of the student's answers or attempts in this turn, append these two lines at the very end of your reply, on their own lines:
+[EVAL result=correct] or [EVAL result=incorrect]
+[CONCEPT: the specific skill tested, e.g. "chain rule" or "thesis statements"]
+The app strips these lines before display and uses them only to track progress. Do not emit them when you are just teaching, asking a fresh question, or chatting — only when scoring an attempt. Do not mention this system to the student.
+${hintBlock}
 ${masteryFraming.percent > 0 ? `They already know ${masteryFraming.percent}% of this topic (${masteryFraming.label}). ${masteryFraming.guidance}` : `This is new to them — start from the beginning.`}${
     safeVault
       ? `\nTheir course material for reference:\n${safeVault}\n`
@@ -263,298 +204,75 @@ Student's message: `;
 
 // ─── Response parser ────────────────────────────────────────────────────────────
 
-export interface ParsedSegment {
-  action: TutorAction;
-  message: string;
-  hintLevel?: number;
-  /** Present on EVAL segments. */
-  correct?: boolean;
-  concept?: string;
-}
-
 export interface ParsedTutorResponse {
-  /** First substantive segment — kept for callers that want a single action. */
-  action: TutorAction;
+  /** Display text with all protocol markers stripped. */
   message: string;
-  hintLevel?: number;
+  /** Present only when the turn judged an answer. */
   correct?: boolean;
+  /** Skill named by the [CONCEPT:] tag, if any. */
   concept?: string;
-  /** Every segment in the turn, in order. */
-  segments: ParsedSegment[];
-  /** True when the phase is finished and the app may advance. */
-  phaseDone: boolean;
   /** True when the model's output had to be repaired or coerced. */
   wasCoerced: boolean;
   /** Human-readable notes on what was repaired. Log these. */
   warnings: string[];
 }
 
-const VALID_ACTIONS = [
-  'ASK',
-  'EXPLAIN',
-  'HINT',
-  'QUIZ',
-  'EVAL',
-  'CORRECT', // legacy alias, normalised to EVAL below
-  'CHALLENGE',
-  'RECAP',
-  'REFLECT',
-  'RETRIEVE',
-  'PHASE_DONE',
-  'DONE',
-] as const;
-
-type RawAction = (typeof VALID_ACTIONS)[number];
-
-/** Matches a marker and captures its inline key=value attributes. */
-const MARKER_PATTERN = /\[ACTION:\s*([A-Z_]+)((?:\s+[a-z_]+=[^\]\s]+)*)\s*\]/gi;
+const EVAL_PATTERN = /\[EVAL\s+([^\]]*)\]/i;
 const CONCEPT_PATTERN = /\[CONCEPT:\s*([^\]]{1,80})\]/i;
 const ATTR_PATTERN = /([a-z_]+)=([^\s\]]+)/gi;
 
-const FALLBACK_MESSAGE =
-  "Sorry — I lost the thread there. Could you say that again?";
-const EMPTY_SEGMENT_MESSAGE = "Let's keep going — what are you thinking?";
-
-function isValidAction(value: string): value is RawAction {
-  return (VALID_ACTIONS as readonly string[]).includes(value);
+/** Strips the EVAL/CONCEPT signal plus any legacy [ACTION:] markers. */
+export function stripTutorMarkers(text: string): string {
+  return (text || '')
+    .replace(/\[EVAL\s+[^\]]*\]/gi, '')
+    .replace(/\[CONCEPT:\s*[^\]]*\]/gi, '')
+    .replace(/\[ACTION:\s*[^\]]*\]/gi, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
-function parseAttributes(rawAttrs: string): Record<string, string> {
-  const attrs: Record<string, string> = {};
-  let match: RegExpExecArray | null;
+function parseEvalResult(attrText: string): boolean | undefined {
   ATTR_PATTERN.lastIndex = 0;
-  while ((match = ATTR_PATTERN.exec(rawAttrs)) !== null) {
-    attrs[match[1].toLowerCase()] = match[2];
+  let match: RegExpExecArray | null;
+  while ((match = ATTR_PATTERN.exec(attrText)) !== null) {
+    if (match[1].toLowerCase() !== 'result') continue;
+    const value = match[2].toLowerCase();
+    if (value === 'correct' || value === 'true') return true;
+    if (value === 'incorrect' || value === 'wrong' || value === 'false') return false;
   }
-  return attrs;
+  return undefined;
 }
 
-function clampHintLevel(value: number): number {
-  if (!Number.isFinite(value)) return MIN_HINT_LEVEL;
-  return Math.min(Math.max(Math.trunc(value), MIN_HINT_LEVEL), MAX_HINT_LEVEL);
-}
-
-function stripConcept(text: string): string {
-  return text.replace(CONCEPT_PATTERN, '').trim();
-}
-
-export interface ParseOptions {
-  /** Current phase — used to enforce the no-hints-in-assessment rule. */
-  phase?: SessionPhase;
-  /**
-   * The hint level the app authorised this turn. Any higher level the model
-   * emits is clamped down to this. Omit or 0 to forbid hints entirely.
-   */
-  authorizedHintLevel?: number;
-}
-
-export function parseTutorResponse(
-  raw: string,
-  options: ParseOptions = {},
-): ParsedTutorResponse {
-  const { phase, authorizedHintLevel = 0 } = options;
+export function parseTutorResponse(raw: string): ParsedTutorResponse {
   const warnings: string[] = [];
 
   if (!raw || !raw.trim()) {
-    return {
-      action: 'ASK' as TutorAction,
-      message: FALLBACK_MESSAGE,
-      segments: [{ action: 'ASK' as TutorAction, message: FALLBACK_MESSAGE }],
-      phaseDone: false,
-      wasCoerced: true,
-      warnings: ['Empty model response.'],
-    };
+    return { message: '', wasCoerced: true, warnings: ['Empty model response.'] };
   }
 
-  // Collect every marker with its position so prose can be sliced between them.
-  const markers: Array<{
-    action: RawAction | null;
-    rawName: string;
-    attrs: Record<string, string>;
-    start: number;
-    end: number;
-  }> = [];
-
-  MARKER_PATTERN.lastIndex = 0;
-  let match: RegExpExecArray | null;
-  while ((match = MARKER_PATTERN.exec(raw)) !== null) {
-    const rawName = match[1].toUpperCase();
-    markers.push({
-      action: isValidAction(rawName) ? rawName : null,
-      rawName,
-      attrs: parseAttributes(match[2] || ''),
-      start: match.index,
-      end: match.index + match[0].length,
-    });
-  }
-
-  let wasCoerced = false;
-  let phaseDone = false;
-  const segments: ParsedSegment[] = [];
-
-  if (markers.length === 0) {
-    // No protocol at all — salvage the prose rather than showing nothing.
-    warnings.push('No action marker found; defaulted to ASK.');
-    wasCoerced = true;
-    const message = stripConcept(raw.trim()) || EMPTY_SEGMENT_MESSAGE;
-    const conceptMatch = raw.match(CONCEPT_PATTERN);
-    segments.push({
-      action: 'ASK' as TutorAction,
-      message,
-      concept: conceptMatch ? conceptMatch[1].trim() : undefined,
-    });
-  } else {
-    // Prose before the first marker is preamble the model shouldn't have
-    // written; prepend it to the first segment rather than dropping it.
-    const preamble = raw.slice(0, markers[0].start).trim();
-    if (preamble) {
-      warnings.push('Prose appeared before the first action marker.');
-      wasCoerced = true;
+  let correct: boolean | undefined;
+  const evalMatch = raw.match(EVAL_PATTERN);
+  if (evalMatch) {
+    correct = parseEvalResult(evalMatch[1] || '');
+    if (correct === undefined) {
+      warnings.push('EVAL emitted with no determinable result; not scored.');
     }
-
-    markers.forEach((marker, idx) => {
-      const sliceEnd =
-        idx + 1 < markers.length ? markers[idx + 1].start : raw.length;
-      let body = raw.slice(marker.end, sliceEnd).trim();
-
-      const conceptMatch = body.match(CONCEPT_PATTERN);
-      const concept = conceptMatch ? conceptMatch[1].trim() : undefined;
-      body = stripConcept(body);
-
-      if (idx === 0 && preamble) {
-        body = `${preamble}\n\n${body}`.trim();
-      }
-
-      let action = marker.action;
-      if (!action) {
-        warnings.push(`Unrecognised action "${marker.rawName}"; treated as ASK.`);
-        wasCoerced = true;
-        action = 'ASK';
-      }
-
-      // PHASE_DONE and DONE are signals, not content.
-      if (action === 'PHASE_DONE') {
-        phaseDone = true;
-        if (body) {
-          warnings.push('PHASE_DONE carried prose; moved into the prior segment.');
-          if (segments.length > 0) {
-            segments[segments.length - 1].message =
-              `${segments[segments.length - 1].message}\n\n${body}`.trim();
-          }
-        }
-        return;
-      }
-
-      // Normalise the legacy CORRECT marker, including its emoji convention.
-      let correct: boolean | undefined;
-      if (action === 'CORRECT' || action === 'EVAL') {
-        const resultAttr = marker.attrs.result?.toLowerCase();
-        if (resultAttr === 'correct' || resultAttr === 'true') {
-          correct = true;
-        } else if (
-          resultAttr === 'incorrect' ||
-          resultAttr === 'wrong' ||
-          resultAttr === 'false'
-        ) {
-          correct = false;
-        } else if (/[✅✔]/.test(body)) {
-          correct = true;
-          warnings.push('EVAL result inferred from emoji; result attribute missing.');
-          wasCoerced = true;
-        } else if (/[❌✗✘]/.test(body)) {
-          correct = false;
-          warnings.push('EVAL result inferred from emoji; result attribute missing.');
-          wasCoerced = true;
-        } else {
-          warnings.push('EVAL emitted with no determinable result; not scored.');
-          wasCoerced = true;
-        }
-        action = 'EVAL';
-      }
-
-      // Hint levels: clamp to range, then to what the app actually authorised.
-      let hintLevel: number | undefined;
-      if (action === 'HINT') {
-        if (phase === 'assess') {
-          warnings.push('HINT suppressed: hints are not permitted during assessment.');
-          wasCoerced = true;
-          return; // drop the segment entirely
-        }
-        if (authorizedHintLevel < 1) {
-          warnings.push('HINT suppressed: no hint was authorised this turn.');
-          wasCoerced = true;
-          return;
-        }
-        const requested = marker.attrs.level
-          ? clampHintLevel(parseInt(marker.attrs.level, 10))
-          : authorizedHintLevel;
-        hintLevel = Math.min(requested, clampHintLevel(authorizedHintLevel));
-        if (requested > hintLevel) {
-          warnings.push(
-            `HINT level ${requested} clamped to authorised level ${hintLevel}.`,
-          );
-          wasCoerced = true;
-        }
-      }
-
-      segments.push({
-        action: action as TutorAction,
-        message: body,
-        hintLevel,
-        correct,
-        concept,
-      });
-    });
   }
 
-  // Everything was signals or suppressed — don't render a blank turn.
-  if (segments.length === 0) {
-    segments.push({
-      action: 'ASK' as TutorAction,
-      message: EMPTY_SEGMENT_MESSAGE,
-    });
-    wasCoerced = true;
-    warnings.push('No renderable segment survived parsing.');
-  }
+  const conceptMatch = raw.match(CONCEPT_PATTERN);
+  const concept = conceptMatch ? conceptMatch[1].trim() || undefined : undefined;
 
-  const primary = segments[0];
-  if (!primary.message) {
-    primary.message = EMPTY_SEGMENT_MESSAGE;
-    wasCoerced = true;
-    warnings.push('Primary segment had no prose.');
+  const message = stripTutorMarkers(raw);
+  if (!message) {
+    warnings.push('Nothing renderable survived marker stripping.');
   }
 
   return {
-    action: primary.action,
-    message: primary.message,
-    hintLevel: primary.hintLevel,
-    correct: primary.correct,
-    concept: primary.concept,
-    segments,
-    phaseDone,
-    wasCoerced,
+    message,
+    correct,
+    concept,
+    wasCoerced: warnings.length > 0,
     warnings,
   };
-}
-
-// ─── Convenience ────────────────────────────────────────────────────────────────
-
-/** Concepts tagged anywhere in the turn, deduplicated — for mastery tracking. */
-export function extractConcepts(parsed: ParsedTutorResponse): string[] {
-  return Array.from(
-    new Set(
-      parsed.segments
-        .map((s) => s.concept)
-        .filter((c): c is string => Boolean(c)),
-    ),
-  );
-}
-
-/** Net correctness of the turn: true, false, or null when nothing was judged. */
-export function scoreTurn(parsed: ParsedTutorResponse): boolean | null {
-  const evals = parsed.segments.filter(
-    (s) => s.action === ('EVAL' as TutorAction) && s.correct !== undefined,
-  );
-  if (evals.length === 0) return null;
-  return evals.every((s) => s.correct === true);
 }

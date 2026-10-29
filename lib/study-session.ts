@@ -68,6 +68,10 @@ export async function getCloudMastery(): Promise<TopicMastery[]> {
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
+/**
+ * Legacy: the live tutor is free-form and no longer moves through phases.
+ * Kept so previously saved sessions still parse.
+ */
 export type SessionPhase = 'plan' | 'diagnose' | 'teach' | 'practice' | 'assess' | 'summary';
 
 export type TutorAction =
@@ -138,21 +142,6 @@ export interface StudySession {
   startTime: Date;
   endTime?: Date;
   completed: boolean;
-}
-
-export interface SessionSummary {
-  sessionId: string;
-  topicName: string;
-  duration: number; // seconds
-  questionsAsked: number;
-  correctAnswers: number;
-  accuracy: number;
-  hintsUsed: number;
-  finalMastery: number;
-  masteryDelta: number;
-  phases: SessionPhase[];
-  concepts: string[];
-  misconceptions: string[];
 }
 
 // ─── Mastery Store ───────────────────────────────────────────────────────────────
@@ -283,80 +272,4 @@ export function createSession(
   };
 }
 
-// ─── Phase Transitions ──────────────────────────────────────────────────────────
 
-export function getNextPhase(session: StudySession): SessionPhase {
-  const { phase, questionsAsked } = session;
-
-  switch (phase) {
-    case 'plan':
-      // Plan transitions directly to teach when user picks a sub-topic (skip diagnose)
-      return 'teach';
-
-    case 'diagnose':
-      // Diagnose is skipped — go straight to teaching
-      return 'teach';
-
-    case 'teach':
-      return 'practice';
-
-    case 'practice':
-      return questionsAsked >= 6 ? 'assess' : 'practice';
-
-    case 'assess':
-      return questionsAsked >= 9 ? 'summary' : 'assess';
-
-    case 'summary':
-      return 'summary';
-
-    default:
-      return 'teach';
-  }
-}
-
-export function shouldTransitionPhase(session: StudySession): boolean {
-  return session.phase !== getNextPhase(session);
-}
-
-// ─── Session Summary Builder ─────────────────────────────────────────────────────
-
-export function buildSessionSummary(session: StudySession): SessionSummary {
-  const duration = Math.round(
-    ((session.endTime || new Date()).getTime() - session.startTime.getTime()) / 1000,
-  );
-  const accuracy =
-    session.questionsAsked > 0
-      ? Math.round((session.correctAnswers / session.questionsAsked) * 100)
-      : 0;
-
-  const phases: SessionPhase[] = [];
-  const concepts = new Set<string>();
-  const misconceptions: string[] = [];
-
-  for (const msg of session.messages) {
-    if (msg.phase && !phases.includes(msg.phase)) {
-      phases.push(msg.phase);
-    }
-    if (msg.concept) {
-      concepts.add(msg.concept);
-    }
-  }
-
-  // Extract misconception notes from mastery
-  misconceptions.push(...(session.mastery.misconceptionNotes || []));
-
-  return {
-    sessionId: session.id,
-    topicName: session.topicName,
-    duration,
-    questionsAsked: session.questionsAsked,
-    correctAnswers: session.correctAnswers,
-    accuracy,
-    hintsUsed: session.hintsUsed,
-    finalMastery: session.mastery.mastery,
-    masteryDelta: session.mastery.mastery - (session.mastery.attempts > 1 ? session.mastery.mastery : 0),
-    phases,
-    concepts: Array.from(concepts),
-    misconceptions,
-  };
-}
