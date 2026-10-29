@@ -115,4 +115,22 @@ describe('mathNormalise — delimiter canonicalisation', () => {
   it('leaves backslash dollars: escaped \\$ currency and markdown escapes', () => {
     expect(mathNormalise('cost \\$5 today')).toBe('cost \\$5 today');
   });
+
+  it('typesets bare subscripts and superscripts from prose as inline math', () => {
+    const response = 'The minor M_ij of entry a_ij and cofactor C_ij = (-1)^{i+j} M_ij.';
+
+    expect(mathNormalise(response)).toBe(
+      'The minor $M_{ij}$ of entry $a_{ij}$ and cofactor $C_{ij}$ = $(-1)^{i+j}$ $M_{ij}$.',
+    );
+  });
+
+  it('braces multi-character subscripts in already-delimited math without nesting delimiters', () => {
+    expect(mathNormalise('The cofactor is $C_ij=(-1)^{i+j}M_ij$.')).toBe(
+      'The cofactor is $C_{ij}=(-1)^{i+j}M_{ij}$.',
+    );
+  });
+
+  it('does not turn scripted-looking code into math', () => {
+    expect(mathNormalise('Use `M_ij` in the code sample.')).toBe('Use `M_ij` in the code sample.');
+  });
 });

@@ -238,6 +238,69 @@ function convertSegment(segment: string): string {
   return repairMatrixMath(out);
 }
 
+const SCRIPT_BODY = String.raw`(?:[A-Za-z0-9,+*/=.-]|\\[A-Za-z]+){1,24}`;
+const BARE_SCRIPT_ATOM = `(?:\\([^)\\n]+\\)\\^\\{${SCRIPT_BODY}\\}|[A-Za-z](?:_\\{[A-Za-z0-9,+-]{1,16}\\}|_[A-Za-z0-9]{1,16})(?:\\^\\{${SCRIPT_BODY}\\}|\\^[A-Za-z0-9+-]{1,16})?|[A-Za-z]\\^\\{${SCRIPT_BODY}\\})`;
+const BARE_SCRIPT_TOKEN = new RegExp(
+  `(^|[^\\w$])(${BARE_SCRIPT_ATOM})(?![\\w$])`,
+  'g',
+);
+
+/** Normalize simple unbraced multi-character subscripts before KaTeX/Unicode conversion. */
+function braceBareSubscripts(tex: string): string {
+  return tex.replace(/(^|[^\w$])([A-Za-z])_([A-Za-z0-9]{2,16})(?![\w])/g, '$1$2_{$3}');
+}
+
+function isEscapedAt(text: string, index: number): boolean {
+  let slashCount = 0;
+  for (let i = index - 1; i >= 0 && text[i] === BACKSLASH; i--) slashCount++;
+  return slashCount % 2 === 1;
+}
+
+/**
+ * Models sometimes emit TeX-like `M_ij` or `(-1)^{i+j}` directly in prose,
+ * without `$...$`. The renderers correctly treat that as ordinary text, so
+ * make these unmistakable script atoms inline math. Existing delimited math is
+ * preserved (apart from bracing unambiguous multi-character subscripts).
+ */
+function normalizeBareScriptNotation(segment: string): string {
+  const renderProse = (plain: string) => plain.replace(BARE_SCRIPT_TOKEN, (_match, prefix: string, token: string) => {
+    const withBracedSubscript = token.replace(/^([A-Za-z])_([A-Za-z0-9]{2,16})/, '$1_{$2}');
+    return `${prefix}$${withBracedSubscript}$`;
+  });
+
+  let out = '';
+  let plainStart = 0;
+  let i = 0;
+  while (i < segment.length) {
+    if (segment[i] !== '$' || isEscapedAt(segment, i)) {
+      i++;
+      continue;
+    }
+
+    const delimiter = segment.startsWith('$$', i) ? '$$' : '$';
+    let close = -1;
+    for (let j = i + delimiter.length; j < segment.length; j++) {
+      if (segment[j] === '\\') { j++; continue; }
+      if (delimiter === '$$' ? segment.startsWith('$$', j) : segment[j] === '$' && segment[j + 1] !== '$') {
+        close = j;
+        break;
+      }
+    }
+    if (close === -1) {
+      i += delimiter.length;
+      continue;
+    }
+
+    out += renderProse(segment.slice(plainStart, i));
+    const body = segment.slice(i + delimiter.length, close);
+    out += `${delimiter}${braceBareSubscripts(body)}${delimiter}`;
+    i = close + delimiter.length;
+    plainStart = i;
+  }
+
+  return out + renderProse(segment.slice(plainStart));
+}
+
 /**
  * Canonicalise math delimiters in LLM output:
  *   \( x \) and \\( x \\)      →  $x$
@@ -247,10 +310,11 @@ function convertSegment(segment: string): string {
  * `\\` rowbreaks, currency, everything already using $ / $$.
  */
 export function mathNormalise(text: string): string {
-  if (!text || text.indexOf(BACKSLASH) === -1) return text;
+  if (!text) return text;
   return codeAwareSegments(text, (segment, isCode) => {
-    if (isCode || segment.indexOf(BACKSLASH) === -1) return segment;
-    return convertSegment(segment);
+    if (isCode) return segment;
+    const converted = segment.indexOf(BACKSLASH) === -1 ? segment : convertSegment(segment);
+    return normalizeBareScriptNotation(converted);
   });
 }
 

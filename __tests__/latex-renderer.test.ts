@@ -1,4 +1,5 @@
 import { looksLikeMath, renderLatex } from '@/lib/latex-renderer';
+import { mathNormalise } from '@/lib/math-normalize';
 
 describe('renderLatex preserveDelimited (web/KaTeX mode)', () => {
   it('keeps delimited math verbatim for the KaTeX pipeline', () => {
@@ -42,6 +43,11 @@ describe('math expression detection', () => {
   it('recognizes formulas with whitespace inside dollar delimiters', () => {
     expect(looksLikeMath(' A^2 ')).toBe(true);
     expect(renderLatex('The answer is $ A^2 $.')).toBe('The answer is A².');
+  });
+
+  it('repairs raw script notation before native Unicode math rendering', () => {
+    const response = mathNormalise('Minor M_ij; cofactor C_ij = (-1)^{i+j} M_ij.');
+    expect(renderLatex(response)).toBe('Minor Mᵢⱼ; cofactor Cᵢⱼ = (-1)ⁱ⁺ʲ Mᵢⱼ.');
   });
 
   it('does not mistake currency and prose for math', () => {

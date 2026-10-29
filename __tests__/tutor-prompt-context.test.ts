@@ -7,6 +7,8 @@ describe('AI tutor prompt context', () => {
     expect(SEMESTRA_CORE_RULES).toContain('[ANSWER_INPUT]...[/ANSWER_INPUT]');
     expect(SEMESTRA_CORE_RULES).toContain('separate the intro, steps, and takeaway with blank lines');
     expect(SEMESTRA_CORE_RULES).toContain('declared domain/codomain matches the formula\'s output');
+    expect(SEMESTRA_CORE_RULES).toContain('Use an occasional light, relevant joke or playful analogy');
+    expect(SEMESTRA_CORE_RULES).toContain('Put every subscript/superscript expression inside math delimiters');
   });
 
   it('includes the requested hint level and its limit in guided prompts', () => {
@@ -42,6 +44,7 @@ describe('AI tutor prompt context', () => {
     expect(prompt).toContain('[ACTION: HINT level=2]');
     expect(prompt).toContain('Point at the relevant idea or relationship by name.');
     expect(prompt).toContain('blank lines and short labels should make longer answers easy to scan');
+    expect(prompt).toContain('a quick light joke or playful analogy is welcome when it fits');
     expect(prompt).not.toContain('Do not emit [ACTION: HINT] in this turn.');
   });
 
