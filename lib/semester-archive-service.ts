@@ -1,6 +1,13 @@
 import { supabase } from "./supabase-client";
 import { PushNotificationService } from "./push-notification-service";
 import { createClient } from "@supabase/supabase-js";
+import {
+  classifyUnitsForDeletion,
+  isDeletionBlocked,
+  isValidationFailure,
+  validatePeriodEditPatch,
+  type PeriodEditPatch,
+} from "./semester-manage-rules";
 
 export type SemesterStatus = {
   activePeriod: {
@@ -24,6 +31,35 @@ export type SemesterStatus = {
   }>;
   archivedCount: number;
 };
+
+/** Row as delivered to the manage-semesters UI (dates are DB strings). */
+export type ManagedPeriodView = {
+  id: string;
+  name: string;
+  slug: string;
+  sequence: number;
+  joiningYear: number | null;
+  currentYear: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  isActive: boolean;
+  isArchived: boolean;
+};
+
+function toManagedPeriodView(row: any): ManagedPeriodView {
+  return {
+    id: row.id,
+    name: row.name,
+    slug: row.slug,
+    sequence: row.sequence,
+    joiningYear: row.joining_year ?? null,
+    currentYear: row.current_year ?? null,
+    startDate: row.start_date ?? null,
+    endDate: row.end_date ?? null,
+    isActive: !!row.is_active,
+    isArchived: !!row.is_archived,
+  };
+}
 
 export class SemesterArchiveService {
   private static getAdminClient() {
@@ -440,6 +476,442 @@ export class SemesterArchiveService {
       return {
         success: false,
         error: error instanceof Error ? error.message : "Failed to create new semester.",
+      };
+    }
+  }
+
+  // ── Semester management (edit / delete / set-current) ─────────────────────
+
+  /**
+   * Same authorization model as archiveCurrentSemester: the caller must be an
+   * active class representative enrolled in this class. Returns null when
+   * authorized; otherwise a friendly error string.
+   */
+  private static async getClassRepError(
+    classId: string,
+    userId: string,
+    action: string,
+  ): Promise<string | null> {
+    const { data: userData, error: userError } = await supabase
+      .from("users")
+      .select("role")
+      .eq("id", userId)
+      .maybeSingle();
+
+    if (userError) throw userError;
+    if (userData?.role !== "class_rep") {
+      return `Only class representatives can ${action}.`;
+    }
+
+    const { data: enrollment, error: enrollmentError } = await supabase
+      .from("class_enrollments")
+      .select("role")
+      .eq("user_id", userId)
+      .eq("class_id", classId)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (enrollmentError) throw enrollmentError;
+    if (!enrollment) {
+      return `You are not the class representative for this class, so you cannot ${action}.`;
+    }
+    return null;
+  }
+
+  /** Fetch one class period scoped to the class, or null. */
+  private static async fetchManagedPeriod(classId: string, periodId: string) {
+    const adminClient = this.getAdminClient();
+    const { data, error } = await adminClient
+      .from("academic_periods")
+      .select(
+        "id, class_id, name,semester, slug, sequence, joining_year, intake_month, current_year, start_date, end_date, is_active, is_archived, created_at",
+      )
+      .eq("id", periodId)
+      .eq("class_id", classId)
+      .maybeSingle();
+
+    if (error) throw error;
+    return data || null;
+  }
+
+  /**
+   * List every period of a class for the management screen: the active period
+   * plus archived ones and any accidental duplicates in between. Ordered so
+   * the active period leads, then unarchived, then archived by sequence.
+   */
+  static async getManagedPeriods(classId: string, userId: string): Promise<{
+    success: boolean;
+    periods?: ManagedPeriodView[];
+    error?: string;
+  }> {
+    try {
+      const authError = await this.getClassRepError(classId, userId, "manage semesters");
+      if (authError) return { success: false, error: authError };
+
+      const adminClient = this.getAdminClient();
+      const { data: periods, error } = await adminClient
+        .from("academic_periods")
+        .select(
+          "id, name, slug, sequence, joining_year, current_year, start_date, end_date, is_active, is_archived, created_at",
+        )
+        .eq("class_id", classId)
+        .order("sequence", { ascending: true });
+
+      if (error) throw error;
+
+      const managed: ManagedPeriodView[] = (periods || [])
+        .map(toManagedPeriodView)
+        .sort((a, b) => {
+          if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+          if (a.isArchived !== b.isArchived) return a.isArchived ? 1 : -1;
+          return a.sequence - b.sequence;
+        });
+
+      return { success: true, periods: managed };
+    } catch (error) {
+      console.error("[SemesterArchive] getManagedPeriods error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Failed to load semesters.",
+      };
+    }
+  }
+
+  /**
+   * Edit a period: rename (regenerating slug + the legacy `semester` column),
+   * renumber semester/year of study, or adjust start/end dates.
+   *
+   * Guardrails:
+   * - name/numbers/dates validated by the pure rules in semester-manage-rules.
+   * - Renaming to a name already used by another period of the class is
+   *   refused case-insensitively (two periods readable as identical is exactly
+   *   the confusion this screen exists to clean up).
+   */
+  static async updatePeriod(
+    classId: string,
+    periodId: string,
+    userId: string,
+    patch: PeriodEditPatch,
+  ): Promise<{ success: boolean; period?: ManagedPeriodView; error?: string }> {
+    try {
+      const authError = await this.getClassRepError(classId, userId, "edit a semester");
+      if (authError) return { success: false, error: authError };
+
+      const existing = await this.fetchManagedPeriod(classId, periodId);
+      if (!existing) {
+        return { success: false, error: "That semester does not belong to your class." };
+      }
+
+      // If the patch does not carry a name, validate against the current one.
+      const value = validatePeriodEditPatch(patch, { requireName: patch.name !== undefined });
+      if (isValidationFailure(value)) return { success: false, error: value.error };
+
+      const updates: Record<string, unknown> = { updated_at: new Date().toISOString() };
+      if (patch.name !== undefined) {
+        updates.name = value.normalized.name;
+        updates.slug = value.normalized.slug;
+        updates.semester = value.normalized.semester;
+      }
+      if (value.normalized.sequence !== undefined) updates.sequence = value.normalized.sequence;
+      if (value.normalized.currentYear !== undefined) updates.current_year = value.normalized.currentYear;
+      if (value.normalized.startDate !== undefined) updates.start_date = value.normalized.startDate;
+      if (value.normalized.endDate !== undefined) updates.end_date = value.normalized.endDate;
+
+      if (updates.name) {
+        const adminClient = this.getAdminClient();
+        const { data: siblings, error: siblingsError } = await adminClient
+          .from("academic_periods")
+          .select("id, name")
+          .eq("class_id", classId)
+          .neq("id", periodId);
+
+        if (siblingsError) throw siblingsError;
+        const clash = (siblings || []).some(
+          (row: any) => String(row.name || "").trim().toLowerCase() === String(updates.name).toLowerCase(),
+        );
+        if (clash) {
+          return { success: false, error: `Another semester in this class is already named "${updates.name}".` };
+        }
+      }
+
+      const adminClient = this.getAdminClient();
+      const { data: updated, error: updateError } = await adminClient
+        .from("academic_periods")
+        .update(updates)
+        .eq("id", periodId)
+        .eq("class_id", classId)
+        .select(
+          "id, name, slug, sequence, joining_year, current_year, start_date, end_date, is_active, is_archived",
+        )
+        .single();
+
+      if (updateError) throw updateError;
+
+      return { success: true, period: toManagedPeriodView(updated) };
+    } catch (error) {
+      console.error("[SemesterArchive] updatePeriod error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Failed to update the semester.",
+      };
+    }
+  }
+
+  /**
+   * Delete a period outright — for semesters that should never have existed
+   * (accidental "create next semester" taps, wrong years created by replayed
+   * requests). This is HARD delete for the period row itself, but deliberately
+   * refuses to run while real work references it.
+   *
+   * Guardrails:
+   * - Only the class rep may delete.
+   * - Real units block deletion (their enrollments/units stay untouched).
+   * - Announcements or channels scoped to the period block deletion.
+   * - The auto-created General unit is removed together with its enrollment
+   *   rows and the student info pointer is detached, otherwise the DB foreign
+   *   keys would wedge the delete.
+   * - When a deleted period was the active one, the latest remaining
+   *   unarchived period is promoted (un-archived if needed) and student
+   *   academic info is re-pointed, removing the class from "hypothetical year X"
+   *   state created by the duplicate.
+   */
+  static async deletePeriod(
+    classId: string,
+    periodId: string,
+    userId: string,
+  ): Promise<{
+    success: boolean;
+    deletedPeriodName?: string;
+    removedGeneralUnits?: number;
+    restoredActivePeriodName?: string | null;
+    error?: string;
+  }> {
+    try {
+      const authError = await this.getClassRepError(classId, userId, "delete a semester");
+      if (authError) return { success: false, error: authError };
+
+      const existing = await this.fetchManagedPeriod(classId, periodId);
+      if (!existing) {
+        return { success: false, error: "That semester does not belong to your class." };
+      }
+
+      const adminClient = this.getAdminClient();
+
+      // Class code makes the auto-created General unit recognizable: "GEN" or
+      // "GEN-<classCode>".
+      const { data: classData, error: classError } = await adminClient
+        .from("classes")
+        .select("code")
+        .eq("id", classId)
+        .maybeSingle();
+
+      if (classError) throw classError;
+      const classCode = classData?.code || "";
+
+      const { data: units, error: unitsError } = await adminClient
+        .from("units")
+        .select("id, code, name")
+        .eq("period_id", periodId);
+
+      if (unitsError) throw unitsError;
+      const readiness = classifyUnitsForDeletion(units || [], classCode);
+      if (isDeletionBlocked(readiness)) return { success: false, error: readiness.reason };
+
+      const [{ count: announcementCount, error: announcementError }, { count: channelCount, error: channelError }] =
+        await Promise.all([
+          adminClient.from("announcements").select("id", { count: "exact", head: true }).eq("period_id", periodId),
+          adminClient.from("channels").select("id", { count: "exact", head: true }).eq("period_id", periodId),
+        ]);
+
+      if (announcementError) throw announcementError;
+      if (channelError) throw channelError;
+      if ((announcementCount || 0) > 0) {
+        return {
+          success: false,
+          error: `This semester has ${announcementCount} announcement${announcementCount === 1 ? '' : 's'} attached. Announcements must be removed first — deleting would lose student-facing history silently.`,
+        };
+      }
+      if ((channelCount || 0) > 0) {
+        return {
+          success: false,
+          error: `This semester has ${channelCount} discussion channel${channelCount === 1 ? '' : 's'} attached. Delete its channels first.`,
+        };
+      }
+
+      // Detach students first (student_academic_info.current_period_id is a FK).
+      const { error: detachError } = await adminClient
+        .from("student_academic_info")
+        .update({ current_period_id: null, updated_at: new Date().toISOString() })
+        .eq("current_period_id", periodId);
+      if (detachError) throw detachError;
+
+      // Remove the General unit scaffolding (enrollment rows first, then unit).
+      if (units && units.length > 0) {
+        const unitIds = units.map((unit: any) => unit.id);
+        const { error: enrollmentDeleteError } = await adminClient
+          .from("unit_enrollments")
+          .delete()
+          .in("unit_id", unitIds);
+        if (enrollmentDeleteError) throw enrollmentDeleteError;
+
+        const { error: enrollmentDeleteError2 } = await adminClient
+          .from("enrollments")
+          .delete()
+          .in("unit_id", unitIds);
+        if (enrollmentDeleteError2) throw enrollmentDeleteError2;
+
+        const { error: unitDeleteError } = await adminClient
+          .from("units")
+          .delete()
+          .in("id", unitIds);
+        if (unitDeleteError) throw unitDeleteError;
+      }
+
+      const { error: periodDeleteError } = await adminClient
+        .from("academic_periods")
+        .delete()
+        .eq("id", periodId)
+        .eq("class_id", classId);
+
+      if (periodDeleteError) {
+        // Safety net: any dependent row we did not anticipate wedges here with
+        // FK code 23503. Never surface a raw Postgres error to a student.
+        if ((periodDeleteError as any).code === "23503") {
+          return {
+            success: false,
+            error: "This semester still has content attached, so it cannot be deleted. Archive it instead or contact support.",
+          };
+        }
+        throw periodDeleteError;
+      }
+
+      // If the class lost its only active period, promote the latest remaining
+      // unarchived one so the class is not left in "Long Holiday" by accident.
+      let restoredActivePeriodName: string | null = null;
+      if (existing.is_active && !existing.is_archived) {
+        const { data: remaining, error: remainingError } = await adminClient
+          .from("academic_periods")
+          .select("id, name, sequence, current_year, is_active, is_archived")
+          .eq("class_id", classId)
+          .order("sequence", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (remainingError) throw remainingError;
+
+        if (remaining) {
+          const promote: Record<string, unknown> = { is_active: true, updated_at: new Date().toISOString() };
+          if (remaining.is_archived) promote.is_archived = false;
+
+          const { error: promoteError } = await adminClient
+            .from("academic_periods")
+            .update(promote)
+            .eq("id", remaining.id);
+          if (promoteError) {
+            console.warn("[SemesterArchive] deletePeriod promote warning:", promoteError.message);
+          } else {
+            restoredActivePeriodName = remaining.name;
+          }
+
+          const { error: reattachError } = await adminClient
+            .from("student_academic_info")
+            .update({
+              current_period_id: remaining.id,
+              current_year: remaining.current_year || existing.current_year || 1,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("course_id", classId)
+            .eq("is_archived", false);
+
+          if (reattachError) {
+            console.warn("[SemesterArchive] deletePeriod reattach warning:", reattachError.message);
+          }
+        }
+      }
+
+      return {
+        success: true,
+        deletedPeriodName: existing.name,
+        removedGeneralUnits: readiness.generalUnitCount,
+        restoredActivePeriodName,
+      };
+    } catch (error) {
+      console.error("[SemesterArchive] deletePeriod error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Failed to delete the semester.",
+      };
+    }
+  }
+
+  /**
+   * Point the class back at a different period — the recovery action for the
+   * duplicate-semester scenario: the wrong "next semester" went active and the
+   * real one was force-archived by createNextSemester. Deletes are blocked in
+   * that case (real units), while this action simply makes the correct period
+   * current again. Also un-archives the target.
+   *
+   * The partial unique index `academic_periods_one_active_per_class` is
+   * satisfied by deactivating all class periods first.
+   */
+  static async setActivePeriod(
+    classId: string,
+    periodId: string,
+    userId: string,
+  ): Promise<{ success: boolean; periodName?: string; error?: string }> {
+    try {
+      const authError = await this.getClassRepError(classId, userId, "change the current semester");
+      if (authError) return { success: false, error: authError };
+
+      const target = await this.fetchManagedPeriod(classId, periodId);
+      if (!target) {
+        return { success: false, error: "That semester does not belong to your class." };
+      }
+
+      const adminClient = this.getAdminClient();
+      const now = new Date().toISOString();
+
+      const { error: deactivateError } = await adminClient
+        .from("academic_periods")
+        .update({ is_active: false, updated_at: now })
+        .eq("class_id", classId);
+      if (deactivateError) throw deactivateError;
+
+      const { data: activated, error: activateError } = await adminClient
+        .from("academic_periods")
+        .update({
+          is_active: true,
+          is_archived: false,
+          end_date: null,
+          updated_at: now,
+        })
+        .eq("id", periodId)
+        .eq("class_id", classId)
+        .select("name")
+        .single();
+
+      if (activateError) throw activateError;
+
+      const { error: reattachError } = await adminClient
+        .from("student_academic_info")
+        .update({
+          current_period_id: periodId,
+          current_year: target.current_year || 1,
+          updated_at: now,
+        })
+        .eq("course_id", classId)
+        .eq("is_archived", false);
+
+      if (reattachError) {
+        console.warn("[SemesterArchive] setActivePeriod reattach warning:", reattachError.message);
+      }
+
+      return { success: true, periodName: activated?.name || target.name };
+    } catch (error) {
+      console.error("[SemesterArchive] setActivePeriod error:", error);
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : "Failed to switch the current semester.",
       };
     }
   }

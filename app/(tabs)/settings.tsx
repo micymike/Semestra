@@ -1,6 +1,7 @@
 import { AdminPanel } from '@/components/admin/AdminPanel';
 import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
+import { ManageSemestersModal } from '@/components/settings/manage-semesters-modal';
 import { ClassMembersModal } from '@/components/class-members-modal';
 import { InviteCodesDisplay } from '@/components/admin/InviteCodesDisplay';
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
@@ -110,6 +111,18 @@ export default function SettingsScreen() {
   const [semesterStatus, setSemesterStatus] = useState<SemesterStatus | null>(null);
   const [isArchivingSemester, setIsArchivingSemester] = useState(false);
   const [isCreatingSemester, setIsCreatingSemester] = useState(false);
+  const [isManageSemestersOpen, setIsManageSemestersOpen] = useState(false);
+  /** Re-fetch the semester card state after the manager mutates something. */
+  const reloadSemesterStatus = useCallback(async () => {
+    if (!user?.id) return;
+    try {
+      if (userRole === 'class_rep' && enrolledClass?.id) {
+        setSemesterStatus(await SemesterArchiveService.getSemesterStatus(enrolledClass.id));
+      }
+    } catch (e) {
+      error('[Settings] semester status reload failed:', e);
+    }
+  }, [user?.id, userRole, enrolledClass?.id]);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
 
   // Load class enrollment on mount
@@ -741,6 +754,13 @@ export default function SettingsScreen() {
                         sub={semesterStatus?.activePeriod ? 'Archive current semester and open the next one' : 'Open the next semester for this existing class'}
                         onPress={!isCreatingSemester ? handleCreateNewSemester : undefined}
                         right={<Text style={s.arrow}>{isCreatingSemester ? '...' : '›'}</Text>}
+                      />
+                      <SettingRow
+                        glyph="⚙"
+                        label="Manage Semesters"
+                        sub="Rename, fix dates, remove accidental semesters — with a confirmation before anything is deleted"
+                        onPress={() => setIsManageSemestersOpen(true)}
+                        right={<Text style={s.arrow}>›</Text>}
                         last
                       />
                     </>
@@ -1130,6 +1150,17 @@ export default function SettingsScreen() {
         unitId={selectedUnitId}
         unitName={selectedUnitName}
       />
+
+      {user?.id && enrolledClass?.id && (
+        <ManageSemestersModal
+          visible={isManageSemestersOpen}
+          onClose={() => setIsManageSemestersOpen(false)}
+          classId={enrolledClass.id}
+          userId={user.id}
+          className={enrolledClass.name}
+          onChanged={reloadSemesterStatus}
+        />
+      )}
 
       <StudentJoinModal
         visible={showStudentJoin}
