@@ -54,25 +54,57 @@ export const AIConversationService = {
     return data || [];
   },
 
-  async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string): Promise<void> {
+  async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string): Promise<string | null> {
     const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user?.id) return;
+    if (!session?.user?.id) return null;
 
-    const { error } = await supabase
+    const { data, error } = await supabase
       .from('ai_messages')
       .insert({
         conversation_id: conversationId,
         user_id: session.user.id,
         role,
         content,
-      });
+      })
+      .select('id')
+      .single();
 
-    if (error) { console.error('[AIConversation] Save message failed:', error); return; }
+    if (error) { console.error('[AIConversation] Save message failed:', error); return null; }
 
     await supabase
       .from('ai_conversations')
       .update({ last_message_at: new Date().toISOString() })
       .eq('id', conversationId);
+
+    return (data as { id?: string } | null)?.id ?? null;
+  },
+
+  /**
+   * Delete specific messages (edit-prompt / retry branch pruning). The UI
+   * rewrites its visible branch on edit/retry — without this, the database
+   * keeps both the discarded branch and the new one and history diverges.
+   */
+  async deleteMessages(messageIds: string[]): Promise<void> {
+    const ids = (messageIds || []).filter(Boolean);
+    if (ids.length === 0) return;
+    const { error } = await supabase
+      .from('ai_messages')
+      .delete()
+      .in('id', ids);
+    if (error) console.error('[AIConversation] Delete messages failed:', error);
+  },
+
+  /**
+   * Fallback prune when some branch message ids are unknown: delete every
+   * message in the conversation created after `timestamp`.
+   */
+  async deleteMessagesAfter(conversationId: string, timestamp: Date): Promise<void> {
+    const { error } = await supabase
+      .from('ai_messages')
+      .delete()
+      .eq('conversation_id', conversationId)
+      .gt('created_at', timestamp.toISOString());
+    if (error) console.error('[AIConversation] Prune-after failed:', error);
   },
 
   async updateTitle(conversationId: string, title: string): Promise<void> {

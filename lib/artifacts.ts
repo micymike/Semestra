@@ -87,6 +87,10 @@ export function extractReportTopic(text: string): string {
 // raw markdown never renders as chat text.
 
 export const REPORT_FENCE = 'report';
+export const ESSAY_FENCE = 'essay';
+
+const FENCE_PATTERN = /```(report|essay)\s*\n([\s\S]*?)```/gi;
+const FENCE_PRESENCE = /```(report|essay)\b/i;
 
 export type ArtifactSegment =
   | { type: 'text'; text: string }
@@ -94,7 +98,7 @@ export type ArtifactSegment =
 
 function stripFencesForTitle(text: string): string {
   return text
-    .replace(new RegExp('```' + REPORT_FENCE + '[\\s\\S]*?```', 'i'), ' ')
+    .replace(new RegExp(FENCE_PATTERN.source, 'i'), ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -104,28 +108,29 @@ function stripFencesForTitle(text: string): string {
  * no artifact block, so callers can fall through to other segment parsers.
  */
 export function parseArtifactSegments(content: string): ArtifactSegment[] | null {
-  if (!content || content.indexOf('```' + REPORT_FENCE) === -1) {
+  if (!content || !FENCE_PRESENCE.test(content)) {
     return null;
   }
-  const combined = /```report\s*\n([\s\S]*?)```/gi;
   const segments: ArtifactSegment[] = [];
   let rest = content;
   let m: RegExpExecArray | null;
-  const re = new RegExp(combined.source, combined.flags);
+  const re = new RegExp(FENCE_PATTERN.source, FENCE_PATTERN.flags);
   while ((m = re.exec(rest)) !== null) {
     const before = rest.slice(0, m.index).trim();
     if (before) segments.push({ type: 'text', text: before });
-    const body = (m[1] || '').trim();
+    const flavor = m[1].toLowerCase() === 'essay' ? 'essay' : 'report';
+    const body = (m[2] || '').trim();
     if (body) {
       const titleLine = body.split('\n').find((l) => l.trim().startsWith('#'));
       const title = titleLine
         ? titleLine.replace(/^#+\s*/, '').trim().slice(0, 120)
-        : stripFencesForTitle(content).slice(0, 120) || 'Untitled report';
-      segments.push({ type: 'document', doc: { flavor: 'report', title, body } });
+        : stripFencesForTitle(content).slice(0, 120) || `Untitled ${flavor}`;
+      segments.push({ type: 'document', doc: { flavor, title, body } });
     } else if (m[0].trim()) {
       segments.push({ type: 'text', text: m[0].trim() });
     }
     rest = rest.slice(m.index + m[0].length);
+    re.lastIndex = 0; // rest was re-sliced — restart the search from 0
     if (m[0].length === 0) break;
   }
   const after = rest.trim();
@@ -137,4 +142,9 @@ export function parseArtifactSegments(content: string): ArtifactSegment[] | null
 /** Wrap report markdown for chat persistence (renderer hides the raw md). */
 export function encodeReportBlock(markdownBody: string): string {
   return '```' + REPORT_FENCE + '\n' + markdownBody.trim() + '\n```';
+}
+
+/** Wrap essay text for chat persistence (renderer shows a card instead). */
+export function encodeEssayBlock(essayText: string): string {
+  return '```' + ESSAY_FENCE + '\n' + essayText.trim() + '\n```';
 }

@@ -249,6 +249,37 @@ export async function saveSession(userId: string, session: StudySession): Promis
 
 let sessionCounter = 0;
 
+export interface DerivedStudyTopic {
+  id: string;
+  name: string;
+}
+
+/**
+ * Derive a stable topic identity from the student's first guided message.
+ * Leading request scaffolding ("let's study", "teach me", …) is stripped so
+ * the session banner shows the actual topic and mastery keys stay stable
+ * across phrasings ("teach me X" and "let's study X" share one key).
+ */
+export function deriveStudyTopic(rawText: string): DerivedStudyTopic {
+  let text = (rawText || '').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 3; i++) {
+    const next = text
+      .replace(/^(hello|hi|hey|yo|please|ok|okay|so|um|uh)[,\s!.]+/i, '')
+      .replace(/^(can you|could you|would you|will you|kindly)\s+/i, '')
+      .replace(/^(let'?s study|lets study|teach me|help me (learn|understand|with)|show me|walk me through|guide me through|tutor me|coach me|i want to (study|learn)|i need (help with|to learn)|explain to me|start (with|from))\s+/i, '');
+    if (next === text) break;
+    text = next.trim();
+  }
+  const name = text.slice(0, 80).trim() || 'General study';
+  const id =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'general-topic';
+  return { id, name };
+}
+
 export function createSession(
   topic: StudyTopic,
   existingMastery?: TopicMastery | null,

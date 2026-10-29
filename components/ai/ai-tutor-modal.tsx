@@ -4,6 +4,8 @@ import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { supabase } from "@/lib/supabase-client";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { vaultAIContext } from "@/lib/vault-ai-context.service";
+import { buildGuestTutorResponse } from "@/lib/guest-tutor";
+import { fetchMentionedFileContext } from "@/lib/file-context";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useRef, useState } from "react";
@@ -36,28 +38,6 @@ interface AITutorModalProps {
 }
 
 type Message = { role: "user" | "ai"; content: string; timestamp: Date; videos?: YouTubeVideo[] };
-
-function buildGuestTutorResponse(content: string) {
-  const question = content.toLowerCase();
-
-  if (/\b(price|plan|premium|pro|go|pay|subscription|cost)\b/.test(question)) {
-    return "Semestra has Free, Pro, and Premium plans. Free lets you browse, chat, and use limited study AI. Pro adds cloud sync, sharing, unlimited quizzes/flashcards, transcription, Pomodoro, card view, bookmark tags, and Google Meet sessions. Premium adds mock exams, exam prediction, AI marking, weak-topic analysis, revision plans, blackboard tools, live study support, and priority AI.";
-  }
-
-  if (/\b(class|code|representative|rep|join|create)\b/.test(question)) {
-    return "You do not need a class to use Semestra. After signing in, open Class Management only if you want to join a class with a code or create/manage a class. Study Hub can work without class setup.";
-  }
-
-  if (/\b(note|pdf|docx|upload|organize)\b/.test(question)) {
-    return "In Study Hub, notes are file-first: upload PDFs or DOCX files from your device. Free users can organize locally on the phone. Pro and Premium users can use cloud sync and sharing.";
-  }
-
-  if (/\b(quiz|flashcard|exam|revise|study)\b/.test(question)) {
-    return "For revision, focus on examinable ideas: definitions, formulas, comparisons, applications, and scenario questions. A strong routine is: read one section, create flashcards, attempt exam-style questions, mark weak areas, then revise those weak topics again.";
-  }
-
-  return "I can help you understand how Semestra works and give study guidance in guest mode. For full AI answers using your notes, files, class context, and chat history, sign in and use the AI Tutor inside the app.";
-}
 
 export function AITutorModal({
   isVisible,
@@ -191,63 +171,11 @@ export function AITutorModal({
       }
       const tutorContext = await buildAITutorContext(user.id, content, unitId);
 
-      // Check for @ mentions and fetch embedded file content
+      // Check for @ mentions and fetch file content (shared, cached helper).
       const mentionedFiles = userFiles.filter((f) => content.includes(f.label));
-      if (mentionedFiles.length > 0) {
-        console.log(`[AI Modal] Found ${mentionedFiles.length} mentioned files`);
-        const fileContents: string[] = [];
-        
-        for (const file of mentionedFiles) {
-          try {
-            // Get file metadata
-            const { data: fileData } = await supabase
-              .from("files")
-              .select("title, description, file_url, file_type, category")
-              .eq("id", file.id)
-              .single();
-            
-            if (fileData) {
-              // Use enhanced AI context to process the file
-              const processResult = await enhancedAIContext.processFileForAI(
-                file.id,
-                fileData.title,
-                fileData.file_url || "",
-                unitId || "",
-                fileData.file_type || "application/pdf"
-              );
-
-              let fileContent = "";
-              if (processResult.success && processResult.extractedText) {
-                fileContent = processResult.extractedText;
-              } else {
-                // Fallback to existing embedded content
-                const embeddedContent = await vaultAIContext.getEmbeddedContent(file.id);
-                fileContent = embeddedContent;
-              }
-
-              let content = `File: ${fileData.title}\nType: ${fileData.file_type || 'Document'}\nCategory: ${fileData.category}\n`;
-              
-              if (fileContent && fileContent.length > 0) {
-                content += `Content:\n${fileContent.substring(0, 2000)}...\n`;
-              } else if (fileData.description) {
-                content += `Description: ${fileData.description}\n`;
-              } else {
-                content += `Link: ${fileData.file_url || 'N/A'}\n`;
-              }
-              
-              fileContents.push(content);
-            }
-          } catch (err) {
-            console.error(`Failed to fetch file ${file.id}:`, err);
-          }
-        }
-
-        if (fileContents.length > 0) {
-          extraContext = {
-            ...extraContext,
-            retrievedContext: fileContents.join("\n---\n"),
-          };
-        }
+      const mentionedContext = await fetchMentionedFileContext(mentionedFiles, unitId);
+      if (mentionedContext) {
+        extraContext = { ...extraContext, retrievedContext: mentionedContext };
       }
 
       const [response, videos] = await Promise.all([
@@ -427,7 +355,7 @@ export function AITutorModal({
                         {msg.timestamp.toLocaleTimeString("en-US", {
                           hour: "2-digit",
                           minute: "2-digit",
-                        })}
+                        })}{msg.role === "ai" ? " · AI-generated" : ""}
                       </Text>
                     </View>
                   </View>
@@ -497,7 +425,7 @@ export function AITutorModal({
                     updateSuggestions(text);
                   }}
                   multiline
-                  maxLength={1000}
+                  maxLength={4000}
                   onKeyPress={Platform.OS === 'web' ? (e: any) => {
                     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.shiftKey) {
                       e.preventDefault?.();
