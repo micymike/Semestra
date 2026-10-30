@@ -261,16 +261,32 @@ function buildAcademicVaultSummary(
   return lines.join("\n");
 }
 
+/**
+ * Intents that never need announcements or the unit roster — pure generation
+ * from the question plus vault notes. Skipping those fetches saves 3-4
+ * Supabase queries and keeps the prompt focused.
+ */
+const GENERATION_ONLY_INTENTS = new Set(['math', 'essay', 'report', 'quiz', 'vision']);
+
 export async function buildAITutorContext(
   userId: string,
   query: string,
   unitId?: string,
+  options?: { intent?: string },
 ): Promise<AITutorContextPayload> {
   await enhancedAIContext.initialize(userId);
   await vaultAIContext.initialize(userId);
 
+  const generationOnly = !!options?.intent && GENERATION_ONLY_INTENTS.has(options.intent);
+  const scopePromise = generationOnly
+    ? (async () => ({
+        academicInfo: await fetchAcademicInfo(userId),
+        units: [] as TutorUnit[],
+      }))()
+    : fetchUnitScope(userId, unitId);
+
   const [{ academicInfo, units }, enhancedContext] = await Promise.all([
-    fetchUnitScope(userId, unitId),
+    scopePromise,
     (async () => {
       await enhancedAIContext.syncEnhancedContext(unitId);
       return enhancedAIContext.getContextForAI(query, unitId, {
@@ -284,14 +300,16 @@ export async function buildAITutorContext(
     }),
   ]);
 
-  const announcements = await fetchAnnouncements(unitId, academicInfo, units);
+  const announcements = generationOnly
+    ? []
+    : await fetchAnnouncements(unitId, academicInfo, units);
   const academicSummary = buildAcademicVaultSummary(academicInfo, units, announcements);
 
   return {
     academicContext: academicInfo || undefined,
     units,
     announcements,
-    notifications: announcements,
+    notifications: [],
     vaultContext: [academicSummary, enhancedContext].filter(Boolean).join("\n\n"),
   };
 }

@@ -11,7 +11,7 @@ const SECTIONS = [
   {
     icon: Shield,
     title: '2. Description of Service',
-    content: 'Semestra is an academic management platform that provides course and unit organization tools, document storage and sharing capabilities, AI-powered tutoring assistance, real-time notifications and updates, and collaborative learning features.'
+    content: 'Semestra is an AI-powered study platform. Depending on the features available in your version, it can help you organize courses and study materials, use an AI tutor, create or use revision tools such as flashcards and quizzes, and plan your study progress. Features may change over time.'
   },
   {
     icon: Users,
@@ -28,7 +28,7 @@ const SECTIONS = [
 export default function Terms() {
   useSEO({
     title: 'Terms of Service | Semestra',
-    description: 'Read the terms of service for Semestra — the smart academic management platform for university students and class reps.',
+    description: 'Read the terms for using Semestra, an AI-powered study platform for organizing course materials, tutoring, revision, and study planning.',
     path: '/terms',
   })
   return (
@@ -148,7 +148,7 @@ export default function Terms() {
               },
               {
                 title: '10. Account Deletion and Termination',
-                content: 'You may delete your account at any time. To delete your account: (1) In the mobile app, navigate to Settings > Account > Delete Account, or (2) Email us at legal@semestra.app with "Account Deletion Request" in the subject line. Upon account deletion, all your data will be permanently removed within 30 days, except as required by law. You understand that deletion is permanent and cannot be undone. You remain responsible for any activity on your account until deletion is complete.'
+                content: 'To request account deletion, email info@semestra.co.ke from the email address associated with your account and include "Account Deletion Request" in the subject. We may ask for information to verify that you own the account. Some information may need to be retained where required by law or for legitimate security and operational purposes.'
               },
             ].map((section, i) => (
               <div key={i}
@@ -180,8 +180,7 @@ export default function Terms() {
               <span className="text-emerald-400 text-sm font-bold tracking-wide">Questions?</span>
             </div>
             <div className="mt-6 space-y-2">
-              <p className="text-gray-400">Email: <span className="text-emerald-400">legal@semestra.app</span></p>
-              <p className="text-gray-400">Address: <span className="text-emerald-400">123 Education Street, Learning City, LC 12345</span></p>
+              <p className="text-gray-400">Email: <a href="mailto:info@semestra.co.ke" className="text-emerald-400 hover:text-emerald-300">info@semestra.co.ke</a></p>
             </div>
           </div>
         </div>

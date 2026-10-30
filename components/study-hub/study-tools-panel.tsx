@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
@@ -27,10 +27,14 @@ interface StudySource {
   id: string;
   title: string;
   content: string;
+  contentExtracted?: boolean;
   type: 'note' | 'deck' | 'upload';
   meta: string;
   fileUrl?: string;
+  fileType?: string;
 }
+
+const MIN_READABLE_DOCUMENT_CHARS = 80;
 
 export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
   const [mode, setMode] = useState<SourceMode>('home');
@@ -109,7 +113,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
     try {
       const { data, error } = await supabase
         .from('files')
-        .select('id, title, description, file_url, category')
+        .select('id, title, description, file_url, file_type, category')
         .eq('ownership_scope', 'community')
         .neq('category', 'OTHER')
         .not('category', 'is', null)
@@ -125,8 +129,10 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
         type: 'note' as const,
         meta: item.category || 'Semestra',
         fileUrl: item.file_url || undefined,
+        fileType: item.file_type || undefined,
+        contentExtracted: false,
       })));
-    } catch (e) {
+    } catch {
       Alert.alert('Error', 'Failed to load notes from Semestra.');
       setMode('home');
     } finally {
@@ -196,6 +202,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
         id: `upload-${Date.now()}`,
         title: fileName.replace(/\.(pdf|docx|txt|md)$/i, ''),
         content,
+        contentExtracted: true,
         type: 'upload',
         meta: 'Uploaded',
       };
@@ -209,73 +216,84 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
     }
   };
 
-  const handleSummary = (source: StudySource) => {
-    if (isGuest) { promptGuest(); return; }
-    setSelectedSource(source);
-    setShowSummary(true);
-  };
+  const resolveSourceContent = async (source: StudySource): Promise<StudySource> => {
+    if (!source.fileUrl || source.contentExtracted) return source;
 
-  const handleNotesSummary = (source: StudySource) => {
-    if (isGuest) { promptGuest(); return; }
-    setSelectedSource(source);
-    setShowNotesSummary(true);
-  };
-
-  const handleExam = async (source: StudySource) => {
-    if (isGuest) { promptGuest(); return; }
-
-    if (source.fileUrl && source.content.length < 200) {
-      setLoading(true);
-      try {
-        const fileName = source.title.toLowerCase().endsWith('.pdf')
-          ? source.title
-          : `${source.title}.pdf`;
-        const downloadRes = await FileSystem.downloadAsync(
-          source.fileUrl,
-          `${FileSystem.cacheDirectory}${Date.now()}-${fileName}`,
-        );
-
-        if (downloadRes.status >= 400) {
-          throw new Error(`Download failed (${downloadRes.status})`);
-        }
-
-        const formData = new FormData();
-        await appendFileToFormData(
-          formData,
-          'file',
-          downloadRes.uri,
-          fileName,
-          downloadRes.headers['content-type'] || 'application/pdf',
-        );
-
-        const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
-          method: 'POST',
-          body: formData,
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          const extracted = data.data?.extractedText || '';
-          if (extracted.trim().length > 200) {
-            source = { ...source, content: extracted };
-          }
-        }
-      } catch (e: any) {
-        console.warn('[StudyToolsPanel] Could not fetch file content:', e?.message || e);
-      } finally {
-        setLoading(false);
-      }
+    const isDocx = source.fileType?.toLowerCase().includes('docx') === true
+      || source.fileType?.toLowerCase().includes('wordprocessingml') === true
+      || source.title.toLowerCase().endsWith('.docx');
+    const hasExtension = /\.(pdf|docx)$/i.test(source.title);
+    const sourceName = hasExtension ? source.title : `${source.title}.${isDocx ? 'docx' : 'pdf'}`;
+    const mimeType = isDocx
+      ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+      : 'application/pdf';
+    const formData = new FormData();
+    let localUri: string;
+    let temporaryObjectUrl: string | null = null;
+    if (Platform.OS === 'web') {
+      const fileResponse = await fetch(source.fileUrl);
+      if (!fileResponse.ok) throw new Error(`The document could not be downloaded (HTTP ${fileResponse.status}).`);
+      temporaryObjectUrl = URL.createObjectURL(await fileResponse.blob());
+      localUri = temporaryObjectUrl;
+    } else {
+      const destination = `${FileSystem.cacheDirectory}${Date.now()}-${sourceName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const download = await FileSystem.downloadAsync(source.fileUrl, destination);
+      if (download.status >= 400) throw new Error(`The document could not be downloaded (HTTP ${download.status}).`);
+      localUri = download.uri;
     }
 
-    setSelectedSource(source);
-    setShowExam(true);
+    try {
+      await appendFileToFormData(formData, 'file', localUri, sourceName, mimeType);
+    } finally {
+      if (temporaryObjectUrl) URL.revokeObjectURL(temporaryObjectUrl);
+    }
+
+    const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
+      method: 'POST',
+      body: formData,
+    });
+    const responseText = await response.text();
+    if (!response.ok) {
+      throw new Error(apiErrorMessage(responseText, response.status, 'Could not extract text from the document'));
+    }
+
+    let payload: { success?: boolean; data?: { extractedText?: string } };
+    try {
+      payload = JSON.parse(responseText) as { success?: boolean; data?: { extractedText?: string } };
+    } catch {
+      throw new Error('The document reader returned an invalid response. Please try uploading the file again.');
+    }
+    const extracted = payload.data?.extractedText?.trim() ?? '';
+    if (!payload.success || extracted.length < MIN_READABLE_DOCUMENT_CHARS) {
+      throw new Error('We could not read enough text from this PDF. Try re-uploading it or use a text-based PDF.');
+    }
+
+    const resolved = { ...source, content: extracted, contentExtracted: true };
+    setSources(current => current.map(item => item.id === source.id ? resolved : item));
+    return resolved;
   };
 
-  const handlePractice = (source: StudySource) => {
+  const openToolWithSource = async (source: StudySource, setVisible: (visible: boolean) => void) => {
     if (isGuest) { promptGuest(); return; }
-    setSelectedSource(source);
-    setShowPractice(true);
+    setLoading(true);
+    try {
+      const resolved = await resolveSourceContent(source);
+      if (resolved.content.trim().length < 40) {
+        throw new Error('This source does not contain enough readable study text yet. Add or extract the document text, then try again.');
+      }
+      setSelectedSource(resolved);
+      setVisible(true);
+    } catch (error: any) {
+      Alert.alert('Could not prepare this source', error?.message || 'Please re-upload the document and try again.');
+    } finally {
+      setLoading(false);
+    }
   };
+
+  const handleSummary = (source: StudySource) => { void openToolWithSource(source, setShowSummary); };
+  const handleNotesSummary = (source: StudySource) => { void openToolWithSource(source, setShowNotesSummary); };
+  const handleExam = (source: StudySource) => { void openToolWithSource(source, setShowExam); };
+  const handlePractice = (source: StudySource) => { void openToolWithSource(source, setShowPractice); };
 
   const handleCram = async (source: StudySource, mode: CramMode) => {
     if (isGuest) { promptGuest(); return; }

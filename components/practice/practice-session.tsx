@@ -4,10 +4,10 @@ import { PracticeService, PracticeProblem, ProblemType, DifficultyLevel, Generat
 import { MarkdownText } from '@/components/markdown-text';
 import { renderLatex } from '@/lib/latex-renderer';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-import { Alert } from '@/lib/alert';
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
 import { AnimatedProgressBar } from '@/components/ui/animated-progress-bar';
 import { FeedbackToast } from '@/components/ui/feedback-toast';
+import { answerForProblem, isTextEntryProblem } from '@/lib/practice-problem-utils';
 
 interface PracticeSessionProps {
   visible: boolean;
@@ -76,7 +76,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
 
   const handleSubmit = async () => {
     const problem = problems[currentIdx];
-    const answer = problem.type === 'mcq' ? problem.options?.[selectedOption] || '' : userAnswer;
+    const answer = answerForProblem(problem.type, problem.options, selectedOption, userAnswer);
     if (!answer) return;
 
     setLoading(true);
@@ -202,7 +202,8 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
           {phase === 'generating' && (
             <View style={styles.centerContent}>
               <ActivityIndicator size="large" color="#10b981" />
-              <Text style={styles.loadingText}>Generating practice problems...</Text>
+              <Text style={styles.loadingText}>Generating all {count} practice problems...</Text>
+              <Text style={[styles.loadingText, { textAlign: 'center' }]}>Large sets are built in smaller batches so questions are not silently cut off.</Text>
             </View>
           )}
 
@@ -311,7 +312,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
           </View>
         )}
 
-        {(problem.type === 'fill-blank' || problem.type === 'short-answer' || problem.type === 'proof') && (
+        {isTextEntryProblem(problem.type) && (
           <TextInput
             style={[styles.textInput, problem.type === 'short-answer' && { minHeight: 60 }, problem.type === 'proof' && { minHeight: 100 }]}
             placeholder="Type your answer..."

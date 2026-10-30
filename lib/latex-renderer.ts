@@ -545,13 +545,22 @@ function indentBlock(s: string, indent: string): string {
  * Heuristic: is the text between two `$` signs actually math, or is it
  * currency / prose? LLMs emit both.
  */
-function looksLikeMath(body: string): boolean {
-  if (!body || body.length > 400) return false;
-  if (/^\s|\s$/.test(body)) return false;          // "$5 and $10"
-  if (/\n\s*\n/.test(body)) return false;          // spans a blank line
-  if (/^[\d.,]+$/.test(body)) return false;        // "$42.50"
-  if (/^\d[\d.,]*\s*(million|billion|k|m|bn)?$/i.test(body)) return false;
-  return true;
+export function looksLikeMath(body: string): boolean {
+  // LLMs commonly pad inline delimiters (`$ x^2 $`). Ignore that padding
+  // for classification; passing the original body to KaTeX is safe, while
+  // native convertMath trims it during conversion. Trimming here still leaves
+  // currency prose such as `$5 and $10` unclassified as math.
+  const candidate = body.trim();
+  if (!candidate || candidate.length > 400) return false;
+  if (/\n\s*\n/.test(candidate)) return false;    // spans a blank line
+  return /[\\^{}_]|[^\x00-\x7F]|[+\-*/=<>]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i.test(candidate)
+    || /^[a-zA-Z]$/.test(candidate)
+    || /^\d[\d.,]*$/.test(candidate)
+    // Function application like `h(B)`, `f(x)`, `AB(c)`: a short identifier
+    // directly applied to an argument. Models write these inside `\(...\)`,
+    // which we convert to `$h(B)$`; without this branch the converted span
+    // keeps its dollar signs as literal text in the chat.
+    || /^[A-Za-z]{1,2}\s*\([^()\n]{0,80}\)$/.test(candidate);
 }
 
 export interface RenderLatexOptions {
@@ -561,6 +570,13 @@ export interface RenderLatexOptions {
   displayIndent?: string;
   /** Put display math on its own lines. Default true. */
   blockDisplayMath?: boolean;
+  /**
+   * Web mode: leave delimited math verbatim so the KaTeX pipeline can typeset
+   * it, while still converting stray LaTeX commands in prose (the safety net
+   * for models that drop a `\frac{a}{b}` outside any delimiter). Default
+   * false — native wants everything converted to Unicode.
+   */
+  preserveDelimited?: boolean;
 }
 
 /**
@@ -575,6 +591,7 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
     processBareCommands = true,
     displayIndent = '  ',
     blockDisplayMath = true,
+    preserveDelimited = false,
   } = options;
 
   let out = '';
@@ -595,13 +612,22 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
       : converted;
   };
 
+  /** Preserve mode: emit the delimited region verbatim for KaTeX. */
+  const emitDelimited = (raw: string, convert: () => void) => {
+    if (preserveDelimited) {
+      out += raw;
+      return;
+    }
+    convert();
+  };
+
   while (i < text.length) {
     // --- \[ ... \] ---------------------------------------------------
     if (text.startsWith('\\[', i)) {
       const end = text.indexOf('\\]', i + 2);
       if (end !== -1) {
         flushPlain(i);
-        emitDisplay(text.slice(i + 2, end));
+        emitDelimited(text.slice(i, end + 2), () => emitDisplay(text.slice(i + 2, end)));
         i = end + 2;
         plainStart = i;
         continue;
@@ -613,7 +639,9 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
       const end = text.indexOf('\\)', i + 2);
       if (end !== -1) {
         flushPlain(i);
-        out += convertMath(text.slice(i + 2, end));
+        emitDelimited(text.slice(i, end + 2), () =>
+          out += convertMath(text.slice(i + 2, end)),
+        );
         i = end + 2;
         plainStart = i;
         continue;
@@ -629,7 +657,9 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
         const end = text.indexOf(endTag, close);
         if (end !== -1) {
           flushPlain(i);
-          emitDisplay(text.slice(i, end + endTag.length));
+          emitDelimited(text.slice(i, end + endTag.length), () =>
+            emitDisplay(text.slice(i, end + endTag.length)),
+          );
           i = end + endTag.length;
           plainStart = i;
           continue;
@@ -642,7 +672,7 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
       const end = text.indexOf('$$', i + 2);
       if (end !== -1) {
         flushPlain(i);
-        emitDisplay(text.slice(i + 2, end));
+        emitDelimited(text.slice(i, end + 2), () => emitDisplay(text.slice(i + 2, end)));
         i = end + 2;
         plainStart = i;
         continue;
@@ -660,7 +690,7 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
         const body = text.slice(i + 1, end);
         if (looksLikeMath(body)) {
           flushPlain(i);
-          out += convertMath(body);
+          emitDelimited(text.slice(i, end + 1), () => out += convertMath(body));
           i = end + 1;
           plainStart = i;
           continue;

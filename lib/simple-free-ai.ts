@@ -1,5 +1,8 @@
 import { BACKEND_URL } from "./api-config";
 import { supabase } from "./supabase-client";
+import { apiErrorMessage } from "./api-error";
+import { tagError } from "./ai-errors";
+import { getCrisisInterventionMessage } from "./crisis-intervention";
 
 type IntentType =
   | "deadline"
@@ -105,6 +108,49 @@ async function logAIUsage(params: {
   }
 }
 
+function statusToCode(status: number): string {
+  if (status === 429) return "RATE_LIMIT";
+  if (status === 401 || status === 403) return "AUTH";
+  if (status === 408) return "TIMEOUT";
+  if (status >= 500) return "PROVIDER";
+  return "BACKEND";
+}
+
+function abortError(): Error {
+  const err = new Error("Aborted by user");
+  err.name = "AbortError";
+  (err as { code?: string }).code = "ABORTED";
+  return err;
+}
+
+/**
+ * Cancellation handle for SSE streams. The UI creates one per send and
+ * calls `abort()` from a Stop button (or when switching conversations).
+ * Aborted streams reject with an `AbortError` — callers must not treat
+ * that as a failure or fire fallback requests for it.
+ */
+export interface StreamControl {
+  aborted: boolean;
+  abort: () => void;
+  /** Wired by chatStream/essayStream; do not call directly. */
+  _cancel?: () => void;
+}
+
+export function createStreamControl(): StreamControl {
+  const control: StreamControl = {
+    aborted: false,
+    abort: () => {
+      control.aborted = true;
+      try {
+        control._cancel?.();
+      } catch {
+        // ignore — stream already settled
+      }
+    },
+  };
+  return control;
+}
+
 async function completeViaBackend(payload: {
   messages: Array<{ role: string; content: any }>;
   intent?: IntentType;
@@ -170,7 +216,8 @@ async function completeViaBackend(payload: {
   }
 
   if (!response.ok || !result.success) {
-    const err: any = new Error("AI request failed");
+    const message = apiErrorMessage(rawText, response.status, "AI request failed");
+    const err: any = tagError(new Error(message), statusToCode(response.status), response.status);
 
     err.isBackendError = true;
 
@@ -183,7 +230,7 @@ async function completeViaBackend(payload: {
         feature,
         latencyMs,
         success: false,
-        errorMessage: err.message,
+        errorMessage: message,
       });
     }
 
@@ -298,7 +345,8 @@ export class SimpleFreeAI {
     messages: Array<{ role: string; content: any }>,
     intent: IntentType = "general",
     options: CompletionOptions = {},
-    onChunk: (chunk: { data: string; done: boolean }) => void,
+    onChunk: (chunk: { data: string; done: boolean; reasoning?: boolean }) => void,
+    control?: StreamControl,
   ): Promise<string> {
     const token = await getAuthHeader();
     const endpoint = `${API_BASE}/ai/complete-stream`;
@@ -313,6 +361,10 @@ export class SimpleFreeAI {
     });
 
     return new Promise<string>((resolve, reject) => {
+      if (control?.aborted) {
+        reject(abortError());
+        return;
+      }
       let fullText = "";
       let buffer = "";
       let lineBuffer = "";
@@ -376,7 +428,12 @@ export class SimpleFreeAI {
               }
               return;
             }
-            if (parsed.data && !parsed.done) {
+            // Reasoning summary deltas (gpt-6 tutor): forwarded untouched but
+            // NEVER appended to fullText — they are the model's thinking, not
+            // the answer.
+            if (parsed.reasoning && parsed.data) {
+              onChunk({ data: parsed.data, done: false, reasoning: true });
+            } else if (parsed.data && !parsed.done) {
               fullText += parsed.data;
               onChunk({ data: parsed.data, done: false });
             } else if (parsed.done) {
@@ -394,6 +451,10 @@ export class SimpleFreeAI {
       xhr.onload = () => {
         if (settled) return;
         settled = true;
+        if (control?.aborted) {
+          reject(abortError());
+          return;
+        }
         if (fullText && xhr.status >= 200 && xhr.status < 300) {
           onChunk({ data: "", done: true });
           resolve(fullText);
@@ -401,9 +462,9 @@ export class SimpleFreeAI {
           // Headers were sent but nothing streamed = a failure happened
           // server-side after the response opened. Rejecting triggers the
           // non-streaming fallback instead of showing an empty reply.
-          reject(new Error("AI stream ended without a response"));
+          reject(tagError(new Error("AI stream ended without a response"), "PROVIDER", xhr.status));
         } else {
-          reject(new Error("Chat stream failed"));
+          reject(tagError(new Error("Chat stream failed"), statusToCode(xhr.status), xhr.status));
         }
       };
 
@@ -411,15 +472,32 @@ export class SimpleFreeAI {
         if (settled) return;
         settled = true;
         xhr.abort();
-        reject(new Error("Chat stream network error"));
+        reject(
+          control?.aborted
+            ? abortError()
+            : tagError(new Error("Chat stream network error"), "NETWORK"),
+        );
       };
 
       xhr.ontimeout = () => {
         if (settled) return;
         settled = true;
         xhr.abort();
-        reject(new Error("Chat stream timed out"));
+        reject(tagError(new Error("Chat stream timed out"), "TIMEOUT"));
       };
+
+      if (control) {
+        control._cancel = () => {
+          if (settled) return;
+          settled = true;
+          try {
+            xhr.abort();
+          } catch {
+            // noop — already closed
+          }
+          reject(abortError());
+        };
+      }
 
       xhr.send(body);
     });
@@ -433,6 +511,7 @@ export class SimpleFreeAI {
     messages: Array<{ role: string; content: any }>,
     options: { pages?: number; temperature?: number } = {},
     onChunk: (chunk: EssayChunk) => void,
+    control?: StreamControl,
   ): Promise<string> {
     const token = await getAuthHeader();
     const endpoint = `${API_BASE}/ai/essay`;
@@ -456,6 +535,10 @@ export class SimpleFreeAI {
     }
 
     return new Promise<string>((resolve, reject) => {
+      if (control?.aborted) {
+        reject(abortError());
+        return;
+      }
       let fullText = "";
       let buffer = "";
       let lineBuffer = "";
@@ -509,11 +592,15 @@ export class SimpleFreeAI {
       xhr.onload = () => {
         if (settled) return;
         settled = true;
+        if (control?.aborted) {
+          reject(abortError());
+          return;
+        }
         if (fullText && xhr.status >= 200 && xhr.status < 300) {
           onChunk({ data: "", done: true });
           resolve(fullText);
         } else {
-          reject(new Error("Essay stream failed"));
+          reject(tagError(new Error("Essay stream failed"), statusToCode(xhr.status), xhr.status));
         }
       };
 
@@ -521,15 +608,32 @@ export class SimpleFreeAI {
         if (settled) return;
         settled = true;
         xhr.abort();
-        reject(new Error("Essay stream network error"));
+        reject(
+          control?.aborted
+            ? abortError()
+            : tagError(new Error("Essay stream network error"), "NETWORK"),
+        );
       };
 
       xhr.ontimeout = () => {
         if (settled) return;
         settled = true;
         xhr.abort();
-        reject(new Error("Essay stream timed out"));
+        reject(tagError(new Error("Essay stream timed out"), "TIMEOUT"));
       };
+
+      if (control) {
+        control._cancel = () => {
+          if (settled) return;
+          settled = true;
+          try {
+            xhr.abort();
+          } catch {
+            // noop — already closed
+          }
+          reject(abortError());
+        };
+      }
 
       xhr.send(body);
     });
@@ -545,6 +649,9 @@ export async function queryAI(
   imageData?: string,
   preClassifiedIntent?: IntentType,
 ): Promise<string> {
+  const crisis = getCrisisInterventionMessage(content);
+  if (crisis) return crisis;
+
   const systemPrompt = buildSystemPrompt(context);
   const intent = preClassifiedIntent || "general";
 

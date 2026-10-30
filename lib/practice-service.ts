@@ -1,8 +1,10 @@
 import { storage } from './storage';
 import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
+import { apiErrorMessage } from './api-error';
+import { normalizeProblemType, type ProblemType } from './practice-problem-utils';
 
-export type ProblemType = 'mcq' | 'fill-blank' | 'short-answer' | 'proof' | 'true-false';
+export type { ProblemType } from './practice-problem-utils';
 export type DifficultyLevel = 1 | 2 | 3 | 4 | 5;
 
 export interface PracticeProblem {
@@ -77,9 +79,34 @@ export const PracticeService = {
       }),
     });
 
-    if (!response.ok) throw new Error('Practice generation failed');
-    const data = await response.json();
-    const problems = data.problems as PracticeProblem[];
+    const responseText = await response.text();
+    if (!response.ok) {
+      throw new Error(apiErrorMessage(responseText, response.status, 'Practice generation failed'));
+    }
+
+    let data: { problems?: unknown[] };
+    try {
+      data = JSON.parse(responseText) as { problems?: unknown[] };
+    } catch {
+      throw new Error('Practice generation returned an unreadable response. Please try again.');
+    }
+
+    const rawProblems = Array.isArray(data.problems) ? data.problems : [];
+    const problems: PracticeProblem[] = rawProblems.map((raw, index) => {
+      if (!raw || typeof raw !== 'object') {
+        throw new Error(`Practice question ${index + 1} has an unsupported format. Please generate the set again.`);
+      }
+      const problem = raw as Partial<PracticeProblem>;
+      const type = normalizeProblemType(problem.type);
+      if (!type || typeof problem.question !== 'string' || typeof problem.correctAnswer !== 'string') {
+        throw new Error(`Practice question ${index + 1} has an unsupported format. Please generate the set again.`);
+      }
+      return { ...problem, type } as PracticeProblem;
+    });
+
+    if (problems.length !== config.count) {
+      throw new Error(`The AI returned ${problems.length} of ${config.count} requested problems. Please try again or choose a smaller set.`);
+    }
 
     await this.markSeen(problems);
     return problems;

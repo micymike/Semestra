@@ -68,10 +68,6 @@ export async function getCloudMastery(): Promise<TopicMastery[]> {
 
 // ─── Types ──────────────────────────────────────────────────────────────────────
 
-/**
- * Legacy: the live tutor is free-form and no longer moves through phases.
- * Kept so previously saved sessions still parse.
- */
 export type SessionPhase = 'plan' | 'diagnose' | 'teach' | 'practice' | 'assess' | 'summary';
 
 export type TutorAction =
@@ -126,6 +122,7 @@ export interface StudyPlanTopic {
 
 export interface StudySession {
   id: string;
+  conversationId?: string;
   topicId: string;
   topicName: string;
   unitCode?: string;
@@ -142,6 +139,21 @@ export interface StudySession {
   startTime: Date;
   endTime?: Date;
   completed: boolean;
+}
+
+export interface SessionSummary {
+  sessionId: string;
+  topicName: string;
+  duration: number; // seconds
+  questionsAsked: number;
+  correctAnswers: number;
+  accuracy: number;
+  hintsUsed: number;
+  finalMastery: number;
+  masteryDelta: number;
+  phases: SessionPhase[];
+  concepts: string[];
+  misconceptions: string[];
 }
 
 // ─── Mastery Store ───────────────────────────────────────────────────────────────
@@ -238,6 +250,37 @@ export async function saveSession(userId: string, session: StudySession): Promis
 
 let sessionCounter = 0;
 
+export interface DerivedStudyTopic {
+  id: string;
+  name: string;
+}
+
+/**
+ * Derive a stable topic identity from the student's first guided message.
+ * Leading request scaffolding ("let's study", "teach me", …) is stripped so
+ * the session banner shows the actual topic and mastery keys stay stable
+ * across phrasings ("teach me X" and "let's study X" share one key).
+ */
+export function deriveStudyTopic(rawText: string): DerivedStudyTopic {
+  let text = (rawText || '').replace(/\s+/g, ' ').trim();
+  for (let i = 0; i < 3; i++) {
+    const next = text
+      .replace(/^(hello|hi|hey|yo|please|ok|okay|so|um|uh)[,\s!.]+/i, '')
+      .replace(/^(can you|could you|would you|will you|kindly)\s+/i, '')
+      .replace(/^(let'?s study|lets study|teach me|help me (learn|understand|with)|show me|walk me through|guide me through|tutor me|coach me|i want to (study|learn)|i need (help with|to learn)|explain to me|start (with|from))\s+/i, '');
+    if (next === text) break;
+    text = next.trim();
+  }
+  const name = text.slice(0, 80).trim() || 'General study';
+  const id =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'general-topic';
+  return { id, name };
+}
+
 export function createSession(
   topic: StudyTopic,
   existingMastery?: TopicMastery | null,
@@ -272,4 +315,80 @@ export function createSession(
   };
 }
 
+// ─── Phase Transitions ──────────────────────────────────────────────────────────
 
+export function getNextPhase(session: StudySession): SessionPhase {
+  const { phase, questionsAsked } = session;
+
+  switch (phase) {
+    case 'plan':
+      // Plan transitions directly to teach when user picks a sub-topic (skip diagnose)
+      return 'teach';
+
+    case 'diagnose':
+      // Diagnose is skipped — go straight to teaching
+      return 'teach';
+
+    case 'teach':
+      return 'practice';
+
+    case 'practice':
+      return questionsAsked >= 6 ? 'assess' : 'practice';
+
+    case 'assess':
+      return questionsAsked >= 9 ? 'summary' : 'assess';
+
+    case 'summary':
+      return 'summary';
+
+    default:
+      return 'teach';
+  }
+}
+
+export function shouldTransitionPhase(session: StudySession): boolean {
+  return session.phase !== getNextPhase(session);
+}
+
+// ─── Session Summary Builder ─────────────────────────────────────────────────────
+
+export function buildSessionSummary(session: StudySession): SessionSummary {
+  const duration = Math.round(
+    ((session.endTime || new Date()).getTime() - session.startTime.getTime()) / 1000,
+  );
+  const accuracy =
+    session.questionsAsked > 0
+      ? Math.round((session.correctAnswers / session.questionsAsked) * 100)
+      : 0;
+
+  const phases: SessionPhase[] = [];
+  const concepts = new Set<string>();
+  const misconceptions: string[] = [];
+
+  for (const msg of session.messages) {
+    if (msg.phase && !phases.includes(msg.phase)) {
+      phases.push(msg.phase);
+    }
+    if (msg.concept) {
+      concepts.add(msg.concept);
+    }
+  }
+
+  // Extract misconception notes from mastery
+  misconceptions.push(...(session.mastery.misconceptionNotes || []));
+
+  return {
+    sessionId: session.id,
+    topicName: session.topicName,
+    duration,
+    questionsAsked: session.questionsAsked,
+    correctAnswers: session.correctAnswers,
+    accuracy,
+    hintsUsed: session.hintsUsed,
+    finalMastery: session.mastery.mastery,
+    masteryDelta: session.mastery.mastery - (session.mastery.attempts > 1 ? session.mastery.mastery : 0),
+    phases,
+    concepts: Array.from(concepts),
+    misconceptions,
+  };
+}

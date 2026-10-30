@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 
-const DISMISS_KEY = 'feature_banner_podcast_beta';
+const DISMISS_KEY = 'feature_banner_gpt6_luna';
 const EXPIRY_DAYS = 14;
 
 export function FeatureAnnouncementBanner() {
@@ -22,7 +22,7 @@ export function FeatureAnnouncementBanner() {
       if (dismissed) return;
 
       // Check if banner was created within the campaign window
-      const createdKey = 'feature_banner_podcast_beta_created';
+      const createdKey = 'feature_banner_gpt6_luna_created';
       let createdAt = await AsyncStorage.getItem(createdKey);
       if (!createdAt) {
         createdAt = Date.now().toString();
@@ -56,7 +56,7 @@ export function FeatureAnnouncementBanner() {
   const handleCTA = async () => {
     await AsyncStorage.setItem(DISMISS_KEY, '1');
     setVisible(false);
-    router.push('/podcast');
+    router.push('/(tabs)/ai-tutor');
   };
 
   if (!visible) return null;
@@ -66,22 +66,21 @@ export function FeatureAnnouncementBanner() {
       <View style={s.card}>
         <View style={s.iconRow}>
           <View style={s.iconBox}>
-            <IconSymbol name="mic.fill" size={16} color="#10b981" />
+            <IconSymbol name="sparkles" size={16} color="#10b981" />
           </View>
-          <Text style={s.badge}>NEW • BETA</Text>
+          <Text style={s.badge}>AI TUTOR UPGRADE</Text>
           <TouchableOpacity onPress={handleDismiss} style={s.closeBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
             <Text style={s.closeBtnText}>✕</Text>
           </TouchableOpacity>
         </View>
 
-        <Text style={s.title}>Turn notes into a podcast</Text>
+        <Text style={s.title}>Your AI tutor just got an upgrade</Text>
         <Text style={s.body}>
-          Your notes, as a 10-minute Host + Tutor episode. Pick any note,
-          we cook it — 2 free episodes a day in beta.
+          The tutor is now powered by GPT-6 Luna, with live reasoning summaries as it works through your questions.
         </Text>
 
         <TouchableOpacity style={s.ctaBtn} onPress={handleCTA} activeOpacity={0.8}>
-          <Text style={s.ctaText}>Cook my episode</Text>
+          <Text style={s.ctaText}>Try the AI tutor</Text>
           <IconSymbol name="chevron.right" size={12} color="#000" />
         </TouchableOpacity>
       </View>

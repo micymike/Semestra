@@ -2,9 +2,9 @@
  * MathMarkdownText — web build.
  *
  * Renders tutor markdown with KaTeX-typeset math:
- *   - display math \[...\] / $$...$$ is lifted into its own centered
- *     block BEFORE markdown parsing, so it never gets swallowed into
- *     a list item or paragraph
+ *   - display math \[...\] / $$...$$ / LaTeX environments are lifted
+ *     into centered blocks BEFORE markdown parsing, so they never get
+ *     swallowed into a list item or paragraph
  *   - inline math $...$ / \(...\) is typeset in place
  *   - everything else (headers, lists, tables, code, quotes, links)
  *     maps to HTML matching the native MarkdownText look
@@ -19,7 +19,9 @@ import katex from 'katex';
 // importing 'katex/dist/katex.min.css' here makes Metro warn
 // "Importing local resources in CSS is not supported yet" and drops the fonts.
 import { parseBlocks, type Block } from './markdown-text';
-import type { MathMarkdownTextProps } from './math-markdown';
+import type { MathMarkdownTextProps } from './math-markdown.types';
+import { looksLikeMath, renderLatex } from '@/lib/latex-renderer';
+import { mathNormalise } from '@/lib/math-normalize';
 
 // ─── Styles (injected once) ──────────────────────────────────────────
 
@@ -37,6 +39,12 @@ function ensureStyles(): void {
     .mm-root { word-wrap: break-word; overflow-wrap: break-word; }
     .mm-root p { margin: 0 0 8px; }
     .mm-root p:last-child { margin-bottom: 0; }
+    /* Keep KaTeX's accessible MathML available to assistive tech, but never
+       let it render as a second visible copy when the CDN stylesheet is late. */
+    .mm-root .katex-mathml {
+      position: absolute; clip: rect(1px, 1px, 1px, 1px);
+      padding: 0; border: 0; height: 1px; width: 1px; overflow: hidden;
+    }
     .mm-root h1, .mm-root h2, .mm-root h3,
     .mm-root h4, .mm-root h5, .mm-root h6 {
       color: #ffffff; font-weight: 700; margin: 14px 0 6px; line-height: 1.3;
@@ -80,6 +88,7 @@ function ensureStyles(): void {
     }
     .mm-root tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
     .mm-display { text-align: center; margin: 12px 0; overflow-x: auto; padding: 4px 0; }
+    .mm-math-fallback { white-space: pre-wrap; font-family: ui-monospace, monospace; }
   `;
   document.head.appendChild(style);
   stylesInjected = true;
@@ -99,28 +108,20 @@ function renderMath(tex: string, display: boolean): string {
   try {
     return katex.renderToString(tex, {
       displayMode: display,
-      throwOnError: false,
+      throwOnError: true,
       strict: false,
       trust: false,
       errorColor: '#ef4444',
     });
   } catch {
-    return `<code>${escapeHtml(tex)}</code>`;
+    // Malformed model output should degrade to readable Unicode/plain math,
+    // not KaTeX's red parse-error message or a wall of raw LaTeX commands.
+    const readable = renderLatex(tex, { blockDisplayMath: false }).trim();
+    return `<span class="mm-math-fallback">${escapeHtml(readable || tex)}</span>`;
   }
 }
 
 /** Is the text between two `$` actually math, or currency/prose? */
-const MATH_SIGNAL =
-  /[\\^{}_]|[^\x00-\x7F]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i;
-
-function looksLikeMath(body: string): boolean {
-  if (!body || body.length > 400) return false;
-  if (/^\s|\s$/.test(body)) return false; // "$5 and $10"
-  if (/^[\d.,]+$/.test(body)) return false; // "$42.50"
-  if (/^\d[\d.,]*\s*(million|billion|k|m|bn)?$/i.test(body)) return false;
-  return MATH_SIGNAL.test(body) || /^[a-zA-Z]$/.test(body);
-}
-
 // ─── Display math extraction ─────────────────────────────────────────
 
 const MATH_BLOCK_PREFIX = '[MATH_BLOCK:';
@@ -131,12 +132,12 @@ interface Extracted {
 }
 
 /**
- * Pull \[...\] and $$...$$ (including multi-line) out of the text and
+ * Pull display delimiters and LaTeX environments out of the text and
  * replace them with placeholder lines. Placeholders form their own
  * paragraphs, so display math renders centered instead of inheriting
  * a list bullet or running into surrounding prose.
  */
-function extractDisplayMath(text: string): Extracted {
+export function extractDisplayMath(text: string): Extracted {
   const blocks: string[] = [];
   let out = '';
   let i = 0;
@@ -151,6 +152,31 @@ function extractDisplayMath(text: string): Extracted {
       out += text.slice(i, close);
       i = close;
       continue;
+    }
+    // Inline math is typeset in place by renderInline. Copy the whole span
+    // through untouched: lifting a matrix environment out of `$...$` would
+    // leave its dollar delimiters behind as literal text mid-sentence.
+    if (text[i] === '$' && text[i + 1] !== '$') {
+      const end = findInlineMathEnd(text, i + 1);
+      if (end !== -1 && looksLikeMath(text.slice(i + 1, end))) {
+        out += text.slice(i, end + 1);
+        i = end + 1;
+        continue;
+      }
+    }
+    if (text.startsWith('\\begin{', i)) {
+      const nameEnd = text.indexOf('}', i + 7);
+      if (nameEnd !== -1) {
+        const environment = text.slice(i + 7, nameEnd);
+        const endTag = `\\end{${environment}}`;
+        const end = text.indexOf(endTag, nameEnd + 1);
+        if (end !== -1) {
+          out += `\n\n${MATH_BLOCK_PREFIX}${blocks.length}]\n\n`;
+          blocks.push(text.slice(i, end + endTag.length));
+          i = end + endTag.length;
+          continue;
+        }
+      }
     }
     if (text.startsWith('\\[', i)) {
       const end = text.indexOf('\\]', i + 2);
@@ -371,7 +397,12 @@ export function MathMarkdownText({
   if (!text) return null;
 
   ensureStyles();
-  const { text: cleaned, blocks } = extractDisplayMath(text);
+  // Safety net before extraction: canonicalise delimiters the model was told
+  // not to use (\(, \[, \\(...\\)) and convert stray bare LaTeX that would
+  // otherwise leak into the chat as raw text. Delimited math is left intact
+  // for the KaTeX path below (preserveDelimited).
+  const protectedText = renderLatex(mathNormalise(text), { preserveDelimited: true });
+  const { text: cleaned, blocks } = extractDisplayMath(protectedText);
   const mdBlocks = parseBlocks(cleaned);
   const html = mdBlocks.map((b) => blockToHtml(b, blocks)).join('');
 

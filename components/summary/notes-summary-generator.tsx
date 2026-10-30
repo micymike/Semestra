@@ -4,6 +4,7 @@ import { SummaryService, SummaryResult, SummaryStyle } from '@/lib/summary-servi
 import { MarkdownText } from '@/components/markdown-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
+import * as Clipboard from 'expo-clipboard';
 
 interface NotesSummaryGeneratorProps {
   visible: boolean;
@@ -183,9 +184,12 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
                 <TouchableOpacity
                   style={styles.actionBtn}
                   onPress={async () => {
-                    const formatted = SummaryService.formatSummary(result);
-                    await navigator.clipboard?.writeText(formatted);
-                    Alert.alert('Copied', 'Summary copied to clipboard');
+                    try {
+                      await Clipboard.setStringAsync(SummaryService.formatSummary(result));
+                      Alert.alert('Copied', 'Full summary copied to clipboard');
+                    } catch {
+                      Alert.alert('Copy failed', 'Could not copy the summary. Please try again.');
+                    }
                   }}
                 >
                   <IconSymbol name="doc.on.doc" size={14} color="#10b981" />

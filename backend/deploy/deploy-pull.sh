@@ -16,13 +16,24 @@ git fetch origin "$BRANCH"
 LOCAL=$(git rev-parse HEAD)
 REMOTE=$(git rev-parse "origin/$BRANCH")
 
-if [ "$LOCAL" = "$REMOTE" ]; then
-    echo "[$(date -Is)] Deploy: already up to date ($LOCAL), skipping."
-    exit 0
+if [ "$LOCAL" != "$REMOTE" ]; then
+    git reset --hard "origin/$BRANCH"
+    echo "[$(date -Is)] Deploy: updated to $(git rev-parse --short HEAD)"
+    DEPLOY_NEEDED=1
+else
+    echo "[$(date -Is)] Deploy: code already up to date ($LOCAL)"
+    DEPLOY_NEEDED=0
 fi
 
-git reset --hard "origin/$BRANCH"
-echo "[$(date -Is)] Deploy: updated to $(git rev-parse --short HEAD)"
+# Run migrations even when code is up to date so a previous migration failure
+# can be retried on the next timer run.
+echo "[$(date -Is)] Deploy: applying pending Supabase migrations..."
+bash "$APP_DIR/deploy/apply-supabase-migrations.sh"
+
+if [ "$DEPLOY_NEEDED" -eq 0 ]; then
+    echo "[$(date -Is)] Deploy: no application changes to publish."
+    exit 0
+fi
 
 # Rebuild Docker images
 echo "[$(date -Is)] Deploy: building Docker images..."

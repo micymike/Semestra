@@ -1,4 +1,4 @@
-import { GraduationCap, Menu, X } from 'lucide-react'
+import { Menu, X } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 
@@ -21,9 +21,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
           <div className="flex items-center justify-between h-16">
             {/* Logo */}
             <Link to="/" className="flex items-center space-x-2">
-              <div className="w-8 h-8 bg-emerald-500 rounded-lg flex items-center justify-center">
-                <GraduationCap className="w-5 h-5 text-black" />
-              </div>
+              <img src="/semestra-mark.png" alt="" className="w-8 h-8 object-contain" />
               <span className="font-bold text-xl gradient-text">Semestra</span>
             </Link>
 
@@ -94,9 +92,7 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           <div className="text-center">
             <div className="flex items-center justify-center space-x-2 mb-4">
-              <div className="w-6 h-6 bg-emerald-500 rounded-lg flex items-center justify-center">
-                <GraduationCap className="w-4 h-4 text-black" />
-              </div>
+               <img src="/semestra-mark.png" alt="" className="w-6 h-6 object-contain" />
               <span className="font-bold text-lg gradient-text">Semestra</span>
             </div>
             <p className="text-gray-400 text-sm">
@@ -114,6 +110,9 @@ const Layout = ({ children }: { children: React.ReactNode }) => {
               </a>
               <a href="https://play.google.com/store/apps/details?id=com.semestra.app" target="_blank" rel="noopener noreferrer" className="text-gray-400 hover:text-emerald-400 text-sm transition-colors">
                 Google Play
+              </a>
+              <a href="mailto:info@semestra.co.ke" className="text-gray-400 hover:text-emerald-400 text-sm transition-colors">
+                Contact
               </a>
             </div>
           </div>

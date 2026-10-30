@@ -21,7 +21,11 @@ import {
   buildTutorContextFromQuery,
   mapIntentToTutor,
   TASK_INSTRUCTIONS,
+  QUIZ_INSTRUCTIONS,
+  isExplicitQuizRequest,
   EMPTY_CONTEXT,
+  SEMESTRA_CORE_RULES,
+  SITUATIONAL_AWARENESS,
   type TutorContext,
 } from '@/lib/tutor-context';
 import { TEACHING_STYLE, CHALLENGE_PROTOCOL, MARKING_PROTOCOL } from '@/lib/tutor-persona';
@@ -432,6 +436,30 @@ describe('mapIntentToTutor', () => {
 
   it('maps explain to explain', () => {
     expect(mapIntentToTutor('explain')).toBe('explain');
+  });
+});
+
+describe('interactive quiz instructions', () => {
+  it('asks one question and withholds the answer until the student responds', () => {
+    expect(QUIZ_INSTRUCTIONS).toContain('exactly ONE multiple-choice question');
+    expect(QUIZ_INSTRUCTIONS).toContain('Do NOT include an answer key');
+    expect(QUIZ_INSTRUCTIONS).toContain("Wait for the student's selection");
+    expect(TASK_INSTRUCTIONS.practice).toContain('Use the task-specific question format when one is provided');
+    expect(CHALLENGE_PROTOCOL).toContain('use that format instead of a challenge card');
+    expect(SITUATIONAL_AWARENESS).toContain('"My answers:" responses to a multiple-choice question');
+    expect(SITUATIONAL_AWARENESS).toContain('Never reveal later answers');
+    expect(QUIZ_INSTRUCTIONS).not.toContain('Generate 3-5 multiple choice questions');
+    expect(QUIZ_INSTRUCTIONS).not.toContain('After all questions, provide an answer key');
+  });
+
+  it('recognizes explicit question-generation requests without matching general questions', () => {
+    expect(isExplicitQuizRequest('give me some questions based on the above')).toBe(true);
+    expect(isExplicitQuizRequest('Can you quiz me on vector spaces?')).toBe(true);
+    expect(isExplicitQuizRequest('I have a question about vector spaces')).toBe(false);
+  });
+
+  it('forbids repeating the same equation in plain and formatted notation', () => {
+    expect(SEMESTRA_CORE_RULES).toContain('Write each mathematical expression only once');
   });
 });
 

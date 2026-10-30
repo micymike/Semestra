@@ -1,6 +1,6 @@
 # Semestra Web
 
-A modern, responsive landing page for Semestra - Smart Academic Management Platform.
+A modern, responsive marketing site for Semestra, an AI-powered study platform.
 
 ## Features
 

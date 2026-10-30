@@ -14,6 +14,8 @@ PERSONALITY: [Describe your preferred AI personality - e.g., casual, formal, enc
 
 COMMUNICATION STYLE: [How you prefer to communicate - e.g., brief answers, detailed explanations, bullet points, visual examples, etc.]
 
+VIBE & HUMOR: [What makes an AI feel enjoyable to talk to - e.g., cheerful, calm, playful, gently sassy, occasional jokes, emoji preference. If unclear from our chats, say "not specified" rather than guessing.]
+
 LEARNING PREFERENCES: [How you learn best - e.g., step-by-step, big picture first, examples, analogies, etc.]
 
 INTERESTS & TOPICS: [Main subjects/topics you frequently discuss or study]
@@ -64,6 +66,7 @@ export function parseImportedProfile(text: string): ParsedProfile | null {
       sections['MY NAME'] && `The user's name is ${sections['MY NAME']}. Always address them by this name.`,
       sections['PERSONALITY'] && `Personality: ${sections['PERSONALITY']}`,
       sections['COMMUNICATION STYLE'] && `Communication: ${sections['COMMUNICATION STYLE']}`,
+      sections['VIBE & HUMOR'] && `Vibe and humor preference: ${sections['VIBE & HUMOR']}`,
       sections['PREFERRED TONE'] && `Tone: ${sections['PREFERRED TONE']}`,
     ].filter(Boolean);
 
@@ -102,14 +105,15 @@ export function parseImportedProfile(text: string): ParsedProfile | null {
 const KEYS = {
   persona: '@semestra_ai_persona',
   memory: '@semestra_ai_memory_import',
+  customInstructions: '@semestra_ai_custom_instructions',
 };
 
-let cachedSupabase: { persona: string; memory: string } | null = null;
+let cachedSupabase: { persona: string; memory: string; customInstructions: string } | null = null;
 let cacheTimestamp = 0;
 const CACHE_TTL = 30_000; // 30s
 
 // Fetch from Supabase, merge with local (Supabase wins if newer)
-async function syncFromSupabase(): Promise<{ persona: string; memory: string } | null> {
+async function syncFromSupabase(): Promise<{ persona: string; memory: string; customInstructions: string } | null> {
   // Use cache to avoid double-calling on loadPersona + loadMemory
   if (cachedSupabase && Date.now() - cacheTimestamp < CACHE_TTL) {
     return cachedSupabase;
@@ -121,7 +125,7 @@ async function syncFromSupabase(): Promise<{ persona: string; memory: string } |
 
     const { data, error } = await supabase
       .from('ai_user_memory')
-      .select('persona, memory, updated_at')
+      .select('persona, memory, custom_instructions, updated_at')
       .eq('user_id', user.id)
       .maybeSingle();
 
@@ -131,13 +135,18 @@ async function syncFromSupabase(): Promise<{ persona: string; memory: string } |
     }
     if (!data) return null;
 
-    const result = { persona: data.persona || '', memory: data.memory || '' };
+    const result = {
+      persona: data.persona || '',
+      memory: data.memory || '',
+      customInstructions: (data as { custom_instructions?: string }).custom_instructions || '',
+    };
     cachedSupabase = result;
     cacheTimestamp = Date.now();
 
     await Promise.all([
       storage.saveRawData(KEYS.persona, result.persona),
       storage.saveRawData(KEYS.memory, result.memory),
+      storage.saveRawData(KEYS.customInstructions, result.customInstructions),
     ]);
 
     return result;
@@ -147,7 +156,7 @@ async function syncFromSupabase(): Promise<{ persona: string; memory: string } |
 }
 
 // Save to both local + Supabase
-async function saveToSupabase(persona: string, memory: string): Promise<void> {
+async function saveToSupabase(persona: string, memory: string, customInstructions = ''): Promise<void> {
   // Invalidate cache so next load fetches fresh data
   cachedSupabase = null;
   cacheTimestamp = 0;
@@ -155,6 +164,7 @@ async function saveToSupabase(persona: string, memory: string): Promise<void> {
   await Promise.all([
     storage.saveRawData(KEYS.persona, persona),
     storage.saveRawData(KEYS.memory, memory),
+    storage.saveRawData(KEYS.customInstructions, customInstructions),
   ]);
 
   try {
@@ -167,6 +177,7 @@ async function saveToSupabase(persona: string, memory: string): Promise<void> {
         user_id: user.id,
         persona,
         memory,
+        custom_instructions: customInstructions,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'user_id' });
 
@@ -183,8 +194,19 @@ export async function loadPersona(): Promise<string> {
 }
 
 export async function savePersona(persona: string): Promise<void> {
-  const memory = (await storage.getRawData<string>(KEYS.memory)) || '';
-  await saveToSupabase(persona, memory);
+  const [memory, customInstructions] = await Promise.all([
+    storage.getRawData<string>(KEYS.memory),
+    storage.getRawData<string>(KEYS.customInstructions),
+  ]);
+  await saveToSupabase(persona, memory || '', customInstructions || '');
+}
+
+export async function saveMemory(memory: string): Promise<void> {
+  const [persona, customInstructions] = await Promise.all([
+    storage.getRawData<string>(KEYS.persona),
+    storage.getRawData<string>(KEYS.customInstructions),
+  ]);
+  await saveToSupabase(persona || '', memory, customInstructions || '');
 }
 
 export async function loadMemory(): Promise<string> {
@@ -193,23 +215,41 @@ export async function loadMemory(): Promise<string> {
   return (await storage.getRawData<string>(KEYS.memory)) || '';
 }
 
-export async function saveMemory(memory: string): Promise<void> {
-  const persona = (await storage.getRawData<string>(KEYS.persona)) || '';
-  await saveToSupabase(persona, memory);
+export async function loadCustomInstructions(): Promise<string> {
+  const remote = await syncFromSupabase();
+  if (remote) return remote.customInstructions;
+  return (await storage.getRawData<string>(KEYS.customInstructions)) || '';
 }
 
-export async function saveMemoryContext(persona: string, memory: string): Promise<void> {
-  await saveToSupabase(persona, memory);
+export async function saveCustomInstructions(customInstructions: string): Promise<void> {
+  const [persona, memory] = await Promise.all([
+    storage.getRawData<string>(KEYS.persona),
+    storage.getRawData<string>(KEYS.memory),
+  ]);
+  await saveToSupabase(persona || '', memory || '', customInstructions);
+}
+
+export async function saveMemoryContext(persona: string, memory: string, customInstructions?: string): Promise<void> {
+  // Backwards-compat: old callers pass (persona, memory). Preserve stored
+  // custom instructions in that case instead of wiping them.
+  let next = customInstructions;
+  if (next === undefined) {
+    const remote = await syncFromSupabase();
+    next = remote?.customInstructions
+      ?? (await storage.getRawData<string>(KEYS.customInstructions)) ?? '';
+  }
+  await saveToSupabase(persona, memory, next);
 }
 
 export async function clearAllMemory(): Promise<void> {
-  await saveToSupabase('', '');
+  await saveToSupabase('', '', '');
 }
 
-export async function getMemoryContext(): Promise<{ persona?: string; memory?: string }> {
-  const [persona, memory] = await Promise.all([loadPersona(), loadMemory()]);
+export async function getMemoryContext(): Promise<{ persona?: string; memory?: string; customInstructions?: string }> {
+  const [persona, memory, customInstructions] = await Promise.all([loadPersona(), loadMemory(), loadCustomInstructions()]);
   return {
     persona: persona || undefined,
     memory: memory || undefined,
+    customInstructions: customInstructions || undefined,
   };
 }

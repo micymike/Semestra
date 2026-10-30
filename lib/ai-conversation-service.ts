@@ -1,4 +1,5 @@
 import { supabase } from './supabase-client';
+import type { StudySession } from './study-session';
 
 export interface AIConversation {
   id: string;
@@ -7,6 +8,7 @@ export interface AIConversation {
   created_at: string;
   updated_at: string;
   last_message_at: string;
+  guided_session?: StudySession | null;
 }
 
 export interface AIMessage {
@@ -15,6 +17,30 @@ export interface AIMessage {
   role: 'user' | 'ai' | 'system';
   content: string;
   created_at: string;
+}
+
+function parseGuidedSession(value: unknown): StudySession | null {
+  if (!value || typeof value !== 'object') return null;
+  const candidate = value as Partial<StudySession>;
+  if (
+    typeof candidate.id !== 'string' ||
+    typeof candidate.topicId !== 'string' ||
+    typeof candidate.topicName !== 'string' ||
+    !Array.isArray(candidate.messages) ||
+    typeof candidate.completed !== 'boolean'
+  ) {
+    return null;
+  }
+
+  return {
+    ...candidate,
+    startTime: new Date(candidate.startTime || Date.now()),
+    endTime: candidate.endTime ? new Date(candidate.endTime) : undefined,
+    messages: candidate.messages.map((message) => ({
+      ...message,
+      timestamp: new Date(message.timestamp || Date.now()),
+    })),
+  } as StudySession;
 }
 
 export const AIConversationService = {
@@ -54,25 +80,87 @@ export const AIConversationService = {
     return data || [];
   },
 
-  async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string): Promise<void> {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session?.user?.id) return;
+  async loadGuidedSession(conversationId: string): Promise<StudySession | null> {
+    const { data, error } = await supabase
+      .from('ai_conversations')
+      .select('guided_session')
+      .eq('id', conversationId)
+      .maybeSingle();
 
+    if (error) {
+      console.error('[AIConversation] Load guided session failed:', error);
+      return null;
+    }
+    return parseGuidedSession(data?.guided_session);
+  },
+
+  async saveGuidedSession(conversationId: string, session: StudySession): Promise<boolean> {
     const { error } = await supabase
+      .from('ai_conversations')
+      .update({
+        guided_session: session,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', conversationId);
+
+    if (error) {
+      console.error('[AIConversation] Save guided session failed:', error);
+      return false;
+    }
+    return true;
+  },
+
+  async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string): Promise<string | null> {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.user?.id) return null;
+
+    const { data, error } = await supabase
       .from('ai_messages')
       .insert({
         conversation_id: conversationId,
         user_id: session.user.id,
         role,
         content,
-      });
+      })
+      .select('id')
+      .single();
 
-    if (error) { console.error('[AIConversation] Save message failed:', error); return; }
+    if (error) { console.error('[AIConversation] Save message failed:', error); return null; }
 
     await supabase
       .from('ai_conversations')
       .update({ last_message_at: new Date().toISOString() })
       .eq('id', conversationId);
+
+    return (data as { id?: string } | null)?.id ?? null;
+  },
+
+  /**
+   * Delete specific messages (edit-prompt / retry branch pruning). The UI
+   * rewrites its visible branch on edit/retry — without this, the database
+   * keeps both the discarded branch and the new one and history diverges.
+   */
+  async deleteMessages(messageIds: string[]): Promise<void> {
+    const ids = (messageIds || []).filter(Boolean);
+    if (ids.length === 0) return;
+    const { error } = await supabase
+      .from('ai_messages')
+      .delete()
+      .in('id', ids);
+    if (error) console.error('[AIConversation] Delete messages failed:', error);
+  },
+
+  /**
+   * Fallback prune when some branch message ids are unknown: delete every
+   * message in the conversation created after `timestamp`.
+   */
+  async deleteMessagesAfter(conversationId: string, timestamp: Date): Promise<void> {
+    const { error } = await supabase
+      .from('ai_messages')
+      .delete()
+      .eq('conversation_id', conversationId)
+      .gt('created_at', timestamp.toISOString());
+    if (error) console.error('[AIConversation] Prune-after failed:', error);
   },
 
   async updateTitle(conversationId: string, title: string): Promise<void> {

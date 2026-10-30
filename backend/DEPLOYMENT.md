@@ -108,6 +108,9 @@ Key variables:
 - `SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` - Database access
 - `REDIS_HOST=127.0.0.1` / `REDIS_PORT=6379` - Cache
 - `AZURE_OPENAI_*` / `AZURE_EMBEDDING_*` - AI services
+- `AZURE_TUTOR_MODEL` - AI tutor deployment (runs first for the chat surface,
+  falls back to Groq then `AZURE_DEPLOYMENT_NAME`; needs a pricing row in
+  `src/ai/model-pricing.ts` or costs log at the fallback rate)
 - `EXPO_PUBLIC_R2_*` - File storage
 - `EXPO_PUBLIC_BACKEND_URL=https://api.semestra.co.ke` - Public URL
 

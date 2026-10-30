@@ -68,6 +68,7 @@ export class AiController {
           const stream$ = this.aiGateway.completeStream({
             userId: user.id,
             messages: dto.messages,
+            feature: dto.intent,
             options: {
               temperature: dto.options?.temperature,
               maxTokens: dto.options?.maxTokens,

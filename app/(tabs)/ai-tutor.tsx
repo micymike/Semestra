@@ -12,12 +12,13 @@ import { supabase } from "@/lib/supabase-client";
 import { storage } from "@/lib/storage";
 import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
 import { useAuth } from "@/contexts/auth-context";
+import { useTabBarVisibility } from "@/contexts/tab-bar-visibility-context";
 import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -26,16 +27,17 @@ import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
-import { StudyTopic, StudySession, StudyMessage, createSession, getTopicMastery, updateTopicMastery, saveSession, getSessionHistory } from "@/lib/study-session";
-import { buildGuidedLearningPrompt, parseTutorResponse, stripTutorMarkers } from "@/lib/guided-learning-prompt";
-import { simpleFreeAI, type EssayResearchSource } from "@/lib/simple-free-ai";
-import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
+import { isExplicitQuizRequest } from "@/lib/tutor-context";
+import { simpleFreeAI, createStreamControl, type EssayResearchSource, type StreamControl } from "@/lib/simple-free-ai";
+import { checkAndIncrementUsage } from "@/lib/ai-usage-guard";
+import { getConversationFeedback, setMessageFeedback, type AIFeedback } from "@/lib/ai-feedback";
+import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse } from "@/components/ai/mcq-block";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
-import { parseChallengeSegments } from "@/lib/challenge-protocol";
-import { parseMarkingSegments } from "@/lib/marking-protocol";
 import { MarkingResult } from "@/components/ai/marking-result";
+import { TutorVisualCard } from "@/components/ai/tutor-visual";
+import { parseTutorOutputSegments } from "@/lib/tutor-output";
 import { ThinkingStatus } from "@/components/ai/thinking-status";
-import { AISettingsModal } from "@/components/ai/ai-settings-modal";
+import { AITutorSidebar } from "@/components/ai/ai-tutor-sidebar";
 import { getMemoryContext } from "@/lib/ai-memory-import";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { generateConversationSummary } from "@/lib/services/ai-service";
@@ -43,7 +45,6 @@ import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
 import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
 import {
   makeArtifact,
-  parseArtifactSegments,
   encodeReportBlock,
   extractReportTopic,
   type Artifact,
@@ -68,9 +69,14 @@ type Message = {
   role: "user" | "ai";
   content: string;
   timestamp: Date;
+  /** Supabase ai_messages id — attached after save; enables feedback + pruning. */
+  id?: string;
   imageUri?: string;
   videos?: YouTubeVideo[];
   artifact?: Artifact;
+  feedback?: AIFeedback | null;
+  /** True when the student stopped generation mid-stream. */
+  stopped?: boolean;
 };
 
 type UploadedFile = {
@@ -106,11 +112,11 @@ function buildGuestTutorResponse(content: string) {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 'guided';
+type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
-  { icon: "clock.arrow.circlepath", label: "Missed this week?", text: "What did I miss this week? Please summarize my recent notifications." },
+  { icon: "clock.arrow.circlepath", label: "Announcements", text: "Summarize recent announcements for my units." },
   { icon: "calendar.badge.exclamationmark", label: "Deadlines", text: "Show my upcoming deadlines for my units." },
   { icon: "calendar.badge.exclamationmark", label: "Plan my week", action: "plan" },
   { icon: "doc.text.magnifyingglass", label: "Summarise", text: "Summarise lecture notes I tagged." },
@@ -123,38 +129,6 @@ const QUICK_PROMPTS = [
 // ── Helpers ───────────────────────────────────────────────────────────────────
 const formatTime = (date: Date) =>
   date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-
-// ── Guided Learning: topic-switch / exit detection ─────────────────────────
-// Fixes sticky-session bug: once guidedSession exists every message was
-// appended to the OLD topic (e.g. balloon related-rates) even when the
-// student clearly asked for something new (e.g. linear algebra 2).
-function isNewTopicRequest(text: string, session: StudySession | null): boolean {
-  if (!session) return false;
-  const t = text.toLowerCase();
-  const switchPhrases = [
-    "let's study", "lets study", "teach me", "help me learn",
-    "my exam", "exam tomorrow", "switch to", "new topic",
-    "start over", "i want to study", "i mean lets", "i mean let's",
-    "beginner to pro", "learn ", "study ",
-  ];
-  if (!switchPhrases.some((p) => t.includes(p))) return false;
-  const topicWords = session.topicName
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 2);
-  if (topicWords.length === 0) return true;
-  const overlap = topicWords.filter((w) => t.includes(w)).length;
-  return overlap / topicWords.length < 0.5;
-}
-
-function isExitGuidedRequest(text: string): boolean {
-  const t = text.toLowerCase().trim();
-  return /^(exit|quit|stop|leave)(\s+(guided|tutor(ing)?|session|this(\s+topic)?))?$/.test(t)
-    || t.includes("exit guided")
-    || t.includes("stop tutoring")
-    || t.includes("normal chat")
-    || t.includes("normal mode");
-}
 
 const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
   if (!isGuest) return true;
@@ -236,8 +210,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<AIConversation[]>([]);
   const convoGenRef = useRef(0);
-  const [showConversations, setShowConversations] = useState(false);
+  // Active SSE stream handle (Stop button / conversation switch cancels it).
+  const streamControlRef = useRef<StreamControl | null>(null);
+  // Latest streamed text of the in-flight send (saved if the user stops).
+  const activeStreamTextRef = useRef('');
   const [isLoading, setIsLoading] = useState(false);
+  const [streamReasoning, setStreamReasoning] = useState<string | null>(null);
   const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [pendingImage, setPendingImage] = useState<UploadedFile | null>(null);
@@ -296,15 +274,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [showModePicker, setShowModePicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
   const [showAISettings, setShowAISettings] = useState(false);
+  const [isFocusedMode, setIsFocusedMode] = useState(false);
 
   // ── Canvas: the unified workspace for made artifacts (slides / documents)
   const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
 
-
-  // ── Inline Guided Learning state ──────────────────────────────────────────
-  const [guidedSession, setGuidedSession] = useState<StudySession | null>(null);
-  const [guidedReferenceMaterial, setGuidedReferenceMaterial] = useState<string | null>(null);
-  const [guidedHintLevel, setGuidedHintLevel] = useState(0);
 
   const essayConfirmedRef = useRef(false);
   const pendingEssayQueryRef = useRef<string>("");
@@ -314,18 +288,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
+  const { setMode: setTabBarMode } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
+
+  useFocusEffect(useCallback(() => {
+    setTabBarMode(isFocusedMode ? 'hidden' : 'visible');
+    return () => setTabBarMode('visible');
+  }, [isFocusedMode, setTabBarMode]));
+
+  const toggleFocusedMode = () => {
+    const nextFocusedMode = !isFocusedMode;
+    setIsFocusedMode(nextFocusedMode);
+    setTabBarMode(nextFocusedMode ? 'hidden' : 'visible');
+  };
 
   // Handle selected tool from AI tools page (Study Hub, Progress nudge…)
   useEffect(() => {
     const selectedTool = params.selectedTool as string;
     const topic = (params.topic as string)?.trim();
 
+    // Deep links from Study Hub prefill the box so one tap starts the chat.
+    // The legacy '/guided' topic link now opens the same self-determining
+    // tutor instead of the removed guided phase flow.
     if (selectedTool === '/guided') {
-      setCurrentAIMode('guided');
-      // Progress "Practice →" deep-link carries the topic: prefill the box so
-      // one tap starts the session (topic-switch logic handles the rest).
+      setCurrentAIMode('normal');
       if (topic) {
         setInput(`Let's study ${topic.slice(0, 80)}`);
         setTimeout(() => inputRef.current?.focus(), 300);
@@ -369,38 +356,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const convos = await AIConversationService.listConversations();
         setConversations(convos);
 
-        // Load most recent conversation's messages from Supabase
+        // Restore the visible chat.
+        let activeConversationId: string | null = null;
+        let activeTranscript: Message[] = [];
         if (convos.length > 0) {
           const latest = convos[0];
+          activeConversationId = latest.id;
           setConversationId(latest.id);
           const dbMessages = await AIConversationService.loadMessages(latest.id);
           if (dbMessages.length > 0) {
-            const parsedMessages: Message[] = dbMessages.map((msg) => ({
+            activeTranscript = dbMessages.map((msg) => ({
               role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
               content: msg.content,
               timestamp: new Date(msg.created_at),
             }));
-            setMessages(parsedMessages);
-          } else {
-            // Conversation exists but messages empty — fall back to AsyncStorage
-            const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
-            if (cachedMessages && Array.isArray(cachedMessages) && cachedMessages.length > 0) {
-              const parsedMessages = cachedMessages.map((msg: any) => ({
-                ...msg,
-                timestamp: new Date(msg.timestamp)
-              }));
-              setMessages(parsedMessages);
-            }
+            setMessages(activeTranscript);
           }
         } else {
           // Fallback to AsyncStorage for migration
           const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
           if (cachedMessages && Array.isArray(cachedMessages)) {
-            const parsedMessages = cachedMessages.map((msg: any) => ({
+            activeTranscript = cachedMessages.map((msg: any) => ({
               ...msg,
               timestamp: new Date(msg.timestamp)
             }));
-            setMessages(parsedMessages);
+            setMessages(activeTranscript);
           }
         }
 
@@ -411,16 +391,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // Load tool execution history
         const history = aiTutorTools.getExecutionHistory();
         setToolHistory(history);
-
-        // Restore in-progress guided learning session
-        const sessions = await getSessionHistory(user.id);
-        const inProgress = sessions.find(
-          (s) => !s.completed && s.messages.length > 0,
-        );
-        if (inProgress) {
-          setGuidedSession(inProgress);
-          setCurrentAIMode('guided');
-        }
       } catch (error) {
         console.error("[AITutor] Error loading messages:", error);
       }
@@ -528,6 +498,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // ── Clear ─────────────────────────────────────────────────────────────────
   const clearHistory = async () => {
+    streamControlRef.current?.abort();
+    streamControlRef.current = null;
     convoGenRef.current++;
     try {
       if (user?.id) {
@@ -545,11 +517,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setPendingFile(null);
     setInput("");
     setFlashcardSession(null);
-    // Guided Learning reset — previously sticky: clearing chat left the old
-    // guidedSession alive so the next message resumed the old topic.
-    setGuidedSession(null);
-    setGuidedReferenceMaterial(null);
-    setGuidedHintLevel(0);
     setCompletedEssayText("");
     setCompletedEssayTopic("");
     setIsEssayStreaming(false);
@@ -575,14 +542,54 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Save a message to Supabase (fire-and-forget) ─────────────────────────
-  const saveMessageToSupabase = async (role: 'user' | 'ai', content: string, convoId?: string | null) => {
+  const saveMessageToSupabase = async (role: 'user' | 'ai', content: string, convoId?: string | null): Promise<string | null> => {
     const cid = convoId || conversationId;
-    if (!cid) return;
+    if (!cid) return null;
     try {
-      await AIConversationService.saveMessage(cid, role, content);
+      return await AIConversationService.saveMessage(cid, role, content);
     } catch (e) {
       console.error('[AITutor] Failed to save message to Supabase:', e);
+      return null;
     }
+  };
+
+  // ── Attach a saved row id to the newest unidentified AI message ──────────
+  const attachIdToLastAi = (id: string | null, gen: number) => {
+    if (!id) return;
+    setMessages((prev) => {
+      if (convoGenRef.current !== gen) return prev;
+      for (let i = prev.length - 1; i >= 0; i--) {
+        if (prev[i].role === 'ai' && !prev[i].id) {
+          const updated = [...prev];
+          updated[i] = { ...updated[i], id };
+          return updated;
+        }
+      }
+      return prev;
+    });
+  };
+
+  // Stable key for per-message feedback (DB id when saved, else timestamp).
+  const messageKey = (m: Message): string => m.id ?? `ts:${m.timestamp.getTime()}`;
+
+  // ── Answer feedback (thumbs up/down, tap again to clear) ────────────────
+  const toggleFeedback = async (index: number, value: AIFeedback) => {
+    const msg = messages[index];
+    if (!msg || msg.role !== 'ai') return;
+    const next = msg.feedback === value ? null : value;
+    setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, feedback: next } : m)));
+    try {
+      if (user?.id) {
+        await setMessageFeedback(conversationId, messageKey(msg), user.id, next, msg.id);
+      }
+    } catch (e) {
+      console.error('[AITutor] Failed to save feedback:', e);
+    }
+  };
+
+  // ── Stop the in-flight generation (keeps partial text) ───────────────────
+  const stopGeneration = () => {
+    streamControlRef.current?.abort();
   };
 
   // ── Maybe generate and save conversation summary ─────────────────────────
@@ -648,15 +655,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Load a specific conversation ─────────────────────────────────────────
   const loadConversation = async (convoId: string) => {
     try {
+      streamControlRef.current?.abort();
+      streamControlRef.current = null;
       convoGenRef.current++;
-      setShowConversations(false);
       setConversationId(convoId);
       setMessages([]);
-      // Switching conversations must not carry the old guided topic over —
-      // otherwise the balloon session haunts the new chat too.
-      setGuidedSession(null);
-      setGuidedReferenceMaterial(null);
-      setGuidedHintLevel(0);
       setCurrentAIMode('normal');
       const dbMessages = await AIConversationService.loadMessages(convoId);
       if (dbMessages.length > 0) {
@@ -1004,38 +1007,62 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  const sendMessage = async (overrideText?: string, opts?: { skipUserMessage?: boolean; historyOverride?: Message[]; forceSaveUser?: boolean }) => {
+  const sendMessage = async (
+    overrideText?: string,
+    opts?: {
+      skipUserMessage?: boolean;
+      retryMessageIndex?: number;
+      imageUri?: string;
+      historyOverride?: Message[];
+      forceSaveUser?: boolean;
+    },
+  ) => {
     const gen = convoGenRef.current;
     const textContent = (overrideText || input).trim();
-    const hasImage = !!pendingImage;
+    const hasImage = !!pendingImage || !!opts?.imageUri;
     if (!textContent && !hasImage) return;
     if (isLoading) return;
 
-    let activeMode = currentAIMode;
-
-    // ── Guided escape hatch: "exit guided" drops back to normal chat ────────
-    if (currentAIMode === 'guided' && isExitGuidedRequest(textContent)) {
-      try {
-        const { data: { user: exitUser } } = await supabase.auth.getUser();
-        if (exitUser?.id && guidedSession) {
-          await saveSession(exitUser.id, { ...guidedSession, completed: true, endTime: new Date() });
+    // Daily abuse caps (signed-in only — guests never reach the API).
+    if (!isGuest && user?.id) {
+      const msgGuard = await checkAndIncrementUsage(user.id, 'message');
+      if (!msgGuard.allowed) {
+        Alert.alert('Daily limit reached', msgGuard.reason || 'Please try again tomorrow.');
+        return;
+      }
+      if (hasImage) {
+        const imgGuard = await checkAndIncrementUsage(user.id, 'image');
+        if (!imgGuard.allowed) {
+          Alert.alert('Daily limit reached', imgGuard.reason || 'Please try again tomorrow.');
+          return;
         }
-      } catch {}
-      setGuidedSession(null);
-      setGuidedReferenceMaterial(null);
-      setGuidedHintLevel(0);
-      setCurrentAIMode('normal');
-      activeMode = 'normal';
+      }
     }
 
-    // ── Normal mode: fire LLM classification in parallel, don't block ────────
-    // historyBase: retry / edit-prompt pass the already-updated branch so
-    // the model never sees the discarded branch (avoids the stale closure).
+    let activeMode = currentAIMode;
+
+    const userText = textContent || "Please analyze this image and describe what you see.";
+    const skipUserMessage = !!opts?.skipUserMessage;
+    const userMsg: Message = {
+      role: "user",
+      content: userText,
+      timestamp: new Date(),
+      imageUri: opts?.imageUri || pendingImage?.uri,
+    };
+    // Retry/edit callers pass the branch explicitly because setMessages is
+    // asynchronous and this handler may still hold the previous transcript.
     const historyBase = opts?.historyOverride ?? messages;
+    const baseMessages = opts?.retryMessageIndex === undefined
+      ? historyBase
+      : historyBase.slice(0, opts.retryMessageIndex);
+    const priorMessages = skipUserMessage ? baseMessages.slice(0, -1) : baseMessages;
+    const chatMessagesForPrompt = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
+
+    // ── Normal mode: fire LLM classification in parallel, don't block ────────
     let classifiedIntent: QueryIntent | undefined;
     let intentPromise: Promise<QueryIntent> | null = null;
     if (currentAIMode === 'normal' && textContent && !isGuest) {
-      const history = historyBase.slice(-5).map(m => ({
+      const history = priorMessages.slice(-5).map(m => ({
         role: m.role === "user" ? "user" : "assistant",
         content: m.content,
       }));
@@ -1043,9 +1070,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
 
     // ── Show user message + typing indicator IMMEDIATELY ──────────────────────
-    const userText = textContent || "Please analyze this image and describe what you see.";
-    const skipUserMessage = !!opts?.skipUserMessage;
-    const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
     if (!skipUserMessage) {
       setMessages(prev => [...prev, userMsg]);
     }
@@ -1053,7 +1077,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     // historyOverride so the model never sees the discarded branch (and the
     // stale render-scope `messages` closure is not used).
     // In the skip path (essay confirm) the user message is already in `messages`
-    const summaryHistory = skipUserMessage ? historyBase : [...historyBase, userMsg];
+    const summaryHistory = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
     setInput("");
     setSuggestions([]);
 
@@ -1063,9 +1087,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       await saveMessageToSupabase('user', userText, activeConvoId);
     }
 
-    const imageSnapshot = pendingImage;
+    const imageSnapshot = pendingImage || (opts?.imageUri
+      ? { uri: opts.imageUri, name: 'retry-image', size: 0, mimeType: 'image/jpeg' }
+      : null);
     setPendingImage(null);
     setIsLoading(true);
+    activeStreamTextRef.current = '';
+    const streamControl = createStreamControl();
+    streamControlRef.current = streamControl;
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
     // ── Wait for intent classification (non-blocking for most cases) ──────────
@@ -1073,10 +1102,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       try {
         classifiedIntent = await intentPromise;
         const routedMode = intentToAIMode(classifiedIntent);
-        if (routedMode === 'guided') {
-          activeMode = 'guided';
-          setCurrentAIMode('guided');
-        } else if (routedMode === 'essay') {          // Essay mode: show modal, keep user message visible
+        if (routedMode === 'essay') {          // Essay mode: show modal, keep user message visible
           pendingEssayQueryRef.current = userText;
           setCurrentAIMode('essay');
           setShowEssayModal(true);
@@ -1094,6 +1120,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }
       } catch { /* fall back to normal mode */ }
     }
+
+    const isQuizQuestionRequest = (classifiedIntent === 'quiz' || isExplicitQuizRequest(userText))
+      && !userText.toLowerCase().startsWith('my answers:');
+    const isQuizTurn = classifiedIntent === 'quiz'
+      || isExplicitQuizRequest(userText)
+      || userText.toLowerCase().startsWith('my answers:');
 
     try {
       const { data: { user } } = await supabase.auth.getUser();
@@ -1160,7 +1192,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : docBlock;
         }
 
-        const conversationHistory = historyBase.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = priorMessages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const memoryContext = await getMemoryContext();
         const context = {
@@ -1180,6 +1212,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           researchSources: selectedEssaySourcesRef.current,
           persona: memoryContext.persona,
           memory: memoryContext.memory,
+          customInstructions: memoryContext.customInstructions,
           ...extraContext,
         };
 
@@ -1187,7 +1220,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
         // Start video suggestion in parallel with streaming
-        const videosPromise = suggestVideos(userText);
+        const videosPromise = suggestVideos(userText).catch((error) => {
+          console.error("[AITutor] Essay video suggestions failed:", error);
+          return [] as YouTubeVideo[];
+        });
 
         // Stream the essay
         let fullEssayText = '';
@@ -1225,213 +1261,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         await saveMessageToSupabase('ai', fullEssayText, activeConvoId);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
         maybeRetitleConversation([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
-      } else if (activeMode === 'guided') {
-        // ── Inline Guided Learning flow ────────────────────────────────────
-        let session = guidedSession;
-
-        // Topic-switch fix: "lets study linear algebra 2" while a balloon
-        // session is open must archive the old session and start fresh —
-        // otherwise the old topic sticks forever.
-        if (session && isNewTopicRequest(userText, session)) {
-          try {
-            if (user?.id) {
-              await saveSession(user.id, { ...session, completed: true, endTime: new Date() });
-            }
-          } catch {}
-          session = null;
-          setGuidedSession(null);
-          setGuidedHintLevel(0);
-          setGuidedReferenceMaterial(null);
-        }
-
-        if (!session) {
-          // First message in guided mode — create the session from the user's message
-          const topicName = userText.length > 80
-            ? userText.slice(0, 77) + '…'
-            : userText;
-          const topicId = topicName.toLowerCase().replace(/\s+/g, '-').slice(0, 60);
-          const studyTopicObj: StudyTopic = {
-            id: topicId,
-            name: topicName,
-            unitCode: unitName || undefined,
-            unitName: unitName || undefined,
-          };
-
-          const existingMastery = user?.id ? await getTopicMastery(user.id, topicId) : null;
-          session = createSession(studyTopicObj, existingMastery);
-          setGuidedSession(session);
-
-          // Capture uploaded note as reference material
-          if (extractedPDFText) {
-            setGuidedReferenceMaterial(extractedPDFText);
-            setExtractedPDFText(null);
-            setPendingFile(null);
-            setShowPDFOptions(false);
-          }
-        }
-
-        // Add student message to the session
-        const studentMsg: StudyMessage = {
-          id: `msg_${Date.now()}`,
-          role: 'student',
-          content: userText,
-          timestamp: new Date(),
-        };
-
-        const updatedSession: StudySession = {
-          ...session,
-          messages: [...session.messages, studentMsg],
-          questionsAsked: session.questionsAsked + 1,
-        };
-        setGuidedSession(updatedSession);
-
-        // Build the guided learning system prompt
-        const guidedSystemPrompt = buildGuidedLearningPrompt(updatedSession, {
-          unitContext: unitName,
-          vaultContext: undefined,
-          referenceMaterial: guidedReferenceMaterial || extractedPDFText || undefined,
-          requestedHintLevel: guidedHintLevel > 0 ? guidedHintLevel : undefined,
-          studentName: user?.user_metadata?.full_name,
-        });
-
-        const allGuidedMsgs = updatedSession.messages.map((m) => ({
-          role: m.role === 'tutor' ? 'assistant' : 'user',
-          content: m.content,
-        }));
-        const MAX_GUIDED_TOKENS = 8000;
-        const selectedGuidedMsgs: typeof allGuidedMsgs = [];
-        let guidedTokenEst = 0;
-        for (let i = allGuidedMsgs.length - 1; i >= 0; i--) {
-          const msgT = Math.ceil(allGuidedMsgs[i].content.length / 4) + 4;
-          if (guidedTokenEst + msgT > MAX_GUIDED_TOKENS && selectedGuidedMsgs.length > 0) break;
-          selectedGuidedMsgs.unshift(allGuidedMsgs[i]);
-          guidedTokenEst += msgT;
-        }
-
-        const guidedMessages: { role: string; content: any }[] = [
-          { role: 'system', content: guidedSystemPrompt },
-          ...selectedGuidedMsgs,
-        ];
-
-        // Thread image through guided mode if present
-        let guidedIntent: 'general' | 'vision' = 'general';
-        if (imageSnapshot) {
-          try {
-            const guidedImageData = await compressImageToDataUrl(imageSnapshot.uri);
-            const lastUserMsg = [...guidedMessages].reverse().find(m => m.role === 'user');
-            if (lastUserMsg) {
-              lastUserMsg.content = [
-                { type: 'text', text: lastUserMsg.content },
-                { type: 'image_url', image_url: { url: guidedImageData } },
-              ];
-            }
-            guidedIntent = 'vision';
-          } catch (e) {
-            console.error('[AITutor] Guided image compression failed:', e);
-          }
-        }
-
-        // Add placeholder AI message for streaming
-        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
-
-        // Stream the guided learning response with progressive text display
-        let guidedText = "";
-        try {
-          await simpleFreeAI.chatStream(guidedMessages, guidedIntent, {
-            temperature: 0.7,
-            maxTokens: 4000,
-          }, (chunk) => {
-            if (!chunk.done && chunk.data) {
-              guidedText += chunk.data;
-              const cleanStream = stripTutorMarkers(guidedText);
-              setMessages(prev => { if (convoGenRef.current !== gen) return prev;                 const updated = [...prev];
-                const lastIdx = updated.length - 1;
-                if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-                  updated[lastIdx] = { ...updated[lastIdx], content: cleanStream };
-                }
-                return updated;
-              });
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
-            }
-          });
-        } catch (streamErr) {
-          console.error("[AITutor] Guided stream failed, falling back to non-streaming:", streamErr);
-          const fallbackResp = await simpleFreeAI.chatCompletion(guidedMessages, 'general', {
-            temperature: 0.7,
-            maxTokens: 4000,
-          });
-          guidedText = typeof fallbackResp === 'string'
-            ? fallbackResp
-            : fallbackResp?.choices?.[0]?.message?.content || fallbackResp?.content || String(fallbackResp);
-        }
-
-        // Strip progress-signal markers for display
-        const cleanGuidedText = stripTutorMarkers(guidedText || '');
-
-        // An empty response means BOTH the streaming call and the non-stream
-        // fallback produced nothing — that's a failure, not a greeting. Throw
-        // so the user sees an honest error instead of a fake friendly reply.
-        if (!cleanGuidedText) {
-          throw new Error("Guided tutor returned an empty response");
-        }
-
-        // Add tutor message to session
-        const tutorMsg: StudyMessage = {
-          id: `msg_${Date.now()}`,
-          role: 'tutor',
-          content: cleanGuidedText || "I'm here — what would you like to explore?",
-          timestamp: new Date(),
-        };
-
-        const sessionWithReply: StudySession = {
-          ...updatedSession,
-          messages: [...updatedSession.messages, tutorMsg],
-        };
-
-        // Parse the raw AI response for the (invisible) evaluation signal.
-        // The tutor is free-form: no phases, no transitions — it follows the
-        // student's lead every turn, so it can never get "stuck" in a mode.
-        const parsed = parseTutorResponse(guidedText || '');
-
-        // Update mastery on every scored evaluation — the concept tag only
-        // names the skill, its absence must not swallow the learning signal.
-        let finalSession = sessionWithReply;
-        if (parsed.correct !== undefined && user?.id) {
-          try {
-            const updatedMastery = await updateTopicMastery(
-              user.id,
-              finalSession.topicId,
-              finalSession.topicName,
-              parsed.correct,
-              guidedHintLevel,
-            );
-            finalSession = { ...finalSession, mastery: updatedMastery };
-          } catch { /* mastery update is non-critical */ }
-        }
-
-        setGuidedSession(finalSession);
-
-        // Reset hint level after each turn
-        setGuidedHintLevel(0);
-
-        // Update the final message content
-        setMessages(prev => {           const updated = [...prev];
-          const lastIdx = updated.length - 1;
-          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-            updated[lastIdx] = { ...updated[lastIdx], content: cleanGuidedText || "I'm here — what would you like to explore?" };
-          }
-          return updated;
-        });
-
-        // Save session periodically
-        if (user?.id) {
-          try { await saveSession(user.id, finalSession); } catch { }
-        }
-
-        const guidedResponseText = cleanGuidedText || "I'm here — what would you like to explore?";
-        await saveMessageToSupabase('ai', guidedResponseText, activeConvoId);
-        maybeUpdateSummary([...summaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...summaryHistory, { role: 'ai', content: guidedResponseText, timestamp: new Date() }], activeConvoId);
       } else {
         // Normal (non-essay) flow
         let extraContext: Record<string, any> = {};
@@ -1472,7 +1301,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : docBlock;
         }
 
-        const conversationHistory = historyBase.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
+        const conversationHistory = historyBase.slice(-30).map(m => ({
+          role: m.role === "user" ? "user" : "assistant",
+          content: m.role === 'ai' && (isQuizTurn || parseMCQ(m.content) !== null)
+            ? sanitizeQuizResponse(m.content)
+            : m.content,
+        }));
+        const safeSummaryHistory = isQuizTurn
+          ? summaryHistory.map((message) => ({
+            ...message,
+            content: message.role === 'ai' && (isQuizTurn || parseMCQ(message.content) !== null)
+              ? sanitizeQuizResponse(message.content)
+              : message.content,
+          }))
+          : summaryHistory;
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
         const memoryContext = await getMemoryContext();
         const context = {
@@ -1481,7 +1323,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
-          conversationSummary: currentConvo?.summary,
+          conversationSummary: (isQuizTurn || (!!currentConvo?.summary && parseMCQ(currentConvo.summary) !== null)) && currentConvo?.summary
+            ? sanitizeQuizResponse(currentConvo.summary)
+            : currentConvo?.summary,
           vaultContext: tutorContext.vaultContext,
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
@@ -1490,6 +1334,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           query: userText,
           persona: memoryContext.persona,
           memory: memoryContext.memory,
+          customInstructions: memoryContext.customInstructions,
           ...extraContext,
         };
 
@@ -1513,50 +1358,91 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Stream the AI response with progressive text display
         let streamedText = "";
+        setStreamReasoning(null);
         const aiResponse = await queryAIStream(userText, context, (chunk) => {
+          // gpt-6 tutor: reasoning summary streams BEFORE the answer — show it
+          // in the thinking bubble, never append it to the reply.
+          if ((chunk as any).reasoning) {
+            if (chunk.data) {
+              setStreamReasoning(prev => ((prev ?? "") + chunk.data).slice(-1500));
+            }
+            return;
+          }
           if (!chunk.done && chunk.data) {
             streamedText += chunk.data;
-            setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
-              const lastIdx = updated.length - 1;
-              if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-                updated[lastIdx] = { ...updated[lastIdx], content: streamedText };
-              }
-              return updated;
-            });
-            setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+            activeStreamTextRef.current = streamedText;
+            if (!isQuizTurn) {
+                const safeStream = parseMCQ(streamedText)
+                  ? sanitizeQuizResponse(streamedText)
+                  : streamedText;
+                setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
+                const lastIdx = updated.length - 1;
+                if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                  updated[lastIdx] = { ...updated[lastIdx], content: safeStream };
+                }
+                return updated;
+              });
+              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+            }
           }
-        }, imageData, classifiedIntent as any);
+        }, imageData, classifiedIntent, streamControl);
 
+        const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest);
         // Add videos to the final message
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-            updated[lastIdx] = { ...updated[lastIdx], content: aiResponse, videos: videos.length > 0 ? videos : undefined };
+            updated[lastIdx] = {
+              ...updated[lastIdx],
+              content: safeAIResponse,
+              videos: videos.length > 0 ? videos : undefined,
+            };
           }
           return updated;
         });
 
-        await saveMessageToSupabase('ai', aiResponse, activeConvoId);
-        maybeUpdateSummary([...summaryHistory, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...summaryHistory, { role: 'ai', content: aiResponse, timestamp: new Date() }], activeConvoId);
+        await saveMessageToSupabase('ai', safeAIResponse, activeConvoId).then((rowId) => attachIdToLastAi(rowId, gen));
+        maybeUpdateSummary([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
       }
-    } catch (error) {
-      console.error("[AITutor] AI request failed:", error);
-      const errorText = "Sorry, I encountered an error. Please try again.";
-      setMessages(prev => {         const updated = [...prev];
-        const lastIdx = updated.length - 1;
-        // Replace the empty typing placeholder if it's still the last bubble
-        // (otherwise the user sees an empty bubble followed by the error).
-        if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
-          updated[lastIdx] = { ...updated[lastIdx], content: errorText };
-          return updated;
+    } catch (error: any) {
+      // Stopping is intentional: keep the partial reply, flag it, and save
+      // it so reloads show what actually streamed.
+      if (streamControl.aborted) {
+        const partial = activeStreamTextRef.current?.trim();
+        if (partial && convoGenRef.current === gen) {
+          const stoppedContent = `${partial}\n\n⏹ Stopped.`;
+          setMessages(prev => {
+            const updated = [...prev];
+            const lastIdx = updated.length - 1;
+            if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+              updated[lastIdx] = { ...updated[lastIdx], content: stoppedContent, stopped: true };
+            }
+            return updated;
+          });
+          const partialId = await saveMessageToSupabase('ai', stoppedContent, activeConvoId);
+          attachIdToLastAi(partialId, gen);
         }
-        return [...updated, { role: "ai", content: errorText, timestamp: new Date() }];
-      });
+      } else {
+        console.error("[AITutor] AI request failed:", error);
+        const errorText = "Sorry, I encountered an error. Please try again.";
+        setMessages(prev => {         const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          // Replace the empty typing placeholder if it's still the last bubble
+          // (otherwise the user sees an empty bubble followed by the error).
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
+            updated[lastIdx] = { ...updated[lastIdx], content: errorText };
+            return updated;
+          }
+          return [...updated, { role: "ai", content: errorText, timestamp: new Date() }];
+        });
+      }
     } finally {
+      streamControlRef.current = null;
       setIsLoading(false);
       setIsEssayStreaming(false);
+      setStreamReasoning(null);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
     }
   };
@@ -1631,9 +1517,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     if (isLoading) return;
     setRetryMenuIndex(null);
     let userText = '';
+    let imageUri: string | undefined;
     for (let j = aiMessageIndex - 1; j >= 0; j--) {
       if (messages[j].role === 'user') {
         userText = messages[j].content;
+        imageUri = messages[j].imageUri;
         break;
       }
     }
@@ -1645,7 +1533,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       '';
     const base = sliceBefore(messages, aiMessageIndex);
     setMessages(base);
-    sendMessage(userText + suffix, { skipUserMessage: true, historyOverride: base });
+    sendMessage(userText + suffix, {
+      skipUserMessage: true,
+      retryMessageIndex: aiMessageIndex,
+      imageUri,
+      historyOverride: base,
+    });
   };
 
   // ── Edit prompt (ChatGPT-style): rewrite + resubmit as a new branch ──────
@@ -1690,6 +1583,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
+  const activeConversationTitle = conversations.find((conversation) => conversation.id === conversationId)?.title;
 
   // ── Confirm Essay Page Count ───────────────────────────────────────────────
   // Sources are pre-fetched when the modal opens (see effect below) so the
@@ -1786,71 +1680,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
-  // ── Render ────────────────────────────────────────────────────────────────
+
+  // Streaming answer already flowing into the last AI bubble → hide the
+  // "thinking" row once real content replaces it.
+  const lastRenderMessage = messages[messages.length - 1];
+  const answerStreaming = isLoading && lastRenderMessage?.role === "ai" && !!lastRenderMessage?.content;
 
   return (
-    <View style={styles.root}>
-      {/* Guided Learning session banner */}
-      {currentAIMode === 'guided' && guidedSession && (
-        <View style={guidedBannerStyles.banner}>
-          <View style={{ flex: 1 }}>
-            <Text style={guidedBannerStyles.modeLabel}>
-              GUIDED
-            </Text>
-            <Text style={guidedBannerStyles.topicLabel} numberOfLines={1}>
-              {guidedSession.topicName}
-            </Text>
-          </View>
-          {guidedSession.mastery.attempts > 0 && (
-            <View style={guidedBannerStyles.masteryPill}>
-              <Text style={guidedBannerStyles.masteryText}>
-                {Math.round(guidedSession.mastery.mastery * 100)}%
-              </Text>
-            </View>
-          )}
-          {guidedReferenceMaterial && (
-            <Text style={guidedBannerStyles.refLabel}>📎 Reference note attached</Text>
-          )}
-          <TouchableOpacity
-            style={guidedBannerStyles.newTopicBtn}
-            onPress={async () => {
-              try {
-                if (user?.id && guidedSession) {
-                  await saveSession(user.id, { ...guidedSession, completed: true, endTime: new Date() });
-                }
-              } catch {}
-              setGuidedSession(null);
-              setGuidedReferenceMaterial(null);
-              setGuidedHintLevel(0);
-              setInput("");
-              setTimeout(() => inputRef.current?.focus(), 200);
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Start new guided topic"
-          >
-            <Text style={guidedBannerStyles.newTopicText}>New Topic</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={guidedBannerStyles.exitBtn}
-            onPress={async () => {
-              try {
-                if (user?.id && guidedSession) {
-                  await saveSession(user.id, { ...guidedSession, completed: true, endTime: new Date() });
-                }
-              } catch {}
-              setGuidedSession(null);
-              setGuidedReferenceMaterial(null);
-              setGuidedHintLevel(0);
-              setCurrentAIMode('normal');
-            }}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            accessibilityLabel="Exit guided learning"
-          >
-            <Text style={guidedBannerStyles.exitText}>Exit</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
+      <View style={styles.root}>
       {/* Flashcard Modal */}
       {flashcardSession && (
         <Modal transparent animationType="slide" visible statusBarTranslucent>
@@ -1862,81 +1699,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </Modal>
       )}
 
-      {/* AI Settings Modal */}
-      <AISettingsModal isVisible={showAISettings} onClose={() => setShowAISettings(false)} />
-
-      {/* Conversation List Modal */}
-      <Modal
-        transparent
-        animationType="fade"
-        visible={showConversations}
-        onRequestClose={() => setShowConversations(false)}
-      >
-        <View style={convoModalStyles.overlay}>
-          <View style={convoModalStyles.modal}>
-            <View style={convoModalStyles.header}>
-              <Text style={convoModalStyles.title}>💬 Conversations</Text>
-              <TouchableOpacity onPress={() => setShowConversations(false)} hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-                <IconSymbol name="xmark" size={18} color="#6b7280" />
-              </TouchableOpacity>
-            </View>
-
-            <TouchableOpacity
-              style={convoModalStyles.newBtn}
-              onPress={async () => {
-                setShowConversations(false);
-                await clearHistory();
-              }}
-            >
-              <IconSymbol name="plus" size={16} color="#10b981" />
-              <Text style={convoModalStyles.newBtnText}>New Conversation</Text>
-            </TouchableOpacity>
-
-            <ScrollView style={convoModalStyles.list} contentContainerStyle={{ paddingBottom: 16 }}>
-              {conversations.length === 0 ? (
-                <Text style={convoModalStyles.emptyText}>No conversations yet. Start chatting! 🚀</Text>
-              ) : (
-                conversations.map((convo) => (
-                  <View key={convo.id} style={convoModalStyles.convoItem}>
-                    <TouchableOpacity
-                      style={convoModalStyles.convoContent}
-                      onPress={() => loadConversation(convo.id)}
-                    >
-                      <Text style={convoModalStyles.convoTitle} numberOfLines={1}>
-                        {convo.title}
-                      </Text>
-                      {convo.summary ? (
-                        <Text style={convoModalStyles.convoSummary} numberOfLines={1}>
-                          {convo.summary}
-                        </Text>
-                      ) : null}
-                      <Text style={convoModalStyles.convoDate}>
-                        {new Date(convo.last_message_at).toLocaleDateString()} · {new Date(convo.last_message_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                      </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={convoModalStyles.deleteBtn}
-                      onPress={() => {
-                        Alert.alert(
-                          'Delete Conversation',
-                          `Delete "${convo.title}"? This cannot be undone.`,
-                          [
-                            { text: 'Cancel', style: 'cancel' },
-                            { text: 'Delete', style: 'destructive', onPress: () => deleteConversation(convo.id) },
-                          ]
-                        );
-                      }}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <IconSymbol name="trash" size={13} color="#6b7280" />
-                    </TouchableOpacity>
-                  </View>
-                ))
-              )}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <AITutorSidebar
+        isVisible={showAISettings}
+        onClose={() => setShowAISettings(false)}
+        conversations={conversations}
+        activeConversationId={conversationId}
+        onNewChat={clearHistory}
+        onSelectConversation={loadConversation}
+        onDeleteConversation={deleteConversation}
+      />
 
       {/* Essay Page Count Modal */}
       <Modal
@@ -2179,11 +1950,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           )}
 
           {/* ── AI Chat ─────────────────────────────────────────────────── */}
-          <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
-        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+        <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
+        {!isFocusedMode && (
+          <>
+        <View style={[styles.header, { paddingTop: 12 }]}>
           <TouchableOpacity
             style={styles.backBtn}
-            onPress={() => router.back()}
+            onPress={() => {
+              if (isFocusedMode) {
+                setIsFocusedMode(false);
+                setTabBarMode('visible');
+                return;
+              }
+              router.back();
+            }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
             <IconSymbol name="chevron.left" size={16} color="#10b981" />
@@ -2194,11 +1974,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <View style={styles.brandDot} />
               <Text style={styles.brandLabel}>AI TUTOR</Text>
             </View>
+            {activeConversationTitle ? (
+              <Text style={styles.headerContext} numberOfLines={1}>
+                Chat: {activeConversationTitle}
+              </Text>
+            ) : null}
             {unitName ? (
               <Text style={styles.headerContext}>{unitName}</Text>
-            ) : (
+            ) : !activeConversationTitle ? (
               <Text style={styles.headerTitle}>How can I help?</Text>
-            )}
+            ) : null}
           </View>
 
           <View style={styles.headerActions}>
@@ -2207,21 +1992,27 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 click to attach?). */}
             <TouchableOpacity
               style={styles.attachBtn}
-              onPress={() => setShowConversations(true)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Conversation history"
-            >
-              <IconSymbol name="clock.arrow.circlepath" size={14} color="#6b7280" />
-              {isWeb && <Text style={styles.iconTooltip}>Chats</Text>}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.attachBtn}
               onPress={() => setShowAISettings(true)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="AI settings"
+              accessibilityLabel="Open AI settings menu"
             >
-              <IconSymbol name="gearshape" size={14} color="#6b7280" />
+              <IconSymbol name="line.3.horizontal" size={16} color="#9ca3af" />
               {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.attachBtn, isFocusedMode && styles.focusModeBtnActive]}
+              onPress={toggleFocusedMode}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={isFocusedMode ? 'Exit focused study mode' : 'Enter focused study mode'}
+              accessibilityHint={isFocusedMode ? 'Restores the study controls and navigation tabs' : 'Expands the tutor chat to fill the screen'}
+            >
+              <IconSymbol
+                name={isFocusedMode ? 'close_fullscreen' : 'open_in_full'}
+                size={15}
+                color={isFocusedMode ? '#10b981' : '#9ca3af'}
+              />
+              {isWeb && <Text style={styles.iconTooltip}>{isFocusedMode ? 'Exit focus' : 'Focus'}</Text>}
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.clearBtn}
@@ -2245,6 +2036,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
 
         <View style={styles.headerDivider} />
+          </>
+        )}
 
         {/* ── Body ────────────────────────────────────────────────────────── */}
         <KeyboardAvoidingView
@@ -2256,7 +2049,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           <ScrollView
             ref={scrollRef}
             style={styles.chatScroll}
-            contentContainerStyle={[styles.chatContent, { paddingBottom: hasMessages ? 24 : 8 }]}
+            contentContainerStyle={[
+              styles.chatContent,
+              { paddingTop: isFocusedMode ? 56 : 8, paddingBottom: hasMessages ? 24 : 8 },
+            ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
@@ -2284,12 +2080,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               return (
               <View
                 key={i}
-                style={[styles.msgRow, msg.role === "user" ? styles.msgRowUser : styles.msgRowAI]}
+                style={[
+                  styles.msgRow,
+                  msg.role === "user" ? styles.msgRowUser : styles.msgRowAI,
+                  msg.role === "user" && msg.imageUri && styles.msgRowWithImage,
+                ]}
               >
+                {msg.role === "user" && msg.imageUri && (
+                  <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
+                )}
                 <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI}>
+                  {msg.role === "ai" && <View style={styles.msgAccent} />}
                   <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
-                    {msg.imageUri && (
-                      <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
+                    {msg.role === "ai" && msg.content?.trim() && (
+                      <Text style={{ fontSize: 10, color: '#10b981', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
                     )}
                     {editingIndex === i && msg.role === "user" ? (
                       <View style={styles.editBox}>
@@ -2322,152 +2126,102 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       </View>
                     ) : (
                     (() => {
-                      // Canvas artifacts persist as fenced blocks — render intro
-                      // text plus an artifact card, never the raw payload.
-                      const artSegs = msg.role === "ai" ? parseArtifactSegments(msg.content) : null;
-                      if (artSegs) {
+                      if (msg.role === "ai") {
+                        const outputSegments = parseTutorOutputSegments(msg.content);
                         return (
                           <View>
-                            {artSegs.map((seg, i) =>
-                              seg.type === "text" ? (
+                            {outputSegments.map((seg, i) => {
+                              if (seg.type === "document") {
+                                return (
+                                  <ArtifactCard
+                                    key={i}
+                                    artifact={msg.artifact ?? makeArtifact('document', seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
+                                    onOpen={setCanvasArtifact}
+                                  />
+                                );
+                              }
+                              if (seg.type === "visual") {
+                                return <TutorVisualCard key={i} visual={seg.visual} />;
+                              }
+                              if (seg.type === "marking") {
+                                return <MarkingResult key={i} marking={seg.marking} />;
+                              }
+                              if (seg.type === "challenge") {
+                                return (
+                                  <ChallengeBlock
+                                    key={i}
+                                    challenge={seg.challenge}
+                                    onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
+                                  />
+                                );
+                              }
+                              if (seg.type === "answerInput") {
+                                return (
+                                  <View key={i}>
+                                    <MathMarkdownText
+                                      text={seg.question}
+                                      fontSize={14.5}
+                                      color="#d1fae5"
+                                      lineHeight={22}
+                                      fontWeight="400"
+                                      fontFamily={aiFontFamily}
+                                      boldFontFamily={boldFontFamily}
+                                    />
+                                    <QuizAnswerInput
+                                      onSubmit={(answer) => sendMessage(`My answers:\nFree response: ${answer}`)}
+                                    />
+                                  </View>
+                                );
+                              }
+
+                              const questions = parseMCQ(seg.text);
+                              if (questions?.length) {
+                                const preText = getMCQPreamble(seg.text);
+                                return (
+                                  <View key={i}>
+                                    {preText ? (
+                                      <MathMarkdownText
+                                        text={preText}
+                                        fontSize={14.5}
+                                        color="#d1fae5"
+                                        lineHeight={22}
+                                        fontWeight="400"
+                                        fontFamily={aiFontFamily}
+                                        boldFontFamily={boldFontFamily}
+                                      />
+                                    ) : null}
+                                    <MCQBlock
+                                      questions={questions}
+                                      onAllAnswered={(answers) => sendMessage(`My answers:\n${answers.join('\n')}`)}
+                                    />
+                                  </View>
+                                );
+                              }
+
+                              return (
                                 <MathMarkdownText
                                   key={i}
                                   text={seg.text}
-                                  fontSize={13.5}
+                                  fontSize={14.5}
                                   color="#d1fae5"
-                                  lineHeight={21}
+                                  lineHeight={22}
                                   fontWeight="400"
                                   fontFamily={aiFontFamily}
                                   boldFontFamily={boldFontFamily}
                                 />
-
-
-
-
-
-
-                              ) : (
-                                <ArtifactCard
-                                  key={i}
-                                  artifact={msg.artifact ?? makeArtifact('document', seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
-                                  onOpen={setCanvasArtifact}
-                                />
-                              ),
-                            )}
-                          </View>
-                        );
-                      }
-                      const markingSegments = msg.role === "ai" ? parseMarkingSegments(msg.content) : null;
-                      if (markingSegments) {
-                        return (
-                          <View>
-                            {markingSegments.map((seg, i) =>
-                              seg.type === "text" ? (
-                                (() => {
-                                  const subSegs = parseChallengeSegments(seg.text);
-                                  if (subSegs) {
-                                    return subSegs.map((sub, j) =>
-                                      sub.type === "text" ? (
-                                        <MathMarkdownText
-                                          key={`${i}-${j}`}
-                                          text={sub.text}
-                                          fontSize={13.5}
-                                          color="#d1fae5"
-                                          lineHeight={21}
-                                          fontWeight="400"
-                                          fontFamily={aiFontFamily}
-                                          boldFontFamily={boldFontFamily}
-                                        />
-                                      ) : (
-                                        <ChallengeBlock
-                                          key={`${i}-${j}`}
-                                          challenge={sub.challenge}
-                                          onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
-                                        />
-                                      ),
-                                    );
-                                  }
-                                  return (
-                                        <MathMarkdownText
-                                          key={i}
-                                          text={seg.text}
-                                          fontSize={13.5}
-                                          color="#d1fae5"
-                                          lineHeight={21}
-                                          fontWeight="400"
-                                          fontFamily={aiFontFamily}
-                                          boldFontFamily={boldFontFamily}
-                                        />
-                                  );
-                                })()
-                              ) : (
-                                <MarkingResult key={i} marking={seg.marking} />
-                              ),
-                            )}
-                          </View>
-                        );
-                      }
-                      const segments = msg.role === "ai" ? parseChallengeSegments(msg.content) : null;
-                      if (segments) {
-                        return (
-                          <View>
-                            {segments.map((seg, i) =>
-                              seg.type === "text" ? (
-                                <MathMarkdownText
-                                  key={i}
-                                  text={seg.text}
-                                  fontSize={13.5}
-                                  color="#d1fae5"
-                                  lineHeight={21}
-                                  fontWeight="400"
-                                />
-                              ) : (
-                                <ChallengeBlock
-                                  key={i}
-                                  challenge={seg.challenge}
-                                  onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
-                                />
-                              ),
-                            )}
-                          </View>
-                        );
-                      }
-                      const mcqQuestions = msg.role === "ai" ? parseMCQ(msg.content) : null;
-                      if (mcqQuestions && mcqQuestions.length > 0) {
-                        const firstMatch = msg.content.match(/Q\d+:/i);
-                        const splitIdx = firstMatch ? firstMatch.index : 0;
-                        const preText = splitIdx && splitIdx > 0 ? msg.content.slice(0, splitIdx).trim() : '';
-                        return (
-                          <View>
-                            {preText && (
-                              <MathMarkdownText
-                                text={preText}
-                                fontSize={13.5}
-                                color="#d1fae5"
-                                lineHeight={21}
-                                fontWeight="400"
-                                fontFamily={aiFontFamily}
-                                boldFontFamily={boldFontFamily}
-                              />
-                            )}
-                            <MCQBlock
-                              questions={mcqQuestions}
-                              onAllAnswered={(answers) => {
-                                const answerText = `My answers:\n${answers.join('\n')}`;
-                                sendMessage(answerText);
-                              }}
-                            />
+                              );
+                            })}
                           </View>
                         );
                       }
                       return (
                         <MathMarkdownText
                           text={msg.content}
-                          fontSize={13.5}
-                          color={msg.role === "user" ? "#000000" : "#d1fae5"}
-                          lineHeight={21}
-                          fontWeight={msg.role === "user" ? "500" : "400"}
-                          fontFamily={msg.role === "user" ? userFontFamily : aiFontFamily}
+                          fontSize={14.5}
+                          color="#000000"
+                          lineHeight={22}
+                          fontWeight="500"
+                          fontFamily={userFontFamily}
                           boldFontFamily={boldFontFamily}
                         />
                       );
@@ -2541,6 +2295,30 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           <IconSymbol name="doc.on.doc" size={11} color="#6b7280" />
                           <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
                         </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.msgActionBtn}
+                          onPress={() => toggleFeedback(i, 'up')}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          accessibilityLabel="Good answer"
+                        >
+                          <IconSymbol
+                            name={msg.feedback === 'up' ? "hand.thumbsup.fill" : "hand.thumbsup"}
+                            size={11}
+                            color={msg.feedback === 'up' ? "#10b981" : "#6b7280"}
+                          />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.msgActionBtn}
+                          onPress={() => toggleFeedback(i, 'down')}
+                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                          accessibilityLabel="Bad answer"
+                        >
+                          <IconSymbol
+                            name={msg.feedback === 'down' ? "hand.thumbsdown.fill" : "hand.thumbsdown"}
+                            size={11}
+                            color={msg.feedback === 'down' ? "#f59e0b" : "#6b7280"}
+                          />
+                        </TouchableOpacity>
                       </View>
                     )}
                     {retryMenuIndex === i && (
@@ -2575,14 +2353,26 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               );
             })}
 
-            {isLoading && !isEssayStreaming && (
+            {isLoading && !isEssayStreaming && !answerStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
                   <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
                 <View style={styles.msgBubbleAI}>
                   <View style={styles.msgContentAI}>
-                    <ThinkingStatus />
+                    {streamReasoning ? (
+                      <>
+                        <ThinkingStatus color="#64748b" />
+                        <Text style={styles.reasoningStreamText} numberOfLines={5}>
+                          {streamReasoning
+                            .replace(/\*\*/g, "")
+                            .replace(/\\(\(|\))/g, "")
+                            .replace(/^[\s-*]+/, "")}
+                        </Text>
+                      </>
+                    ) : (
+                      <ThinkingStatus />
+                    )}
                   </View>
                 </View>
               </View>
@@ -2734,24 +2524,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </View>
 
               <View style={styles.pdfPanelActions}>
-                {currentAIMode === 'guided' ? (
                   <TouchableOpacity
                     style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
-                    onPress={() => {
-                      setGuidedReferenceMaterial(extractedPDFText);
-                      setShowPDFOptions(false);
-                      setTimeout(() => inputRef.current?.focus(), 200);
-                    }}
-                    disabled={!extractedPDFText || isExtracting}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={styles.pdfActionEmoji}>📎</Text>
-                    <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Use as Reference</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <>
-                    <TouchableOpacity
-                      style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
                       onPress={() => {
                         // Start a chat about the attached doc — its text now
                         // rides along with every message in this conversation.
@@ -2783,8 +2557,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <Text style={styles.pdfActionEmoji}>📝</Text>
                       <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Summary</Text>
                     </TouchableOpacity>
-                  </>
-                )}
               </View>
             </View>
           )}
@@ -2796,9 +2568,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               {
                 paddingBottom: isKeyboardVisible
                   ? 8
-                  : insets.bottom > 0
-                  ? insets.bottom
-                  : 14,
+                  : isFocusedMode
+                    ? Math.max(insets.bottom, 8)
+                    : 6,
               },
             ]}
           >
@@ -2829,31 +2601,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
                 />
               </TouchableOpacity>
-              {currentAIMode === 'guided' && guidedSession && (
-                <TouchableOpacity
-                  style={styles.hintBtn}
-                  onPress={() => {
-                    setGuidedHintLevel((prev) => Math.min(prev + 1, 5));
-                    setInput("Can you give me a hint? I'm stuck.");
-                    setTimeout(() => sendMessage("Can you give me a hint? I'm stuck."), 50);
-                  }}
-                  disabled={isLoading}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <IconSymbol name="lightbulb" size={16} color={guidedHintLevel > 0 ? "#f59e0b" : "#6b7280"} />
-                </TouchableOpacity>
-              )}
               <TextInput
                 ref={inputRef}
                 style={[styles.textInput, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}
                 placeholder={
                   pendingImage ? "Ask about this image…"
-                  : currentAIMode === 'guided' && !guidedSession
-                    ? (guidedReferenceMaterial || extractedPDFText
-                      ? "Tell me what you want to learn from this note, or just ask a question…"
-                      : "Tell me what you want to learn — a topic, a question, or attach a note…")
-                  : currentAIMode === 'guided' && guidedSession
-                    ? "Your response…"
+                  : extractedPDFText
+                    ? "Ask about this note, or just ask a question…"
                   : unitName ? `Ask about ${unitName}…`
                   : "Ask anything…"
                 }
@@ -2866,7 +2620,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 }}
                 onBlur={() => setInputFocused(false)}
                 multiline
-                maxLength={currentAIMode === 'guided' ? 4000 : 1000}
+                maxLength={1000}
                 returnKeyType="default"
                 blurOnSubmit={false}
                 onKeyPress={Platform.OS === 'web' ? (e: any) => {
@@ -2906,50 +2660,61 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   <IconSymbol name="xmark.circle" size={16} color="#374151" />
                 </TouchableOpacity>
               )}
-              <TouchableOpacity
-                style={[styles.sendBtn, !canSend && styles.sendBtnOff]}
-                onPress={() => sendMessage()}
-                disabled={!canSend}
-                activeOpacity={0.85}
-              >
-                <IconSymbol
-                  name={isLoading ? "clock" : "arrow.up"}
-                  size={15}
-                  color={canSend ? "#000000" : "#2d3748"}
-                />
-              </TouchableOpacity>
+              {isLoading ? (
+                <TouchableOpacity
+                  style={[styles.sendBtn, styles.stopBtn]}
+                  onPress={stopGeneration}
+                  activeOpacity={0.85}
+                  accessibilityLabel="Stop generating"
+                  accessibilityHint="Stops the AI response and keeps what has streamed so far"
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <IconSymbol name="stop.fill" size={13} color="#000000" />
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.sendBtn, !canSend && styles.sendBtnOff]}
+                  onPress={() => sendMessage()}
+                  disabled={!canSend}
+                  activeOpacity={0.85}
+                >
+                  <IconSymbol
+                    name="arrow.up"
+                    size={15}
+                    color={canSend ? "#000000" : "#2d3748"}
+                  />
+                </TouchableOpacity>
+              )}
             </View>
 
             <View style={styles.inputFooter}>
               <Text style={styles.inputHint}>@ to mention · 📎 to attach</Text>
-              <TouchableOpacity
-                onPress={() => setShowModePicker(!showModePicker)}
-                style={styles.modeBtn}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <IconSymbol
-                  name={
-                    currentAIMode === 'thinking' ? 'brain.head.profile' :
-                    currentAIMode === 'guided' ? 'book.fill' :
-
-                    currentAIMode === 'human' ? 'person.fill' :
-                    currentAIMode === 'essay' ? 'doc.text.fill' :
-                    'sparkles'
-                  }
-                  size={12}
-                  color={currentAIMode !== 'normal' ? '#ffffff' : '#10b981'}
-                />
-                <Text style={[
-                  styles.modeBtnText,
-                  currentAIMode !== 'normal' && styles.modeBtnTextActive
-                ]}>
-                  {currentAIMode === 'normal' ? 'Mode' : 
-                   currentAIMode === 'thinking' ? 'Deep' :
-                   currentAIMode === 'guided' ? 'Study' :
-
-                   currentAIMode === 'essay' ? 'Essay' : 'Human'}
-                </Text>
-              </TouchableOpacity>
+              {!isFocusedMode && (
+                <TouchableOpacity
+                  onPress={() => setShowModePicker(!showModePicker)}
+                  style={styles.modeBtn}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <IconSymbol
+                    name={
+                      currentAIMode === 'thinking' ? 'brain.head.profile' :
+                      currentAIMode === 'human' ? 'person.fill' :
+                      currentAIMode === 'essay' ? 'doc.text.fill' :
+                      'sparkles'
+                    }
+                    size={12}
+                    color={currentAIMode !== 'normal' ? '#ffffff' : '#10b981'}
+                  />
+                  <Text style={[
+                    styles.modeBtnText,
+                    currentAIMode !== 'normal' && styles.modeBtnTextActive
+                  ]}>
+                    {currentAIMode === 'normal' ? 'Mode' :
+                     currentAIMode === 'thinking' ? 'Deep' :
+                     currentAIMode === 'essay' ? 'Essay' : 'Human'}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
 
             {/* Mode picker — RN Modal (the old absolute overlay lived inside
@@ -2971,7 +2736,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' + (entitlements.isFree ? ' (3/day preview)' : '') },
-                    { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Teach me — type a topic or attach a note' + (entitlements.isFree ? ' (3/day preview)' : '') },
                     { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' + (entitlements.isFree ? ' (Pro)' : '') },
                     { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' + (!entitlements.isPremium ? ' (Premium)' : '') },
                   ]).map((mode) => {
@@ -2991,18 +2755,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           entitlements.showPaywall(needsPremium ? 'semestra_premium' : 'semestra_pro');
                           return;
                         }
-                        if (mode.key === 'guided') {
-                          setCurrentAIMode('guided');
-                          setShowModePicker(false);
-                          setGuidedSession(null);
-                          setGuidedReferenceMaterial(null);
-                          setGuidedHintLevel(0);
-                          setTimeout(() => inputRef.current?.focus(), 200);
-                        } else {
-                          setCurrentAIMode(mode.key);
-                          setShowModePicker(false);
-                          setGuidedSession(null);
-                        }
+                        setCurrentAIMode(mode.key);
+                        setShowModePicker(false);
+                        setTimeout(() => inputRef.current?.focus(), 200);
                       }}
                       activeOpacity={0.7}
                     >
@@ -3122,9 +2877,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </View>
             </Modal>
 
-            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 3, paddingTop: 4, opacity: 0.35 }}>
-              <Text style={{ color: "#9ca3af", fontSize: 9, fontStyle: "italic" }}>
-                AI-generated content — it may be inaccurate
+            <View style={styles.disclaimerWrap}>
+              <Text style={styles.disclaimerText}>
+                AI-generated content may be inaccurate
               </Text>
             </View>
           </View>
@@ -3133,23 +2888,34 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
       </LinearGradient>
 
+      {isFocusedMode && (
+        <TouchableOpacity
+          style={styles.focusExitFloating}
+          onPress={toggleFocusedMode}
+          accessibilityRole="button"
+          accessibilityLabel="Exit focused study mode"
+          accessibilityHint="Restores the tutor toolbar and app navigation"
+          hitSlop={10}
+        >
+          <IconSymbol name="close_fullscreen" size={16} color="#d1fae5" />
+        </TouchableOpacity>
+      )}
 
       <ArtifactCanvas artifact={canvasArtifact} onClose={() => setCanvasArtifact(null)} />
     </View>
   );
 }
-
 // ── Typing dots styles ────────────────────────────────────────────────────────
 
 // ── Main styles ───────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000" },
+  root: { flex: 1, backgroundColor: "#000000", position: 'relative' },
   gradient: { flex: 1 },
 
   // ── Header ────────────────────────────────────────────────────────────────
   header: {
     flexDirection: "row", flexWrap: "wrap", alignItems: "center",
-    paddingHorizontal: 16, paddingBottom: 14, gap: 10, rowGap: 18,
+    paddingHorizontal: 16, paddingBottom: 8, gap: 6, rowGap: 12,
   },
   backBtn: {
     width: 34, height: 34, borderRadius: 10,
@@ -3175,6 +2941,24 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(16,185,129,0.12)",
     borderColor: "rgba(16,185,129,0.3)",
   },
+  focusModeBtnActive: {
+    backgroundColor: "rgba(16,185,129,0.12)",
+    borderColor: "rgba(16,185,129,0.32)",
+  },
+  focusExitFloating: {
+    position: 'absolute',
+    top: 10,
+    right: 14,
+    zIndex: 30,
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(9,13,11,0.92)',
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.35)',
+  },
   clearBtn: {
     width: 34, height: 34, borderRadius: 10,
     backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
@@ -3189,11 +2973,19 @@ const styles = StyleSheet.create({
     letterSpacing: 0.3,
   },
   headerDivider: { height: 1, backgroundColor: "#0e0e0e", marginHorizontal: 16 },
+  disclaimerWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 16,
+    paddingTop: 1,
+    opacity: 0.48,
+  },
+  disclaimerText: { color: '#9ca3af', fontSize: 9, fontStyle: 'italic' },
 
   // ── Layout ────────────────────────────────────────────────────────────────
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
-  chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14, width: "100%", maxWidth: 768, alignSelf: "center" },
+  chatContent: { paddingHorizontal: 14, paddingTop: 8, gap: 14, width: "100%", maxWidth: 768, alignSelf: "center" },
 
   // ── Web Split Layout ──────────────────────────────────────────────────────
   webSplitContainer: { flex: 1, flexDirection: "row" },
@@ -3277,8 +3069,16 @@ const styles = StyleSheet.create({
 
   // ── Messages ──────────────────────────────────────────────────────────────
   msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  reasoningStreamText: {
+    fontSize: 11.5,
+    color: "#8b93a3",
+    fontStyle: "italic",
+    lineHeight: 16,
+    marginTop: 6,
+  },
   msgRowUser: { justifyContent: "flex-end" },
   msgRowAI: { justifyContent: "flex-start" },
+  msgRowWithImage: { flexDirection: "column", alignItems: "flex-end" },
   msgAvatar: {
     width: 26, height: 26, borderRadius: 8,
     backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
@@ -3294,14 +3094,13 @@ const styles = StyleSheet.create({
   },
   // AI replies: full-width plain text in the centered column, no bubble
   // (ChatGPT-style). The column already provides horizontal padding.
-  msgBubbleAI: {
-    flex: 1, maxWidth: "100%",
-  },
+  msgBubbleAI: { flex: 1, maxWidth: "100%", flexDirection: "row", overflow: "hidden" },
+  msgAccent: { width: 3, backgroundColor: "#10b981" },
   msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
   // AI content sits directly in the centered column (which already pads
   // horizontally), so only vertical breathing room here.
   msgContentAI: { flex: 1, paddingVertical: 11 },
-  msgText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
+  msgText: { fontSize: 14.5, color: "#d1fae5", lineHeight: 22, fontWeight: "400" },
   msgTextUser: { color: "#000000", fontWeight: "500" },
   msgTime: { fontSize: 9, color: "#6b7280", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
   msgTimeUser: { color: "rgba(0,0,0,0.3)" },
@@ -3454,7 +3253,7 @@ const styles = StyleSheet.create({
   inputBar: {
     flexShrink: 0, backgroundColor: "#000000",
     borderTopWidth: 1, borderTopColor: "#0e0e0e",
-    paddingHorizontal: 14, paddingTop: 8, gap: 6,
+    paddingHorizontal: 14, paddingTop: 4, gap: 6,
   },
   inputShell: {
     flexDirection: "row", alignItems: "center",
@@ -3506,6 +3305,7 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
   sendBtnOff: { backgroundColor: "#181818", opacity: 0.5 },
+  stopBtn: { backgroundColor: "#f59e0b" },
 
   inputFooter: {
     flexDirection: "row", alignItems: "center",
@@ -3523,92 +3323,6 @@ const styles = StyleSheet.create({
 
 
 // ── Conversation modal styles ──────────────────────────────────────────────
-const convoModalStyles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    padding: 20,
-  },
-  modal: {
-    backgroundColor: '#0a0a0a',
-    borderRadius: 16,
-    width: '100%',
-    maxWidth: 460,
-    maxHeight: '80%',
-    borderWidth: 1,
-    borderColor: '#1a1a1a',
-    overflow: 'hidden',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a1a1a',
-  },
-  title: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#f9fafb',
-  },
-  newBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#1a1a1a',
-  },
-  newBtnText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: '#10b981',
-  },
-  list: {
-    flex: 1,
-  },
-  emptyText: {
-    textAlign: 'center',
-    color: '#6b7280',
-    fontSize: 14,
-    paddingVertical: 40,
-  },
-  convoItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: '#1a1a1a',
-  },
-  convoContent: {
-    flex: 1,
-    gap: 2,
-  },
-  convoTitle: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: '#e5e7eb',
-  },
-  convoSummary: {
-    fontSize: 12,
-    color: '#9ca3af',
-  },
-  convoDate: {
-    fontSize: 12,
-    color: '#6b7280',
-  },
-  deleteBtn: {
-    padding: 8,
-  },
-});
-
-
 // ── Essay modal styles ──────────────────────────────────────────────────────
 const essayModalStyles = StyleSheet.create({
   overlay: {
@@ -3978,81 +3692,3 @@ const modePickerStyles = StyleSheet.create({
     marginTop: 1,
   },
 });
-
-// ── Guided session banner styles ────────────────────────────────────────────────
-const guidedBannerStyles = StyleSheet.create({
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    backgroundColor: 'rgba(16,185,129,0.08)',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(16,185,129,0.15)',
-  },
-  modeLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#10b981',
-    letterSpacing: 1.5,
-  },
-  topicLabel: {
-    fontSize: 10,
-    fontWeight: '500',
-    color: '#9ca3af',
-    marginTop: 2,
-    maxWidth: 140,
-  },
-  masteryPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
-    backgroundColor: 'rgba(16,185,129,0.12)',
-    borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.25)',
-  },
-  masteryText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#10b981',
-  },
-  refLabel: {
-    fontSize: 10,
-    color: '#6b7280',
-    fontWeight: '500',
-  },
-  newTopicBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(16,185,129,0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
-  },
-  newTopicText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: '#10b981',
-  },
-  exitBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
-  },
-  exitText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: '#9ca3af',
-  },
-});
-
-
-
-
-
-
-

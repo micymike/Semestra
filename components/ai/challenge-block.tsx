@@ -51,9 +51,9 @@ export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
       <View style={styles.questionBox}>
         <MathMarkdownText
           text={challenge.question}
-          fontSize={13.5}
+          fontSize={14.5}
           color="#e5e7eb"
-          lineHeight={21}
+          lineHeight={22}
           fontWeight="500"
         />
       </View>

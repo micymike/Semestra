@@ -11,8 +11,8 @@
  */
 
 import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View, ViewStyle, TextStyle } from 'react-native';
-import { renderLatex } from '@/lib/latex-renderer';
+import { StyleSheet, Text, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
+import { MathMarkdownText } from '@/components/math-markdown';
 
 const EM = '#10b981';
 const RED = '#ef4444';
@@ -26,6 +26,42 @@ export interface MCQQuestion {
 interface MCQBlockProps {
   questions: MCQQuestion[];
   onAllAnswered: (answers: string[]) => void;
+}
+
+interface QuizAnswerInputProps {
+  onSubmit: (answer: string) => void;
+}
+
+export function QuizAnswerInput({ onSubmit }: QuizAnswerInputProps) {
+  const [answer, setAnswer] = useState('');
+  const canSubmit = answer.trim().length > 0;
+
+  return (
+    <View style={mcqStyles.freeResponse}>
+      <TextInput
+        value={answer}
+        onChangeText={setAnswer}
+        placeholder="Type your answer…"
+        placeholderTextColor="#6b7280"
+        multiline
+        style={mcqStyles.answerInput}
+        accessibilityLabel="Type your quiz answer"
+      />
+      <TouchableOpacity
+        style={[mcqStyles.submitBtn, !canSubmit && mcqStyles.submitBtnDisabled]}
+        onPress={() => {
+          if (!canSubmit) return;
+          onSubmit(answer.trim());
+          setAnswer('');
+        }}
+        activeOpacity={0.7}
+        disabled={!canSubmit}
+        accessibilityRole="button"
+      >
+        <Text style={mcqStyles.submitText}>Submit answer</Text>
+      </TouchableOpacity>
+    </View>
+  );
 }
 
 export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
@@ -65,26 +101,32 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
         const selected = answers[qi];
         return (
           <View key={qi} style={mcqStyles.questionBlock}>
-            <Text style={mcqStyles.questionText}>{renderLatex(q.question)}</Text>
-            {q.options.map((opt, oi) => {
+              <MathMarkdownText
+                text={q.question}
+                fontSize={14}
+                color="#e5e7eb"
+                lineHeight={20}
+                fontWeight="600"
+              />
+              {q.options.map((opt, oi) => {
               const isSelected = selected === oi;
               const isCorrect = hasKnownAnswers && showCorrect && oi === q.correctIndex;
               const isWrong = hasKnownAnswers && showCorrect && isSelected && oi !== q.correctIndex;
 
               let optionStyle: ViewStyle = mcqStyles.option;
-              let textStyle: TextStyle = mcqStyles.optionText;
+              let optionTextColor = '#9ca3af';
 
               if (isSelected && !showCorrect) {
                 optionStyle = { ...mcqStyles.option, ...mcqStyles.optionSelected };
-                textStyle = { ...mcqStyles.optionText, ...mcqStyles.optionTextSelected };
+                optionTextColor = '#fff';
               }
               if (isCorrect) {
                 optionStyle = { ...mcqStyles.option, ...mcqStyles.optionCorrect };
-                textStyle = { ...mcqStyles.optionText, ...mcqStyles.optionTextCorrect };
+                optionTextColor = EM;
               }
               if (isWrong) {
                 optionStyle = { ...mcqStyles.option, ...mcqStyles.optionWrong };
-                textStyle = { ...mcqStyles.optionText, ...mcqStyles.optionTextWrong };
+                optionTextColor = RED;
               }
 
               return (
@@ -94,6 +136,9 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
                   onPress={() => handleSelect(qi, oi)}
                   activeOpacity={0.7}
                   disabled={submitted}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${String.fromCharCode(65 + oi)}: ${opt}`}
+                  accessibilityState={{ selected: isSelected, disabled: submitted }}
                 >
                   <View style={[
                     mcqStyles.radio,
@@ -105,7 +150,14 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
                     {isCorrect && <Text style={mcqStyles.radioCheck}>✓</Text>}
                     {isWrong && <Text style={mcqStyles.radioX}>✗</Text>}
                   </View>
-                  <Text style={textStyle}>{renderLatex(opt)}</Text>
+                  <View style={mcqStyles.optionContent}>
+                    <MathMarkdownText
+                      text={opt}
+                      fontSize={13}
+                      color={optionTextColor}
+                      lineHeight={19}
+                    />
+                  </View>
                 </TouchableOpacity>
               );
             })}
@@ -114,8 +166,15 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
       })}
 
       {!submitted && allAnswered && (
-        <TouchableOpacity style={mcqStyles.submitBtn} onPress={handleSubmit} activeOpacity={0.7}>
-          <Text style={mcqStyles.submitText}>{hasKnownAnswers ? 'Check Answers' : 'Submit Answers'}</Text>
+        <TouchableOpacity
+          style={mcqStyles.submitBtn}
+          onPress={handleSubmit}
+          activeOpacity={0.7}
+          accessibilityRole="button"
+        >
+          <Text style={mcqStyles.submitText}>
+            {hasKnownAnswers ? 'Check answer' : questions.length === 1 ? 'Submit answer' : 'Submit answers'}
+          </Text>
         </TouchableOpacity>
       )}
 
@@ -132,43 +191,226 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
   );
 }
 
-/**
- * Parse MCQ questions from tutor response text.
- * Returns null if no MCQ pattern is found.
- */
-export function parseMCQ(text: string): MCQQuestion[] | null {
-  // Match Q1: ... patterns
-  const qPattern = /Q(\d+):\s*(.+?)(?=\n|$)/gi;
-  const questions: MCQQuestion[] = [];
-  let match: RegExpExecArray | null;
+const QUESTION_HEADER = /^\s*(?:Q(?:uestion)?\s*\d*\s*[:.)–—-]|Question\s+\d+\s*[–—:-])\s*(.*?)\s*$/i;
+const OPTION_LINE = /^\s*(?:[-*+]\s+)?(?:\*\*)?([A-D])(?:[).:]|\s+-)(?:\*\*)?\s*(.+?)\s*$/i;
+const ANSWER_SECTION = /^\s*(?:answer(?:\s*(?:key|sketch|s))?|correct answers?|solutions?|explanations?)(?:\s*:|\s*$|\s+(?:follows?|below|are)\b)/i;
 
-  while ((match = qPattern.exec(text)) !== null) {
-    const qNum = parseInt(match[1], 10);
-    const qText = match[2].trim();
+interface ParsedMCQ {
+  question: MCQQuestion;
+  startLine: number;
+  endLine: number;
+}
 
-    // Find options after this question
-    const afterQ = text.slice(match.index + match[0].length);
-    const optionLines = afterQ.match(/^[A-D]\)\s*.+$/gm);
+interface ParsedOpenQuizQuestion {
+  question: string;
+  startLine: number;
+  endLine: number;
+}
 
-    if (optionLines && optionLines.length >= 4) {
-      const options = optionLines.slice(0, 4).map((line) =>
-        line.replace(/^[A-D]\)\s*/, '').trim(),
-      );
-      questions.push({
-        question: `Q${qNum}: ${qText}`,
-        options,
-        correctIndex: null, // not known until graded
-      });
+export function parseOpenQuizQuestion(text: string): ParsedOpenQuizQuestion | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+
+  for (let startLine = 0; startLine < lines.length; startLine++) {
+    const line = lines[startLine].replace(/\*\*/g, '').trim();
+    const header = line.match(QUESTION_HEADER);
+    if (!header || ANSWER_SECTION.test(line)) continue;
+
+    const questionLines = header?.[1] ? [header[1]] : [];
+
+    let endLine = startLine;
+    for (let lineIndex = startLine + 1; lineIndex < lines.length; lineIndex++) {
+      const nextLine = lines[lineIndex].replace(/\*\*/g, '').trim();
+      if (ANSWER_SECTION.test(nextLine) || QUESTION_HEADER.test(nextLine)) break;
+      if (!nextLine && questionLines.length > 0) break;
+      if (nextLine) questionLines.push(lines[lineIndex]);
+      endLine = lineIndex;
+    }
+
+    const question = questionLines.join('\n').trim();
+    if (question) return { question, startLine, endLine };
+  }
+
+  return null;
+}
+
+function parseFirstMCQ(text: string): ParsedMCQ | null {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+
+  const parseCandidate = (questionLines: string[], optionStart: number, startLine: number) => {
+    const options = new Map<string, string>();
+    let endLine = optionStart;
+    for (let lineIndex = optionStart; lineIndex < lines.length; lineIndex++) {
+      const line = lines[lineIndex];
+      if (ANSWER_SECTION.test(line) || QUESTION_HEADER.test(line)) break;
+
+      const option = line.match(OPTION_LINE);
+      if (option) {
+        options.set(option[1].toUpperCase(), option[2].trim());
+        endLine = lineIndex;
+      } else if (options.size > 0 && line.trim()) {
+        break;
+      }
+
+      if (options.size === 4) break;
+    }
+
+    const orderedOptions = ['A', 'B', 'C', 'D'].map((letter) => options.get(letter));
+    const question = questionLines.join('\n').trim();
+    if (question && orderedOptions.every((option): option is string => !!option)) {
+      return {
+        question: {
+          question,
+          options: orderedOptions,
+          correctIndex: null,
+        },
+        startLine,
+        endLine,
+      };
+    }
+    return null;
+  };
+
+  for (let startLine = 0; startLine < lines.length; startLine++) {
+    const normalizedHeader = lines[startLine].replace(/\*\*/g, '').trim();
+    const header = normalizedHeader.match(QUESTION_HEADER);
+    if (!header) continue;
+    const questionLines = header[1] ? [header[1]] : [];
+    for (let lineIndex = startLine + 1; lineIndex < lines.length; lineIndex++) {
+      if (OPTION_LINE.test(lines[lineIndex])) {
+        const parsed = parseCandidate(questionLines, lineIndex, startLine);
+        if (parsed) return parsed;
+        break;
+      }
+      if (QUESTION_HEADER.test(lines[lineIndex].replace(/\*\*/g, '').trim())) break;
+      questionLines.push(lines[lineIndex]);
     }
   }
 
-  return questions.length >= 1 ? questions : null;
+  // Some model responses omit a "Q1:" header. If they still provide the
+  // complete A-D option set, treat the text immediately above it as the
+  // question rather than leaving a requested quiz as unanswerable prose.
+  for (let optionStart = 0; optionStart < lines.length; optionStart++) {
+    const firstOption = lines[optionStart].match(OPTION_LINE);
+    if (!firstOption || firstOption[1].toUpperCase() !== 'A') continue;
+
+    let questionEnd = optionStart - 1;
+    while (questionEnd >= 0 && !lines[questionEnd].trim()) questionEnd--;
+    let questionStart = questionEnd;
+    while (questionStart > 0 && lines[questionStart - 1].trim()) questionStart--;
+    const questionLines = lines.slice(questionStart, questionEnd + 1);
+    const parsed = parseCandidate(questionLines, optionStart, questionStart);
+    if (parsed) return parsed;
+  }
+  return null;
+}
+
+/**
+ * Parse one radio-button question from tutor text. The answer key and later
+ * questions are deliberately excluded from the rendered quiz.
+ */
+export function parseMCQ(text: string): MCQQuestion[] | null {
+  const parsed = parseFirstMCQ(text);
+  return parsed ? [parsed.question] : null;
+}
+
+export function getMCQPreamble(text: string): string {
+  const parsed = parseFirstMCQ(text);
+  if (!parsed) return text.trim();
+  return text.replace(/\r\n?/g, '\n').split('\n').slice(0, parsed.startLine).join('\n').trim();
+}
+
+/**
+ * Keep only one question and its options in quiz turns. This sanitized text is
+ * used for display, persistence, and later conversation context so an answer
+ * key in the model's untrusted output cannot leak into a later turn.
+ */
+export function sanitizeQuizResponse(text: string, requireQuestion = false): string {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const parsed = parseFirstMCQ(text);
+  if (parsed) {
+    const prefix = lines.slice(0, parsed.startLine);
+    const answerStart = prefix.findIndex((line) => ANSWER_SECTION.test(line));
+    return [
+      ...(answerStart === -1 ? prefix : prefix.slice(0, answerStart)),
+      lines[parsed.startLine],
+      ...lines.slice(parsed.startLine + 1, parsed.endLine + 1),
+    ].join('\n').trim();
+  }
+
+  if (requireQuestion) {
+    const openQuestion = parseOpenQuizQuestion(text);
+    if (openQuestion) {
+      return lines.slice(openQuestion.startLine, openQuestion.endLine + 1).join('\n').trim();
+    }
+    const unheadedQuestionLine = lines.findIndex((line) => /\?\s*$/.test(line.trim()));
+    if (unheadedQuestionLine !== -1) {
+      let questionStart = unheadedQuestionLine;
+      while (questionStart > 0 && lines[questionStart - 1].trim()) questionStart--;
+      const questionLines = lines.slice(questionStart, unheadedQuestionLine + 1);
+      questionLines[0] = `Question: ${questionLines[0].trim()}`;
+      return questionLines.join('\n').trim();
+    }
+    return 'I could not find a question to answer. Tap Retry to try again.';
+  }
+
+  let end = lines.findIndex((line) => ANSWER_SECTION.test(line));
+  if (end === -1) {
+    const firstQuestion = lines.findIndex((line) => QUESTION_HEADER.test(line));
+    if (firstQuestion !== -1) {
+      const nextQuestion = lines.findIndex((line, index) => index > firstQuestion && QUESTION_HEADER.test(line));
+      if (nextQuestion !== -1) end = nextQuestion;
+    }
+  }
+  const sanitized = (end === -1 ? lines : lines.slice(0, end)).join('\n').trim();
+  return sanitized || 'I could not format a usable question. Please ask me to try again.';
+}
+
+const ANSWER_INPUT_PAIR = /\[ANSWER_INPUT\][\s\S]*\[\/ANSWER_INPUT\]/i;
+
+/** True when the response contains a well-formed [ANSWER_INPUT]...[/ANSWER_INPUT] pair
+ *  that the segment parser can render as a free-response field. */
+export function hasAnswerInputPair(text: string): boolean {
+  return ANSWER_INPUT_PAIR.test(text);
+}
+
+/**
+ * Final-response policy shared by the AI Tutor chat flows (guided and general).
+ *
+ * 1. A complete MCQ block wins: keep the first question + options and strip any
+ *    leaked answer key.
+ * 2. Otherwise a well-formed [ANSWER_INPUT]...[/ANSWER_INPUT] pair is the
+ *    display contract for an answerable free-response question — keep it
+ *    intact so the segment parser can render the response field and the tutor
+ *    keeps seeing the marker in later conversation turns. This is why a quiz
+ *    turn triggered by a submitted answer ("My answers: …") must NOT run the
+ *    quiz sanitizer over the tutor's next [ANSWER_INPUT] question: that
+ *    sanitizer has no answer-input awareness and would mangle it.
+ * 3. On quiz turns with no structured output, force a question out of the
+ *    response; otherwise return the text unchanged.
+ */
+export function sanitizeTutorFinalResponse(
+  text: string,
+  isQuizTurn: boolean,
+  requestedQuestion = false,
+): string {
+  if (parseMCQ(text)) {
+    return sanitizeQuizResponse(text, requestedQuestion);
+  }
+
+  if (hasAnswerInputPair(text)) {
+    return text.trim();
+  }
+
+  if (isQuizTurn) {
+    return sanitizeQuizResponse(text, requestedQuestion);
+  }
+
+  return text.trim();
 }
 
 const mcqStyles = StyleSheet.create({
   container: { gap: 16, paddingVertical: 4 },
   questionBlock: { gap: 6 },
-  questionText: { color: '#e5e7eb', fontSize: 14, fontWeight: '600', lineHeight: 20 },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -192,10 +434,20 @@ const mcqStyles = StyleSheet.create({
     backgroundColor: 'rgba(239,68,68,0.1)',
     borderColor: RED,
   },
-  optionText: { color: '#9ca3af', fontSize: 13, flex: 1 },
-  optionTextSelected: { color: '#fff' },
-  optionTextCorrect: { color: EM },
-  optionTextWrong: { color: RED },
+  optionContent: { flex: 1 },
+  freeResponse: { gap: 8, paddingTop: 4 },
+  answerInput: {
+    minHeight: 72,
+    maxHeight: 180,
+    borderWidth: 1,
+    borderColor: 'rgba(16,185,129,0.3)',
+    borderRadius: 10,
+    padding: 10,
+    color: '#e5e7eb',
+    backgroundColor: 'rgba(255,255,255,0.03)',
+    textAlignVertical: 'top',
+  },
+  submitBtnDisabled: { opacity: 0.45 },
   radio: {
     width: 20,
     height: 20,

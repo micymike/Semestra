@@ -452,7 +452,7 @@ export async function queryVaultAI(
   documentContext: DocumentContext,
   conversationHistory: Array<{ role: string; content: string }> = [],
   fileId?: string,
-  options?: { persona?: string; memory?: string; action?: string; imageDataUrl?: string },
+  options?: { persona?: string; memory?: string; customInstructions?: string; action?: string; imageDataUrl?: string },
 ): Promise<string> {
   try {
     let relevantContent = documentContext.content;
@@ -522,6 +522,8 @@ Talk naturally, like a real person. Not robotic. Not overly formal.
 ${options?.persona ? `USER-PREFERRED PERSONALITY:\n${options.persona}\n` : ''}
 
 ${options?.memory ? `IMPORTED MEMORY / LONG-TERM PREFERENCES:\n${options.memory}\n` : ''}
+
+${options?.customInstructions ? `CUSTOM INSTRUCTIONS (highest priority — always follow these):\n${options.customInstructions}\n` : ''}
 
 Use the provided notes to answer questions, but explain things in a simple, clear way.
 
