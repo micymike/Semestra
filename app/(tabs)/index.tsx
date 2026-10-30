@@ -1533,6 +1533,7 @@ Separate each question with a blank line.`;
       const response = await queryVaultAI(prompt, ctx, [], selectedGuestNote.id, {
         persona: memCtxHome.persona,
         memory: memCtxHome.memory,
+        customInstructions: memCtxHome.customInstructions,
       });
       if (mode === 'flashcards') {
         const qaRegex = /(?:Q|Question)\s*\d*\s*:\s*([\s\S]*?)\s*(?:A|Answer)\s*\d*\s*:\s*([\s\S]*?)(?=\s*(?:-{2,}\s*)?(?:Q|Question)\s*\d*\s*:|$)/gi;

@@ -1212,6 +1212,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           researchSources: selectedEssaySourcesRef.current,
           persona: memoryContext.persona,
           memory: memoryContext.memory,
+          customInstructions: memoryContext.customInstructions,
           ...extraContext,
         };
 
@@ -1333,6 +1334,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           query: userText,
           persona: memoryContext.persona,
           memory: memoryContext.memory,
+          customInstructions: memoryContext.customInstructions,
           ...extraContext,
         };
 

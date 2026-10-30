@@ -396,6 +396,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
       const response = await queryVaultAI(prompt, ctx, [], selectedNote.id, {
         persona: memCtx.persona,
         memory: memCtx.memory,
+        customInstructions: memCtx.customInstructions,
       });
       if (mode === 'flashcards') {
         let cards: any[] = [];

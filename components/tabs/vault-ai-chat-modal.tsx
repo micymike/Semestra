@@ -582,6 +582,7 @@ export function VaultAIChatModal({
             imageDataUrl: imageDataUrl ?? undefined,
             persona: memCtx.persona,
             memory: memCtx.memory,
+            customInstructions: memCtx.customInstructions,
           });
         })(),
         suggestVideos(userMessage),

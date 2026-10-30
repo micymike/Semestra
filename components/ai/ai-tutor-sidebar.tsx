@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   IMPORT_PROMPT,
+  loadCustomInstructions,
   loadMemory,
   loadPersona,
   parseImportedProfile,
@@ -54,6 +55,7 @@ export function AITutorSidebar({
   const drawerTranslateX = useRef(new Animated.Value(-drawerWidth)).current;
   const [persona, setPersona] = useState('');
   const [memory, setMemory] = useState('');
+  const [customInstructions, setCustomInstructions] = useState('');
   const [importText, setImportText] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -74,15 +76,16 @@ export function AITutorSidebar({
 
   const loadData = async () => {
     setLoading(true);
-    const [p, m] = await Promise.all([loadPersona(), loadMemory()]);
+    const [p, m, c] = await Promise.all([loadPersona(), loadMemory(), loadCustomInstructions()]);
     setPersona(p);
     setMemory(m);
+    setCustomInstructions(c);
     setLoading(false);
   };
 
   const handleSave = async () => {
     setSaving(true);
-    await saveMemoryContext(persona, memory);
+    await saveMemoryContext(persona, memory, customInstructions);
     setSaving(false);
     SemAlert.alert('Saved', 'Your AI settings have been updated.');
   };
@@ -100,6 +103,7 @@ export function AITutorSidebar({
             await clearAllMemory();
             setPersona('');
             setMemory('');
+            setCustomInstructions('');
             setImportText('');
           },
         },
@@ -319,6 +323,21 @@ export function AITutorSidebar({
                     placeholderTextColor="#374151"
                     multiline
                     numberOfLines={8}
+                    textAlignVertical="top"
+                  />
+
+                  <Text style={[s.label, { marginTop: 20 }]}>Custom Instructions</Text>
+                  <Text style={s.hint}>
+                    Tell the AI exactly how to behave — e.g. quiz you after every topic, always use simple language, never give full answers.
+                  </Text>
+                  <TextInput
+                    style={s.textArea}
+                    value={customInstructions}
+                    onChangeText={setCustomInstructions}
+                    placeholder='e.g. Always end with a practice question. Be strict and challenge me. Prefer Kenyan examples.'
+                    placeholderTextColor="#374151"
+                    multiline
+                    numberOfLines={5}
                     textAlignVertical="top"
                   />
 
