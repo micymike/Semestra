@@ -121,9 +121,11 @@ export class SemesterArchiveService {
         courseId = courseData?.id || null;
       }
 
-      // Build filter: match by class_id OR course_id (for legacy periods)
+      // Build filter: this class's own rows plus TRUE orphans (legacy periods
+      // with no class_id). Never pull another class's periods — same course,
+      // different class (e.g. COM264) must not leak into this class's list.
       const periodFilter = courseId
-        ? `class_id.eq.${classId},course_id.eq.${courseId}`
+        ? `class_id.eq.${classId},and(class_id.is.null,course_id.eq.${courseId})`
         : `class_id.eq.${classId}`;
 
       const [{ data: activePeriod, error: activeError }, { data: archivedPeriods, error: archivedError }] =
@@ -611,8 +613,11 @@ export class SemesterArchiveService {
         courseId = courseData?.id || null;
       }
 
+      // Same rule as getSemesterStatus: own rows + true orphans only.
+      // Another class's periods (same course, e.g. COM264) must never appear
+      // here — that produced two CURRENT badges and cross-class edit attempts.
       const periodFilter = courseId
-        ? `class_id.eq.${classId},course_id.eq.${courseId}`
+        ? `class_id.eq.${classId},and(class_id.is.null,course_id.eq.${courseId})`
         : `class_id.eq.${classId}`;
 
       const { data: periods, error } = await supabase
@@ -811,21 +816,12 @@ export class SemesterArchiveService {
         .eq("current_period_id", periodId);
       if (detachError) throw new Error(detachError.message || JSON.stringify(detachError));
 
-      // Remove the General unit scaffolding (enrollment rows first, then unit).
+      // Remove the General unit scaffolding. NOTE: there is no unit_enrollments
+      // table and enrollments is class-level (no unit_id) — the scaffold units
+      // have no dependent rows, so delete them directly. Only GEN scaffolding
+      // ever reaches here: real units are blocked by classifyUnitsForDeletion.
       if (units && units.length > 0) {
         const unitIds = units.map((unit: any) => unit.id);
-        const { error: enrollmentDeleteError } = await adminClient
-          .from("unit_enrollments")
-          .delete()
-          .in("unit_id", unitIds);
-        if (enrollmentDeleteError) throw new Error(enrollmentDeleteError.message || JSON.stringify(enrollmentDeleteError));
-
-        const { error: enrollmentDeleteError2 } = await adminClient
-          .from("enrollments")
-          .delete()
-          .in("unit_id", unitIds);
-        if (enrollmentDeleteError2) throw new Error(enrollmentDeleteError2.message || JSON.stringify(enrollmentDeleteError2));
-
         const { error: unitDeleteError } = await adminClient
           .from("units")
           .delete()
