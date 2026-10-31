@@ -488,10 +488,26 @@ export class SemesterArchiveService {
 
   // ── Semester management (edit / delete / set-current) ─────────────────────
 
+  /** Turn a Supabase error into a real Error with step context, and map
+   *  auth/key failures (401/Unauthorized) to something a rep can act on. */
+  private static toStepError(step: string, err: any): Error {
+    const raw = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
+    if (/unauthorized/i.test(raw) || (err as any)?.code === "401" || (err as any)?.status === 401) {
+      return new Error(
+        "Couldn't verify access (session or app keys expired). Pull down to retry, or sign out and sign back in, then update the app.",
+      );
+    }
+    return new Error(`${step}: ${raw}`);
+  }
+
   /**
    * Same authorization model as archiveCurrentSemester: the caller must be an
    * active class representative enrolled in this class. Returns null when
    * authorized; otherwise a friendly error string.
+   *
+   * Uses the anon client (same as every other working read in this file).
+   * The service-role key lives in the app bundle and 401s when stale — it
+   * must never gate a read path.
    */
   private static async getClassRepError(
     classId: string,
@@ -499,43 +515,14 @@ export class SemesterArchiveService {
     action: string,
   ): Promise<string | null> {
     try {
-      const adminClient = this.getAdminClient();
-
-      const { data: userData, error: userError } = await adminClient
-        .from("users")
-        .select("role")
-        .eq("id", userId)
-        .maybeSingle();
-
-      if (userError) throw new Error(userError.message || JSON.stringify(userError));
-      if (userData?.role !== "class_rep" && userData?.role !== "super_admin") {
-        return `Only class representatives and super admins can ${action}.`;
-      }
-
-      const { data: enrollment, error: enrollmentError } = await adminClient
-        .from("class_enrollments")
-        .select("role")
-        .eq("user_id", userId)
-        .eq("class_id", classId)
-        .eq("is_active", true)
-        .maybeSingle();
-
-      if (enrollmentError) throw new Error(enrollmentError.message || JSON.stringify(enrollmentError));
-      if (!enrollment) {
-        return `You are not the class representative for this class, so you cannot ${action}.`;
-      }
-
-      return null;
-    } catch (error) {
-      // if admin client fails, fallback to original anon client
       const { data: userData, error: userError } = await supabase
         .from("users")
         .select("role")
         .eq("id", userId)
         .maybeSingle();
 
-      if (userError) throw new Error(userError.message || JSON.stringify(userError));
-      if (userData?.role !== "class_rep") {
+      if (userError) throw this.toStepError("Checking your role", userError);
+      if (userData?.role !== "class_rep" && userData?.role !== "super_admin") {
         return `Only class representatives can ${action}.`;
       }
 
@@ -547,35 +534,43 @@ export class SemesterArchiveService {
         .eq("is_active", true)
         .maybeSingle();
 
-      if (enrollmentError) throw new Error(enrollmentError.message || JSON.stringify(enrollmentError));
+      if (enrollmentError) throw this.toStepError("Checking your class enrollment", enrollmentError);
       if (!enrollment) {
         return `You are not the class representative for this class, so you cannot ${action}.`;
       }
 
       return null;
+    } catch (error) {
+      console.error("[SemesterArchive] getClassRepError error:", { classId, userId, error });
+      throw error instanceof Error ? error : new Error("Couldn't verify access. Please retry.");
     }
   }
 
-  /** Fetch one class period scoped to the class, or null. */
+  /** Fetch one class period scoped to the class (or legacy course link), or null. */
   private static async fetchManagedPeriod(classId: string, periodId: string) {
-    const adminClient = this.getAdminClient();
-    const { data, error } = await adminClient
+    const { data, error } = await supabase
       .from("academic_periods")
       .select(
-        "id, class_id, name,semester, slug, sequence, joining_year, intake_month, current_year, start_date, end_date, is_active, is_archived, created_at",
+        "id, class_id, course_id, name,semester, slug, sequence, joining_year, intake_month, current_year, start_date, end_date, is_active, is_archived, created_at",
       )
       .eq("id", periodId)
-      .eq("class_id", classId)
       .maybeSingle();
 
-    if (error) throw new Error(error.message || JSON.stringify(error));
-    return data || null;
+    if (error) throw this.toStepError("Loading that semester", error);
+    if (!data) return null;
+    // Scope check here (not in SQL) so legacy course-linked periods still resolve.
+    if ((data as any).class_id && (data as any).class_id !== classId) return null;
+    return data;
   }
 
   /**
    * List every period of a class for the management screen: the active period
    * plus archived ones and any accidental duplicates in between. Ordered so
    * the active period leads, then unarchived, then archived by sequence.
+   *
+   * Reads via the anon client with the same class_id OR course_id fallback
+   * as getSemesterStatus, so legacy (2023-era) periods without class_id
+   * still show up instead of "no semesters yet".
    */
   static async getManagedPeriods(classId: string, userId: string): Promise<{
     success: boolean;
@@ -586,16 +581,37 @@ export class SemesterArchiveService {
       const authError = await this.getClassRepError(classId, userId, "manage semesters");
       if (authError) return { success: false, error: authError };
 
-      const adminClient = this.getAdminClient();
-      const { data: periods, error } = await adminClient
+      const { data: classData, error: classError } = await supabase
+        .from("classes")
+        .select("course_name")
+        .eq("id", classId)
+        .maybeSingle();
+      if (classError) throw this.toStepError("Loading your class", classError);
+
+      let courseId: string | null = null;
+      if (classData?.course_name) {
+        const { data: courseData, error: courseError } = await supabase
+          .from("courses")
+          .select("id")
+          .eq("name", classData.course_name)
+          .maybeSingle();
+        if (courseError) throw this.toStepError("Loading your course", courseError);
+        courseId = courseData?.id || null;
+      }
+
+      const periodFilter = courseId
+        ? `class_id.eq.${classId},course_id.eq.${courseId}`
+        : `class_id.eq.${classId}`;
+
+      const { data: periods, error } = await supabase
         .from("academic_periods")
         .select(
           "id, name, slug, sequence, joining_year, current_year, start_date, end_date, is_active, is_archived, created_at",
         )
-        .eq("class_id", classId)
+        .or(periodFilter)
         .order("sequence", { ascending: true });
 
-      if (error) throw new Error(error.message || JSON.stringify(error));
+      if (error) throw this.toStepError("Loading semesters", error);
 
       const managed: ManagedPeriodView[] = (periods || [])
         .map(toManagedPeriodView)
