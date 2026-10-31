@@ -76,16 +76,19 @@ export function ManageSemestersModal({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadPeriods = useCallback(async () => {
     setLoading(true);
     try {
       const result = await SemesterArchiveService.getManagedPeriods(classId, userId);
       if (!result.success || !result.periods) {
-        Alert.alert('Could Not Load Semesters', result.error || 'Please try again.');
+        // Show inline error + allow retry
         setPeriods(null);
+        setLoadError(result.error || 'Failed to load semesters.');
       } else {
         setPeriods(result.periods);
+        setLoadError(null);
       }
     } finally {
       setLoading(false);
@@ -349,6 +352,19 @@ export function ManageSemestersModal({
             {loading && !periods ? (
               <View style={s.center}>
                 <ActivityIndicator size="large" color={EMERALD} />
+              </View>
+            ) : loadError ? (
+              <View style={s.center}>
+                <Text style={{ color: '#ef4444', marginBottom: 10 }}>{loadError}</Text>
+                <Pressable
+                  style={[s.btn, s.btnPrimary]}
+                  onPress={() => {
+                    setLoadError(null);
+                    void loadPeriods();
+                  }}
+                >
+                  <Text style={s.btnPrimaryText}>Retry</Text>
+                </Pressable>
               </View>
             ) : !periods || periods.length === 0 ? (
               <Text style={s.emptyText}>This class has no semesters yet.</Text>

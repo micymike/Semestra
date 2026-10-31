@@ -63,9 +63,15 @@ function toManagedPeriodView(row: any): ManagedPeriodView {
 
 export class SemesterArchiveService {
   private static getAdminClient() {
+    if (!process.env.EXPO_PUBLIC_SUPABASE_URL) {
+      throw new Error('Missing environment variable EXPO_PUBLIC_SUPABASE_URL');
+    }
+    if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
+      throw new Error('Missing environment variable EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY');
+    }
     return createClient(
-      process.env.EXPO_PUBLIC_SUPABASE_URL!,
-      process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!,
+      process.env.EXPO_PUBLIC_SUPABASE_URL,
+      process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
     );
   }
 
@@ -492,30 +498,62 @@ export class SemesterArchiveService {
     userId: string,
     action: string,
   ): Promise<string | null> {
-    const { data: userData, error: userError } = await supabase
-      .from("users")
-      .select("role")
-      .eq("id", userId)
-      .maybeSingle();
+    try {
+      const adminClient = this.getAdminClient();
 
-    if (userError) throw userError;
-    if (userData?.role !== "class_rep") {
-      return `Only class representatives can ${action}.`;
+      const { data: userData, error: userError } = await adminClient
+        .from("users")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (userError) throw new Error(userError.message || JSON.stringify(userError));
+      if (userData?.role !== "class_rep" && userData?.role !== "super_admin") {
+        return `Only class representatives and super admins can ${action}.`;
+      }
+
+      const { data: enrollment, error: enrollmentError } = await adminClient
+        .from("class_enrollments")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("class_id", classId)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (enrollmentError) throw new Error(enrollmentError.message || JSON.stringify(enrollmentError));
+      if (!enrollment) {
+        return `You are not the class representative for this class, so you cannot ${action}.`;
+      }
+
+      return null;
+    } catch (error) {
+      // if admin client fails, fallback to original anon client
+      const { data: userData, error: userError } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (userError) throw new Error(userError.message || JSON.stringify(userError));
+      if (userData?.role !== "class_rep") {
+        return `Only class representatives can ${action}.`;
+      }
+
+      const { data: enrollment, error: enrollmentError } = await supabase
+        .from("class_enrollments")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("class_id", classId)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (enrollmentError) throw new Error(enrollmentError.message || JSON.stringify(enrollmentError));
+      if (!enrollment) {
+        return `You are not the class representative for this class, so you cannot ${action}.`;
+      }
+
+      return null;
     }
-
-    const { data: enrollment, error: enrollmentError } = await supabase
-      .from("class_enrollments")
-      .select("role")
-      .eq("user_id", userId)
-      .eq("class_id", classId)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (enrollmentError) throw enrollmentError;
-    if (!enrollment) {
-      return `You are not the class representative for this class, so you cannot ${action}.`;
-    }
-    return null;
   }
 
   /** Fetch one class period scoped to the class, or null. */
@@ -530,7 +568,7 @@ export class SemesterArchiveService {
       .eq("class_id", classId)
       .maybeSingle();
 
-    if (error) throw error;
+    if (error) throw new Error(error.message || JSON.stringify(error));
     return data || null;
   }
 
@@ -557,7 +595,7 @@ export class SemesterArchiveService {
         .eq("class_id", classId)
         .order("sequence", { ascending: true });
 
-      if (error) throw error;
+      if (error) throw new Error(error.message || JSON.stringify(error));
 
       const managed: ManagedPeriodView[] = (periods || [])
         .map(toManagedPeriodView)
@@ -625,7 +663,7 @@ export class SemesterArchiveService {
           .eq("class_id", classId)
           .neq("id", periodId);
 
-        if (siblingsError) throw siblingsError;
+        if (siblingsError) throw new Error(siblingsError.message || JSON.stringify(siblingsError));
         const clash = (siblings || []).some(
           (row: any) => String(row.name || "").trim().toLowerCase() === String(updates.name).toLowerCase(),
         );
@@ -645,7 +683,7 @@ export class SemesterArchiveService {
         )
         .single();
 
-      if (updateError) throw updateError;
+      if (updateError) throw new Error(updateError.message || JSON.stringify(updateError));
 
       return { success: true, period: toManagedPeriodView(updated) };
     } catch (error) {
@@ -705,7 +743,7 @@ export class SemesterArchiveService {
         .eq("id", classId)
         .maybeSingle();
 
-      if (classError) throw classError;
+      if (classError) throw new Error(classError.message || JSON.stringify(classError));
       const classCode = classData?.code || "";
 
       const { data: units, error: unitsError } = await adminClient
@@ -713,7 +751,7 @@ export class SemesterArchiveService {
         .select("id, code, name")
         .eq("period_id", periodId);
 
-      if (unitsError) throw unitsError;
+      if (unitsError) throw new Error(unitsError.message || JSON.stringify(unitsError));
       const readiness = classifyUnitsForDeletion(units || [], classCode);
       if (isDeletionBlocked(readiness)) return { success: false, error: readiness.reason };
 
@@ -723,8 +761,8 @@ export class SemesterArchiveService {
           adminClient.from("channels").select("id", { count: "exact", head: true }).eq("period_id", periodId),
         ]);
 
-      if (announcementError) throw announcementError;
-      if (channelError) throw channelError;
+      if (announcementError) throw new Error(announcementError.message || JSON.stringify(announcementError));
+      if (channelError) throw new Error(channelError.message || JSON.stringify(channelError));
       if ((announcementCount || 0) > 0) {
         return {
           success: false,
@@ -743,7 +781,7 @@ export class SemesterArchiveService {
         .from("student_academic_info")
         .update({ current_period_id: null, updated_at: new Date().toISOString() })
         .eq("current_period_id", periodId);
-      if (detachError) throw detachError;
+      if (detachError) throw new Error(detachError.message || JSON.stringify(detachError));
 
       // Remove the General unit scaffolding (enrollment rows first, then unit).
       if (units && units.length > 0) {
@@ -752,19 +790,19 @@ export class SemesterArchiveService {
           .from("unit_enrollments")
           .delete()
           .in("unit_id", unitIds);
-        if (enrollmentDeleteError) throw enrollmentDeleteError;
+        if (enrollmentDeleteError) throw new Error(enrollmentDeleteError.message || JSON.stringify(enrollmentDeleteError));
 
         const { error: enrollmentDeleteError2 } = await adminClient
           .from("enrollments")
           .delete()
           .in("unit_id", unitIds);
-        if (enrollmentDeleteError2) throw enrollmentDeleteError2;
+        if (enrollmentDeleteError2) throw new Error(enrollmentDeleteError2.message || JSON.stringify(enrollmentDeleteError2));
 
         const { error: unitDeleteError } = await adminClient
           .from("units")
           .delete()
           .in("id", unitIds);
-        if (unitDeleteError) throw unitDeleteError;
+        if (unitDeleteError) throw new Error(unitDeleteError.message || JSON.stringify(unitDeleteError));
       }
 
       const { error: periodDeleteError } = await adminClient
@@ -797,7 +835,7 @@ export class SemesterArchiveService {
           .limit(1)
           .maybeSingle();
 
-        if (remainingError) throw remainingError;
+        if (remainingError) throw new Error(remainingError.message || JSON.stringify(remainingError));
 
         if (remaining) {
           const promote: Record<string, unknown> = { is_active: true, updated_at: new Date().toISOString() };
@@ -875,7 +913,7 @@ export class SemesterArchiveService {
         .from("academic_periods")
         .update({ is_active: false, updated_at: now })
         .eq("class_id", classId);
-      if (deactivateError) throw deactivateError;
+      if (deactivateError) throw new Error(deactivateError.message || JSON.stringify(deactivateError));
 
       const { data: activated, error: activateError } = await adminClient
         .from("academic_periods")
@@ -890,7 +928,7 @@ export class SemesterArchiveService {
         .select("name")
         .single();
 
-      if (activateError) throw activateError;
+      if (activateError) throw new Error(activateError.message || JSON.stringify(activateError));
 
       const { error: reattachError } = await adminClient
         .from("student_academic_info")
