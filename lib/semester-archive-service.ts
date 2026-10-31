@@ -488,8 +488,20 @@ export class SemesterArchiveService {
 
   // ── Semester management (edit / delete / set-current) ─────────────────────
 
-  /** Turn a Supabase error into a real Error with step context, and map
-   *  auth/key failures (401/Unauthorized) to something a rep can act on. */
+  /** Map a write-path failure to something a rep can act on. A 401 here
+   *  means the service-role key baked into the app is stale — no amount of
+   *  retrying will fix it; the app bundle needs republishing with a good key. */
+  private static friendlyWriteError(operation: string, error: unknown): string {
+    const msg = error instanceof Error ? error.message : "Failed.";
+    if (/unauthorized/i.test(msg) || /401/.test(msg)) {
+      return (
+        "Couldn't verify access to delete or edit (app keys out of date). " +
+        "Update Semestra to the latest version and try again. If it persists, " +
+        "ask support to refresh the app keys."
+      );
+    }
+    return error instanceof Error ? error.message : `Failed to ${operation}.`;
+  }
   private static toStepError(step: string, err: any): Error {
     const raw = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
     if (/unauthorized/i.test(raw) || (err as any)?.code === "401" || (err as any)?.status === 401) {
@@ -706,7 +718,7 @@ export class SemesterArchiveService {
       console.error("[SemesterArchive] updatePeriod error:", error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to update the semester.",
+        error: this.friendlyWriteError("update the semester.", error),
       };
     }
   }
@@ -893,7 +905,7 @@ export class SemesterArchiveService {
       console.error("[SemesterArchive] deletePeriod error:", error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to delete the semester.",
+        error: this.friendlyWriteError("delete the semester.", error),
       };
     }
   }
@@ -965,7 +977,7 @@ export class SemesterArchiveService {
       console.error("[SemesterArchive] setActivePeriod error:", error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to switch the current semester.",
+        error: this.friendlyWriteError("switch the current semester.", error),
       };
     }
   }

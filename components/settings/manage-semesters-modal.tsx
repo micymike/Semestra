@@ -162,7 +162,9 @@ export function ManageSemestersModal({
             try {
               const result = await SemesterArchiveService.deletePeriod(classId, period.id, userId);
               if (!result.success) {
-                Alert.alert('Deletion Refused', result.error || 'Please try again.');
+                const msg = result.error || 'Please try again.';
+                const needsUpdate = /out of date|latest version|refresh the app keys/i.test(msg);
+                Alert.alert(needsUpdate ? 'Update Needed' : 'Deletion Refused', msg);
                 return;
               }
               const restored = result.restoredActivePeriodName
