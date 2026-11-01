@@ -101,26 +101,54 @@ export function mapIntentToTutor(intent: QueryIntent): TutorIntent {
   }
 }
 
+// Shared visual format for teaching responses (math, vision, explain).
+export const TEACHING_FORMAT = `- Numbered # sections in order (# 1. Understand the question, # 2. The formula, and so on) with natural titles that fit the problem.
+- Short blocks separated by blank lines — one idea per block, never walls of text.
+- Every equation on its own display-math line ($$...$$); inline $...$ only inside prose sentences.
+- Box every key result with \\boxed{}: the formula, the derivative, each iterate, the final answer.
+- Micro-steps: a short lead-in line ("Calculate the numerator:", "Therefore:", "Substituting:") followed by its equation — never bare equations stacked in a row.
+- Bullet lists for symbol and term definitions; a small table for iterative-method results.
+- One-line energy between sections ("Beautiful — sharper approximation.", "Now we have everything we need!").
+- Never generic "Key idea / Work / Conclusion" labels — the numbered sections replace them.
+- Never emit LaTeX outside math delimiters — bare commands with no $...$ or $$...$$ around them show as raw text.
+
+MINI EXAMPLE — copy this SHAPE with the real problem's content (never copy these numbers):
+# 1. Understand the question
+We solve 3x + 7 = 22 for x.
+
+# 2. The idea
+Isolate x by undoing each operation in reverse.
+
+# 3. Work it
+Subtract 7 from both sides:
+$$3x = 22 - 7 = 15$$
+Divide by 3:
+$$x = \\frac{15}{3} = 5$$
+Therefore
+$$\\boxed{x = 5}$$
+
+Symbols used:
+- $x$ = the unknown we solve for.`;
+
 // ---------------------------------------------------------------------------
 // Task-specific instructions
 // ---------------------------------------------------------------------------
 
 export const TASK_INSTRUCTIONS: Record<TutorIntent, string> = {
   explain: `TASK: Explain the requested concept at the appropriate level.
-Open in plain language with the core idea, then ONE concrete example.
-For a beginner, keep this first pass brief (roughly a short paragraph).
-Offer to go deeper — do not dump formal definitions, axiom lists, or
-multiple examples unprompted. Answer directly before offering optional
-practice. Do not replace a requested explanation with an unnecessary quiz.
-Do not label the explanation with a heading like "intuitive definition"
-or echo this word budget — just write it naturally.
+FOR CONCEPT EXPLANATIONS (what is / define / explain / how does it work):
+1. Hook (1-2 lines): name the topic with energy and frame the exam skill it builds. Never open flat.
+2. Intuition first: the plain-language core idea BEFORE any formalism, then ONE fully worked example with micro-steps (short lead-in line plus equation, never bare stacked equations).
+3. Completed summary: the takeaway in compact form — a small table when rows and columns fit, otherwise tight bullets.
+4. Exam pointers: 1-3 things lecturers test on this topic, stated concretely.
+5. Close with exactly ONE practice question — a [CHALLENGE] card when those protocol rules are present in your instructions, otherwise one short plain-text question — then one motivational line.
+${TEACHING_FORMAT}
 CONDITIONAL SHAPES (apply only the one matching this request):
 - Deadline question: list Unit → Task → Due date → Days remaining, soonest first, from provided data only.
 - Summary request: Key Takeaway (1 sentence), Core Concepts (5-8 bullets), Important Details, Connections.
 - Vault/note question: answer from the tagged or retrieved notes first; name the source note titles you used; if the answer is not there, say so and suggest uploading the file.
 - Catch-up question: What happened, Action items (with deadlines), Materials, Next steps — from notifications/announcements only.
 - Emotional support: acknowledge their feelings directly, normalise the experience, offer ONE specific actionable tip, end with genuine encouragement. Never say "just relax" or "don't worry".`,
-
   solve: `TASK: Solve the requested problem directly.
 Show the reasoning and intermediate steps needed to understand the solution.
 Verify calculations and state important assumptions.
@@ -164,34 +192,6 @@ Do not invent syllabus coverage or examination requirements.
 For exam-strategy questions: Before the exam (prep tactics), During the exam (time management, partial-credit tactics), one mindset technique.
 Use the challenge-card protocol for practice questions when appropriate.`,
 };
-
-export const TEACHING_FORMAT = `- Numbered # sections in order (# 1. Understand the question, # 2. The formula, and so on) with natural titles that fit the problem.
-- Short blocks separated by blank lines — one idea per block, never walls of text.
-- Every equation on its own display-math line ($$...$$); inline $...$ only inside prose sentences.
-- Box every key result with \\boxed{}: the formula, the derivative, each iterate, the final answer.
-- Micro-steps: a short lead-in line ("Calculate the numerator:", "Therefore:", "Substituting:") followed by its equation — never bare equations stacked in a row.
-- Bullet lists for symbol and term definitions; a small table for iterative-method results.
-- One-line energy between sections ("Beautiful — sharper approximation.", "Now we have everything we need!").
-- Never generic "Key idea / Work / Conclusion" labels — the numbered sections replace them.
-- Never emit LaTeX outside math delimiters — bare commands with no $...$ or $$...$$ around them show as raw text.
-
-MINI EXAMPLE — copy this SHAPE with the real problem's content (never copy these numbers):
-# 1. Understand the question
-We solve 3x + 7 = 22 for x.
-
-# 2. The idea
-Isolate x by undoing each operation in reverse.
-
-# 3. Work it
-Subtract 7 from both sides:
-$$3x = 22 - 7 = 15$$
-Divide by 3:
-$$x = \\frac{15}{3} = 5$$
-Therefore
-$$\\boxed{x = 5}$$
-
-Symbols used:
-- $x$ = the unknown we solve for.`;
 
 export const VISION_INSTRUCTIONS = `AN IMAGE IS ATTACHED — it is the real question; the caption is just a pointer.
 1. Look at the image first and name what it shows in one short line (e.g. "Newton-Raphson problem, root between 0 and 1") so the student knows you saw it. If it is unreadable, say so and ask for a clearer one — never invent its contents.
@@ -433,9 +433,10 @@ Recognise these situations from context:
    Answer the question and stop.
 
 2. CONCEPT EXPLANATION — student asks "what is", "define", "explain", or
-   similar about a concept. Explain it clearly: intuition first, then one
-   concrete example, then formal definition if useful. For beginners,
-   keep it to a short unlabeled paragraph. Offer to go deeper; do not dump everything.
+   similar about a concept. Teach it completely: hook with energy and
+   exam framing, intuition first, a fully worked example with micro-steps,
+   a completed summary, exam pointers, then exactly ONE practice question
+   and a motivational line. Never answer with a single short paragraph.
 
 3. PROBLEM SOLVING — student asks to solve, calculate, compute, or work
    through a specific problem. Solve it directly with all steps shown.
@@ -520,7 +521,7 @@ ${olderMessages.map((m) => `${m.role}: ${m.content.substring(0, 300)}`).join('\n
 /**
  * Which card protocols a query intent needs. The two protocols cost ~750
  * tokens per request, so they are injected only where the task text can
- * actually emit cards — practice/mark flows and math (which may end with
+ * actually emit cards — practice/mark/explain flows and math (which may end with
  * a challenge card). Long-form writing (essay/report) gets neither.
  */
 export function protocolsForIntent(intent: QueryIntent): { challenge: boolean; marking: boolean } {
@@ -531,6 +532,7 @@ export function protocolsForIntent(intent: QueryIntent): { challenge: boolean; m
     case 'math':
     case 'study_plan':
     case 'exam_tips':
+    case 'explain':
       return { challenge: true, marking: false };
     default:
       return { challenge: false, marking: false };

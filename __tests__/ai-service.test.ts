@@ -87,7 +87,7 @@ describe('protocolsForIntent', () => {
     expect(protocolsForIntent('quiz')).toEqual({ challenge: true, marking: true });
     expect(protocolsForIntent('guided_learning')).toEqual({ challenge: true, marking: true });
     expect(protocolsForIntent('math')).toEqual({ challenge: true, marking: false });
-    expect(protocolsForIntent('explain')).toEqual({ challenge: false, marking: false });
+    expect(protocolsForIntent('explain')).toEqual({ challenge: true, marking: false });
     expect(protocolsForIntent('essay')).toEqual({ challenge: false, marking: false });
     expect(protocolsForIntent('general')).toEqual({ challenge: false, marking: false });
   });
@@ -161,7 +161,7 @@ describe('queryAI', () => {
     expect(systemPrompt).toContain('Unit → Task → Due date');
   });
 
-  it('includes challenge cards for quiz but not for explain', async () => {
+  it('includes challenge cards for quiz and explain, marking only for quiz', async () => {
     chatCompletion.mockResolvedValueOnce(llmReply('q'));
     await queryAI('quiz me', {}, undefined, 'quiz');
     const quizPrompt = chatCompletion.mock.calls[0][0][0].content as string;
@@ -170,7 +170,8 @@ describe('queryAI', () => {
     chatCompletion.mockResolvedValueOnce(llmReply('e'));
     await queryAI('explain x', {}, undefined, 'explain');
     const explainPrompt = chatCompletion.mock.calls[1][0][0].content as string;
-    expect(explainPrompt).not.toContain('[CHALLENGE]');
+    expect(explainPrompt).toContain('[CHALLENGE]');
+    expect(explainPrompt).not.toContain('[MARKING]');
   });
 
   it('routes vision through chat with history intact', async () => {
@@ -217,6 +218,19 @@ describe('queryAIStream', () => {
     const onChunk = jest.fn();
     await expect(queryAIStream('hello', {}, onChunk)).rejects.toThrow('Aborted by user');
     expect(chatCompletion).not.toHaveBeenCalled();
+  });
+
+  it('appends the continue-note when the stream ends truncated', async () => {
+    chatStream.mockImplementationOnce(async (_m: any, _i: any, _o: any, onChunk: any) => {
+      onChunk({ data: 'partial answer', done: false });
+      onChunk({ data: '', done: true, truncated: true });
+      return 'partial answer';
+    });
+    const seen: Array<{ data: string; done: boolean }> = [];
+    const reply = await queryAIStream('solve 3x+7=22', {}, (c) => seen.push(c));
+    expect(reply).toContain('cut short');
+    expect(seen.some((c) => !c.done && c.data.includes('cut short'))).toBe(true);
+    expect(seen[seen.length - 1].done).toBe(true);
   });
 
   it('short-circuits crisis turns as stream chunks', async () => {

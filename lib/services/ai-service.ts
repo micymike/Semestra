@@ -369,20 +369,20 @@ Style and accuracy:
 const INTENT_SETTINGS: Record<QueryIntent, { temperature: number; maxTokens: number }> = {
   deadline:        { temperature: 0.1, maxTokens: 2000 },
   summarise:       { temperature: 0.3, maxTokens: 2500 },
-  explain:         { temperature: 0.4, maxTokens: 3000 },
+  explain:         { temperature: 0.5, maxTokens: 3000 },
   encouragement:   { temperature: 0.7, maxTokens: 2000 },
   quiz:            { temperature: 0.5, maxTokens: 3000 },
   study_plan:      { temperature: 0.4, maxTokens: 3000 },
   missed_content:  { temperature: 0.3, maxTokens: 2500 },
   exam_tips:       { temperature: 0.5, maxTokens: 2500 },
   vault_search:    { temperature: 0.2, maxTokens: 2500 },
-  vision:          { temperature: 0.5, maxTokens: 4096 },
+  vision:          { temperature: 0.5, maxTokens: 6000 },
   essay:           { temperature: 0.65, maxTokens: 16000 },
 
   report:          { temperature: 0.5, maxTokens: 8000 },
   guided_learning: { temperature: 0.7, maxTokens: 8000 },
   deep_thinking:   { temperature: 0.4, maxTokens: 8000 },
-  math:            { temperature: 0.5, maxTokens: 6000 },
+  math:            { temperature: 0.5, maxTokens: 8000 },
   general:         { temperature: 0.6, maxTokens: 4000 },
 };
 
@@ -666,7 +666,7 @@ export async function queryAI(
 export async function queryAIStream(
   query: string,
   context: QueryContext,
-  onChunk: (chunk: { data: string; done: boolean; reasoning?: boolean }) => void,
+  onChunk: (chunk: { data: string; done: boolean; reasoning?: boolean; truncated?: boolean }) => void,
   imageData?: string,
   preClassifiedIntent?: QueryIntent,
   control?: StreamControl,
@@ -687,18 +687,25 @@ export async function queryAIStream(
   const messages = buildMessages(safeQuery, safeContext, systemPrompt, imageData);
 
   try {
+    let streamTruncated = false;
     const fullText = await simpleFreeAI.chatStream(
       messages,
       intent,
       { maxTokens: settings.maxTokens, temperature: settings.temperature },
-      onChunk,
+      (chunk) => {
+        if (chunk.done && chunk.truncated) {
+          streamTruncated = true;
+          onChunk({ data: TRUNCATION_NOTE, done: false });
+        }
+        onChunk(chunk);
+      },
       control,
     );
 
     if (!fullText.trim()) {
       return "I received an empty response 🤔. Could you try rephrasing your question?";
     }
-    return fullText;
+    return streamTruncated ? fullText + TRUNCATION_NOTE : fullText;
   } catch (error) {
     // A user-aborted stream is intentional — propagate so the caller can keep
     // the partial text instead of firing a wasteful fallback request.

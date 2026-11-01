@@ -321,3 +321,74 @@ describe('estimateCostKes — gpt-6-luna rates', () => {
     expect(kes).toBeLessThan(0.5);
   });
 });
+
+describe('AiGatewayService stream truncation signalling', () => {
+  function fakeStream(lines: string[]) {
+    const stream = new EventEmitter();
+    queueMicrotask(() => {
+      queueMicrotask(() => {
+        for (const l of lines) stream.emit('data', Buffer.from(l + '\n'));
+        stream.emit('end');
+      });
+    });
+    return stream;
+  }
+
+  async function collectChunks(service: AiGatewayService) {
+    const chunks: any[] = [];
+    await new Promise<void>((resolve, reject) => {
+      service
+        .completeStream({
+          userId: 'u1',
+          messages: [{ role: 'user', content: 'hi' }],
+          feature: 'general',
+        })
+        .subscribe({ next: (c) => chunks.push(c), error: reject, complete: () => resolve() });
+    });
+    return chunks;
+  }
+
+  it('flags truncation when the Responses stream ends incomplete (max_output_tokens)', async () => {
+    const service = buildService({ ...AZURE_CHAT, AZURE_TUTOR_MODEL: 'gpt-6-luna' });
+    mockedAxios.post.mockImplementation(async () => ({
+      data: fakeStream([
+        'data: {"type":"response.output_text.delta","delta":"partial"}',
+        'data: {"type":"response.completed","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":10,"output_tokens":5}}}',
+      ]),
+    }));
+    const chunks = await collectChunks(service);
+    const last = chunks[chunks.length - 1];
+    expect(last.done).toBe(true);
+    expect(last.truncated).toBe(true);
+  });
+
+  it('flags truncation when a chat-completions stream ends with finish_reason length', async () => {
+    const service = buildService({ ...AZURE_CHAT });
+    mockedAxios.post.mockImplementation(async () => ({
+      data: fakeStream([
+        'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":null}]}',
+        'data: {"choices":[{"delta":{},"finish_reason":"length"}]}',
+        'data: [DONE]',
+      ]),
+    }));
+    const chunks = await collectChunks(service);
+    const last = chunks[chunks.length - 1];
+    expect(last.done).toBe(true);
+    expect(last.truncated).toBe(true);
+  });
+
+  it('leaves truncated unset on a normal stop', async () => {
+    const service = buildService({ ...AZURE_CHAT });
+    mockedAxios.post.mockImplementation(async () => ({
+      data: fakeStream([
+        'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":null}]}',
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+        'data: [DONE]',
+      ]),
+    }));
+    const chunks = await collectChunks(service);
+    const last = chunks[chunks.length - 1];
+    expect(last.done).toBe(true);
+    expect(last.truncated).toBeUndefined();
+  });
+});

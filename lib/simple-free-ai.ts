@@ -345,7 +345,7 @@ export class SimpleFreeAI {
     messages: Array<{ role: string; content: any }>,
     intent: IntentType = "general",
     options: CompletionOptions = {},
-    onChunk: (chunk: { data: string; done: boolean; reasoning?: boolean }) => void,
+    onChunk: (chunk: { data: string; done: boolean; reasoning?: boolean; truncated?: boolean }) => void,
     control?: StreamControl,
   ): Promise<string> {
     const token = await getAuthHeader();
@@ -438,7 +438,7 @@ export class SimpleFreeAI {
               onChunk({ data: parsed.data, done: false });
             } else if (parsed.done) {
               settled = true;
-              onChunk({ data: "", done: true });
+              onChunk({ data: "", done: true, truncated: parsed.truncated === true });
               resolve(fullText);
               return;
             }

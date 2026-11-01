@@ -196,4 +196,14 @@ describe('AI tutor prompt context', () => {
     expect(VISION_INSTRUCTIONS).toContain('lead-in');
     expect(VISION_INSTRUCTIONS).toContain('MINI EXAMPLE');
   });
+
+  it('teaches explain responses with full depth, not a short paragraph', () => {
+    expect(TASK_INSTRUCTIONS.explain).toContain('Hook');
+    expect(TASK_INSTRUCTIONS.explain).toContain('Exam pointers');
+    expect(TASK_INSTRUCTIONS.explain).toContain('[CHALLENGE] card');
+    expect(TASK_INSTRUCTIONS.explain).toContain('# 1. Understand');
+    expect(TASK_INSTRUCTIONS.explain).toContain('CONDITIONAL SHAPES');
+    expect(TASK_INSTRUCTIONS.explain).not.toContain('short paragraph');
+    expect(TASK_INSTRUCTIONS.explain).not.toContain('ONE concrete example');
+  });
 });

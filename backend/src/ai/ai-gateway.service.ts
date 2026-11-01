@@ -215,10 +215,10 @@ export class AiGatewayService {
     options?: { temperature?: number; maxTokens?: number };
     /** Label written to ai_usage_logs (e.g. the client's intent). Defaults to 'ai_chat_stream'. */
     feature?: string;
-  }): Observable<{ data: string; done: boolean; reasoning?: boolean }> {
+  }): Observable<{ data: string; done: boolean; reasoning?: boolean; truncated?: boolean }> {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
 
-    return new Observable((observer: Observer<{ data: string; done: boolean; reasoning?: boolean }>) => {
+    return new Observable((observer: Observer<{ data: string; done: boolean; reasoning?: boolean; truncated?: boolean }>) => {
       void (async () => {
         const hasImages = input.messages.some((m) => containsImagePart(m.content));
         let chunksEmitted = false;
@@ -249,7 +249,7 @@ export class AiGatewayService {
           this.logUsage(input.userId, input.feature || 'ai_chat_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes, undefined, lunaPrimary ? provider !== 'azure' : provider === 'azure').catch(() => {});
         };
 
-        const trackingObserver: Observer<{ data: string; done: boolean }> = {
+        const trackingObserver: Observer<{ data: string; done: boolean; truncated?: boolean }> = {
           next: (val) => { if (val.data) { chunksEmitted = true; collectedText += val.data; } observer.next(val); },
           error: (err) => { logStreamUsage(false); observer.error(err); },
           complete: () => { logStreamUsage(true); observer.complete(); },
@@ -346,7 +346,7 @@ export class AiGatewayService {
           provider = 'azure';
           modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
           collectedText = content;
-          observer.next({ data: content, done: true });
+          observer.next({ data: content, done: true, ...(result?.choices?.[0]?.finish_reason === 'length' ? { truncated: true } : {}) });
           logStreamUsage(true);
           observer.complete();
         } catch (err) {
@@ -372,7 +372,7 @@ export class AiGatewayService {
   private async streamTutorResponses(
     messages: AiMessage[],
     options: { temperature?: number; maxTokens?: number } | undefined,
-    observer: Observer<{ data: string; done: boolean; reasoning?: boolean }>,
+    observer: Observer<{ data: string; done: boolean; reasoning?: boolean; truncated?: boolean }>,
     /** Called with the real token usage BEFORE the observer completes, so
      *  the caller's usage logging never races the stream close. */
     onUsage?: (tokens: { inputTokens?: number; outputTokens?: number; cachedTokens?: number }) => void,
@@ -449,7 +449,10 @@ export class AiGatewayService {
                 cachedTokens: usage?.input_tokens_details?.cached_tokens,
               };
               onUsage?.(tokens);
-              observer.next({ data: '', done: true });
+              const truncated =
+                evt.response?.status === 'incomplete' ||
+                evt.response?.incomplete_details?.reason === 'max_output_tokens';
+              observer.next({ data: '', done: true, ...(truncated ? { truncated: true } : {}) });
               observer.complete();
               resolve(tokens);
               return;
@@ -487,7 +490,7 @@ export class AiGatewayService {
   private async streamAzure(
     messages: AiMessage[],
     options: { temperature?: number; maxTokens?: number } | undefined,
-    observer: Observer<{ data: string; done: boolean }>,
+    observer: Observer<{ data: string; done: boolean; truncated?: boolean }>,
     deploymentOverride?: string,
   ) {
     const apiKey = this.config.get<string>('AZURE_API_KEY') || this.config.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
@@ -536,6 +539,7 @@ export class AiGatewayService {
 
     const stream = response.data;
     let buffer = '';
+    let finishReason: string | undefined;
 
     return new Promise<void>((resolve, reject) => {
       stream.on('data', (chunk: Buffer) => {
@@ -548,7 +552,7 @@ export class AiGatewayService {
           if (!trimmed || !trimmed.startsWith('data: ')) continue;
           const data = trimmed.slice(6);
           if (data === '[DONE]') {
-            observer.next({ data: '', done: true });
+            observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
             observer.complete();
             resolve();
             return;
@@ -556,6 +560,8 @@ export class AiGatewayService {
           try {
             const parsed = JSON.parse(data);
             const delta = parsed.choices?.[0]?.delta?.content;
+            const fr = parsed.choices?.[0]?.finish_reason;
+            if (typeof fr === 'string' && fr) finishReason = fr;
             if (delta) {
               observer.next({ data: delta, done: false });
             }
@@ -574,11 +580,13 @@ export class AiGatewayService {
             try {
               const parsed = JSON.parse(data);
               const delta = parsed.choices?.[0]?.delta?.content;
+              const fr = parsed.choices?.[0]?.finish_reason;
+              if (typeof fr === 'string' && fr) finishReason = fr;
               if (delta) observer.next({ data: delta, done: false });
             } catch {}
           }
         }
-        observer.next({ data: '', done: true });
+        observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
         observer.complete();
         resolve();
       });
@@ -671,7 +679,7 @@ export class AiGatewayService {
   private async streamGroq(
     messages: AiMessage[],
     options: { temperature?: number; maxTokens?: number } | undefined,
-    observer: Observer<{ data: string; done: boolean }>,
+    observer: Observer<{ data: string; done: boolean; truncated?: boolean }>,
   ) {
     const apiKey = this.config.get<string>('GROQ_API_KEY');
     const model = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
@@ -699,6 +707,7 @@ export class AiGatewayService {
 
     const stream = response.data;
     let buffer = '';
+    let finishReason: string | undefined;
 
     return new Promise<void>((resolve, reject) => {
       stream.on('data', (chunk: Buffer) => {
@@ -711,7 +720,7 @@ export class AiGatewayService {
           if (!trimmed || !trimmed.startsWith('data: ')) continue;
           const data = trimmed.slice(6);
           if (data === '[DONE]') {
-            observer.next({ data: '', done: true });
+            observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
             observer.complete();
             resolve();
             return;
@@ -719,6 +728,8 @@ export class AiGatewayService {
           try {
             const parsed = JSON.parse(data);
             const delta = parsed.choices?.[0]?.delta?.content;
+            const fr = parsed.choices?.[0]?.finish_reason;
+            if (typeof fr === 'string' && fr) finishReason = fr;
             if (delta) {
               observer.next({ data: delta, done: false });
             }
@@ -734,7 +745,7 @@ export class AiGatewayService {
             if (!trimmed || !trimmed.startsWith('data: ')) continue;
             const data = trimmed.slice(6);
             if (data === '[DONE]') {
-              observer.next({ data: '', done: true });
+              observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
               observer.complete();
               resolve();
               return;
@@ -742,13 +753,15 @@ export class AiGatewayService {
             try {
               const parsed = JSON.parse(data);
               const delta = parsed.choices?.[0]?.delta?.content;
+              const fr = parsed.choices?.[0]?.finish_reason;
+              if (typeof fr === 'string' && fr) finishReason = fr;
               if (delta) {
                 observer.next({ data: delta, done: false });
               }
             } catch {}
           }
         }
-        observer.next({ data: '', done: true });
+        observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
         observer.complete();
         resolve();
       });
