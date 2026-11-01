@@ -10,6 +10,7 @@ import {
   TASK_INSTRUCTIONS,
   VISION_INSTRUCTIONS,
 } from '@/lib/tutor-context';
+import { TEACHING_STYLE } from '@/lib/tutor-persona';
 
 describe('AI tutor prompt context', () => {
   it('documents the answer-input marker in the shared tutor contract', () => {
@@ -205,5 +206,13 @@ describe('AI tutor prompt context', () => {
     expect(TASK_INSTRUCTIONS.explain).toContain('CONDITIONAL SHAPES');
     expect(TASK_INSTRUCTIONS.explain).not.toContain('short paragraph');
     expect(TASK_INSTRUCTIONS.explain).not.toContain('ONE concrete example');
+  });
+
+  it('gives the tutor an emotional range with room-reading guardrails', () => {
+    expect(TEACHING_STYLE).toContain('EMOTIONAL RANGE');
+    expect(TEACHING_STYLE).toContain('REACTIVE BEATS');
+    expect(TEACHING_STYLE).toContain('never the student');
+    expect(TEACHING_STYLE).toContain('Read the room FIRST');
+    expect(TEACHING_STYLE).toContain('one-time-only per conversation');
   });
 });
