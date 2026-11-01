@@ -63,9 +63,15 @@ function toManagedPeriodView(row: any): ManagedPeriodView {
 
 export class SemesterArchiveService {
   private static getAdminClient() {
+    if (!process.env.EXPO_PUBLIC_SUPABASE_URL) {
+      throw new Error('Missing environment variable EXPO_PUBLIC_SUPABASE_URL');
+    }
+    if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
+      throw new Error('Missing environment variable EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY');
+    }
     return createClient(
-      process.env.EXPO_PUBLIC_SUPABASE_URL!,
-      process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY!,
+      process.env.EXPO_PUBLIC_SUPABASE_URL,
+      process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
     );
   }
 
@@ -115,9 +121,11 @@ export class SemesterArchiveService {
         courseId = courseData?.id || null;
       }
 
-      // Build filter: match by class_id OR course_id (for legacy periods)
+      // Build filter: this class's own rows plus TRUE orphans (legacy periods
+      // with no class_id). Never pull another class's periods — same course,
+      // different class (e.g. COM264) must not leak into this class's list.
       const periodFilter = courseId
-        ? `class_id.eq.${classId},course_id.eq.${courseId}`
+        ? `class_id.eq.${classId},and(class_id.is.null,course_id.eq.${courseId})`
         : `class_id.eq.${classId}`;
 
       const [{ data: activePeriod, error: activeError }, { data: archivedPeriods, error: archivedError }] =
@@ -482,62 +490,101 @@ export class SemesterArchiveService {
 
   // ── Semester management (edit / delete / set-current) ─────────────────────
 
+  /** Map a write-path failure to something a rep can act on. A 401 here
+   *  means the service-role key baked into the app is stale — no amount of
+   *  retrying will fix it; the app bundle needs republishing with a good key. */
+  private static friendlyWriteError(operation: string, error: unknown): string {
+    const msg = error instanceof Error ? error.message : "Failed.";
+    if (/unauthorized/i.test(msg) || /401/.test(msg)) {
+      return (
+        "Couldn't verify access to delete or edit (app keys out of date). " +
+        "Update Semestra to the latest version and try again. If it persists, " +
+        "ask support to refresh the app keys."
+      );
+    }
+    return error instanceof Error ? error.message : `Failed to ${operation}.`;
+  }
+  private static toStepError(step: string, err: any): Error {
+    const raw = err?.message || (typeof err === "string" ? err : JSON.stringify(err));
+    if (/unauthorized/i.test(raw) || (err as any)?.code === "401" || (err as any)?.status === 401) {
+      return new Error(
+        "Couldn't verify access (session or app keys expired). Pull down to retry, or sign out and sign back in, then update the app.",
+      );
+    }
+    return new Error(`${step}: ${raw}`);
+  }
+
   /**
    * Same authorization model as archiveCurrentSemester: the caller must be an
    * active class representative enrolled in this class. Returns null when
    * authorized; otherwise a friendly error string.
+   *
+   * Uses the anon client (same as every other working read in this file).
+   * The service-role key lives in the app bundle and 401s when stale — it
+   * must never gate a read path.
    */
   private static async getClassRepError(
     classId: string,
     userId: string,
     action: string,
   ): Promise<string | null> {
-    const { data: userData, error: userError } = await supabase
-      .from("users")
-      .select("role")
-      .eq("id", userId)
-      .maybeSingle();
+    try {
+      const { data: userData, error: userError } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", userId)
+        .maybeSingle();
 
-    if (userError) throw userError;
-    if (userData?.role !== "class_rep") {
-      return `Only class representatives can ${action}.`;
+      if (userError) throw this.toStepError("Checking your role", userError);
+      if (userData?.role !== "class_rep" && userData?.role !== "super_admin") {
+        return `Only class representatives can ${action}.`;
+      }
+
+      const { data: enrollment, error: enrollmentError } = await supabase
+        .from("class_enrollments")
+        .select("role")
+        .eq("user_id", userId)
+        .eq("class_id", classId)
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (enrollmentError) throw this.toStepError("Checking your class enrollment", enrollmentError);
+      if (!enrollment) {
+        return `You are not the class representative for this class, so you cannot ${action}.`;
+      }
+
+      return null;
+    } catch (error) {
+      console.error("[SemesterArchive] getClassRepError error:", { classId, userId, error });
+      throw error instanceof Error ? error : new Error("Couldn't verify access. Please retry.");
     }
-
-    const { data: enrollment, error: enrollmentError } = await supabase
-      .from("class_enrollments")
-      .select("role")
-      .eq("user_id", userId)
-      .eq("class_id", classId)
-      .eq("is_active", true)
-      .maybeSingle();
-
-    if (enrollmentError) throw enrollmentError;
-    if (!enrollment) {
-      return `You are not the class representative for this class, so you cannot ${action}.`;
-    }
-    return null;
   }
 
-  /** Fetch one class period scoped to the class, or null. */
+  /** Fetch one class period scoped to the class (or legacy course link), or null. */
   private static async fetchManagedPeriod(classId: string, periodId: string) {
-    const adminClient = this.getAdminClient();
-    const { data, error } = await adminClient
+    const { data, error } = await supabase
       .from("academic_periods")
       .select(
-        "id, class_id, name,semester, slug, sequence, joining_year, intake_month, current_year, start_date, end_date, is_active, is_archived, created_at",
+        "id, class_id, course_id, name,semester, slug, sequence, joining_year, intake_month, current_year, start_date, end_date, is_active, is_archived, created_at",
       )
       .eq("id", periodId)
-      .eq("class_id", classId)
       .maybeSingle();
 
-    if (error) throw error;
-    return data || null;
+    if (error) throw this.toStepError("Loading that semester", error);
+    if (!data) return null;
+    // Scope check here (not in SQL) so legacy course-linked periods still resolve.
+    if ((data as any).class_id && (data as any).class_id !== classId) return null;
+    return data;
   }
 
   /**
    * List every period of a class for the management screen: the active period
    * plus archived ones and any accidental duplicates in between. Ordered so
    * the active period leads, then unarchived, then archived by sequence.
+   *
+   * Reads via the anon client with the same class_id OR course_id fallback
+   * as getSemesterStatus, so legacy (2023-era) periods without class_id
+   * still show up instead of "no semesters yet".
    */
   static async getManagedPeriods(classId: string, userId: string): Promise<{
     success: boolean;
@@ -548,16 +595,40 @@ export class SemesterArchiveService {
       const authError = await this.getClassRepError(classId, userId, "manage semesters");
       if (authError) return { success: false, error: authError };
 
-      const adminClient = this.getAdminClient();
-      const { data: periods, error } = await adminClient
+      const { data: classData, error: classError } = await supabase
+        .from("classes")
+        .select("course_name")
+        .eq("id", classId)
+        .maybeSingle();
+      if (classError) throw this.toStepError("Loading your class", classError);
+
+      let courseId: string | null = null;
+      if (classData?.course_name) {
+        const { data: courseData, error: courseError } = await supabase
+          .from("courses")
+          .select("id")
+          .eq("name", classData.course_name)
+          .maybeSingle();
+        if (courseError) throw this.toStepError("Loading your course", courseError);
+        courseId = courseData?.id || null;
+      }
+
+      // Same rule as getSemesterStatus: own rows + true orphans only.
+      // Another class's periods (same course, e.g. COM264) must never appear
+      // here — that produced two CURRENT badges and cross-class edit attempts.
+      const periodFilter = courseId
+        ? `class_id.eq.${classId},and(class_id.is.null,course_id.eq.${courseId})`
+        : `class_id.eq.${classId}`;
+
+      const { data: periods, error } = await supabase
         .from("academic_periods")
         .select(
           "id, name, slug, sequence, joining_year, current_year, start_date, end_date, is_active, is_archived, created_at",
         )
-        .eq("class_id", classId)
+        .or(periodFilter)
         .order("sequence", { ascending: true });
 
-      if (error) throw error;
+      if (error) throw this.toStepError("Loading semesters", error);
 
       const managed: ManagedPeriodView[] = (periods || [])
         .map(toManagedPeriodView)
@@ -625,7 +696,7 @@ export class SemesterArchiveService {
           .eq("class_id", classId)
           .neq("id", periodId);
 
-        if (siblingsError) throw siblingsError;
+        if (siblingsError) throw new Error(siblingsError.message || JSON.stringify(siblingsError));
         const clash = (siblings || []).some(
           (row: any) => String(row.name || "").trim().toLowerCase() === String(updates.name).toLowerCase(),
         );
@@ -645,14 +716,14 @@ export class SemesterArchiveService {
         )
         .single();
 
-      if (updateError) throw updateError;
+      if (updateError) throw new Error(updateError.message || JSON.stringify(updateError));
 
       return { success: true, period: toManagedPeriodView(updated) };
     } catch (error) {
       console.error("[SemesterArchive] updatePeriod error:", error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to update the semester.",
+        error: this.friendlyWriteError("update the semester.", error),
       };
     }
   }
@@ -705,7 +776,7 @@ export class SemesterArchiveService {
         .eq("id", classId)
         .maybeSingle();
 
-      if (classError) throw classError;
+      if (classError) throw new Error(classError.message || JSON.stringify(classError));
       const classCode = classData?.code || "";
 
       const { data: units, error: unitsError } = await adminClient
@@ -713,7 +784,7 @@ export class SemesterArchiveService {
         .select("id, code, name")
         .eq("period_id", periodId);
 
-      if (unitsError) throw unitsError;
+      if (unitsError) throw new Error(unitsError.message || JSON.stringify(unitsError));
       const readiness = classifyUnitsForDeletion(units || [], classCode);
       if (isDeletionBlocked(readiness)) return { success: false, error: readiness.reason };
 
@@ -723,8 +794,8 @@ export class SemesterArchiveService {
           adminClient.from("channels").select("id", { count: "exact", head: true }).eq("period_id", periodId),
         ]);
 
-      if (announcementError) throw announcementError;
-      if (channelError) throw channelError;
+      if (announcementError) throw new Error(announcementError.message || JSON.stringify(announcementError));
+      if (channelError) throw new Error(channelError.message || JSON.stringify(channelError));
       if ((announcementCount || 0) > 0) {
         return {
           success: false,
@@ -743,28 +814,19 @@ export class SemesterArchiveService {
         .from("student_academic_info")
         .update({ current_period_id: null, updated_at: new Date().toISOString() })
         .eq("current_period_id", periodId);
-      if (detachError) throw detachError;
+      if (detachError) throw new Error(detachError.message || JSON.stringify(detachError));
 
-      // Remove the General unit scaffolding (enrollment rows first, then unit).
+      // Remove the General unit scaffolding. NOTE: there is no unit_enrollments
+      // table and enrollments is class-level (no unit_id) — the scaffold units
+      // have no dependent rows, so delete them directly. Only GEN scaffolding
+      // ever reaches here: real units are blocked by classifyUnitsForDeletion.
       if (units && units.length > 0) {
         const unitIds = units.map((unit: any) => unit.id);
-        const { error: enrollmentDeleteError } = await adminClient
-          .from("unit_enrollments")
-          .delete()
-          .in("unit_id", unitIds);
-        if (enrollmentDeleteError) throw enrollmentDeleteError;
-
-        const { error: enrollmentDeleteError2 } = await adminClient
-          .from("enrollments")
-          .delete()
-          .in("unit_id", unitIds);
-        if (enrollmentDeleteError2) throw enrollmentDeleteError2;
-
         const { error: unitDeleteError } = await adminClient
           .from("units")
           .delete()
           .in("id", unitIds);
-        if (unitDeleteError) throw unitDeleteError;
+        if (unitDeleteError) throw new Error(unitDeleteError.message || JSON.stringify(unitDeleteError));
       }
 
       const { error: periodDeleteError } = await adminClient
@@ -797,7 +859,7 @@ export class SemesterArchiveService {
           .limit(1)
           .maybeSingle();
 
-        if (remainingError) throw remainingError;
+        if (remainingError) throw new Error(remainingError.message || JSON.stringify(remainingError));
 
         if (remaining) {
           const promote: Record<string, unknown> = { is_active: true, updated_at: new Date().toISOString() };
@@ -839,7 +901,7 @@ export class SemesterArchiveService {
       console.error("[SemesterArchive] deletePeriod error:", error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to delete the semester.",
+        error: this.friendlyWriteError("delete the semester.", error),
       };
     }
   }
@@ -875,7 +937,7 @@ export class SemesterArchiveService {
         .from("academic_periods")
         .update({ is_active: false, updated_at: now })
         .eq("class_id", classId);
-      if (deactivateError) throw deactivateError;
+      if (deactivateError) throw new Error(deactivateError.message || JSON.stringify(deactivateError));
 
       const { data: activated, error: activateError } = await adminClient
         .from("academic_periods")
@@ -890,7 +952,7 @@ export class SemesterArchiveService {
         .select("name")
         .single();
 
-      if (activateError) throw activateError;
+      if (activateError) throw new Error(activateError.message || JSON.stringify(activateError));
 
       const { error: reattachError } = await adminClient
         .from("student_academic_info")
@@ -911,7 +973,7 @@ export class SemesterArchiveService {
       console.error("[SemesterArchive] setActivePeriod error:", error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : "Failed to switch the current semester.",
+        error: this.friendlyWriteError("switch the current semester.", error),
       };
     }
   }

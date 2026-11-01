@@ -76,16 +76,19 @@ export function ManageSemestersModal({
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadPeriods = useCallback(async () => {
     setLoading(true);
     try {
       const result = await SemesterArchiveService.getManagedPeriods(classId, userId);
       if (!result.success || !result.periods) {
-        Alert.alert('Could Not Load Semesters', result.error || 'Please try again.');
+        // Show inline error + allow retry
         setPeriods(null);
+        setLoadError(result.error || 'Failed to load semesters.');
       } else {
         setPeriods(result.periods);
+        setLoadError(null);
       }
     } finally {
       setLoading(false);
@@ -159,7 +162,9 @@ export function ManageSemestersModal({
             try {
               const result = await SemesterArchiveService.deletePeriod(classId, period.id, userId);
               if (!result.success) {
-                Alert.alert('Deletion Refused', result.error || 'Please try again.');
+                const msg = result.error || 'Please try again.';
+                const needsUpdate = /out of date|latest version|refresh the app keys/i.test(msg);
+                Alert.alert(needsUpdate ? 'Update Needed' : 'Deletion Refused', msg);
                 return;
               }
               const restored = result.restoredActivePeriodName
@@ -341,17 +346,40 @@ export function ManageSemestersModal({
           </View>
 
           <Text style={s.explainer}>
-            Accidental semesters (created by delayed taps or repeated requests) live here. Deleting is refused when a
-            semester still holds real units, announcements or channels — nothing is destroyed silently.
+            Tap a semester to rename it, fix its year, or delete extras that were created by
+            mistake. Deleting is blocked while a semester still has units or announcements.
           </Text>
 
           <ScrollView style={s.list} contentContainerStyle={s.listContent}>
             {loading && !periods ? (
               <View style={s.center}>
                 <ActivityIndicator size="large" color={EMERALD} />
+                <Text style={s.loadingText}>Loading semesters…</Text>
+              </View>
+            ) : loadError ? (
+              <View style={s.errorCard}>
+                <Text style={s.errorTitle}>Couldn't load semesters</Text>
+                <Text style={s.errorText}>{loadError}</Text>
+                <View style={s.errorBtns}>
+                  <Pressable
+                    style={[s.btn, s.btnPrimary]}
+                    onPress={() => {
+                      setLoadError(null);
+                      void loadPeriods();
+                    }}
+                  >
+                    <Text style={s.btnPrimaryText}>Try again</Text>
+                  </Pressable>
+                  <Pressable style={[s.btn, s.btnGhost]} onPress={onClose}>
+                    <Text style={s.btnGhostText}>Close</Text>
+                  </Pressable>
+                </View>
               </View>
             ) : !periods || periods.length === 0 ? (
-              <Text style={s.emptyText}>This class has no semesters yet.</Text>
+              <View style={s.center}>
+                <Text style={s.emptyText}>This class has no semesters yet.</Text>
+                <Text style={s.emptySub}>Ask your class rep to create the first semester.</Text>
+              </View>
             ) : (
               <>
                 {grouped.active ? renderPeriodRow(grouped.active) : null}
@@ -411,7 +439,20 @@ const s = StyleSheet.create({
   list: {},
   listContent: { paddingBottom: 24 },
   center: { paddingVertical: 40, alignItems: 'center' },
-  emptyText: { color: MUTED, textAlign: 'center', paddingVertical: 30, fontSize: 13.5 },
+  loadingText: { color: MUTED, marginTop: 10, fontSize: 13 },
+  emptyText: { color: '#e5e7eb', textAlign: 'center', fontSize: 14, fontWeight: '600' },
+  emptySub: { color: MUTED, textAlign: 'center', fontSize: 12.5, marginTop: 6 },
+  errorCard: {
+    backgroundColor: 'rgba(239,68,68,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(239,68,68,0.3)',
+    borderRadius: 14,
+    padding: 16,
+    alignItems: 'center',
+  },
+  errorTitle: { color: '#fca5a5', fontSize: 15, fontWeight: '700', marginBottom: 6 },
+  errorText: { color: '#d1d5db', fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 14 },
+  errorBtns: { flexDirection: 'row', gap: 10 },
 
   periodRow: {
     backgroundColor: CARD,
