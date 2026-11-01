@@ -551,7 +551,7 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
     context: tutorContext,
     intent: tutorIntent,
     taskSpecificInstructions: [intentInstructions, hasImage ? VISION_INSTRUCTIONS : ""].filter(Boolean).join("\n\n"),
-    protocols: protocolsForIntent(intent),
+    protocols: hasImage ? { ...protocolsForIntent(intent), challenge: true } : protocolsForIntent(intent),
   });
 
   return `You are Semestra AI, an expert academic tutor for university students.

@@ -176,6 +176,8 @@ describe('AI tutor prompt context', () => {
     expect(MATH_INSTRUCTIONS).toContain('# 1. Understand');
     expect(MATH_INSTRUCTIONS).toContain('boxed');
     expect(MATH_INSTRUCTIONS).toContain('lead-in');
+    expect(MATH_INSTRUCTIONS).toContain('outside math delimiters');
+    expect(MATH_INSTRUCTIONS).toContain('MINI EXAMPLE');
   });
 
   it('never bans explanation before solving in math instructions', () => {
@@ -192,5 +194,6 @@ describe('AI tutor prompt context', () => {
     expect(VISION_INSTRUCTIONS).toContain('# 1. Understand');
     expect(VISION_INSTRUCTIONS).toContain('boxed');
     expect(VISION_INSTRUCTIONS).toContain('lead-in');
+    expect(VISION_INSTRUCTIONS).toContain('MINI EXAMPLE');
   });
 });

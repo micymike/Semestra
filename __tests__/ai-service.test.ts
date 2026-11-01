@@ -193,11 +193,13 @@ describe('queryAI', () => {
     await queryAI('lets start with this', {}, 'data:image/jpeg;base64,AAA');
     const withImage = chatCompletion.mock.calls[0][0][0].content as string;
     expect(withImage).toContain('AN IMAGE IS ATTACHED');
+    expect(withImage).toContain('CHALLENGE CARDS');
 
     chatCompletion.mockResolvedValueOnce(llmReply('ok'));
     await queryAI('lets start with this', {});
     const withoutImage = chatCompletion.mock.calls[1][0][0].content as string;
     expect(withoutImage).not.toContain('AN IMAGE IS ATTACHED');
+    expect(withoutImage).not.toContain('CHALLENGE CARDS');
   });
 
   it('returns a friendly message on empty model output', async () => {

@@ -172,7 +172,26 @@ export const TEACHING_FORMAT = `- Numbered # sections in order (# 1. Understand 
 - Micro-steps: a short lead-in line ("Calculate the numerator:", "Therefore:", "Substituting:") followed by its equation — never bare equations stacked in a row.
 - Bullet lists for symbol and term definitions; a small table for iterative-method results.
 - One-line energy between sections ("Beautiful — sharper approximation.", "Now we have everything we need!").
-- Never generic "Key idea / Work / Conclusion" labels — the numbered sections replace them.`;
+- Never generic "Key idea / Work / Conclusion" labels — the numbered sections replace them.
+- Never emit LaTeX outside math delimiters — bare commands with no $...$ or $$...$$ around them show as raw text.
+
+MINI EXAMPLE — copy this SHAPE with the real problem's content (never copy these numbers):
+# 1. Understand the question
+We solve 3x + 7 = 22 for x.
+
+# 2. The idea
+Isolate x by undoing each operation in reverse.
+
+# 3. Work it
+Subtract 7 from both sides:
+$$3x = 22 - 7 = 15$$
+Divide by 3:
+$$x = \\frac{15}{3} = 5$$
+Therefore
+$$\\boxed{x = 5}$$
+
+Symbols used:
+- $x$ = the unknown we solve for.`;
 
 export const VISION_INSTRUCTIONS = `AN IMAGE IS ATTACHED — it is the real question; the caption is just a pointer.
 1. Look at the image first and name what it shows in one short line (e.g. "Newton-Raphson problem, root between 0 and 1") so the student knows you saw it. If it is unreadable, say so and ask for a clearer one — never invent its contents.
