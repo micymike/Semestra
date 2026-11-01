@@ -172,6 +172,10 @@ describe('AI tutor prompt context', () => {
     expect(MATH_INSTRUCTIONS).toContain('natural section headings');
     // Direct "just solve it" requests must still get just the answer.
     expect(MATH_INSTRUCTIONS).toContain('just solve');
+    // Visual format: numbered sections, boxed results, micro-step lead-ins.
+    expect(MATH_INSTRUCTIONS).toContain('# 1. Understand');
+    expect(MATH_INSTRUCTIONS).toContain('boxed');
+    expect(MATH_INSTRUCTIONS).toContain('lead-in');
   });
 
   it('never bans explanation before solving in math instructions', () => {
