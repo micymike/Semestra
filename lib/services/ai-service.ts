@@ -9,6 +9,8 @@ import {
   buildEducationalSummaryPrompt,
   isExplicitQuizRequest,
   QUIZ_INSTRUCTIONS,
+  MATH_INSTRUCTIONS,
+  VISION_INSTRUCTIONS,
   protocolsForIntent,
   sanitizeImportedText,
   MAX_PERSONA_CHARS,
@@ -313,7 +315,7 @@ export function extractTaggedNotes(query: string): string[] {
   return matches;
 }
 
-// ─── Rigid format instructions (math / essay / quiz only) ───────────────────────
+// ─── Format instructions (math / essay / quiz only) ───────────────────────────────
 // All other behavior comes from TASK_INSTRUCTIONS + SITUATIONAL_AWARENESS in
 // lib/tutor-context.ts — the single source of truth for tutor behavior.
 function getFormatInstructions(intent: QueryIntent, context: QueryContext): string {
@@ -322,46 +324,7 @@ function getFormatInstructions(intent: QueryIntent, context: QueryContext): stri
       return QUIZ_INSTRUCTIONS;
 
     case "math":
-      return `CRITICAL FORMAT REQUIREMENT — you MUST follow this structure for EVERY math response:
-
-**Problem:** [Restate in one line]
-
-**Solution:**
-1. [First step — state what you're doing, then show the calculation]
-2. [Second step — show the actual math on this line]
-3. [Continue step by step, one operation per line]
-
-**Answer:** [Final result, clearly marked]
-
-**Method:** [1-2 sentences explaining the approach — ONLY after the solution]
-
-EXAMPLE of correct format:
-
-**Problem:** Solve 3x + 7 = 22
-
-**Solution:**
-1. Subtract 7 from both sides: 3x = 22 - 7 = 15
-2. Divide both sides by 3: x = 15 / 3 = 5
-
-**Answer:** x = 5
-
-**Method:** Isolate the variable by performing inverse operations in reverse order of precedence.
-
-RULES (MANDATORY):
-- Show the actual math (e.g., "3x = 22 - 7 = 15"), do NOT describe it in words
-- One operation per line — keep it clean and scannable
-- Use LaTeX notation for math: $x^2$ for inline, $$equation$$ for display
-- No lengthy theory, background, or introduction before solving
-- If multiple parts, label each part: (a), (b), (c)...
-- Do NOT explain each step in prose — the math speaks for itself
-- If the problem is simple (one step), give a one-line answer without the full format
-- If they ask to practise, drill, or be tested — or they clearly need reps on this type of problem — end with a [CHALLENGE] card instead of writing a quiz in plain text (follow the CHALLENGE CARDS rules exactly)
-- NEVER add "let me explain" or "here's how we solve this" — just solve it
-- For differential equations: show each differentiation step explicitly, do not skip steps
-- For proofs: label each step and show the logical progression clearly
-- After solving, offer: "Want me to explain any step in more detail?" (only if multi-step)
-- OVERRIDE any "be concise" instruction — for math, showing all steps IS being helpful
-- NEVER use substitution shortcuts like "Let u = ..." or "Let v = ...". Differentiate DIRECTLY using product rule, chain rule, etc. Show every derivative explicitly. Do NOT introduce auxiliary variables to simplify the work — the student needs to see the full direct differentiation.`;
+      return MATH_INSTRUCTIONS;
 
     case "essay":
       return `Task: Help the student produce a clear academic essay of approximately ${context.essayPages || 5} pages. Adapt depth, terminology, and structure to the stated course level and assignment. If these are not given, use an accessible undergraduate level; do not assume this is a final-year thesis or dissertation.
@@ -419,7 +382,7 @@ const INTENT_SETTINGS: Record<QueryIntent, { temperature: number; maxTokens: num
   report:          { temperature: 0.5, maxTokens: 8000 },
   guided_learning: { temperature: 0.7, maxTokens: 8000 },
   deep_thinking:   { temperature: 0.4, maxTokens: 8000 },
-  math:            { temperature: 0.3, maxTokens: 6000 },
+  math:            { temperature: 0.5, maxTokens: 6000 },
   general:         { temperature: 0.6, maxTokens: 4000 },
 };
 
@@ -514,7 +477,7 @@ function formatNotifications(notifications: NotificationItem[]): string {
 }
 
 // ─── Build compact system prompt (accepts pre-classified intent) ──────────────
-function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIntent?: QueryIntent): string {
+function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIntent?: QueryIntent, hasImage = false): string {
   const intent = preClassifiedIntent || classifyIntent(query);
   // Only inject format-specific instructions for intents that have rigid format
   // requirements (math, essay, quiz). For everything else, the situational
@@ -587,7 +550,7 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
   const tutorInstructions = buildTutorInstructions({
     context: tutorContext,
     intent: tutorIntent,
-    taskSpecificInstructions: intentInstructions,
+    taskSpecificInstructions: [intentInstructions, hasImage ? VISION_INSTRUCTIONS : ""].filter(Boolean).join("\n\n"),
     protocols: protocolsForIntent(intent),
   });
 
@@ -664,7 +627,7 @@ export async function queryAI(
 
   const safeContext = trimContext({ ...context, query });
   const safeQuery = safeContext.query || query;
-  const systemPrompt = buildSystemPrompt(safeQuery, safeContext, preClassifiedIntent);
+  const systemPrompt = buildSystemPrompt(safeQuery, safeContext, preClassifiedIntent, !!imageData);
 
   const intent = preClassifiedIntent || classifyIntent(query);
   // Vision calls use dedicated settings; the gateway routes image_url parts
@@ -719,7 +682,7 @@ export async function queryAIStream(
   const safeQuery = safeContext.query || query;
   const intent = preClassifiedIntent || classifyIntent(query);
   const settings = INTENT_SETTINGS[intent];
-  const systemPrompt = buildSystemPrompt(safeQuery, safeContext, intent);
+  const systemPrompt = buildSystemPrompt(safeQuery, safeContext, intent, !!imageData);
 
   const messages = buildMessages(safeQuery, safeContext, systemPrompt, imageData);
 

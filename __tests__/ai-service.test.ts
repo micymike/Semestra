@@ -188,6 +188,18 @@ describe('queryAI', () => {
     expect(JSON.stringify(last.content)).toContain('image_url');
   });
 
+  it('adds vision instructions when an image is attached, omits them otherwise', async () => {
+    chatCompletion.mockResolvedValueOnce(llmReply('seen'));
+    await queryAI('lets start with this', {}, 'data:image/jpeg;base64,AAA');
+    const withImage = chatCompletion.mock.calls[0][0][0].content as string;
+    expect(withImage).toContain('AN IMAGE IS ATTACHED');
+
+    chatCompletion.mockResolvedValueOnce(llmReply('ok'));
+    await queryAI('lets start with this', {});
+    const withoutImage = chatCompletion.mock.calls[1][0][0].content as string;
+    expect(withoutImage).not.toContain('AN IMAGE IS ATTACHED');
+  });
+
   it('returns a friendly message on empty model output', async () => {
     chatCompletion.mockResolvedValueOnce({ choices: [{ message: { content: '   ' } }] });
     const reply = await queryAI('hi', {}, undefined, 'general');

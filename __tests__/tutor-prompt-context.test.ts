@@ -4,9 +4,11 @@ import {
   buildContextInstructions,
   buildTutorContextFromQuery,
   EMPTY_CONTEXT,
+  MATH_INSTRUCTIONS,
   SEMESTRA_CORE_RULES,
   SITUATIONAL_AWARENESS,
   TASK_INSTRUCTIONS,
+  VISION_INSTRUCTIONS,
 } from '@/lib/tutor-context';
 
 describe('AI tutor prompt context', () => {
@@ -159,5 +161,29 @@ describe('AI tutor prompt context', () => {
     expect(output).toContain('Tone: encouraging');
     expect(output).toContain('[…truncated]');
     expect(output.length).toBeLessThan(5000);
+  });
+
+  it('teaches math like a friend: hook, intuition first, worked steps, practice ending', () => {
+    expect(MATH_INSTRUCTIONS).toContain('Hook');
+    expect(MATH_INSTRUCTIONS).toContain('The idea first');
+    expect(MATH_INSTRUCTIONS).toContain('Work it step by step');
+    expect(MATH_INSTRUCTIONS).toContain('Their turn');
+    expect(MATH_INSTRUCTIONS).toContain('[CHALLENGE] card');
+    expect(MATH_INSTRUCTIONS).toContain('natural section headings');
+    // Direct "just solve it" requests must still get just the answer.
+    expect(MATH_INSTRUCTIONS).toContain('just solve');
+  });
+
+  it('never bans explanation before solving in math instructions', () => {
+    expect(MATH_INSTRUCTIONS).not.toContain('math speaks for itself');
+    expect(MATH_INSTRUCTIONS).not.toContain('No lengthy theory');
+    expect(MATH_INSTRUCTIONS).not.toContain('**Problem:**');
+  });
+
+  it('tells the model the image is the real question when one is attached', () => {
+    expect(VISION_INSTRUCTIONS).toContain('AN IMAGE IS ATTACHED');
+    expect(VISION_INSTRUCTIONS).toContain('lets start with this');
+    expect(VISION_INSTRUCTIONS).toContain('never invent its contents');
+    expect(VISION_INSTRUCTIONS).toContain('[CHALLENGE] card');
   });
 });
