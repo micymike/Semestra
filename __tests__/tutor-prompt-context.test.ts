@@ -189,5 +189,8 @@ describe('AI tutor prompt context', () => {
     expect(VISION_INSTRUCTIONS).toContain('lets start with this');
     expect(VISION_INSTRUCTIONS).toContain('never invent its contents');
     expect(VISION_INSTRUCTIONS).toContain('[CHALLENGE] card');
+    expect(VISION_INSTRUCTIONS).toContain('# 1. Understand');
+    expect(VISION_INSTRUCTIONS).toContain('boxed');
+    expect(VISION_INSTRUCTIONS).toContain('lead-in');
   });
 });

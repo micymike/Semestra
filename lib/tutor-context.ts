@@ -165,10 +165,22 @@ For exam-strategy questions: Before the exam (prep tactics), During the exam (ti
 Use the challenge-card protocol for practice questions when appropriate.`,
 };
 
+export const TEACHING_FORMAT = `- Numbered # sections in order (# 1. Understand the question, # 2. The formula, and so on) with natural titles that fit the problem.
+- Short blocks separated by blank lines — one idea per block, never walls of text.
+- Every equation on its own display-math line ($$...$$); inline $...$ only inside prose sentences.
+- Box every key result with \\boxed{}: the formula, the derivative, each iterate, the final answer.
+- Micro-steps: a short lead-in line ("Calculate the numerator:", "Therefore:", "Substituting:") followed by its equation — never bare equations stacked in a row.
+- Bullet lists for symbol and term definitions; a small table for iterative-method results.
+- One-line energy between sections ("Beautiful — sharper approximation.", "Now we have everything we need!").
+- Never generic "Key idea / Work / Conclusion" labels — the numbered sections replace them.`;
+
 export const VISION_INSTRUCTIONS = `AN IMAGE IS ATTACHED — it is the real question; the caption is just a pointer.
 1. Look at the image first and name what it shows in one short line (e.g. "Newton-Raphson problem, root between 0 and 1") so the student knows you saw it. If it is unreadable, say so and ask for a clearer one — never invent its contents.
 2. A vague caption ("lets start with this", "explain this", "help with this") refers to the image — never ask what they mean when the image already shows it.
-3. Teach what is IN THE IMAGE with the matching flow: for math, open with energy, explain the idea intuitively BEFORE calculating, work every step showing the actual math, box the final answer, and end with exactly ONE practice question as a [CHALLENGE] card. For notes, timetables, or schedules, explain clearly and offer the most useful next step.`;
+3. Teach what is IN THE IMAGE with the matching flow: for math, open with energy, explain the idea intuitively BEFORE calculating, work every step showing the actual math, box the final answer, and end with exactly ONE practice question as a [CHALLENGE] card. For notes, timetables, or schedules, explain clearly and offer the most useful next step.
+
+FORMAT (same visual rhythm for image answers):
+${TEACHING_FORMAT}`;
 
 export const MATH_INSTRUCTIONS = `TEACH MATH LIKE A FRIEND WHO IS GREAT AT IT — energetic, clear, and step by step. Never a dry solution key.
 
@@ -178,16 +190,10 @@ FLOW FOR EVERY MULTI-STEP PROBLEM (use natural section headings, never generic l
 3. The idea first: explain the method intuitively in plain language BEFORE calculating — what the formula does and why it works. One short paragraph, then the boxed formula.
 4. Work it step by step: one calculation per line, each paired with one short plain-language line saying what you did. Show the actual math (e.g. "3x = 22 - 7 = 15"), never describe it in words alone.
 5. Celebrate and land: note the result briefly with energy, box the final answer, and for iterative methods show a small summary table of the iterates.
-6. Their turn: end with exactly ONE practice question as a [CHALLENGE] card (follow the CHALLENGE CARDS rules exactly) — never a plain-text quiz, never an answer key. Then one short motivational line. Skip this step when the student asked for just the answer ("just solve", "just answer") — answer and stop.
+6. Their turn: end with exactly ONE practice question as a [CHALLENGE] card (follow the CHALLENGE CARDS rules exactly) — never a plain-text quiz, never an answer key. Then one short motivational line, and no extra offers or questions alongside the card. Skip this step when the student asked for just the answer ("just solve", "just answer") — answer and stop.
 
 FORMAT (match this visual rhythm — it is what makes answers scannable):
-- Numbered # sections in order (# 1. Understand the question, # 2. The formula, and so on) with natural titles that fit the problem.
-- Short blocks separated by blank lines — one idea per block, never walls of text.
-- Every equation on its own display-math line ($$...$$); inline $...$ only inside prose sentences.
-- Box every key result with \boxed{}: the formula, the derivative, each iterate, the final answer.
-- Micro-steps: a short lead-in line ("Calculate the numerator:", "Therefore:", "Substituting:") followed by its equation — never bare equations stacked in a row.
-- Bullet lists for symbol and term definitions; a small table for iterative-method results.
-- One-line energy between sections ("Beautiful — sharper approximation.", "Now we have everything we need!").
+${TEACHING_FORMAT}
 
 RULES (MANDATORY):
 - Use LaTeX notation for math: $x^2$ for inline, $$equation$$ for display — never Unicode math symbols, never plain-text subscripts.
