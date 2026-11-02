@@ -321,7 +321,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
           <Text style={styles.sectionSub}>Choose a source to start studying</Text>
 
           <TouchableOpacity style={styles.optionCard} onPress={() => router.push('/flashcards')} disabled={loading}>
-            <IconSymbol name="rectangle.stack.fill" size={24} color="#059669" />
+            <IconSymbol name="rectangle.stack.fill" size={24} color="#0F766E" />
             <View style={{ flex: 1 }}>
               <Text style={styles.optionTitle}>Flashcards</Text>
               <Text style={styles.optionSub}>Review due cards and study your decks</Text>
@@ -330,7 +330,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.optionCard} onPress={() => router.push('/flashcards?create=1')} disabled={loading}>
-            <IconSymbol name="plus.circle.fill" size={24} color="#10b981" />
+            <IconSymbol name="plus.circle.fill" size={24} color="#14B8A6" />
             <View style={{ flex: 1 }}>
               <Text style={styles.optionTitle}>Create new flashcard set</Text>
               <Text style={styles.optionSub}>Generate from a PDF, notes, or text</Text>
@@ -339,7 +339,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
-            <IconSymbol name="doc.text.fill" size={24} color="#059669" />
+            <IconSymbol name="doc.text.fill" size={24} color="#0F766E" />
             <View style={{ flex: 1 }}>
               <Text style={styles.optionTitle}>Import from My Notes</Text>
               <Text style={styles.optionSub}>Use notes saved in your Study Hub</Text>
@@ -378,14 +378,14 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
         <View style={styles.listContainer}>
           <View style={styles.listHeader}>
             <TouchableOpacity style={styles.backBtn} onPress={() => { setMode('home'); setSources([]); }}>
-              <IconSymbol name="chevron.left" size={18} color="#059669" />
+              <IconSymbol name="chevron.left" size={18} color="#0F766E" />
             </TouchableOpacity>
             <Text style={styles.listTitle}>{modeLabel()}</Text>
           </View>
 
           {loading ? (
             <View style={styles.loadingState}>
-              <ActivityIndicator size="large" color="#059669" />
+              <ActivityIndicator size="large" color="#0F766E" />
               <Text style={styles.loadingText}>Loading...</Text>
             </View>
           ) : sources.length === 0 ? (
@@ -402,26 +402,26 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
                     <IconSymbol
                       name={source.type === 'deck' ? 'rectangle.stack.fill' : 'doc.text.fill'}
                       size={16}
-                      color={source.type === 'deck' ? '#8b5cf6' : source.type === 'upload' ? '#f59e0b' : '#10b981'}
+                      color={source.type === 'deck' ? '#8b5cf6' : source.type === 'upload' ? '#f59e0b' : '#14B8A6'}
                     />
                     <Text style={styles.sourceTitle} numberOfLines={1}>{source.title}</Text>
                     <Text style={styles.sourceMeta}>{source.meta}</Text>
                   </View>
                   <View style={styles.actionRow}>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleSummary(source)}>
-                      <IconSymbol name="doc.text.fill" size={16} color="#059669" style={{ marginBottom: 4 }} />
+                      <IconSymbol name="doc.text.fill" size={16} color="#0F766E" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Summary</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleNotesSummary(source)}>
-                      <IconSymbol name="doc.fill" size={16} color="#059669" style={{ marginBottom: 4 }} />
+                      <IconSymbol name="doc.fill" size={16} color="#0F766E" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Notes</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleExam(source)}>
-                      <IconSymbol name="graduationcap.fill" size={16} color="#059669" style={{ marginBottom: 4 }} />
+                      <IconSymbol name="graduationcap.fill" size={16} color="#0F766E" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Exam</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handlePractice(source)}>
-                      <IconSymbol name="book.fill" size={16} color="#059669" style={{ marginBottom: 4 }} />
+                      <IconSymbol name="book.fill" size={16} color="#0F766E" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Practice</Text>
                     </TouchableOpacity>
                     {source.type === 'deck' && (
@@ -506,8 +506,8 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -540,9 +540,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   cramBtn: {
     backgroundColor: 'rgba(245,158,11,0.06)',

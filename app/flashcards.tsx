@@ -16,7 +16,7 @@ export default function FlashcardsScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={10}>
-          <IconSymbol name="chevron.left" size={18} color="#059669" />
+          <IconSymbol name="chevron.left" size={18} color="#0F766E" />
         </TouchableOpacity>
         <View style={styles.headerText}>
           <Text style={styles.eyebrow}>STUDY HUB</Text>
@@ -60,19 +60,19 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerText: { flex: 1 },
-  eyebrow: { fontSize: 9, color: '#059669', letterSpacing: 2, fontWeight: '700' },
+  eyebrow: { fontSize: 9, color: '#0F766E', letterSpacing: 2, fontWeight: '700' },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#11181C' },
   createBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderRadius: 10,

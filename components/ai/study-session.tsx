@@ -43,7 +43,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width, height } = Dimensions.get('window');
-const EM = '#10b981';
+const EM = '#14B8A6';
 
 interface StudySessionProps {
   topic: StudyTopic;
@@ -302,7 +302,7 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -538,7 +538,7 @@ function SessionSummaryView({
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         <ScrollView contentContainerStyle={s.summaryContent}>
           <Text style={s.summaryEmoji}>🎓</Text>
           <Text style={s.summaryTitle}>Session Complete!</Text>
@@ -620,7 +620,7 @@ function getPhaseColor(phase?: SessionPhase): string {
     case 'plan': return '#06b6d4';
     case 'diagnose': return '#f59e0b';
     case 'teach': return '#3b82f6';
-    case 'practice': return '#10b981';
+    case 'practice': return '#14B8A6';
     case 'assess': return '#8b5cf6';
     case 'summary': return '#ec4899';
     default: return '#6b7280';
@@ -726,7 +726,7 @@ const s = StyleSheet.create({
     backgroundColor: '#F9FAFB',
   },
   phaseBarDotActive: { backgroundColor: EM, width: 10, height: 10, borderRadius: 5 },
-  phaseBarDotPast: { backgroundColor: 'rgba(16,185,129,0.4)' },
+  phaseBarDotPast: { backgroundColor: 'rgba(20,184,166,0.4)' },
   phaseBarLabel: { color: '#4B5563', fontSize: 9, fontWeight: '600', letterSpacing: 0.3 },
   phaseBarLabelActive: { color: EM },
   phaseBarLabelPast: { color: '#4B5563' },
@@ -740,9 +740,9 @@ const s = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: 'rgba(16,185,129,0.15)',
+    backgroundColor: 'rgba(20,184,166,0.15)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
@@ -761,8 +761,8 @@ const s = StyleSheet.create({
   },
   msgBubbleTutor: {},
   msgBubbleStudent: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
-    borderColor: '#D1FAE5',
+    backgroundColor: 'rgba(20,184,166,0.1)',
+    borderColor: '#99F6E4',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 4,
   },
@@ -838,9 +838,9 @@ const s = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: 'rgba(16,185,129,0.15)',
+    backgroundColor: 'rgba(20,184,166,0.15)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -861,9 +861,9 @@ const s = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -938,9 +938,9 @@ const s = StyleSheet.create({
   summaryProgressText: { color: EM, fontSize: 16, fontWeight: '700', marginTop: 8, textAlign: 'center' },
   summaryTagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   summaryTag: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 4,

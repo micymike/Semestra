@@ -300,7 +300,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                 <Text style={styles.subtitle}>Select a source to generate your exam</Text>
 
                 <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
-                  <IconSymbol name="doc.text.fill" size={22} color="#059669" />
+                  <IconSymbol name="doc.text.fill" size={22} color="#0F766E" />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.optionTitle}>My Notes</Text>
                     <Text style={styles.optionSub}>Use notes from your Study Hub</Text>
@@ -342,14 +342,14 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
               <>
                 <View style={styles.listHeader}>
                   <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); }}>
-                    <IconSymbol name="chevron.left" size={16} color="#059669" />
+                    <IconSymbol name="chevron.left" size={16} color="#0F766E" />
                   </TouchableOpacity>
                   <Text style={styles.listTitle}>Select a source</Text>
                 </View>
 
                 {loading ? (
                   <View style={styles.loadingState}>
-                    <ActivityIndicator size="large" color="#059669" />
+                    <ActivityIndicator size="large" color="#0F766E" />
                     <Text style={styles.loadingText}>Loading...</Text>
                   </View>
                 ) : sources.length === 0 ? (
@@ -369,7 +369,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                         activeOpacity={0.7}
                       >
                         <View style={styles.sourceHeader}>
-                          <IconSymbol name="doc.text.fill" size={14} color="#059669" />
+                          <IconSymbol name="doc.text.fill" size={14} color="#0F766E" />
                           <Text style={styles.sourceTitle} numberOfLines={1}>{source.title}</Text>
                           <Text style={styles.sourceMeta}>{source.meta}</Text>
                         </View>
@@ -420,7 +420,7 @@ const styles = StyleSheet.create({
   listHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   backBtn: {
     width: 32, height: 32, borderRadius: 8, borderWidth: 1,
-    borderColor: '#D1FAE5', backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4', backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center', justifyContent: 'center',
   },
   listTitle: { fontSize: 16, fontWeight: '800', color: '#11181C' },
@@ -438,5 +438,5 @@ const styles = StyleSheet.create({
   sourceTitle: { flex: 1, color: '#11181C', fontSize: 14, fontWeight: '700' },
   sourceMeta: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
   selectHint: { flexDirection: 'row', justifyContent: 'flex-end' },
-  selectHintText: { color: '#059669', fontSize: 12, fontWeight: '700' },
+  selectHintText: { color: '#0F766E', fontSize: 12, fontWeight: '700' },
 });

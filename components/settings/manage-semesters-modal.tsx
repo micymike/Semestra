@@ -26,7 +26,7 @@ import {
   type ManagedPeriodView,
 } from '@/lib/semester-archive-service';
 
-const EMERALD = '#10b981';
+const EMERALD = '#14B8A6';
 const RED = '#ef4444';
 const AMBER = '#f59e0b';
 const INK = '#111827';
@@ -308,7 +308,7 @@ export function ManageSemestersModal({
                 <Text style={s.btnGhostText}>Cancel</Text>
               </Pressable>
               <Pressable style={[s.btn, s.btnPrimary, busy && s.btnDisabled]} onPress={() => void saveEdit(period)} disabled={busy}>
-                {busy ? <ActivityIndicator size="small" color="#059669" /> : <Text style={s.btnPrimaryText}>Save changes</Text>}
+                {busy ? <ActivityIndicator size="small" color="#0F766E" /> : <Text style={s.btnPrimaryText}>Save changes</Text>}
               </Pressable>
             </View>
           </View>
@@ -470,7 +470,7 @@ const s = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 999,
   },
-  badgeActive: { backgroundColor: 'rgba(16,185,129,0.16)' },
+  badgeActive: { backgroundColor: 'rgba(20,184,166,0.16)' },
   badgeArchived: { backgroundColor: 'rgba(148,163,184,0.16)' },
   badgeIdle: { backgroundColor: 'rgba(245,158,11,0.18)' },
   badgeText: { color: '#11181C', fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6 },
@@ -510,7 +510,7 @@ const s = StyleSheet.create({
   btnPrimary: { backgroundColor: EMERALD, flex: 1 },
   btnGhost: { flex: 1 },
   btnDisabled: { opacity: 0.5 },
-  btnPrimaryText: { color: '#059669', fontWeight: '700', fontSize: 13.5 },
+  btnPrimaryText: { color: '#0F766E', fontWeight: '700', fontSize: 13.5 },
   btnGhostText: { color: '#9fb0cc', fontWeight: '600', fontSize: 13.5 },
   btnSmallText: { color: '#4B5563', fontWeight: '600', fontSize: 12.5 },
   btnDanger: { borderColor: 'rgba(239,68,68,0.45)' },

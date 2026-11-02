@@ -92,7 +92,7 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   timelineDotCurrent: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     width: 16,
     height: 16,
     left: 12,
@@ -110,8 +110,8 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   semesterCardCurrent: {
-    borderColor: '#10b981',
-    backgroundColor: '#10b98120',
+    borderColor: '#14B8A6',
+    backgroundColor: '#14B8A620',
   },
   semesterCardArchived: {
     borderColor: '#E5E7EB',
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 2,
   },
   progressFillArchived: {
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 12,
     right: 12,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,

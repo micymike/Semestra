@@ -244,7 +244,7 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
             {step === 'options' && (
               <ScrollView showsVerticalScrollIndicator={false}>
                 <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
-                  <IconSymbol name="doc.text.fill" size={24} color="#059669" />
+                  <IconSymbol name="doc.text.fill" size={24} color="#0F766E" />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.optionTitle}>Import from My Notes</Text>
                     <Text style={styles.optionSub}>Use notes saved in your Study Hub</Text>
@@ -276,14 +276,14 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
               <View>
                 <View style={styles.listHeader}>
                   <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); }}>
-                    <IconSymbol name="chevron.left" size={18} color="#059669" />
+                    <IconSymbol name="chevron.left" size={18} color="#0F766E" />
                   </TouchableOpacity>
                   <Text style={styles.listTitle}>Select Source</Text>
                 </View>
 
                 {loading ? (
                   <View style={styles.loadingState}>
-                    <ActivityIndicator size="large" color="#059669" />
+                    <ActivityIndicator size="large" color="#0F766E" />
                     <Text style={styles.loadingText}>Loading...</Text>
                   </View>
                 ) : sources.length === 0 ? (
@@ -296,7 +296,7 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
                     {sources.map((source) => (
                       <TouchableOpacity key={source.id} style={styles.sourceCard} onPress={() => handleSelectSource(source)}>
                         <View style={styles.sourceHeader}>
-                          <IconSymbol name="doc.text.fill" size={16} color="#059669" />
+                          <IconSymbol name="doc.text.fill" size={16} color="#0F766E" />
                           <Text style={styles.sourceTitle} numberOfLines={1}>{source.title}</Text>
                           <Text style={styles.sourceMeta}>{source.meta}</Text>
                         </View>
@@ -346,8 +346,8 @@ const styles = StyleSheet.create({
   optionSub: { color: '#4B5563', fontSize: 12 },
   listHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   backBtn: {
-    width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.06)', alignItems: 'center', justifyContent: 'center',
+    width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.06)', alignItems: 'center', justifyContent: 'center',
   },
   listTitle: { fontSize: 18, fontWeight: '800', color: '#11181C' },
   loadingState: { alignItems: 'center', paddingVertical: 48, gap: 12 },

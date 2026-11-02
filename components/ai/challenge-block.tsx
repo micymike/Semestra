@@ -15,7 +15,7 @@ import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-nativ
 import { MathMarkdownText } from '@/components/math-markdown';
 import { ChallengeData } from '@/lib/challenge-protocol';
 
-const EM = '#10b981';
+const EM = '#14B8A6';
 
 interface ChallengeBlockProps {
   challenge: ChallengeData;
@@ -98,9 +98,9 @@ export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 14,
     padding: 14,
     gap: 10,
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   marksBadge: {
-    backgroundColor: 'rgba(16,185,129,0.15)',
+    backgroundColor: 'rgba(20,184,166,0.15)',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 3,
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   submitText: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 14,
     fontWeight: '700',
   },

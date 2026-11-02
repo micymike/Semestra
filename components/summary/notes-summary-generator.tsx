@@ -94,7 +94,7 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
                     style={[styles.styleBtn, style === opt.value && styles.styleBtnActive]}
                     onPress={() => setStyle(opt.value)}
                   >
-                    <IconSymbol name={opt.icon} size={14} color={style === opt.value ? '#10b981' : '#6b7280'} />
+                    <IconSymbol name={opt.icon} size={14} color={style === opt.value ? '#14B8A6' : '#6b7280'} />
                     <Text style={[styles.styleBtnText, style === opt.value && styles.styleBtnTextActive]}>
                       {opt.label}
                     </Text>
@@ -120,7 +120,7 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
 
           {loading && (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color="#059669" />
+              <ActivityIndicator size="large" color="#0F766E" />
               <Text style={styles.loadingText}>Writing {targetPages}-page summary...</Text>
               <Text style={styles.loadingSub}>This may take a moment for longer summaries</Text>
             </View>
@@ -192,11 +192,11 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
                     }
                   }}
                 >
-                  <IconSymbol name="doc.on.doc" size={14} color="#059669" />
+                  <IconSymbol name="doc.on.doc" size={14} color="#0F766E" />
                   <Text style={styles.actionBtnText}>Copy</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.actionBtn} onPress={() => { setResult(null); }}>
-                  <IconSymbol name="arrow.clockwise" size={14} color="#059669" />
+                  <IconSymbol name="arrow.clockwise" size={14} color="#0F766E" />
                   <Text style={styles.actionBtnText}>Regenerate</Text>
                 </TouchableOpacity>
               </View>
@@ -225,20 +225,20 @@ const styles = StyleSheet.create({
     flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 12,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',
   },
-  pageBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#D1FAE5' },
+  pageBtnActive: { backgroundColor: 'rgba(20,184,166,0.08)', borderColor: '#99F6E4' },
   pageBtnText: { fontSize: 18, fontWeight: '800', color: '#4B5563' },
-  pageBtnTextActive: { color: '#059669' },
+  pageBtnTextActive: { color: '#0F766E' },
   pageBtnSub: { fontSize: 9, color: '#4B5563', marginTop: 2 },
-  pageBtnSubActive: { color: '#059669' },
+  pageBtnSubActive: { color: '#0F766E' },
   styleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
   styleBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',
   },
-  styleBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#D1FAE5' },
+  styleBtnActive: { backgroundColor: 'rgba(20,184,166,0.08)', borderColor: '#99F6E4' },
   styleBtnText: { fontSize: 12, color: '#4B5563', fontWeight: '600' },
-  styleBtnTextActive: { color: '#059669' },
+  styleBtnTextActive: { color: '#0F766E' },
   hintBox: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     backgroundColor: 'rgba(245,158,11,0.06)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.15)',
@@ -247,7 +247,7 @@ const styles = StyleSheet.create({
   hintText: { fontSize: 11, color: '#4B5563', flex: 1 },
   generateBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
-    paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981',
+    paddingVertical: 14, borderRadius: 12, backgroundColor: '#14B8A6',
   },
   generateBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   loadingContainer: { alignItems: 'center', paddingVertical: 40, gap: 8 },
@@ -259,16 +259,16 @@ const styles = StyleSheet.create({
   retryBtnText: { color: '#ef4444', fontSize: 13, fontWeight: '700' },
   resultScroll: { maxHeight: 500 },
   mainIdeaBox: {
-    backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: '#D1FAE5',
+    backgroundColor: 'rgba(20,184,166,0.06)', borderWidth: 1, borderColor: '#99F6E4',
     borderRadius: 12, padding: 14, marginBottom: 16, marginTop: 8,
   },
-  mainIdeaLabel: { fontSize: 9, color: '#059669', fontWeight: '700', letterSpacing: 1.5, marginBottom: 8 },
+  mainIdeaLabel: { fontSize: 9, color: '#0F766E', fontWeight: '700', letterSpacing: 1.5, marginBottom: 8 },
   keyPointRow: { flexDirection: 'row', gap: 10, marginBottom: 10, alignItems: 'flex-start' },
   keyPointNum: {
-    width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(16,185,129,0.1)',
-    borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center',
+    width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(20,184,166,0.1)',
+    borderWidth: 1, borderColor: '#99F6E4', alignItems: 'center', justifyContent: 'center',
   },
-  keyPointNumText: { fontSize: 11, color: '#059669', fontWeight: '800' },
+  keyPointNumText: { fontSize: 11, color: '#0F766E', fontWeight: '800' },
   defRow: { marginBottom: 8, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: 'rgba(59,130,246,0.3)' },
   defTerm: { fontSize: 13, color: '#3b82f6', fontWeight: '700', marginBottom: 2 },
   resultMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
   resultActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
   actionBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 11, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: '#D1FAE5',
+    paddingVertical: 11, borderRadius: 10, backgroundColor: 'rgba(20,184,166,0.08)', borderWidth: 1, borderColor: '#99F6E4',
   },
-  actionBtnText: { color: '#059669', fontSize: 12, fontWeight: '700' },
+  actionBtnText: { color: '#0F766E', fontSize: 12, fontWeight: '700' },
 });

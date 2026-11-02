@@ -75,7 +75,7 @@ export function InviteCodesDisplay({ visible, onClose }: InviteCodesDisplayProps
     const percentage = (uses / max) * 100;
     if (percentage > 80) return { color: '#ef4444', label: 'Almost Full' };
     if (percentage > 50) return { color: '#f59e0b', label: 'Half Used' };
-    return { color: '#059669', label: 'Available' };
+    return { color: '#0F766E', label: 'Available' };
   };
 
   return (
@@ -88,7 +88,7 @@ export function InviteCodesDisplay({ visible, onClose }: InviteCodesDisplayProps
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <LinearGradient
-            colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']}
+            colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']}
             style={styles.gradient}
           >
             <View style={styles.header}>
@@ -160,14 +160,14 @@ export function InviteCodesDisplay({ visible, onClose }: InviteCodesDisplayProps
                             style={styles.actionButton}
                             onPress={() => copyToClipboard(inviteCode.code)}
                           >
-                            <IconSymbol name="doc.on.doc" size={16} color="#059669" />
+                            <IconSymbol name="doc.on.doc" size={16} color="#0F766E" />
                             <Text style={styles.actionButtonText}>Copy Code</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={styles.actionButton}
                             onPress={() => shareCode(inviteCode.code)}
                           >
-                            <IconSymbol name="square.and.arrow.up" size={16} color="#059669" />
+                            <IconSymbol name="square.and.arrow.up" size={16} color="#0F766E" />
                             <Text style={styles.actionButtonText}>Share</Text>
                           </TouchableOpacity>
                         </View>
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   gradient: {
     flex: 1,
@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#D1FAE5',
+    borderBottomColor: '#99F6E4',
   },
   title: {
     fontSize: 20,
@@ -273,9 +273,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   codeBadge: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
   codeText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
     letterSpacing: 1,
   },
   statusIndicator: {
@@ -336,14 +336,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
     paddingVertical: 10,
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 8,
   },
   actionButtonText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#059669',
+    color: '#0F766E',
   },
 });

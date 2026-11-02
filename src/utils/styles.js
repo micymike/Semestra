@@ -1,7 +1,7 @@
 export const colors = {
-  primary: '#10B981',
-  primaryLight: '#D1FAE5',
-  primaryDark: '#059669',
+  primary: '#14B8A6',
+  primaryLight: '#99F6E4',
+  primaryDark: '#0F766E',
   secondary: '#4B5563',
   surface: '#FFFFFF',
   surfaceLight: '#F9FAFB',
@@ -12,7 +12,7 @@ export const colors = {
   grayDark: '#4B5563',
   error: '#EF4444',
   warning: '#F59E0B',
-  success: '#10B981',
+  success: '#14B8A6',
 };
 
 export const typography = {

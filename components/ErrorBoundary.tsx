@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
     fontFamily: 'monospace',
   },
   button: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     paddingHorizontal: 32,
     paddingVertical: 14,
     borderRadius: 4,

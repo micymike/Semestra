@@ -72,7 +72,7 @@ export function StudentJoinModal({ visible, onClose, onRefresh }: StudentJoinMod
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
       <View style={styles.container}>
-        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.header}>
             <Text style={styles.title}>Join Course</Text>
             <Text style={styles.subtitle}>Enter invite code from your Class Rep</Text>
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
-    color: '#059669',
+    color: '#0F766E',
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
     letterSpacing: 2,
     marginBottom: 16,
@@ -184,7 +184,7 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
     marginBottom: 8,
     textTransform: 'uppercase',
@@ -202,7 +202,7 @@ const styles = StyleSheet.create({
     letterSpacing: 2,
   },
   joinButton: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 6,
     padding: 16,
     alignItems: 'center',
@@ -217,17 +217,17 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   successSection: {
-    backgroundColor: '#F0FDF4',
+    backgroundColor: '#F0FDFA',
     borderRadius: 8,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#10b981',
+    borderColor: '#14B8A6',
     marginBottom: 20,
   },
   successText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#059669',
+    color: '#0F766E',
     marginBottom: 4,
   textAlign: 'center',
   },

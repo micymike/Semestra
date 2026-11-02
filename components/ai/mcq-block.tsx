@@ -14,7 +14,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { MathMarkdownText } from '@/components/math-markdown';
 
-const EM = '#10b981';
+const EM = '#14B8A6';
 const RED = '#ef4444';
 
 export interface MCQQuestion {
@@ -423,11 +423,11 @@ const mcqStyles = StyleSheet.create({
     gap: 10,
   },
   optionSelected: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
-    borderColor: '#D1FAE5',
+    backgroundColor: 'rgba(20,184,166,0.1)',
+    borderColor: '#99F6E4',
   },
   optionCorrect: {
-    backgroundColor: 'rgba(16,185,129,0.12)',
+    backgroundColor: 'rgba(20,184,166,0.12)',
     borderColor: EM,
   },
   optionWrong: {
@@ -440,7 +440,7 @@ const mcqStyles = StyleSheet.create({
     minHeight: 72,
     maxHeight: 180,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 10,
     padding: 10,
     color: '#11181C',
@@ -458,7 +458,7 @@ const mcqStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   radioSelected: { borderColor: EM },
-  radioCorrect: { borderColor: EM, backgroundColor: 'rgba(16,185,129,0.2)' },
+  radioCorrect: { borderColor: EM, backgroundColor: 'rgba(20,184,166,0.2)' },
   radioWrong: { borderColor: RED, backgroundColor: 'rgba(239,68,68,0.2)' },
   radioDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: EM },
   radioCheck: { color: EM, fontSize: 11, fontWeight: '800' },
@@ -472,7 +472,7 @@ const mcqStyles = StyleSheet.create({
   },
   submitText: { color: '#11181C', fontSize: 13, fontWeight: '700' },
   resultBar: {
-    backgroundColor: 'rgba(16,185,129,0.08)',
+    backgroundColor: 'rgba(20,184,166,0.08)',
     borderRadius: 10,
     paddingVertical: 8,
     alignItems: 'center',

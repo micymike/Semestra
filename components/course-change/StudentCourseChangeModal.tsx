@@ -209,7 +209,7 @@ const s = StyleSheet.create({
     color: '#4B5563',
     lineHeight: 17,
   },
-  routeValueAccent: { color: '#059669' },
+  routeValueAccent: { color: '#0F766E' },
   routeArrow: { fontSize: 16, color: '#4B5563', fontWeight: '300' },
   section: { marginBottom: 16 },
   sectionTitle: {
@@ -222,7 +222,7 @@ const s = StyleSheet.create({
   sectionTitleSafe: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
     letterSpacing: 2,
     marginBottom: 10,
   },
@@ -233,7 +233,7 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   listDot: { fontSize: 11, color: '#eab308', marginTop: 1, width: 10 },
-  listDotSafe: { fontSize: 11, color: '#059669', marginTop: 1, width: 10 },
+  listDotSafe: { fontSize: 11, color: '#0F766E', marginTop: 1, width: 10 },
   listText: { fontSize: 12, color: '#4B5563', flex: 1, lineHeight: 18 },
   note: {
     fontSize: 11,
@@ -267,7 +267,7 @@ const s = StyleSheet.create({
     flex: 2,
     paddingVertical: 13,
     borderRadius: 2,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     alignItems: 'center',
   },
   confirmBtnText: {

@@ -140,7 +140,7 @@ export function ClassRepInviteModal({ visible, onClose, unitId, unitName }: Clas
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
       <View style={styles.container}>
-        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.header}>
             <Text style={styles.title}>Class Representative Invites</Text>
             <Text style={styles.subtitle}>Global Invite Codes</Text>
@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
-    color: '#059669',
+    color: '#0F766E',
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -323,7 +323,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
     letterSpacing: 2,
     marginBottom: 16,
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
     marginBottom: 8,
     textTransform: 'uppercase',
@@ -356,7 +356,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   createButton: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 6,
     padding: 16,
     alignItems: 'center',
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
   codeText: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
     fontFamily: 'monospace',
   },
   codeActions: {
@@ -410,7 +410,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   shareButton: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 4,
@@ -458,7 +458,7 @@ const styles = StyleSheet.create({
     marginRight: 12,
   },
   codeTypeBadgeClassRep: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
   instructionsCard: {
     backgroundColor: '#FFFFFF',

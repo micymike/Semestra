@@ -3,18 +3,18 @@ import { StyleSheet } from 'react-native';
 // Color Palette
 export const colors = {
   // Primary
-  primary: '#10b981',
-  primaryDark: '#059669',
+  primary: '#14B8A6',
+  primaryDark: '#0F766E',
   
   // Backgrounds
   background: '#FFFFFF',
-  backgroundSecondary: '#F0FDF4',
+  backgroundSecondary: '#F0FDFA',
   backgroundTertiary: '#F9FAFB',
   
   // Gradients
-  gradientBackground: ['#FFFFFF', '#ECFDF5', '#FFFFFF'] as const,
-  gradientPrimary: ['#10b981', '#059669'] as const,
-  gradientCard: ['rgba(16,185,129,0.08)', 'rgba(16,185,129,0.02)'] as const,
+  gradientBackground: ['#FFFFFF', '#F0FDFA', '#FFFFFF'] as const,
+  gradientPrimary: ['#14B8A6', '#0F766E'] as const,
+  gradientCard: ['rgba(20,184,166,0.08)', 'rgba(20,184,166,0.02)'] as const,
   
   // Text
   textPrimary: '#11181C',
@@ -26,19 +26,19 @@ export const colors = {
   textFaint: '#4B5563',
   
   // Borders
-  borderPrimary: '#D1FAE5',
-  borderSecondary: '#D1FAE5',
-  borderTertiary: '#D1FAE5',
+  borderPrimary: '#99F6E4',
+  borderSecondary: '#99F6E4',
+  borderTertiary: '#99F6E4',
   borderDefault: '#E5E7EB',
   borderLight: '#E5E7EB',
   borderLighter: '#E5E7EB',
   borderDisabled: '#E5E7EB',
   
   // Overlays
-  overlayPrimary: 'rgba(16,185,129,0.07)',
-  overlaySecondary: 'rgba(16,185,129,0.06)',
-  overlayTertiary: 'rgba(16,185,129,0.04)',
-  overlayQuaternary: 'rgba(16,185,129,0.02)',
+  overlayPrimary: 'rgba(20,184,166,0.07)',
+  overlaySecondary: 'rgba(20,184,166,0.06)',
+  overlayTertiary: 'rgba(20,184,166,0.04)',
+  overlayQuaternary: 'rgba(20,184,166,0.02)',
 };
 
 // Typography

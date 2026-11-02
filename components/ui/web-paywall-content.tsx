@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   brand: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 3,
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   titleAccent: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 26,
     fontWeight: '800',
     textAlign: 'center',
@@ -394,8 +394,8 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   tierBtnActive: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
-    borderColor: '#10b981',
+    backgroundColor: 'rgba(20,184,166,0.1)',
+    borderColor: '#14B8A6',
   },
   tierBtnText: {
     color: '#4B5563',
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
   },
   tierBtnTextActive: {
-    color: '#059669',
+    color: '#0F766E',
   },
   tierBtnPrice: {
     color: '#4B5563',
@@ -425,7 +425,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     marginTop: 6,
   },
   featureText: {
@@ -444,7 +444,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 16,
     borderRadius: 12,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     alignItems: 'center',
     justifyContent: 'center',
   },

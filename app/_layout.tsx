@@ -37,7 +37,7 @@ function AppContent() {
     colors: {
       ...DefaultTheme.colors,
       background: '#FFFFFF',
-      primary: '#059669',
+      primary: '#0F766E',
     },
   };
 

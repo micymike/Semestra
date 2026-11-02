@@ -106,9 +106,9 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
       activeOpacity={0.8}
     >
       {busy === kind ? (
-        <ActivityIndicator size="small" color={primary ? '#000' : '#10b981'} />
+        <ActivityIndicator size="small" color={primary ? '#000' : '#14B8A6'} />
       ) : (
-        <Ionicons name={icon as any} size={14} color={primary ? '#000' : '#10b981'} />
+        <Ionicons name={icon as any} size={14} color={primary ? '#000' : '#14B8A6'} />
       )}
       <Text style={[c.actionText, primary && c.actionTextPrimary]}>{label}</Text>
     </TouchableOpacity>
@@ -173,7 +173,7 @@ const c = StyleSheet.create({
     borderBottomColor: '#E5E7EB',
   },
   titleWrap: { flex: 1, minWidth: 0 },
-  badge: { fontSize: 9, fontWeight: '700', color: '#059669', letterSpacing: 1.4 },
+  badge: { fontSize: 9, fontWeight: '700', color: '#0F766E', letterSpacing: 1.4 },
   title: { fontSize: 16, fontWeight: '700', color: '#11181C', marginTop: 2 },
   meta: { fontSize: 11, color: '#4B5563', marginTop: 2 },
   body: { flex: 1 },
@@ -198,7 +198,7 @@ const c = StyleSheet.create({
     borderRadius: 10,
     paddingVertical: 11,
   },
-  actionPrimary: { backgroundColor: '#10b981', borderColor: '#10b981' },
+  actionPrimary: { backgroundColor: '#14B8A6', borderColor: '#14B8A6' },
   actionDim: { opacity: 0.5 },
   actionText: { fontSize: 12, fontWeight: '600', color: '#11181C' },
   actionTextPrimary: { color: '#11181C', fontWeight: '700' },

@@ -73,7 +73,7 @@ export function MathVisualization({ jobId, onComplete, onFail }: MathVisualizati
     return (
       <View style={styles.container}>
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#059669" />
+          <ActivityIndicator size="large" color="#0F766E" />
           <Text style={styles.loadingTitle}>Generating video explanation…</Text>
           <Text style={styles.loadingStatus}>{statusLabel(status)}</Text>
         </View>
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     overflow: 'hidden',
   },
   video: {
@@ -131,7 +131,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     padding: 28,
     alignItems: 'center',
     gap: 8,

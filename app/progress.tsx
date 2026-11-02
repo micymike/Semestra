@@ -23,7 +23,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
-const EM = '#10b981';
+const EM = '#14B8A6';
 const RED = '#ef4444';
 const AMBER = '#f59e0b';
 const BLUE = '#3b82f6';
@@ -337,7 +337,7 @@ export default function ProgressScreen() {
   if (loading) {
     return (
       <SafeAreaView style={s.container}>
-        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
           <View style={s.center}>
             <ActivityIndicator size="large" color={EM} />
           </View>
@@ -357,7 +357,7 @@ export default function ProgressScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
           <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={s.backBtn}>
@@ -521,7 +521,7 @@ export default function ProgressScreen() {
                   const barHeight = Math.max((d.cards / maxCards) * 50, 4);
                   return (
                     <View key={i} style={s.weeklyBarWrap}>
-                      <View style={[s.weeklyBar, { height: barHeight, backgroundColor: d.goalMet ? EM : d.cards > 0 ? 'rgba(16,185,129,0.4)' : '#E5E7EB' }]} />
+                      <View style={[s.weeklyBar, { height: barHeight, backgroundColor: d.goalMet ? EM : d.cards > 0 ? 'rgba(20,184,166,0.4)' : '#E5E7EB' }]} />
                       <Text style={[s.weeklyLabel, d.cards > 0 && { color: EM }]}>{d.day}</Text>
                       {d.cards > 0 && <Text style={s.weeklyCount}>{d.cards}</Text>}
                     </View>
@@ -842,9 +842,9 @@ const s = StyleSheet.create({
   cardSub: { color: '#4B5563', fontSize: 13, marginTop: 4 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   tag: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -887,9 +887,9 @@ const s = StyleSheet.create({
   emptyHint: { color: '#4B5563', fontSize: 12, textAlign: 'center', marginTop: 4 },
   goalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   goalMetBadge: {
-    backgroundColor: 'rgba(16,185,129,0.15)',
+    backgroundColor: 'rgba(20,184,166,0.15)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -982,9 +982,9 @@ const s = StyleSheet.create({
   },
   masteryText: { fontSize: 11, fontWeight: '700' },
   nudgeCard: {
-    backgroundColor: 'rgba(16,185,129,0.07)',
+    backgroundColor: 'rgba(20,184,166,0.07)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 14,
     padding: 16,
   },
@@ -1006,9 +1006,9 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: 'rgba(16,185,129,0.12)',
+    backgroundColor: 'rgba(20,184,166,0.12)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   practiceBtnText: { color: EM, fontSize: 12, fontWeight: '800' },
   sessionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

@@ -341,7 +341,7 @@ export function ClassRepManagement({ visible, onClose, onOpenInviteModal }: Clas
               
               {loading ? (
                 <View style={styles.loadingContainer}>
-                  <ActivityIndicator color="#059669" />
+                  <ActivityIndicator color="#0F766E" />
                 </View>
               ) : currentClassReps.length === 0 ? (
                 <View style={styles.emptyContainer}>
@@ -370,7 +370,7 @@ export function ClassRepManagement({ visible, onClose, onOpenInviteModal }: Clas
 
           {loading && (
             <View style={styles.loadingOverlay}>
-              <ActivityIndicator color="#059669" size="large" />
+              <ActivityIndicator color="#0F766E" size="large" />
             </View>
           )}
         </View>
@@ -435,7 +435,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabActive: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
   tabText: {
     fontSize: 14,
@@ -485,7 +485,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   addButton: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
   buttonText: {
     fontSize: 14,

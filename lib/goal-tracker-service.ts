@@ -56,7 +56,7 @@ const BADGE_DEFINITIONS: Omit<Badge, 'earned' | 'earnedDate'>[] = [
   { id: 'week', label: '7-Day Streak', icon: 'flame.fill', color: '#f97316', threshold: 7 },
   { id: 'fortnight', label: '14-Day Streak', icon: 'flame.fill', color: '#f59e0b', threshold: 14 },
   { id: 'month', label: '30-Day Streak', icon: 'star.fill', color: '#fbbf24', threshold: 30 },
-  { id: 'biMonth', label: '60-Day Streak', icon: 'star.fill', color: '#10b981', threshold: 60 },
+  { id: 'biMonth', label: '60-Day Streak', icon: 'star.fill', color: '#14B8A6', threshold: 60 },
   { id: 'century', label: '100-Day Streak', icon: 'crown.fill', color: '#3b82f6', threshold: 100 },
   { id: 'year', label: '365-Day Streak', icon: 'crown.fill', color: '#8b5cf6', threshold: 365 },
 ];

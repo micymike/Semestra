@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 
-const EM = '#10b981';
+const EM = '#14B8A6';
 
 // TEMPORARILY DISABLED — legal review in progress
 // All payment/paywall code is commented out until legal clears it.
@@ -53,8 +53,8 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },

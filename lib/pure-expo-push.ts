@@ -38,7 +38,7 @@ export async function registerForPushNotificationsAsync(): Promise<string | null
         name: 'Semestra Announcements',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#10b981',
+        lightColor: '#14B8A6',
       });
     }
 

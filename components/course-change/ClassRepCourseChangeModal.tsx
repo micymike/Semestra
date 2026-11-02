@@ -245,7 +245,7 @@ const s = StyleSheet.create({
     marginBottom: 4,
   },
   routeValue: { fontSize: 12, fontWeight: '600', color: '#4B5563', lineHeight: 17 },
-  routeValueAccent: { color: '#059669' },
+  routeValueAccent: { color: '#0F766E' },
   routeArrow: { fontSize: 16, color: '#4B5563', fontWeight: '300' },
   alertBox: {
     backgroundColor: 'rgba(239,68,68,0.05)',
@@ -266,7 +266,7 @@ const s = StyleSheet.create({
   sectionTitleSafe: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
     letterSpacing: 2,
     marginBottom: 10,
   },
@@ -277,7 +277,7 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   listDotDanger: { fontSize: 10, color: '#ef4444', marginTop: 2, width: 10 },
-  listDotSafe: { fontSize: 11, color: '#059669', marginTop: 1, width: 10 },
+  listDotSafe: { fontSize: 11, color: '#0F766E', marginTop: 1, width: 10 },
   listText: { fontSize: 12, color: '#4B5563', flex: 1, lineHeight: 18 },
   confirmSection: {
     borderTopWidth: 1,
@@ -300,8 +300,8 @@ const s = StyleSheet.create({
     letterSpacing: 2,
   },
   confirmInputValid: {
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.04)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.04)',
   },
   actions: {
     flexDirection: 'row',

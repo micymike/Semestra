@@ -47,7 +47,7 @@ const MAX_BLOCK_LENGTH = 12_000;
 const MAX_DIAGRAM_NODES = 8;
 const MAX_GRAPH_SERIES = 3;
 const MAX_GRAPH_POINTS = 40;
-const DEFAULT_COLOR = '#10b981';
+const DEFAULT_COLOR = '#14B8A6';
 const HEX_COLOR_PATTERN = /^#[\da-f]{6}$/i;
 
 function isRecord(value: unknown): value is Record<string, unknown> {

@@ -1181,7 +1181,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         ))}
       </View>
 
-      <LinearGradient colors={["#FFFFFF", "#ECFDF5", "#FFFFFF"]} style={styles.gradient}>
+      <LinearGradient colors={["#FFFFFF", "#F0FDFA", "#FFFFFF"]} style={styles.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
 
           {/* ── Header ── */}
@@ -1234,10 +1234,10 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                   paddingHorizontal: 16,
                   paddingVertical: 10,
                   borderRadius: 12,
-                  backgroundColor: "rgba(16,185,129,0.15)",
+                  backgroundColor: "rgba(20,184,166,0.15)",
                   borderWidth: 1,
-                  borderColor: "#D1FAE5",
-                  shadowColor: "#10b981",
+                  borderColor: "#99F6E4",
+                  shadowColor: "#14B8A6",
                   shadowOffset: { width: 0, height: 0 },
                   shadowOpacity: 0.2,
                   shadowRadius: 8,
@@ -1248,12 +1248,12 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 onPress={handleSmartUpload}
                 activeOpacity={0.7}
               >
-                <IconSymbol name="sparkles" size={16} color="#059669" />
+                <IconSymbol name="sparkles" size={16} color="#0F766E" />
                 <View style={{ flexDirection: "column" }}>
-                  <Text style={{ color: "#059669", fontSize: 13, fontWeight: "700", letterSpacing: 0.3 }}>
+                  <Text style={{ color: "#0F766E", fontSize: 13, fontWeight: "700", letterSpacing: 0.3 }}>
                     Smart Bulk Upload
                   </Text>
-                  <Text style={{ color: "rgba(16,185,129,0.7)", fontSize: 9, fontWeight: "500", marginTop: 1 }}>
+                  <Text style={{ color: "rgba(20,184,166,0.7)", fontSize: 9, fontWeight: "500", marginTop: 1 }}>
                     AI routes notes to units
                   </Text>
                 </View>
@@ -1311,7 +1311,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                     }}>
                       <Text style={{ color: '#4B5563', fontSize: 11 }}>Class code:</Text>
                       <Text style={{
-                        color: '#059669',
+                        color: '#0F766E',
                         fontSize: 13,
                         fontWeight: '700',
                         letterSpacing: 1,
@@ -1328,7 +1328,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           {/* ── States ── */}
           {loading ? (
             <View style={styles.centered}>
-              <ActivityIndicator color="#059669" />
+              <ActivityIndicator color="#0F766E" />
             </View>
           ) : !academicInfo ? (
             <FadeIn delay={100} style={styles.classAccessWrap}>
@@ -1443,10 +1443,10 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       {/* ── Smart Bulk Upload Modal ─────────────────────────────────────────── */}
       <Modal visible={showSmartUploadModal} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
-          <View style={{ backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: "#D1FAE5", maxHeight: "85%", padding: 20 }}>
+          <View style={{ backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: "#99F6E4", maxHeight: "85%", padding: 20 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 }}>
-              <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "rgba(16,185,129,0.12)", alignItems: "center", justifyContent: "center" }}>
-                <IconSymbol name="sparkles" size={18} color="#059669" />
+              <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "rgba(20,184,166,0.12)", alignItems: "center", justifyContent: "center" }}>
+                <IconSymbol name="sparkles" size={18} color="#0F766E" />
               </View>
               <View style={{ flexDirection: "column" }}>
                 <Text style={{ color: "#11181C", fontSize: 17, fontWeight: "700" }}>Smart Bulk Upload</Text>
@@ -1457,7 +1457,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 
             {isSmartRouting && (
               <View style={{ padding: 30, alignItems: "center" }}>
-                <ActivityIndicator size="large" color="#059669" />
+                <ActivityIndicator size="large" color="#0F766E" />
                 <Text style={{ color: "#4B5563", marginTop: 12, fontSize: 13 }}>
                   Analyzing files and routing to units...
                 </Text>
@@ -1466,12 +1466,12 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 
             {!isSmartRouting && isSmartUploading && (
               <View style={{ padding: 30, alignItems: "center" }}>
-                <ActivityIndicator size="large" color="#059669" />
+                <ActivityIndicator size="large" color="#0F766E" />
                 <Text style={{ color: "#4B5563", marginTop: 12, fontSize: 13 }}>
                   {smartUploadStage}
                 </Text>
                 <View style={{ width: "100%", height: 4, backgroundColor: "#FFFFFF", borderRadius: 2, marginTop: 16 }}>
-                  <View style={{ width: `${smartUploadProgress}%`, height: 4, backgroundColor: "#10b981", borderRadius: 2 }} />
+                  <View style={{ width: `${smartUploadProgress}%`, height: 4, backgroundColor: "#14B8A6", borderRadius: 2 }} />
                 </View>
               </View>
             )}
@@ -1489,17 +1489,17 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                       justifyContent: "space-between",
                       paddingVertical: 10,
                       paddingHorizontal: 12,
-                      backgroundColor: route.needsReview ? "rgba(245,158,11,0.06)" : "rgba(16,185,129,0.06)",
+                      backgroundColor: route.needsReview ? "rgba(245,158,11,0.06)" : "rgba(20,184,166,0.06)",
                       borderRadius: 10,
                       marginBottom: 8,
                       borderWidth: 1,
-                      borderColor: route.needsReview ? "rgba(245,158,11,0.15)" : "rgba(16,185,129,0.15)",
+                      borderColor: route.needsReview ? "rgba(245,158,11,0.15)" : "rgba(20,184,166,0.15)",
                     }}>
                       <View style={{ flex: 1, marginRight: 8 }}>
                         <Text style={{ color: "#11181C", fontSize: 13, fontWeight: "600" }} numberOfLines={1}>
                           {route.fileName}
                         </Text>
-                        <Text style={{ color: route.unitId ? "#10b981" : "#f59e0b", fontSize: 11, marginTop: 2 }}>
+                        <Text style={{ color: route.unitId ? "#14B8A6" : "#f59e0b", fontSize: 11, marginTop: 2 }}>
                           {route.unitName ? `${route.unitCode ? route.unitCode + " - " : ""}${route.unitName}` : "Needs review"}
                           {"  "}({Math.round(route.confidence * 100)}% match)
                         </Text>
@@ -1513,7 +1513,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                         <IconSymbol name="exclamationmark.triangle" size={14} color="#f59e0b" />
                       )}
                       {!route.needsReview && route.unitId && (
-                        <IconSymbol name="checkmark.circle.fill" size={14} color="#059669" />
+                        <IconSymbol name="checkmark.circle.fill" size={14} color="#0F766E" />
                       )}
                     </View>
                   ))}
@@ -1526,7 +1526,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                     <Text style={{ color: "#4B5563", fontSize: 13, fontWeight: "600" }}>Cancel</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#10b981", alignItems: "center" }}
+                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#14B8A6", alignItems: "center" }}
                     onPress={confirmSmartUpload}
                   >
                     <Text style={{ color: "#11181C", fontSize: 13, fontWeight: "700" }}>
@@ -1544,7 +1544,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                   style={{ marginTop: 16, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8, backgroundColor: "#FFFFFF" }}
                   onPress={() => { setShowSmartUploadModal(false); }}
                 >
-                  <Text style={{ color: "#059669", fontSize: 13 }}>Close</Text>
+                  <Text style={{ color: "#0F766E", fontSize: 13 }}>Close</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1568,7 +1568,7 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         ))}
       </View>
 
-      <LinearGradient colors={["#FFFFFF", "#ECFDF5", "#FFFFFF"]} style={styles.gradient}>
+      <LinearGradient colors={["#FFFFFF", "#F0FDFA", "#FFFFFF"]} style={styles.gradient}>
         <FadeIn delay={0} style={styles.dashHeaderWrap}>
           {/* Back button */}
           <TouchableOpacity style={styles.backButton} onPress={onBack}>
@@ -1596,9 +1596,9 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         <Tab.Navigator
           id="unit-tabs"
           screenOptions={{
-            tabBarActiveTintColor: "#10b981",
+            tabBarActiveTintColor: "#14B8A6",
             tabBarInactiveTintColor: "#3a3a3a",
-            tabBarIndicatorStyle: { backgroundColor: "#10b981", height: 1 },
+            tabBarIndicatorStyle: { backgroundColor: "#14B8A6", height: 1 },
             tabBarStyle: {
               backgroundColor: "#FFFFFF",
               borderBottomWidth: 1,
@@ -1654,14 +1654,14 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
   aiTutorHeaderBtn: {
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
-    backgroundColor: "rgba(16,185,129,0.08)",
+    borderColor: "#99F6E4",
+    backgroundColor: "rgba(20,184,166,0.08)",
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 999,
   },
   aiTutorHeaderText: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 9,
     fontWeight: "900",
     letterSpacing: 1.4,
@@ -1679,15 +1679,15 @@ const styles = StyleSheet.create({
     gap: 5,
     alignSelf: "flex-start",
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
-    backgroundColor: "rgba(16,185,129,0.08)",
+    borderColor: "#99F6E4",
+    backgroundColor: "rgba(20,184,166,0.08)",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 2,
     marginBottom: 10,
   },
-  periodChipDot: { fontSize: 8, color: "#059669" },
-  periodChipText: { fontSize: 10, fontWeight: "700", color: "#059669", letterSpacing: 1.8 },
+  periodChipDot: { fontSize: 8, color: "#0F766E" },
+  periodChipText: { fontSize: 10, fontWeight: "700", color: "#0F766E", letterSpacing: 1.8 },
 
   // Course title
   title: { fontSize: 28, fontWeight: "800", color: "#11181C", letterSpacing: -0.6, lineHeight: 34 },
@@ -1695,7 +1695,7 @@ const styles = StyleSheet.create({
   // Gradient divider
   gradientDivider: {
     height: 0.5,
-    backgroundColor: "rgba(16,185,129,0.35)",
+    backgroundColor: "rgba(20,184,166,0.35)",
     marginTop: 20,
     marginBottom: 12,
   },
@@ -1715,21 +1715,21 @@ const styles = StyleSheet.create({
   // ── States
   centered: { alignItems: "center", paddingTop: 60, paddingHorizontal: 32 },
   errorText: { color: "#ef4444", textAlign: "center", fontSize: 14, marginBottom: 16 },
-  retryBtn: { borderWidth: 0.5, borderColor: "#10b981", paddingHorizontal: 20, paddingVertical: 8, borderRadius: 2 },
-  retryText: { color: "#059669", fontWeight: "700", fontSize: 11, letterSpacing: 1.5 },
+  retryBtn: { borderWidth: 0.5, borderColor: "#14B8A6", paddingHorizontal: 20, paddingVertical: 8, borderRadius: 2 },
+  retryText: { color: "#0F766E", fontWeight: "700", fontSize: 11, letterSpacing: 1.5 },
   emptyIcon: { fontSize: 36, color: "#4B5563", marginBottom: 14 },
   emptyTitle: { fontSize: 16, fontWeight: "600", color: "#11181C", marginBottom: 8 },
   emptyText: { color: "#4B5563", textAlign: "center", fontSize: 13, lineHeight: 20 },
   classAccessWrap: { paddingHorizontal: 24, paddingTop: 24 },
   classAccessCard: {
     borderWidth: 1,
-    borderColor: "#D1FAE5",
-    backgroundColor: "rgba(16,185,129,0.06)",
+    borderColor: "#99F6E4",
+    backgroundColor: "rgba(20,184,166,0.06)",
     borderRadius: 18,
     padding: 20,
   },
   classAccessKicker: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 10,
     fontWeight: "900",
     letterSpacing: 1.4,
@@ -1750,7 +1750,7 @@ const styles = StyleSheet.create({
   },
   classAccessActions: { gap: 10 },
   classAccessPrimary: {
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: "center",
@@ -1789,20 +1789,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
     borderRadius: 3,
     marginBottom: 8,
     overflow: "hidden",
     backgroundColor: "#F9FAFB",
   },
   unitCardSelected: {
-    borderColor: "#D1FAE5",
-    backgroundColor: "rgba(16,185,129,0.05)",
+    borderColor: "#99F6E4",
+    backgroundColor: "rgba(20,184,166,0.05)",
   },
 
   // Left accent bar (2px, only visible when selected)
   accentBar: { width: 2, alignSelf: "stretch", backgroundColor: "transparent" },
-  accentBarActive: { backgroundColor: "#10b981" },
+  accentBarActive: { backgroundColor: "#14B8A6" },
 
   // Code block — square left column
   codeBlock: {
@@ -1811,12 +1811,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderRightWidth: 0.5,
-    borderRightColor: "#D1FAE5",
+    borderRightColor: "#99F6E4",
     gap: 3,
   },
-  codeBlockSelected: { borderRightColor: "#D1FAE5" },
+  codeBlockSelected: { borderRightColor: "#99F6E4" },
   codeLabel: { fontSize: 8, color: "#2a5040", fontWeight: "700", letterSpacing: 1.5 },
-  codeValue: { fontSize: 10, fontWeight: "700", color: "#059669", letterSpacing: 0.5, textAlign: "center" },
+  codeValue: { fontSize: 10, fontWeight: "700", color: "#0F766E", letterSpacing: 0.5, textAlign: "center" },
 
   // Unit info — center column
   unitInfo: { flex: 1, paddingHorizontal: 14, paddingVertical: 16 },
@@ -1831,7 +1831,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     paddingRight: 16,
   },
-  selectLabelActive: { color: "#059669" },
+  selectLabelActive: { color: "#0F766E" },
 
   // ── FAB
   fab: {
@@ -1841,10 +1841,10 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#10b981",
+    shadowColor: "#14B8A6",
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.25,
     shadowRadius: 12,
@@ -1862,16 +1862,16 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   backButton: { flexDirection: "row", alignItems: "center", gap: 8 },
-  backArrow: { color: "#059669", fontSize: 16 },
+  backArrow: { color: "#0F766E", fontSize: 16 },
   backText: { color: "#4B5563", fontSize: 10, fontWeight: "700", letterSpacing: 1.5 },
   dashCodeChip: {
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 2,
   },
-  dashCodeChipText: { fontSize: 10, color: "#059669", fontWeight: "700", letterSpacing: 1.5 },
+  dashCodeChipText: { fontSize: 10, color: "#0F766E", fontWeight: "700", letterSpacing: 1.5 },
   dashUnitName: {
     fontSize: 20,
     fontWeight: "700",
@@ -1881,7 +1881,7 @@ const styles = StyleSheet.create({
   },
   dashDivider: {
     height: 0.5,
-    backgroundColor: "rgba(16,185,129,0.2)",
+    backgroundColor: "rgba(20,184,166,0.2)",
     marginHorizontal: 24,
     marginTop: 12,
     marginBottom: 6,
@@ -1908,25 +1908,25 @@ const styles = StyleSheet.create({
     maxWidth: 420,
     overflow: "hidden",
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
   },
   modalHeader: {
     padding: 24,
     alignItems: "center",
     borderBottomWidth: 0.5,
-    borderBottomColor: "#D1FAE5",
+    borderBottomColor: "#99F6E4",
   },
   modalIconContainer: {
     width: 48,
     height: 48,
     borderRadius: 2,
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 14,
   },
-  modalIcon: { fontSize: 22, fontWeight: "700", color: "#059669" },
+  modalIcon: { fontSize: 22, fontWeight: "700", color: "#0F766E" },
   modalTitle: { fontSize: 18, fontWeight: "700", color: "#11181C", marginBottom: 6, textAlign: "center" },
   modalSubtitle: { fontSize: 13, color: "#4B5563", textAlign: "center", lineHeight: 20 },
   modalBody: { padding: 24 },
@@ -1940,7 +1940,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: "#11181C",
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
   },
   modalButtons: { flexDirection: "row", gap: 8, marginTop: 20 },
   cancelButton: {
@@ -1956,7 +1956,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 2,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     alignItems: "center",
   },
   createButtonText: { fontSize: 12, fontWeight: "700", color: "#FFFFFF", letterSpacing: 1 },
@@ -1971,19 +1971,19 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     marginBottom: 6,
   },
-  pickerOptionSelected: { borderColor: "#D1FAE5", backgroundColor: "rgba(16,185,129,0.06)" },
+  pickerOptionSelected: { borderColor: "#99F6E4", backgroundColor: "rgba(20,184,166,0.06)" },
   pickerOptionText: { color: "#4B5563", fontSize: 14 },
-  pickerOptionTextSelected: { color: "#059669", fontWeight: "600" },
+  pickerOptionTextSelected: { color: "#0F766E", fontWeight: "600" },
   periodPreview: {
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
     padding: 12,
     borderRadius: 2,
     marginTop: 12,
   },
   periodPreviewLabel: { color: "#4B5563", fontSize: 9, fontWeight: "700", letterSpacing: 1.5, marginBottom: 4 },
   periodPreviewName: { color: "#11181C", fontSize: 13, fontWeight: "600" },
-  submitButton: { backgroundColor: "#10b981" },
+  submitButton: { backgroundColor: "#14B8A6" },
   submitButtonText: { color: "#FFFFFF", fontWeight: "700", letterSpacing: 1, fontSize: 12 },
   modalButton: { flex: 1, paddingVertical: 12, borderRadius: 2, alignItems: "center" },
   inputContainer: { position: "relative" },
@@ -1996,9 +1996,9 @@ const styles = StyleSheet.create({
     height: 20,
     borderRadius: 1,
     borderWidth: 0.5,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
     justifyContent: "center",
     alignItems: "center",
   },
-  inputIconText: { fontSize: 10, fontWeight: "700", color: "#059669" },
+  inputIconText: { fontSize: 10, fontWeight: "700", color: "#0F766E" },
 });

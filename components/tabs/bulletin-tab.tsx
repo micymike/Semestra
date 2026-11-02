@@ -229,7 +229,7 @@ export function BulletinTab() {
           <Text style={{ color: '#4B5563', fontSize: 13, lineHeight: 19 }}>
             Guest users can explore the app, but announcements and class bulletin boards become available after sign in and class access.
           </Text>
-          <Text style={{ color: '#059669', fontSize: 12, fontWeight: '700' }}>
+          <Text style={{ color: '#0F766E', fontSize: 12, fontWeight: '700' }}>
             Sign in to view your class announcements.
           </Text>
         </View>

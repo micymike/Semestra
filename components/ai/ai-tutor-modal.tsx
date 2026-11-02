@@ -444,7 +444,7 @@ export function AITutorModal({
                   <LinearGradient
                     colors={
                       input.trim() && !isLoading
-                        ? ["#10b981", "#059669"]
+                        ? ["#14B8A6", "#0F766E"]
                         : ["#E5E7EB", "#E5E7EB"]
                     }
                     start={{ x: 0, y: 0 }}
@@ -499,7 +499,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 1,
-    backgroundColor: "rgba(16,185,129,0.03)",
+    backgroundColor: "rgba(20,184,166,0.03)",
   },
   handle: {
     width: 32,
@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
   aiBadge: {
     alignSelf: "flex-start",
     borderWidth: 1,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 2,
@@ -530,7 +530,7 @@ const styles = StyleSheet.create({
   },
   aiBadgeText: {
     fontSize: 9,
-    color: "#059669",
+    color: "#0F766E",
     fontWeight: "700",
     letterSpacing: 2.5,
   },
@@ -544,7 +544,7 @@ const styles = StyleSheet.create({
   },
   unitContext: {
     fontSize: 11,
-    color: "#059669",
+    color: "#0F766E",
     letterSpacing: 0.5,
     fontWeight: "600",
   },
@@ -608,21 +608,21 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 2,
-    backgroundColor: "rgba(16,185,129,0.1)",
+    backgroundColor: "rgba(20,184,166,0.1)",
     borderWidth: 1,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
-  aiAvatarText: { fontSize: 12, color: "#059669" },
+  aiAvatarText: { fontSize: 12, color: "#0F766E" },
   bubble: {
     maxWidth: "75%",
     borderRadius: 2,
     padding: 12,
   },
   bubbleUser: {
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
   },
   bubbleAI: {
     backgroundColor: "#FFFFFF",
@@ -650,7 +650,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   videoSuggestLabel: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 12,
     fontWeight: "600",
     marginBottom: 2,
@@ -697,7 +697,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: 2,
   },
-  quickIcon: { fontSize: 10, color: "#059669" },
+  quickIcon: { fontSize: 10, color: "#0F766E" },
   quickLabel: {
     fontSize: 9,
     color: "#4B5563",
@@ -712,11 +712,11 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
   },
   suggestText: {
     fontSize: 9,
-    color: "#059669",
+    color: "#0F766E",
     fontWeight: "600",
   },
   inputRow: {

@@ -41,7 +41,7 @@ export function FeedbackToast({
 
 const styles = StyleSheet.create({
   toast: { borderRadius: 10, paddingHorizontal: 14, paddingVertical: 8, marginBottom: 12 },
-  correct: { backgroundColor: 'rgba(16,185,129,0.1)', borderWidth: 1, borderColor: '#D1FAE5' },
+  correct: { backgroundColor: 'rgba(20,184,166,0.1)', borderWidth: 1, borderColor: '#99F6E4' },
   wrong: { backgroundColor: 'rgba(239,68,68,0.08)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.15)' },
   text: { fontSize: 13, fontWeight: '700', color: '#4B5563' },
 });

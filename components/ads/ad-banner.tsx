@@ -3,7 +3,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import { isAdSuppressed, useAds } from '@/hooks/useAds';
 
-const EM = '#10b981';
+const EM = '#14B8A6';
 
 // A single slim, dismissible banner. Rendered in normal layout flow so it never
 // covers content, and hidden entirely on focused flows (AI tutor, study, etc.).
@@ -28,7 +28,7 @@ export function AdBanner() {
       <Pressable
         style={styles.card}
         onPress={handlePress}
-        android_ripple={{ color: 'rgba(16,185,129,0.08)' }}
+        android_ripple={{ color: 'rgba(20,184,166,0.08)' }}
       >
         <View style={[styles.accent, { backgroundColor: campaign.accent_color || EM }]} />
         <View style={styles.content}>
@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
     gap: 10,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 12,
     paddingVertical: 10,
     paddingLeft: 0,
@@ -104,9 +104,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 999,
-    backgroundColor: 'rgba(16,185,129,0.14)',
+    backgroundColor: 'rgba(20,184,166,0.14)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   ctaText: {
     fontSize: 10,

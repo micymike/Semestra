@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   relevanceHigh: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
   relevanceMedium: {
     backgroundColor: '#f59e0b',
@@ -428,7 +428,7 @@ export function GlobalSearchModal({ isVisible, onClose }: GlobalSearchModalProps
     switch (type) {
       case 'bulletin': return '#ef4444';
       case 'resource': return '#3b82f6';
-      case 'discussion': return '#10b981';
+      case 'discussion': return '#14B8A6';
       case 'assignment': return '#f59e0b';
       case 'note': return '#8b5cf6';
       default: return '#6b7280';

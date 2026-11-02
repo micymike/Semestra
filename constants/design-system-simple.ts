@@ -2,20 +2,20 @@ import { StyleSheet } from 'react-native';
 
 // Color Palette
 export const colors = {
-  primary: '#10b981',
-  primaryDark: '#059669',
+  primary: '#14B8A6',
+  primaryDark: '#0F766E',
   background: '#FFFFFF',
-  backgroundSecondary: '#F0FDF4',
+  backgroundSecondary: '#F0FDFA',
   textPrimary: '#11181C',
   textSecondary: '#4B5563',
   textMuted: '#4B5563',
   textDisabled: '#4B5563',
-  borderPrimary: '#D1FAE5',
-  borderSecondary: '#D1FAE5',
+  borderPrimary: '#99F6E4',
+  borderSecondary: '#99F6E4',
   borderDefault: '#E5E7EB',
-  overlayPrimary: 'rgba(16,185,129,0.07)',
-  overlaySecondary: 'rgba(16,185,129,0.06)',
-  overlayTertiary: 'rgba(16,185,129,0.04)',
+  overlayPrimary: 'rgba(20,184,166,0.07)',
+  overlaySecondary: 'rgba(20,184,166,0.06)',
+  overlayTertiary: 'rgba(20,184,166,0.04)',
 };
 
 // Typography
@@ -208,9 +208,9 @@ export const components = StyleSheet.create({
 
 // Gradients
 export const gradients = {
-  background: ['#FFFFFF', '#ECFDF5', '#FFFFFF'] as const,
-  primary: ['#10b981', '#059669'] as const,
-  card: ['rgba(16,185,129,0.08)', 'rgba(16,185,129,0.02)'] as const,
+  background: ['#FFFFFF', '#F0FDFA', '#FFFFFF'] as const,
+  primary: ['#14B8A6', '#0F766E'] as const,
+  card: ['rgba(20,184,166,0.08)', 'rgba(20,184,166,0.02)'] as const,
 };
 
 export default {

@@ -189,7 +189,7 @@ export const PracticeService = {
   },
 
   getDifficultyColor(level: DifficultyLevel): string {
-    const colors = ['#10b981', '#22c55e', '#fbbf24', '#f97316', '#ef4444'];
+    const colors = ['#14B8A6', '#22c55e', '#fbbf24', '#f97316', '#ef4444'];
     return colors[level - 1];
   },
 

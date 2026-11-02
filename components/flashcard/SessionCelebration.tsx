@@ -20,7 +20,7 @@ interface SessionCelebrationProps {
   onDone: () => void;
 }
 
-const CONFETTI_COLORS = ['#10b981', '#fbbf24', '#3b82f6', '#f472b6', '#a78bfa'];
+const CONFETTI_COLORS = ['#14B8A6', '#fbbf24', '#3b82f6', '#f472b6', '#a78bfa'];
 
 function ConfettiPiece({ index }: { index: number }) {
   const fall = useRef(new Animated.Value(0)).current;
@@ -127,7 +127,7 @@ export function SessionCelebration({
 
         <View style={styles.starWrap}>
           <LinearGradient
-            colors={award.leveledUp ? ['#fbbf24', '#f59e0b'] : ['#10b981', '#059669']}
+            colors={award.leveledUp ? ['#fbbf24', '#f59e0b'] : ['#14B8A6', '#0F766E']}
             style={styles.starGrad}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
@@ -169,7 +169,7 @@ export function SessionCelebration({
         {/* Stat row */}
         <View style={styles.statsRow}>
           <View style={styles.stat}>
-            <Text style={[styles.statNum, { color: '#059669' }]}>{correct}</Text>
+            <Text style={[styles.statNum, { color: '#0F766E' }]}>{correct}</Text>
             <Text style={styles.statLabel}>Got it</Text>
           </View>
           <View style={styles.statDivider} />
@@ -196,7 +196,7 @@ export function SessionCelebration({
         {/* Actions */}
         <TouchableOpacity style={styles.againBtn} onPress={onStudyAgain} activeOpacity={0.85}>
           <LinearGradient
-            colors={['#10b981', '#059669']}
+            colors={['#14B8A6', '#0F766E']}
             start={{ x: 0, y: 0 }}
             end={{ x: 1, y: 1 }}
             style={styles.againGrad}
@@ -288,7 +288,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     overflow: 'hidden',
   },
-  levelFill: { height: '100%', borderRadius: 4, backgroundColor: '#10b981' },
+  levelFill: { height: '100%', borderRadius: 4, backgroundColor: '#14B8A6' },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',

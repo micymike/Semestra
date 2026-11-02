@@ -21,7 +21,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
-const EM = '#10b981';
+const EM = '#14B8A6';
 const RED = '#ef4444';
 const BLUE = '#3b82f6';
 
@@ -361,7 +361,7 @@ export default function StudyTimerScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
           <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>

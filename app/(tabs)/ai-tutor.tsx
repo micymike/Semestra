@@ -1903,7 +1903,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
       </Modal>
 
-      <LinearGradient colors={["#FFFFFF", "#ECFDF5"]} style={styles.gradient}>
+      <LinearGradient colors={["#FFFFFF", "#F0FDFA"]} style={styles.gradient}>
         {/* ── Web split: Notes + AI side-by-side ────────────────────────── */}
         <View style={isWeb && showNotesPanel ? styles.webSplitContainer : {flex: 1}}>
           {isWeb && showNotesPanel && (
@@ -1912,7 +1912,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             <View style={styles.notesPanel}>
               <View style={styles.notesPanelHeader}>
                 <View style={styles.notesPanelTitleRow}>
-                  <IconSymbol name="doc.text" size={14} color="#059669" />
+                  <IconSymbol name="doc.text" size={14} color="#0F766E" />
                   <Text style={styles.notesPanelTitle}>My Notes</Text>
                   <Text style={styles.notesPanelCount}>{vaultNotesList.length}</Text>
                 </View>
@@ -2032,7 +2032,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <IconSymbol name="chevron.left" size={16} color="#059669" />
+            <IconSymbol name="chevron.left" size={16} color="#0F766E" />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
@@ -2076,7 +2076,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <IconSymbol
                 name={isFocusedMode ? 'close_fullscreen' : 'open_in_full'}
                 size={15}
-                color={isFocusedMode ? '#10b981' : '#9ca3af'}
+                color={isFocusedMode ? '#14B8A6' : '#9ca3af'}
               />
               {isWeb && <Text style={styles.iconTooltip}>{isFocusedMode ? 'Exit focus' : 'Focus'}</Text>}
             </TouchableOpacity>
@@ -2128,7 +2128,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <View style={styles.emptyState}>
                 <View style={styles.emptyGlow}>
                   <View style={styles.emptyIconBox}>
-                    <IconSymbol name="sparkles" size={28} color="#059669" />
+                    <IconSymbol name="sparkles" size={28} color="#0F766E" />
                   </View>
                 </View>
                 <Text style={styles.emptyTitle}>Your AI study partner</Text>
@@ -2159,7 +2159,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   {msg.role === "ai" && <View style={styles.msgAccent} />}
                   <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
                     {msg.role === "ai" && msg.content?.trim() && (
-                      <Text style={{ fontSize: 10, color: '#059669', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
+                      <Text style={{ fontSize: 10, color: '#0F766E', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
                     )}
                     {editingIndex === i && msg.role === "user" ? (
                       <View style={styles.editBox}>
@@ -2317,7 +2317,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                               />
                             ) : (
                               <View style={[styles.videoThumb, { alignItems: "center", justifyContent: "center" }]}>
-                                <IconSymbol name="play.rectangle" size={20} color="#059669" />
+                                <IconSymbol name="play.rectangle" size={20} color="#0F766E" />
                               </View>
                             )}
                             <View style={styles.videoInfo}>
@@ -2370,7 +2370,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           <IconSymbol
                             name={msg.feedback === 'up' ? "hand.thumbsup.fill" : "hand.thumbsup"}
                             size={11}
-                            color={msg.feedback === 'up' ? "#10b981" : "#6b7280"}
+                            color={msg.feedback === 'up' ? "#14B8A6" : "#6b7280"}
                           />
                         </TouchableOpacity>
                         <TouchableOpacity
@@ -2400,7 +2400,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                             style={styles.retryMenuItem}
                             onPress={opt.action}
                           >
-                            <IconSymbol name={opt.icon as any} size={13} color="#059669" />
+                            <IconSymbol name={opt.icon as any} size={13} color="#0F766E" />
                             <Text style={[styles.retryMenuText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>{opt.label}</Text>
                           </TouchableOpacity>
                         ))}
@@ -2422,7 +2422,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             {isLoading && !isEssayStreaming && !answerStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
-                  <IconSymbol name="sparkles" size={10} color="#059669" />
+                  <IconSymbol name="sparkles" size={10} color="#0F766E" />
                 </View>
                 <View style={styles.msgBubbleAI}>
                   <View style={styles.msgContentAI}>
@@ -2448,7 +2448,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             {isEssayStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
-                  <IconSymbol name="sparkles" size={10} color="#059669" />
+                  <IconSymbol name="sparkles" size={10} color="#0F766E" />
                 </View>
                 <View style={styles.msgBubbleAI}>
                   <View style={styles.msgContentAI}>
@@ -2511,7 +2511,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   }
                   activeOpacity={0.7}
                 >
-                  <IconSymbol name={q.icon as any} size={13} color="#059669" />
+                  <IconSymbol name={q.icon as any} size={13} color="#0F766E" />
                   <Text style={styles.quickBtnLabel}>{q.label}</Text>
                 </TouchableOpacity>
               ))}
@@ -2576,12 +2576,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 {isExtracting ? (
                   <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#3b82f6" }]} /></View>
                 ) : extractedPDFText ? (
-                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#10b981" }]} /></View>
+                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#14B8A6" }]} /></View>
                 ) : (
                   <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#ef4444" }]} /></View>
                 )}
                 <Text style={[styles.pdfStatusTxt, {
-                  color: isExtracting ? "#3b82f6" : extractedPDFText ? "#10b981" : "#ef4444"
+                  color: isExtracting ? "#3b82f6" : extractedPDFText ? "#14B8A6" : "#ef4444"
                 }]}>
                   {isExtracting ? extractionProgress || "Processing..." :
                    extractedPDFText ? "Ready — ask, make cards, or summarize" :
@@ -2779,7 +2779,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       'sparkles'
                     }
                     size={12}
-                    color={currentAIMode !== 'normal' ? '#ffffff' : '#10b981'}
+                    color={currentAIMode !== 'normal' ? '#ffffff' : '#14B8A6'}
                   />
                   <Text style={[
                     styles.modeBtnText,
@@ -2936,12 +2936,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       onPress={() => { setShowAttachMenu(false); setShowNotesPanel(!showNotesPanel); }}
                     >
                       <View style={attachSheetStyles.rowIcon}>
-                        <IconSymbol name="doc.text" size={15} color={showNotesPanel ? "#10b981" : "#9ca3af"} />
+                        <IconSymbol name="doc.text" size={15} color={showNotesPanel ? "#14B8A6" : "#9ca3af"} />
                       </View>
                       <View style={modePickerStyles.optionTextWrap}>
                         <Text style={[
                           modePickerStyles.optionLabel,
-                          showNotesPanel && { color: '#059669' },
+                          showNotesPanel && { color: '#0F766E' },
                         ]}>Notes</Text>
                         <Text style={modePickerStyles.optionDesc}>
                           {showNotesPanel ? "Close the saved-notes panel" : "Open your saved notes beside the chat"}
@@ -2973,7 +2973,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           accessibilityHint="Restores the tutor toolbar and app navigation"
           hitSlop={10}
         >
-          <IconSymbol name="close_fullscreen" size={16} color="#d1fae5" />
+          <IconSymbol name="close_fullscreen" size={16} color="#99F6E4" />
         </TouchableOpacity>
       )}
 
@@ -3000,8 +3000,8 @@ const styles = StyleSheet.create({
   },
   headerCenter: { flexGrow: 1, flexBasis: 150, minWidth: 150, gap: 2 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  brandDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
-  brandLabel: { fontSize: 10, color: "#059669", fontWeight: "700", letterSpacing: 3 },
+  brandDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#14B8A6" },
+  brandLabel: { fontSize: 10, color: "#0F766E", fontWeight: "700", letterSpacing: 3 },
   headerTitle: { fontSize: 22, fontWeight: "800", color: "#11181C", letterSpacing: -0.5 },
   headerContext: { fontSize: 11, color: "#4B5563", fontWeight: "500", letterSpacing: 0.2 },
   headerActions: {
@@ -3014,12 +3014,12 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   attachBtnActive: {
-    backgroundColor: "rgba(16,185,129,0.12)",
-    borderColor: "#D1FAE5",
+    backgroundColor: "rgba(20,184,166,0.12)",
+    borderColor: "#99F6E4",
   },
   focusModeBtnActive: {
-    backgroundColor: "rgba(16,185,129,0.12)",
-    borderColor: "#D1FAE5",
+    backgroundColor: "rgba(20,184,166,0.12)",
+    borderColor: "#99F6E4",
   },
   focusExitFloating: {
     position: 'absolute',
@@ -3033,7 +3033,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(9,13,11,0.92)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   clearBtn: {
     width: 34, height: 34, borderRadius: 10,
@@ -3082,8 +3082,8 @@ const styles = StyleSheet.create({
   notesPanelTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   notesPanelTitle: { fontSize: 13, fontWeight: "700", color: "#11181C" },
   notesPanelCount: {
-    fontSize: 10, fontWeight: "700", color: "#059669",
-    backgroundColor: "rgba(16,185,129,0.1)",
+    fontSize: 10, fontWeight: "700", color: "#0F766E",
+    backgroundColor: "rgba(20,184,166,0.1)",
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
   },
   notesSearchRow: {
@@ -3101,13 +3101,13 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: "#E5E7EB",
     padding: 12, gap: 6,
   },
-  noteItemActive: { borderColor: "#D1FAE5", backgroundColor: "rgba(16,185,129,0.04)" },
+  noteItemActive: { borderColor: "#99F6E4", backgroundColor: "rgba(20,184,166,0.04)" },
   noteItemTop: { flexDirection: "row", alignItems: "center", gap: 6 },
   noteItemCatBadge: {
-    backgroundColor: "rgba(16,185,129,0.1)",
+    backgroundColor: "rgba(20,184,166,0.1)",
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
   },
-  noteItemCatText: { fontSize: 9, fontWeight: "700", color: "#059669", letterSpacing: 0.5 },
+  noteItemCatText: { fontSize: 9, fontWeight: "700", color: "#0F766E", letterSpacing: 0.5 },
   noteItemTitle: { fontSize: 13, fontWeight: "700", color: "#11181C" },
   noteItemDesc: { fontSize: 11, color: "#4B5563", lineHeight: 16 },
   noteItemExpanded: {
@@ -3119,8 +3119,8 @@ const styles = StyleSheet.create({
   noteItemDate: { fontSize: 9, color: "#4B5563" },
   noteItemTags: { flexDirection: "row", gap: 4 },
   noteItemTag: {
-    fontSize: 9, color: "#059669", fontWeight: "600",
-    backgroundColor: "rgba(16,185,129,0.08)",
+    fontSize: 9, color: "#0F766E", fontWeight: "600",
+    backgroundColor: "rgba(20,184,166,0.08)",
     paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4,
   },
   notesEmpty: { alignItems: "center", paddingVertical: 40, gap: 8 },
@@ -3131,13 +3131,13 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: "center", paddingTop: 48, paddingBottom: 24, gap: 12 },
   emptyGlow: {
     width: 80, height: 80, borderRadius: 40,
-    backgroundColor: "rgba(16,185,129,0.06)",
+    backgroundColor: "rgba(20,184,166,0.06)",
     alignItems: "center", justifyContent: "center",
     marginBottom: 4,
   },
   emptyIconBox: {
     width: 52, height: 52, borderRadius: 26,
-    backgroundColor: "rgba(16,185,129,0.12)",
+    backgroundColor: "rgba(20,184,166,0.12)",
     alignItems: "center", justifyContent: "center",
   },
   emptyTitle: { fontSize: 17, fontWeight: "700", color: "#4B5563", letterSpacing: -0.2 },
@@ -3157,21 +3157,21 @@ const styles = StyleSheet.create({
   msgRowWithImage: { flexDirection: "column", alignItems: "flex-end" },
   msgAvatar: {
     width: 26, height: 26, borderRadius: 8,
-    backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
-    borderColor: "#D1FAE5", alignItems: "center", justifyContent: "center", flexShrink: 0,
+    backgroundColor: "rgba(20,184,166,0.08)", borderWidth: 1,
+    borderColor: "#99F6E4", alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
   msgCard: {
     maxWidth: "80%", borderRadius: 14,
     flexDirection: "row", overflow: "hidden",
   },
   msgCardUser: {
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     borderTopRightRadius: 4, borderBottomRightRadius: 14,
   },
   // AI replies: full-width plain text in the centered column, no bubble
   // (ChatGPT-style). The column already provides horizontal padding.
   msgBubbleAI: { flex: 1, maxWidth: "100%", flexDirection: "row", overflow: "hidden" },
-  msgAccent: { width: 3, backgroundColor: "#10b981" },
+  msgAccent: { width: 3, backgroundColor: "#14B8A6" },
   msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
   // AI content sits directly in the centered column (which already pads
   // horizontally), so only vertical breathing room here.
@@ -3204,9 +3204,9 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 8,
     borderRadius: 10,
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   retryMenuItem: {
     flexDirection: 'row',
@@ -3219,7 +3219,7 @@ const styles = StyleSheet.create({
   },
   retryMenuText: {
     fontSize: 11,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
   },
   // User-bubble actions sit on green — dark-on-green, right aligned.
@@ -3231,12 +3231,12 @@ const styles = StyleSheet.create({
   editBtnRow: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 8 },
   editCancelBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#f3f4f6" },
   editCancelText: { fontSize: 12, color: "#4B5563", fontWeight: "600" },
-  editSaveBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#10b981" },
+  editSaveBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#14B8A6" },
   editSaveBtnOff: { opacity: 0.5 },
   editSaveText: { fontSize: 12, color: "#FFFFFF", fontWeight: "700" },
   msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#FFFFFF" },
   videoSuggestions: { marginTop: 12, gap: 8 },
-  videoSuggestLabel: { color: "#059669", fontSize: 12, fontWeight: "600", marginBottom: 2 },
+  videoSuggestLabel: { color: "#0F766E", fontSize: 12, fontWeight: "600", marginBottom: 2 },
   videoCard: {
     flexDirection: "row", gap: 10, padding: 8, borderRadius: 8,
     backgroundColor: "#F9FAFB", borderWidth: 1, borderColor: "#E5E7EB",
@@ -3265,24 +3265,24 @@ const styles = StyleSheet.create({
   },
   suggestChip: {
     flexDirection: "row", alignItems: "center", gap: 5,
-    backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
-    borderColor: "#D1FAE5", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16,
+    backgroundColor: "rgba(20,184,166,0.06)", borderWidth: 1,
+    borderColor: "#99F6E4", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16,
   },
-  suggestIcon: { fontSize: 12, color: "#059669", fontWeight: "700" },
-  suggestText: { fontSize: 11, color: "#059669", fontWeight: "600" },
+  suggestIcon: { fontSize: 12, color: "#0F766E", fontWeight: "700" },
+  suggestText: { fontSize: 11, color: "#0F766E", fontWeight: "600" },
 
   // ── Image preview ─────────────────────────────────────────────────────────
   previewBar: {
     flexDirection: "row", alignItems: "center",
     marginHorizontal: 14, marginBottom: 8,
     backgroundColor: "#FFFFFF", borderRadius: 12,
-    borderWidth: 1, borderColor: "#D1FAE5",
+    borderWidth: 1, borderColor: "#99F6E4",
     padding: 10, gap: 10,
   },
   previewThumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: "#FFFFFF" },
   previewInfo: { flex: 1, gap: 2 },
   previewLabelRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  previewLabel: { fontSize: 10, color: "#059669", fontWeight: "700", letterSpacing: 0.3 },
+  previewLabel: { fontSize: 10, color: "#0F766E", fontWeight: "700", letterSpacing: 0.3 },
   previewName: { fontSize: 11, color: "#4B5563", fontWeight: "600" },
   previewClose: { flexShrink: 0 },
 
@@ -3337,7 +3337,7 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: "#E5E7EB",
     paddingLeft: 8, paddingRight: 4, minHeight: 48,
   },
-  inputShellFocused: { borderColor: "#D1FAE5", backgroundColor: "#F0FDF4" },
+  inputShellFocused: { borderColor: "#99F6E4", backgroundColor: "#F0FDFA" },
   textInput: {
     flex: 1, color: "#11181C", fontSize: 14, lineHeight: 20,
     paddingVertical: 12, maxHeight: 120, textAlignVertical: "top", fontWeight: "400",
@@ -3351,7 +3351,7 @@ const styles = StyleSheet.create({
   attachPlusBtn: {
     width: 32, height: 32, borderRadius: 16,
     alignItems: "center", justifyContent: "center", flexShrink: 0,
-    backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#D1FAE5",
+    backgroundColor: "#F0FDFA", borderWidth: 1, borderColor: "#99F6E4",
     marginRight: 4,
   },
   attachPlusBtnActive: {
@@ -3367,7 +3367,7 @@ const styles = StyleSheet.create({
   attachChip: {
     flexDirection: "row", alignItems: "center", gap: 6,
     backgroundColor: "#FFFFFF",
-    borderWidth: 1, borderColor: "#D1FAE5",
+    borderWidth: 1, borderColor: "#99F6E4",
     borderRadius: 10,
     paddingVertical: 6, paddingHorizontal: 10,
     maxWidth: "70%",
@@ -3377,7 +3377,7 @@ const styles = StyleSheet.create({
   attachChipName: { fontSize: 11, color: "#4B5563", fontWeight: "600", flexShrink: 1 },
   sendBtn: {
     width: 38, height: 38, borderRadius: 19,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
   sendBtnOff: { backgroundColor: "#FFFFFF", opacity: 0.5 },
@@ -3390,10 +3390,10 @@ const styles = StyleSheet.create({
   inputHint: { fontSize: 10, color: "#4B5563", fontWeight: "500" },
   modeBtn: {
     flexDirection: "row", alignItems: "center", gap: 4,
-    backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
-    borderColor: "#D1FAE5", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
+    backgroundColor: "rgba(20,184,166,0.06)", borderWidth: 1,
+    borderColor: "#99F6E4", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
   },
-  modeBtnText: { fontSize: 11, color: "#059669", fontWeight: "600" },
+  modeBtnText: { fontSize: 11, color: "#0F766E", fontWeight: "600" },
   modeBtnTextActive: { color: "#11181C" },
 });
 
@@ -3453,7 +3453,7 @@ const essayModalStyles = StyleSheet.create({
   },
   pageBtnText: {
     fontSize: 20,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
   },
   input: {
@@ -3462,11 +3462,11 @@ const essayModalStyles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#10b981',
+    borderColor: '#14B8A6',
     textAlign: 'center',
     fontSize: 28,
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
   },
   hint: {
     textAlign: 'center',
@@ -3489,8 +3489,8 @@ const essayModalStyles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   presetBtnActive: {
-    backgroundColor: 'rgba(16,185,129,0.15)',
-    borderColor: '#D1FAE5',
+    backgroundColor: 'rgba(20,184,166,0.15)',
+    borderColor: '#99F6E4',
   },
   presetText: {
     fontSize: 12,
@@ -3498,7 +3498,7 @@ const essayModalStyles = StyleSheet.create({
     fontWeight: '600',
   },
   presetTextActive: {
-    color: '#059669',
+    color: '#0F766E',
   },
   actions: {
     flexDirection: 'row',
@@ -3523,7 +3523,7 @@ const essayModalStyles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 10,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     alignItems: 'center',
   },
   confirmText: {
@@ -3559,12 +3559,12 @@ const essayModalStyles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   sourceRowActive: {
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.08)',
   },
   sourceCheck: {
     fontSize: 14,
-    color: '#059669',
+    color: '#0F766E',
   },
   sourceTitle: {
     fontSize: 12,
@@ -3589,11 +3589,11 @@ const essayStreamStyles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
   progressText: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
   },
   wordCount: {
@@ -3611,13 +3611,13 @@ const essayStreamStyles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   downloadLabel: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
   },
   downloadBtns: {
@@ -3628,9 +3628,9 @@ const essayStreamStyles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 8,
-    backgroundColor: 'rgba(16,185,129,0.12)',
+    backgroundColor: 'rgba(20,184,166,0.12)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   downloadBtnDisabled: {
     opacity: 0.4,
@@ -3641,7 +3641,7 @@ const essayStreamStyles = StyleSheet.create({
   },
   downloadBtnText: {
     fontSize: 11,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
   },
 });
@@ -3745,7 +3745,7 @@ const modePickerStyles = StyleSheet.create({
     borderRadius: 10,
   },
   optionActive: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
   },
   optionRadio: {
     width: 18,
@@ -3757,13 +3757,13 @@ const modePickerStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   optionRadioActive: {
-    borderColor: '#10b981',
+    borderColor: '#14B8A6',
   },
   optionRadioDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
   optionTextWrap: {
     flex: 1,
@@ -3774,7 +3774,7 @@ const modePickerStyles = StyleSheet.create({
     fontWeight: '600',
   },
   optionLabelActive: {
-    color: '#059669',
+    color: '#0F766E',
   },
   optionDesc: {
     fontSize: 11,

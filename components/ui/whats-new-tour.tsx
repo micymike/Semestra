@@ -149,12 +149,12 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   hero: {
     padding: 22,
     borderBottomWidth: 1,
-    borderBottomColor: '#D1FAE5',
+    borderBottomColor: '#99F6E4',
   },
   heroTop: {
     flexDirection: 'row',
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   eyebrow: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 2.5,
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E5E7EB',
   },
   changeNumber: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 11,
     fontWeight: '900',
     width: 24,
@@ -229,19 +229,19 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   progress: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 11,
     fontWeight: '800',
   },
   tourCard: {
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.07)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.07)',
     padding: 18,
   },
   tourKicker: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 1.4,
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
   primaryBtn: {
     flex: 1.2,
     borderRadius: 14,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     paddingVertical: 13,
     alignItems: 'center',
   },

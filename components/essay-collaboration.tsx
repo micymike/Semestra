@@ -777,9 +777,9 @@ const s = StyleSheet.create({
     padding: 8,
   },
   previewChanged: {
-    backgroundColor: 'rgba(16,185,129,0.3)',
+    backgroundColor: 'rgba(20,184,166,0.3)',
     borderLeftWidth: 3,
-    borderLeftColor: '#10b981',
+    borderLeftColor: '#14B8A6',
     borderRadius: 6,
   },
   editNowBtn: {
@@ -797,9 +797,9 @@ const s = StyleSheet.create({
     fontWeight: '800',
   },
   docHighlighted: {
-    backgroundColor: 'rgba(16,185,129,0.22)',
+    backgroundColor: 'rgba(20,184,166,0.22)',
     borderLeftWidth: 3,
-    borderLeftColor: '#10b981',
+    borderLeftColor: '#14B8A6',
     borderRadius: 4,
   },
 

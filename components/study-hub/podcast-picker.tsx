@@ -372,7 +372,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           {phase === 'options' && (
             <ScrollView showsVerticalScrollIndicator={false}>
               <TouchableOpacity style={styles.optionCard} onPress={() => openList('mine')} disabled={loading}>
-                <IconSymbol name="doc.text.fill" size={24} color="#059669" />
+                <IconSymbol name="doc.text.fill" size={24} color="#0F766E" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.optionTitle}>Import from My Notes</Text>
                   <Text style={styles.optionSub}>Episodes from your Study Hub notes</Text>
@@ -395,7 +395,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                 </View>
                 <IconSymbol name="chevron.right" size={16} color="#4B5563" />
               </TouchableOpacity>
-              {loading && <ActivityIndicator size="small" color="#059669" style={{ marginTop: 12 }} />}
+              {loading && <ActivityIndicator size="small" color="#0F766E" style={{ marginTop: 12 }} />}
             </ScrollView>
           )}
 
@@ -428,7 +428,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                   </TouchableOpacity>
                 )}
               </View>
-              {loading && <ActivityIndicator size="small" color="#059669" />}
+              {loading && <ActivityIndicator size="small" color="#0F766E" />}
               {!loading && sources.length === 0 && (
                 <Text style={styles.hint}>
                   {query ? `No matches for “${query}”.` : 'No notes found here yet.'}
@@ -440,7 +440,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                     <Text style={styles.sourceTitle} numberOfLines={1}>{s.title}</Text>
                     <Text style={styles.sourceMeta}>{s.meta}</Text>
                   </View>
-                  <IconSymbol name="mic.fill" size={20} color="#059669" />
+                  <IconSymbol name="mic.fill" size={20} color="#0F766E" />
                 </TouchableOpacity>
               ))}
               {!loading && hasMore && (
@@ -451,7 +451,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                   activeOpacity={0.85}
                 >
                   {loadingMore ? (
-                    <ActivityIndicator size="small" color="#059669" />
+                    <ActivityIndicator size="small" color="#0F766E" />
                   ) : (
                     <Text style={styles.moreText}>Show more</Text>
                   )}
@@ -465,7 +465,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 
           {phase === 'cooking' && (
             <View style={styles.center}>
-              <ActivityIndicator size="large" color="#059669" />
+              <ActivityIndicator size="large" color="#0F766E" />
               <Text style={styles.cookTitle}>Cooking your episode…</Text>
               <Text style={styles.cookHint}>{statusLine}</Text>
               <Text style={styles.cookHint}>Script → two voices → mix. Keep this open.</Text>
@@ -474,7 +474,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 
           {phase === 'ready' && (
             <View style={styles.center}>
-              <IconSymbol name="mic.fill" size={44} color="#059669" />
+              <IconSymbol name="mic.fill" size={44} color="#0F766E" />
               <Text style={styles.cookTitle}>Your episode is ready</Text>
               <Text style={styles.cookHint}>~{mins}:{String(secs).padStart(2, '0')} • Host + Tutor</Text>
               {!!audioUrl && <EpisodePlayer url={audioUrl} />}
@@ -496,7 +496,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     padding: 20,
     paddingBottom: 30,
     width: '92%',
@@ -532,15 +532,15 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, color: '#11181C', fontSize: 14, padding: 0 },
   moreBtn: {
-    borderWidth: 1, borderColor: '#D1FAE5', borderRadius: 10,
+    borderWidth: 1, borderColor: '#99F6E4', borderRadius: 10,
     padding: 12, alignItems: 'center', marginTop: 4, marginBottom: 4,
   },
-  moreText: { color: '#059669', fontWeight: '800', fontSize: 14 },
-  go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 12, minWidth: 200 },
+  moreText: { color: '#0F766E', fontWeight: '800', fontSize: 14 },
+  go: { backgroundColor: '#14B8A6', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 12, minWidth: 200 },
   goText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
   center: { alignItems: 'center', paddingVertical: 24 },
   cookTitle: { color: '#11181C', fontSize: 17, fontWeight: '800', marginTop: 12 },
   cookHint: { color: '#4B5563', fontSize: 12, marginTop: 6, textAlign: 'center' },
   ghost: { marginTop: 12, padding: 10, alignItems: 'center' },
-  ghostText: { color: '#059669', fontWeight: '700', fontSize: 14 },
+  ghostText: { color: '#0F766E', fontWeight: '700', fontSize: 14 },
 });

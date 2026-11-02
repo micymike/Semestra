@@ -63,7 +63,7 @@ export function StreakDisplay({ compact = false }: { compact?: boolean }) {
               styles.progressFill,
               {
                 width: `${cardProgress * 100}%`,
-                backgroundColor: goalMet ? '#fbbf24' : '#10b981',
+                backgroundColor: goalMet ? '#fbbf24' : '#14B8A6',
               },
             ]}
           />

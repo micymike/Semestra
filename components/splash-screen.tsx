@@ -65,7 +65,7 @@ export default function SplashScreen() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']}
+        colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']}
         style={styles.gradient}
       >
         {/* Background Grid */}
@@ -179,14 +179,14 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 1,
-    backgroundColor: 'rgba(16,185,129,0.03)',
+    backgroundColor: 'rgba(20,184,166,0.03)',
   },
   gridLineHorizontal: {
     position: 'absolute',
     left: 0,
     right: 0,
     height: 1,
-    backgroundColor: 'rgba(16,185,129,0.03)',
+    backgroundColor: 'rgba(20,184,166,0.03)',
   },
   orb: {
     position: 'absolute',
@@ -198,21 +198,21 @@ const styles = StyleSheet.create({
     right: -60,
     width: 280,
     height: 280,
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    backgroundColor: 'rgba(20,184,166,0.06)',
   },
   orb2: {
     bottom: -80,
     left: -40,
     width: 200,
     height: 200,
-    backgroundColor: 'rgba(16,185,129,0.04)',
+    backgroundColor: 'rgba(20,184,166,0.04)',
   },
   orb3: {
     top: '40%',
     left: '10%',
     width: 120,
     height: 120,
-    backgroundColor: 'rgba(16,185,129,0.03)',
+    backgroundColor: 'rgba(20,184,166,0.03)',
   },
   content: {
     flex: 1,
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
   logo: {
     fontSize: 80,
     fontWeight: '300',
-    color: '#059669',
+    color: '#0F766E',
     textAlign: 'center',
     lineHeight: 80,
   },
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
   bottomText: {
     position: 'absolute',

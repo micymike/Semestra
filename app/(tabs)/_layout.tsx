@@ -23,7 +23,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 // Config
 // ─────────────────────────────────────────────────────────────────────────────
 
-const EM     = '#10b981';   // emerald accent
+const EM     = '#14B8A6';   // emerald accent
 const PILL_H = 68;
 const PAD    = 6;
 
@@ -69,8 +69,8 @@ function TabItem({
     }).start();
 
   // Non-native interpolations (color, transform driven by JS-thread anim)
-  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: ['#F3F4F6', 'rgba(16,185,129,0.13)'] });
-  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: ['#E5E7EB', 'rgba(16,185,129,0.38)'] });
+  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: ['#F3F4F6', 'rgba(20,184,166,0.13)'] });
+  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: ['#E5E7EB', 'rgba(20,184,166,0.38)'] });
   const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: ['#4B5563', EM] });
   const itemOpacity= anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
   const iconScale  = anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.12] });
@@ -85,7 +85,7 @@ function TabItem({
         onPress={onPress}
         onPressIn={() => bounce(0.84)}
         onPressOut={() => bounce(1)}
-        android_ripple={{ color: 'rgba(16,185,129,0.07)', borderless: true }}
+        android_ripple={{ color: 'rgba(20,184,166,0.07)', borderless: true }}
         style={styles.tabPress}
       >
         {/* Outer scale wrapper — uses native driver for press feedback */}
@@ -299,9 +299,9 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top"]}>
       {!user && (
         <View style={{
-          backgroundColor: "rgba(16,185,129,0.08)",
+          backgroundColor: "rgba(20,184,166,0.08)",
           borderBottomWidth: 1,
-          borderBottomColor: "#D1FAE5",
+          borderBottomColor: "#99F6E4",
           paddingVertical: 8,
           paddingHorizontal: 16,
           flexDirection: "row",
@@ -310,7 +310,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
           gap: 12,
         }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 11, color: "#059669", fontWeight: "700", letterSpacing: 1.2 }}>
+            <Text style={{ fontSize: 11, color: "#0F766E", fontWeight: "700", letterSpacing: 1.2 }}>
               GUEST MODE
             </Text>
             <Text style={{ fontSize: 12, color: "#4B5563", marginTop: 2 }}>
@@ -323,12 +323,12 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
               paddingHorizontal: 12,
               paddingVertical: 8,
               borderRadius: 999,
-              backgroundColor: "rgba(16,185,129,0.18)",
+              backgroundColor: "rgba(20,184,166,0.18)",
               borderWidth: 1,
-              borderColor: "#D1FAE5",
+              borderColor: "#99F6E4",
             }}
           >
-            <Text style={{ color: "#059669", fontSize: 11, fontWeight: "700" }}>
+            <Text style={{ color: "#0F766E", fontSize: 11, fontWeight: "700" }}>
               Sign in
             </Text>
           </Pressable>
@@ -383,7 +383,7 @@ const styles = StyleSheet.create({
   // Hairline across the very top — emits an emerald glow on iOS
   topAccent: {
     height: 1,
-    backgroundColor: 'rgba(16,185,129,0.15)',
+    backgroundColor: 'rgba(20,184,166,0.15)',
     shadowColor: EM,
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.9,
@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     paddingHorizontal: PAD,
     // "Floating" shadow
     shadowColor: '#000',

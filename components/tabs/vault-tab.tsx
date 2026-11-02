@@ -119,8 +119,8 @@ const styles = StyleSheet.create({
     borderColor: "#E5E7EB",
   },
   filterChipActive: {
-    backgroundColor: "#F0FDF4",
-    borderColor: "#10b981",
+    backgroundColor: "#F0FDFA",
+    borderColor: "#14B8A6",
   },
   filterChipText: {
     color: "#4B5563",
@@ -129,7 +129,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   filterChipTextActive: {
-    color: "#059669",
+    color: "#0F766E",
   },
 
   // ── Stats Row ───────────────────────────────────────────────────────────────
@@ -153,13 +153,13 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#F0FDFA",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
   },
   statNumber: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 20,
     fontWeight: "700",
     letterSpacing: -0.5,
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 0,
   },
   messageBubble: {
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#F0FDFA",
     borderRadius: 16,
     borderWidth: 1,
     borderColor: "#E5E7EB",
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   uploaderName: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.2,
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   actionBtnEdit: {
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#F0FDFA",
     borderColor: "#E5E7EB",
   },
   actionBtnStar: {
@@ -308,21 +308,21 @@ const styles = StyleSheet.create({
     color: "#ef4444",
   },
   actionBtnTextStar: {
-    color: "#059669",
+    color: "#0F766E",
   },
   categoryBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#F0FDFA",
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
     borderWidth: 1,
-    borderColor: "#10b981",
+    borderColor: "#14B8A6",
   },
   categoryBadgeText: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
@@ -404,7 +404,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 10,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     alignItems: "center",
   },
   editSaveText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
@@ -414,9 +414,9 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: "#10b981",
+    borderColor: "#14B8A6",
   },
-  clearFilterText: { color: "#059669", fontSize: 12, fontWeight: "600" },
+  clearFilterText: { color: "#0F766E", fontSize: 12, fontWeight: "600" },
   emptyState: {
     paddingVertical: 60,
     alignItems: "center",
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
     fontWeight: "800",
   },
   guestFeatureSubtitle: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.8,
@@ -491,9 +491,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 14,
     borderRadius: 28,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     elevation: 8,
-    shadowColor: "#10b981",
+    shadowColor: "#14B8A6",
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
@@ -508,7 +508,7 @@ const styles = StyleSheet.create({
   fabSmart: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
     shadowColor: "#000",
     shadowOpacity: 0.3,
   },
@@ -553,7 +553,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#F0FDFA",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -578,8 +578,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   filePickerActive: {
-    borderColor: "#10b981",
-    backgroundColor: "#F0FDF4",
+    borderColor: "#14B8A6",
+    backgroundColor: "#F0FDFA",
   },
   filePickerText: {
     color: "#4B5563",
@@ -587,7 +587,7 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   filePickerName: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 13,
     fontWeight: "600",
     textAlign: "center",
@@ -652,8 +652,8 @@ const styles = StyleSheet.create({
     borderColor: "#E5E7EB",
   },
   catChipActive: {
-    backgroundColor: "#F0FDF4",
-    borderColor: "#10b981",
+    backgroundColor: "#F0FDFA",
+    borderColor: "#14B8A6",
   },
   catChipText: {
     color: "#4B5563",
@@ -661,7 +661,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   catChipTextActive: {
-    color: "#059669",
+    color: "#0F766E",
   },
 
   // Progress
@@ -680,7 +680,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   progressPercent: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 12,
     fontWeight: "700",
   },
@@ -694,7 +694,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: "100%",
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     borderRadius: 3,
   },
 
@@ -729,7 +729,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 13,
     borderRadius: 10,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
   },
   submitBtnDisabled: {
     opacity: 0.45,
@@ -845,7 +845,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   studyAssistSubtitle: {
-    color: "#059669",
+    color: "#0F766E",
     fontSize: 11,
     fontWeight: "600",
   },
@@ -862,7 +862,7 @@ const styles = StyleSheet.create({
   },
   studyAssistChatContainer: {
     flex: 1,
-    backgroundColor: "#F0FDF4",
+    backgroundColor: "#F0FDFA",
   },
   studyAssistChatMessages: {
     flex: 1,
@@ -902,7 +902,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   studyAssistBubbleUser: {
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     borderBottomRightRadius: 4,
   },
   studyAssistBubbleAI: {
@@ -929,7 +929,7 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
   },
   studyAssistInputRow: {
     flexDirection: "row",
@@ -957,7 +957,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2126,7 +2126,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             <IconSymbol
               name={catConfig.icon as any}
               size={14}
-              color="#059669"
+              color="#0F766E"
             />
             <Text style={styles.uploaderName}>{resource.uploaderName}</Text>
             <View style={styles.metaDot} />
@@ -2205,8 +2205,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                 gap: 4,
               }}
             >
-              <IconSymbol name="brain" size={10} color="#059669" />
-              <Text style={{ fontSize: 10, color: "#059669", fontWeight: "600" }}>
+              <IconSymbol name="brain" size={10} color="#0F766E" />
+              <Text style={{ fontSize: 10, color: "#0F766E", fontWeight: "600" }}>
                 AI Ready
               </Text>
             </View>
@@ -2219,7 +2219,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <IconSymbol
                 name={catConfig.icon as any}
                 size={9}
-                color="#059669"
+                color="#0F766E"
               />
               <Text style={styles.categoryBadgeText}>{catConfig.label}</Text>
             </View>
@@ -2248,7 +2248,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             style={[styles.actionBtn, styles.actionBtnEdit]}
             onPress={() => openAiChat(resource)}
           >
-            <IconSymbol name="sparkles" size={12} color="#059669" />
+            <IconSymbol name="sparkles" size={12} color="#0F766E" />
             <Text style={styles.actionBtnText}>Ask AI</Text>
           </TouchableOpacity>
 
@@ -2257,7 +2257,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             style={[styles.actionBtn, styles.actionBtnEdit]}
             onPress={() => handleEditDescription(resource)}
           >
-            <IconSymbol name="pencil" size={12} color="#059669" />
+            <IconSymbol name="pencil" size={12} color="#0F766E" />
             <Text style={styles.actionBtnText}>Edit</Text>
           </TouchableOpacity>
 
@@ -2370,7 +2370,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <IconSymbol
                 name={cat.icon as any}
                 size={12}
-                color={selectedCategory === cat.key ? "#10b981" : "#4b5563"}
+                color={selectedCategory === cat.key ? "#14B8A6" : "#4b5563"}
               />
               <Text
                 style={[
@@ -2389,14 +2389,14 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       <View style={styles.statsRow}>
         <View style={styles.statCard}>
           <View style={styles.statIconWrapper}>
-            <IconSymbol name="doc.on.doc" size={14} color="#059669" />
+            <IconSymbol name="doc.on.doc" size={14} color="#0F766E" />
           </View>
           <Text style={styles.statNumber}>{stats.total}</Text>
           <Text style={styles.statLabel}>Files</Text>
         </View>
         <View style={styles.statCard}>
           <View style={styles.statIconWrapper}>
-            <IconSymbol name="star.fill" size={14} color="#059669" />
+            <IconSymbol name="star.fill" size={14} color="#0F766E" />
           </View>
           <Text style={styles.statNumber}>{stats.starred}</Text>
           <Text style={styles.statLabel}>Starred</Text>
@@ -2445,7 +2445,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.container}>
           <LinearGradient
-            colors={["#FFFFFF", "#ECFDF5", "#FFFFFF"]}
+            colors={["#FFFFFF", "#F0FDFA", "#FFFFFF"]}
             locations={[0, 0.5, 1]}
             style={styles.gradient}
           >
@@ -2457,7 +2457,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor="#059669"
+              tintColor="#0F766E"
             />
           }
           ListHeaderComponent={ListHeader}
@@ -2465,7 +2465,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           ListEmptyComponent={
             loading ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator color="#059669" size="large" />
+                <ActivityIndicator color="#0F766E" size="large" />
                 <Text style={styles.loadingText}>Loading resources…</Text>
               </View>
             ) : (
@@ -2536,7 +2536,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
             <View style={styles.modalTitleRow}>
               <View style={styles.modalTitleIcon}>
-                <IconSymbol name="plus" size={20} color="#059669" />
+                <IconSymbol name="plus" size={20} color="#0F766E" />
               </View>
               <Text style={styles.modalTitle}>Upload Resource</Text>
             </View>
@@ -2552,7 +2552,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <IconSymbol
                 name={selectedFile ? "checkmark.circle.fill" : "doc.badge.plus"}
                 size={32}
-                color={selectedFile ? "#10b981" : "#6b7280"}
+                color={selectedFile ? "#14B8A6" : "#6b7280"}
               />
               <Text
                 style={[
@@ -2611,7 +2611,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   <IconSymbol
                     name={config.icon as any}
                     size={12}
-                    color={newCategory === key ? "#10b981" : "#6b7280"}
+                    color={newCategory === key ? "#14B8A6" : "#6b7280"}
                   />
                   <Text
                     style={[
@@ -2704,7 +2704,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             <View style={styles.modalHandle} />
             <View style={styles.modalTitleRow}>
               <View style={styles.modalTitleIcon}>
-                <IconSymbol name="pencil" size={20} color="#059669" />
+                <IconSymbol name="pencil" size={20} color="#0F766E" />
               </View>
               <Text style={styles.modalTitle}>Edit description</Text>
             </View>
@@ -2796,7 +2796,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="pin" size={20} color="#059669" />
+                    <IconSymbol name="pin" size={20} color="#0F766E" />
                     <Text style={styles.menuItemText}>Pin for Everyone</Text>
                   </TouchableOpacity>
 
@@ -2807,7 +2807,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="pin" size={20} color="#059669" />
+                    <IconSymbol name="pin" size={20} color="#0F766E" />
                     <Text style={styles.menuItemText}>Pin for Me Only</Text>
                   </TouchableOpacity>
 
@@ -2867,7 +2867,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="sparkles" size={20} color="#059669" />
+                    <IconSymbol name="sparkles" size={20} color="#0F766E" />
                     <Text style={styles.menuItemText}>Chat with AI</Text>
                   </TouchableOpacity>
 
@@ -2914,7 +2914,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               startInLoadingState
               renderLoading={() => (
                 <View style={styles.pdfLoading}>
-                  <ActivityIndicator color="#059669" size="large" />
+                  <ActivityIndicator color="#0F766E" size="large" />
                   <Text style={styles.pdfLoadingText}>Loading document…</Text>
                 </View>
               )}

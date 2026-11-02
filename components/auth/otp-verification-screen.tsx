@@ -99,7 +99,7 @@ export default function OTPVerificationScreen({ email, onVerified, onBack }: OTP
       <View style={styles.glowOrb} pointerEvents="none" />
 
       <LinearGradient
-        colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']}
+        colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']}
         style={styles.gradient}
       >
         <KeyboardAvoidingView
@@ -153,7 +153,7 @@ export default function OTPVerificationScreen({ email, onVerified, onBack }: OTP
               disabled={loading || otp.join('').length !== 6}
             >
               <LinearGradient
-                colors={loading ? ['#3a3a3a', '#2a2a2a'] : ['#10b981', '#059669']}
+                colors={loading ? ['#3a3a3a', '#2a2a2a'] : ['#14B8A6', '#0F766E']}
                 start={{ x: 0, y: 0 }}
                 end={{ x: 1, y: 0 }}
                 style={styles.buttonGradient}
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 1,
-    backgroundColor: 'rgba(16,185,129,0.03)',
+    backgroundColor: 'rgba(20,184,166,0.03)',
   },
   glowOrb: {
     position: 'absolute',
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
     width: 260,
     height: 260,
     borderRadius: 130,
-    backgroundColor: 'rgba(16,185,129,0.05)',
+    backgroundColor: 'rgba(20,184,166,0.05)',
     zIndex: 0,
   },
   keyboardView: {
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 2,
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 10,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
     letterSpacing: 2.5,
   },
@@ -258,7 +258,7 @@ const styles = StyleSheet.create({
   titleLine: {
     width: 40,
     height: 2,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     marginBottom: 12,
   },
   subtitle: {
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
   resendLink: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#059669',
+    color: '#0F766E',
   },
   backButton: {
     alignItems: 'center',

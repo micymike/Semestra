@@ -92,7 +92,7 @@ export default function RepDashboard() {
       </View>
       <View style={styles.glow} pointerEvents="none" />
 
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <View style={styles.header}>
             <View style={styles.badge}>
@@ -226,20 +226,20 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
-  gridLine: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(16,185,129,0.03)' },
-  glow: { position: 'absolute', top: -100, right: -60, width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(16,185,129,0.06)', zIndex: 0 },
+  gridLine: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(20,184,166,0.03)' },
+  glow: { position: 'absolute', top: -100, right: -60, width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(20,184,166,0.06)', zIndex: 0 },
   scroll: { paddingHorizontal: 20, paddingTop: 8 },
   header: { paddingTop: 16, paddingBottom: 32 },
-  badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: '#D1FAE5', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
-  badgeText: { fontSize: 10, color: '#059669', fontWeight: '700', letterSpacing: 2.5 },
+  badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: '#99F6E4', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
+  badgeText: { fontSize: 10, color: '#0F766E', fontWeight: '700', letterSpacing: 2.5 },
   title: { fontSize: 48, fontWeight: '900', color: '#11181C', letterSpacing: -1.5, lineHeight: 52, marginBottom: 14 },
-  titleLine: { width: 48, height: 2, backgroundColor: '#10b981', marginBottom: 12 },
+  titleLine: { width: 48, height: 2, backgroundColor: '#14B8A6', marginBottom: 12 },
   subtitle: { fontSize: 12, color: '#4B5563', letterSpacing: 1, textTransform: 'uppercase' },
   uploadCard: { 
     backgroundColor: '#FFFFFF',
     borderRadius: 8,
     borderWidth: 2,
-    borderColor: '#10b981',
+    borderColor: '#14B8A6',
     borderStyle: 'dashed',
     padding: 32,
     marginBottom: 20,
@@ -248,7 +248,7 @@ const styles = StyleSheet.create({
   uploadIcon: {
     width: 64,
     height: 64,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
   statNumber: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#059669',
+    color: '#0F766E',
     marginBottom: 4,
   },
   statLabel: {
@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   categoryBadge: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 4,
@@ -453,7 +453,7 @@ const styles = StyleSheet.create({
   },
   uploadButton: { 
     flex: 1,
-    backgroundColor: '#10b981', 
+    backgroundColor: '#14B8A6', 
     paddingVertical: 16, 
     borderRadius: 8,
     alignItems: 'center',

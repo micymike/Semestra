@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Animated, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-const EM = '#10b981';
+const EM = '#14B8A6';
 const BLUE = '#3b82f6';
 const RED = '#ef4444';
 

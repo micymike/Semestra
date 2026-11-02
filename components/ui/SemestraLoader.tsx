@@ -363,7 +363,7 @@ const s = StyleSheet.create({
   gridLine: {
     position: 'absolute',
     top: 0, bottom: 0, width: 1,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
 
   // Scan line
@@ -371,8 +371,8 @@ const s = StyleSheet.create({
     position: 'absolute',
     left: 0, right: 0,
     height: 2,
-    backgroundColor: 'rgba(16,185,129,0.18)',
-    shadowColor: '#10b981',
+    backgroundColor: 'rgba(20,184,166,0.18)',
+    shadowColor: '#14B8A6',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 1,
     shadowRadius: 12,
@@ -389,7 +389,7 @@ const s = StyleSheet.create({
   ring: {
     position: 'absolute',
     borderWidth: 1,
-    borderColor: '#10b981',
+    borderColor: '#14B8A6',
     borderStyle: 'dashed',
   },
 
@@ -403,7 +403,7 @@ const s = StyleSheet.create({
   orbitGlyph: {
     position: 'absolute',
     fontSize: 13,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
   },
 
@@ -411,20 +411,20 @@ const s = StyleSheet.create({
   core: {
     width: 64, height: 64,
     borderRadius: 2,
-    backgroundColor: 'rgba(16,185,129,0.08)',
+    backgroundColor: 'rgba(20,184,166,0.08)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 28,
-    shadowColor: '#10b981',
+    shadowColor: '#14B8A6',
     shadowOffset: { width: 0, height: 0 },
     shadowOpacity: 0.6,
     shadowRadius: 20,
   },
   coreGlyph: {
     fontSize: 28,
-    color: '#059669',
+    color: '#0F766E',
   },
 
   // Wordmark
@@ -452,7 +452,7 @@ const s = StyleSheet.create({
   corner: {
     position: 'absolute',
     width: 10, height: 10,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
 
   // HUD
@@ -465,13 +465,13 @@ const s = StyleSheet.create({
   },
   statusText: {
     fontSize: 9,
-    color: '#059669',
+    color: '#0F766E',
     letterSpacing: 2.5,
     fontWeight: '700',
     marginBottom: 4,
   },
   cursor: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 9,
   },
 
@@ -486,7 +486,7 @@ const s = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 1,
     overflow: 'hidden',
   },

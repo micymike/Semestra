@@ -54,7 +54,7 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
             </View>
 
             <LinearGradient
-                colors={["#FFFFFF", "#ECFDF5", "#FFFFFF"]}
+                colors={["#FFFFFF", "#F0FDFA", "#FFFFFF"]}
                 style={styles.gradient}
             >
                 {/* Header Section */}
@@ -62,7 +62,7 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
                     <FadeIn delay={100}>
                         <TouchableOpacity style={styles.backButton} onPress={onBack} activeOpacity={0.7}>
                             <View style={styles.backIconCircle}>
-                                <IconSymbol name="chevron.left" size={14} color="#059669" />
+                                <IconSymbol name="chevron.left" size={14} color="#0F766E" />
                             </View>
                             <Text style={styles.backText}>ACADEMIC ARCHIVE</Text>
                         </TouchableOpacity>
@@ -85,10 +85,10 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
                     <Tab.Navigator
                         id="unit-tabs"
                         screenOptions={{
-                            tabBarActiveTintColor: "#10b981",
+                            tabBarActiveTintColor: "#14B8A6",
                             tabBarInactiveTintColor: "#4b5563",
                             tabBarIndicatorStyle: { 
-                                backgroundColor: "#10b981", 
+                                backgroundColor: "#14B8A6", 
                                 height: 3,
                                 borderRadius: 1.5,
                             },
@@ -155,21 +155,21 @@ const styles = StyleSheet.create({
         top: 0,
         bottom: 0,
         width: 1, 
-        backgroundColor: "#10b981" 
+        backgroundColor: "#14B8A6" 
     },
     gridLineH: { 
         position: "absolute",
         left: 0,
         right: 0,
         height: 1, 
-        backgroundColor: "#10b981" 
+        backgroundColor: "#14B8A6" 
     },
     header: {
         paddingHorizontal: 24,
         paddingTop: 16,
         paddingBottom: 24,
         borderBottomWidth: 1,
-        borderBottomColor: '#D1FAE5',
+        borderBottomColor: '#99F6E4',
     },
     backButton: { 
         flexDirection: "row", 
@@ -180,12 +180,12 @@ const styles = StyleSheet.create({
         width: 24,
         height: 24,
         borderRadius: 12,
-        backgroundColor: 'rgba(16,185,129,0.1)',
+        backgroundColor: 'rgba(20,184,166,0.1)',
         alignItems: 'center',
         justifyContent: 'center',
         marginRight: 10,
         borderWidth: 1,
-        borderColor: '#D1FAE5',
+        borderColor: '#99F6E4',
     },
     backText: { 
         color: "#4B5563", 
@@ -199,13 +199,13 @@ const styles = StyleSheet.create({
     unitBadge: {
         alignSelf: 'flex-start',
         borderLeftWidth: 2,
-        borderLeftColor: "#10b981",
+        borderLeftColor: "#14B8A6",
         paddingLeft: 10,
         marginBottom: 4,
     },
     unitBadgeText: {
         fontSize: 12,
-        color: "#059669",
+        color: "#0F766E",
         fontWeight: "800",
         letterSpacing: 2,
     },
@@ -225,9 +225,9 @@ const styles = StyleSheet.create({
         width: 6,
         height: 6,
         borderRadius: 3,
-        backgroundColor: '#10b981',
+        backgroundColor: '#14B8A6',
         marginRight: 8,
-        shadowColor: '#10b981',
+        shadowColor: '#14B8A6',
         shadowRadius: 4,
         shadowOpacity: 0.5,
     },

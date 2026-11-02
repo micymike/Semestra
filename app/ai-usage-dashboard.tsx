@@ -18,7 +18,7 @@ import { useRouter } from 'expo-router';
 import { Alert } from '@/lib/alert';
 
 const { width } = Dimensions.get('window');
-const EM = '#10b981';
+const EM = '#14B8A6';
 
 type WindowKey = 'today' | '7d' | '30d' | 'all';
 
@@ -361,7 +361,7 @@ export default function AIUsageDashboard() {
   if (loading) {
     return (
       <SafeAreaView style={s.container}>
-        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
           <ActivityIndicator color={EM} size="large" style={{ marginTop: 100 }} />
         </LinearGradient>
       </SafeAreaView>
@@ -370,7 +370,7 @@ export default function AIUsageDashboard() {
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         <ScrollView
           refreshControl={
             <RefreshControl
@@ -675,8 +675,8 @@ const s = StyleSheet.create({
     borderWidth: 1, borderColor: '#E5E7EB',
   },
   chipActive: {
-    backgroundColor: 'rgba(16,185,129,0.15)',
-    borderColor: '#D1FAE5',
+    backgroundColor: 'rgba(20,184,166,0.15)',
+    borderColor: '#99F6E4',
   },
   chipText: { color: '#4B5563', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   chipTextActive: { color: EM },
@@ -765,8 +765,8 @@ const s = StyleSheet.create({
   resultEmail: { color: '#11181C', fontSize: 12, fontWeight: '600' },
   resultRole: { color: '#4B5563', fontSize: 10, marginTop: 2 },
   makeAdminBtn: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
-    borderWidth: 1, borderColor: '#D1FAE5',
+    backgroundColor: 'rgba(20,184,166,0.1)',
+    borderWidth: 1, borderColor: '#99F6E4',
     borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8,
   },
   makeAdminBtnText: { color: EM, fontSize: 10, fontWeight: '800' },

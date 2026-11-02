@@ -217,7 +217,7 @@ export default function CreateUnitScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -320,7 +320,7 @@ export default function CreateUnitScreen() {
               activeOpacity={0.85}
             >
               {isSubmitting ? (
-                <ActivityIndicator color="#059669" />
+                <ActivityIndicator color="#0F766E" />
               ) : (
                 <Text style={styles.submitButtonText}>
                   CREATE {units.length > 0 ? `${units.length} UNIT${units.length === 1 ? '' : 'S'}` : 'UNITS'}
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
     gap: 16,
   },
-  backButton: { color: '#059669', fontWeight: '700', fontSize: 14 },
+  backButton: { color: '#0F766E', fontWeight: '700', fontSize: 14 },
   headerTextWrap: { flex: 1 },
   title: { fontSize: 24, fontWeight: '800', color: '#11181C' },
   subtitle: { color: '#4B5563', fontSize: 13, marginTop: 4, lineHeight: 18 },
@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
     color: '#11181C',
     fontSize: 16,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     marginBottom: 16,
   },
   addButton: {
@@ -381,15 +381,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: 'rgba(16,185,129,0.12)',
+    backgroundColor: 'rgba(20,184,166,0.12)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderStyle: 'dashed',
     paddingVertical: 13,
     borderRadius: 12,
   },
-  addButtonIcon: { color: '#059669', fontSize: 16, fontWeight: '800' },
-  addButtonText: { color: '#059669', fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
+  addButtonIcon: { color: '#0F766E', fontSize: 16, fontWeight: '800' },
+  addButtonText: { color: '#0F766E', fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
   listHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
     minWidth: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
@@ -433,12 +433,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   unitCodeBadge: {
-    backgroundColor: 'rgba(16,185,129,0.15)',
+    backgroundColor: 'rgba(20,184,166,0.15)',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  unitCodeText: { color: '#059669', fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
+  unitCodeText: { color: '#0F766E', fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
   unitNameText: { flex: 1, color: '#11181C', fontSize: 15, fontWeight: '600' },
   removeButton: {
     width: 28,
@@ -450,12 +450,12 @@ const styles = StyleSheet.create({
   },
   removeButtonText: { color: '#f87171', fontSize: 12, fontWeight: '800' },
   submitButton: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     paddingVertical: 18,
     borderRadius: 14,
     alignItems: 'center',
     marginTop: 28,
-    shadowColor: '#10b981',
+    shadowColor: '#14B8A6',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.35,
     shadowRadius: 14,

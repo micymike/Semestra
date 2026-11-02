@@ -56,35 +56,35 @@ function ensureStyles(): void {
     .mm-root h5, .mm-root h6 { font-size: 1em; }
     .mm-root code {
       font-family: 'Courier New', ui-monospace, monospace;
-      background: rgba(16,185,129,0.08); color: #059669;
+      background: rgba(20,184,166,0.08); color: #0F766E;
       padding: 1px 3px; border-radius: 3px; font-size: 0.92em;
     }
     .mm-root pre {
-      background: #F9FAFB; border: 1px solid #D1FAE5;
+      background: #F9FAFB; border: 1px solid #99F6E4;
       border-radius: 8px; padding: 10px; margin: 8px 0; overflow-x: auto;
     }
-    .mm-root pre code { background: transparent; padding: 0; color: #059669; }
-    .mm-root a { color: #059669; text-decoration: underline; }
+    .mm-root pre code { background: transparent; padding: 0; color: #0F766E; }
+    .mm-root a { color: #0F766E; text-decoration: underline; }
     .mm-root ul, .mm-root ol { margin: 12px 0 16px; padding-left: 24px; }
     .mm-root li { margin: 8px 0; line-height: 1.7; }
-    .mm-root li::marker { color: #059669; font-weight: 600; }
+    .mm-root li::marker { color: #0F766E; font-weight: 600; }
     .mm-root blockquote {
-      border-left: 3px solid rgba(16,185,129,0.4); padding-left: 10px;
+      border-left: 3px solid rgba(20,184,166,0.4); padding-left: 10px;
       margin: 8px 0; color: #4B5563; font-style: italic;
     }
     .mm-root table {
       border-collapse: collapse; margin: 10px 0;
-      border: 1px solid rgba(16,185,129,0.2); border-radius: 8px;
+      border: 1px solid rgba(20,184,166,0.2); border-radius: 8px;
       overflow: hidden; display: block; max-width: 100%;
     }
     .mm-root th {
-      background: rgba(16,185,129,0.08); color: #11181C; font-weight: 700;
-      padding: 8px 10px; border-right: 1px solid rgba(16,185,129,0.15);
+      background: rgba(20,184,166,0.08); color: #11181C; font-weight: 700;
+      padding: 8px 10px; border-right: 1px solid rgba(20,184,166,0.15);
       text-align: left; white-space: nowrap;
     }
     .mm-root td {
-      padding: 8px 10px; border-right: 1px solid rgba(16,185,129,0.1);
-      border-top: 1px solid rgba(16,185,129,0.1); vertical-align: top;
+      padding: 8px 10px; border-right: 1px solid rgba(20,184,166,0.1);
+      border-top: 1px solid rgba(20,184,166,0.1); vertical-align: top;
     }
     .mm-root tr:nth-child(even) td { background: #F9FAFB; }
     .mm-display { text-align: center; margin: 12px 0; overflow-x: auto; padding: 4px 0; }

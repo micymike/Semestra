@@ -74,7 +74,7 @@ export default function PodcastScreen() {
     <ScrollView
       style={[styles.root, { paddingTop: insets.top }]}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor="#059669" />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor="#0F766E" />}
     >
       <View style={styles.header}>
         <TouchableOpacity onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
@@ -85,16 +85,16 @@ export default function PodcastScreen() {
           <Text style={styles.title}>Study Podcasts</Text>
         </View>
         <TouchableOpacity style={styles.newBtn} onPress={() => setComposerOpen(true)} activeOpacity={0.85}>
-          <IconSymbol name="plus" size={15} color="#059669" />
+          <IconSymbol name="plus" size={15} color="#0F766E" />
           <Text style={styles.newText}>New</Text>
         </TouchableOpacity>
       </View>
 
       {loading ? (
-        <ActivityIndicator size="large" color="#059669" style={{ marginTop: 40 }} />
+        <ActivityIndicator size="large" color="#0F766E" style={{ marginTop: 40 }} />
       ) : episodes.length === 0 ? (
         <View style={styles.empty}>
-          <IconSymbol name="mic.fill" size={52} color="#059669" />
+          <IconSymbol name="mic.fill" size={52} color="#0F766E" />
           <Text style={styles.emptyTitle}>No episodes yet</Text>
           <Text style={styles.emptyHint}>Turn any note into a Host + Tutor episode. Pull to refresh.</Text>
           <TouchableOpacity style={styles.go} onPress={() => setComposerOpen(true)} activeOpacity={0.85}>
@@ -129,18 +129,18 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 },
   backBtn: {
     width: 32, height: 32, borderRadius: 8, borderWidth: 1,
-    borderColor: '#D1FAE5', backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4', backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center', justifyContent: 'center',
   },
-  backGlyph: { color: '#059669', fontSize: 20, marginTop: -2 },
+  backGlyph: { color: '#0F766E', fontSize: 20, marginTop: -2 },
   eyebrow: { fontSize: 9, color: '#f59e0b', letterSpacing: 1.6, fontWeight: '800' },
   title: { fontSize: 22, fontWeight: '800', color: '#11181C' },
-  newBtn: { backgroundColor: '#10b981', borderRadius: 9, paddingVertical: 10, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
+  newBtn: { backgroundColor: '#14B8A6', borderRadius: 9, paddingVertical: 10, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 4 },
   newText: { color: '#FFFFFF', fontWeight: '800', fontSize: 14 },
   empty: { alignItems: 'center', marginTop: 60 },
   emptyTitle: { color: '#11181C', fontSize: 18, fontWeight: '800', marginTop: 12 },
   emptyHint: { color: '#4B5563', fontSize: 13, marginTop: 6, textAlign: 'center' },
-  go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, marginTop: 16, minWidth: 220, alignItems: 'center' },
+  go: { backgroundColor: '#14B8A6', borderRadius: 10, padding: 14, marginTop: 16, minWidth: 220, alignItems: 'center' },
   goText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
   card: {
     borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF',

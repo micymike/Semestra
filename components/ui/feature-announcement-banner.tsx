@@ -66,7 +66,7 @@ export function FeatureAnnouncementBanner() {
       <View style={s.card}>
         <View style={s.iconRow}>
           <View style={s.iconBox}>
-            <IconSymbol name="sparkles" size={16} color="#059669" />
+            <IconSymbol name="sparkles" size={16} color="#0F766E" />
           </View>
           <Text style={s.badge}>AI TUTOR UPGRADE</Text>
           <TouchableOpacity onPress={handleDismiss} style={s.closeBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -96,7 +96,7 @@ const s = StyleSheet.create({
   card: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 12,
     padding: 14,
   },
@@ -110,16 +110,16 @@ const s = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: 'rgba(16,185,129,0.12)',
+    backgroundColor: 'rgba(20,184,166,0.12)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   badge: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1.5,
-    backgroundColor: 'rgba(16,185,129,0.12)',
+    backgroundColor: 'rgba(20,184,166,0.12)',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -148,7 +148,7 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 8,
     paddingHorizontal: 14,
     paddingVertical: 8,

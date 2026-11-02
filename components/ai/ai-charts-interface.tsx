@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
   },
   progressPercentage: {
     fontSize: 14,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: 'bold',
   },
   progressBar: {
@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
   statValue: {
     fontSize: 24,
     fontWeight: 'bold',
-    color: '#059669',
+    color: '#0F766E',
     marginBottom: 4,
   },
   statLabel: {
@@ -191,7 +191,7 @@ const styles = StyleSheet.create({
     padding: 16,
     marginBottom: 16,
     borderLeftWidth: 4,
-    borderLeftColor: '#10b981',
+    borderLeftColor: '#14B8A6',
     borderWidth: 1,
     borderColor: '#E5E7EB',
   },
@@ -207,7 +207,7 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   actionButton: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 24,
@@ -234,7 +234,7 @@ export function AIChartsInterface() {
 
   const subjectDistribution: ChartData[] = [
     { label: 'Mathematics', value: 35, color: '#3b82f6' },
-    { label: 'Physics', value: 28, color: '#059669' },
+    { label: 'Physics', value: 28, color: '#0F766E' },
     { label: 'Chemistry', value: 22, color: '#f59e0b' },
     { label: 'Biology', value: 15, color: '#ef4444' },
   ];
@@ -262,7 +262,7 @@ export function AIChartsInterface() {
                   styles.barFill, 
                   { 
                     width: `${item.percentage}%`,
-                    backgroundColor: item.percentage >= 80 ? '#10b981' : item.percentage >= 50 ? '#f59e0b' : '#ef4444'
+                    backgroundColor: item.percentage >= 80 ? '#14B8A6' : item.percentage >= 50 ? '#f59e0b' : '#ef4444'
                   }
                 ]} 
               />
@@ -303,7 +303,7 @@ export function AIChartsInterface() {
           <Text style={styles.progressPercentage}>75%</Text>
         </View>
         <View style={styles.progressBar}>
-          <View style={[styles.progressFill, { width: '75%', backgroundColor: '#10b981' }]} />
+          <View style={[styles.progressFill, { width: '75%', backgroundColor: '#14B8A6' }]} />
         </View>
       </View>
 
@@ -323,7 +323,7 @@ export function AIChartsInterface() {
           <Text style={styles.progressPercentage}>90%</Text>
         </View>
         <View style={styles.progressBar}>
-          <View style={[styles.progressFill, { width: '90%', backgroundColor: '#10b981' }]} />
+          <View style={[styles.progressFill, { width: '90%', backgroundColor: '#14B8A6' }]} />
         </View>
       </View>
     </View>
@@ -375,7 +375,7 @@ export function AIChartsInterface() {
 
   return (
     <ScrollView style={styles.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
         <View style={styles.content}>
       <View style={styles.header}>
         <Text style={styles.title}>Semestra AI Analytics</Text>

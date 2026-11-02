@@ -15,7 +15,7 @@ import { MathMarkdownText } from '@/components/math-markdown';
 import { sanitizeMarking, validateMarking, type MarkingData } from '@/lib/marking-protocol';
 
 
-const EM = '#10b981';
+const EM = '#14B8A6';
 const RED = '#ef4444';
 const ORANGE = '#f59e0b';
 

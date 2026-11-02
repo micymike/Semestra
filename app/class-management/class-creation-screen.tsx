@@ -740,14 +740,14 @@ export default function ClassCreationScreen() {
   if (loading) {
     return (
       <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator color="#059669" size="large" />
+        <ActivityIndicator color="#0F766E" size="large" />
       </View>
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
         <KeyboardAvoidingView
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
@@ -1072,13 +1072,13 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
-  backBtnText: { fontSize: 24, color: '#059669', fontWeight: '300', marginTop: -4 },
+  backBtnText: { fontSize: 24, color: '#0F766E', fontWeight: '300', marginTop: -4 },
   title: {
     fontSize: 32,
     fontWeight: '900',
@@ -1087,7 +1087,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
-    color: '#059669',
+    color: '#0F766E',
     letterSpacing: 1,
     textTransform: 'uppercase',
     fontWeight: '600',
@@ -1097,15 +1097,15 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '800',
     letterSpacing: 2,
     marginBottom: 16,
   },
   accessCodeCard: {
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 14,
     padding: 14,
     gap: 12,
@@ -1143,12 +1143,12 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   courseCardSelected: {
-    borderColor: '#10b981',
-    backgroundColor: 'rgba(16,185,129,0.05)',
+    borderColor: '#14B8A6',
+    backgroundColor: 'rgba(20,184,166,0.05)',
   },
   courseCode: {
     fontSize: 10,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
     marginBottom: 6,
   },
@@ -1175,22 +1175,22 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   customCourseBox: {
-    backgroundColor: 'rgba(16,185,129,0.04)',
+    backgroundColor: 'rgba(20,184,166,0.04)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 10,
     padding: 16,
     gap: 12,
     marginTop: 8,
   },
   customCourseTitle: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 13,
     fontWeight: '700',
     marginBottom: 2,
   },
   createBtn: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 8,
     paddingVertical: 14,
     alignItems: 'center',
@@ -1235,8 +1235,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   pickerItemSelected: {
-    borderColor: '#10b981',
-    backgroundColor: 'rgba(16,185,129,0.05)',
+    borderColor: '#14B8A6',
+    backgroundColor: 'rgba(20,184,166,0.05)',
   },
   pickerText: {
     fontSize: 12,
@@ -1244,10 +1244,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   pickerTextSelected: {
-    color: '#059669',
+    color: '#0F766E',
   },
   submitButton: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 8,
     paddingVertical: 18,
     alignItems: 'center',
@@ -1273,7 +1273,7 @@ const styles = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 24,
@@ -1296,14 +1296,14 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   highlightText: {
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
   },
   codeCard: {
     width: '100%',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#10b981',
+    borderColor: '#14B8A6',
     borderRadius: 12,
     padding: 24,
     alignItems: 'center',
@@ -1311,7 +1311,7 @@ const styles = StyleSheet.create({
   },
   codeLabel: {
     fontSize: 10,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '800',
     letterSpacing: 3,
     marginBottom: 12,
@@ -1328,11 +1328,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 4,
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
   },
   copyButtonText: {
     fontSize: 10,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
     letterSpacing: 1,
   },
@@ -1345,7 +1345,7 @@ const styles = StyleSheet.create({
   },
   proceedButton: {
     width: '100%',
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 8,
     paddingVertical: 18,
     alignItems: 'center',
@@ -1358,9 +1358,9 @@ const styles = StyleSheet.create({
   },
   // Unit Step Styles
   infoBox: {
-    backgroundColor: 'rgba(16,185,129,0.05)',
+    backgroundColor: 'rgba(20,184,166,0.05)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 8,
     padding: 16,
     marginBottom: 32,
@@ -1372,7 +1372,7 @@ const styles = StyleSheet.create({
   },
   boldText: {
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
   },
   addButton: {
     backgroundColor: '#ffffff',
@@ -1398,7 +1398,7 @@ const styles = StyleSheet.create({
   },
   unitItemCode: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
     marginRight: 12,
     width: 60,
@@ -1422,9 +1422,9 @@ const styles = StyleSheet.create({
   },
   quickButton: {
     flex: 1,
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 8,
     paddingVertical: 16,
     alignItems: 'center',
@@ -1432,10 +1432,10 @@ const styles = StyleSheet.create({
   quickButtonText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
   },
   finishButton: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 8,
     paddingVertical: 18,
     alignItems: 'center',
@@ -1450,9 +1450,9 @@ const styles = StyleSheet.create({
   importButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(16,185,129,0.08)',
+    backgroundColor: 'rgba(20,184,166,0.08)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
@@ -1467,7 +1467,7 @@ const styles = StyleSheet.create({
   importButtonText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
     marginBottom: 2,
   },
   importButtonSubtext: {
@@ -1476,7 +1476,7 @@ const styles = StyleSheet.create({
   },
   importButtonArrow: {
     fontSize: 24,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
   },
   dividerRow: {

@@ -33,7 +33,7 @@ export default function ExamSimulatorScreen() {
   if (!ready) {
     return (
       <View style={styles.root}>
-        <ActivityIndicator size="large" color="#059669" />
+        <ActivityIndicator size="large" color="#0F766E" />
       </View>
     );
   }
@@ -68,6 +68,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', padding: 32, gap: 12 },
   title: { color: '#11181C', fontSize: 18, fontWeight: '800' },
   subtitle: { color: '#4B5563', fontSize: 13, textAlign: 'center', lineHeight: 20 },
-  backBtn: { marginTop: 8, paddingVertical: 12, paddingHorizontal: 28, borderRadius: 10, backgroundColor: '#10b981' },
+  backBtn: { marginTop: 8, paddingVertical: 12, paddingHorizontal: 28, borderRadius: 10, backgroundColor: '#14B8A6' },
   backBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
 });

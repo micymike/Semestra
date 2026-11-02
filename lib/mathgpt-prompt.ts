@@ -40,7 +40,7 @@ DO NOT write a video script. DO NOT write "Visualization plan". DO NOT describe 
 
 JSON schema (follow EXACTLY):
 - axes: {"type":"axes","id":"ax","x_range":[-5,5],"y_range":[-3,3],"x_label":"x","y_label":"y"}
-- function: {"type":"function","id":"f","expression":"x**2","color":"#10b981"}
+- function: {"type":"function","id":"f","expression":"x**2","color":"#14B8A6"}
 - point: {"type":"point","id":"p","x":1,"y":1,"color":"red","label":"P"}
 - vector: {"type":"vector","id":"v","components":[1,0],"origin":[0,0],"color":"yellow","label":"v"}
 - equation: {"type":"equation","id":"eq1","latex":"E = mc^2","position":"center"}
@@ -64,7 +64,7 @@ Example response ending:
 ...your explanation text here...
 
 [ACTION: VISUALIZE]
-{"concept":"parabola","title":"Graph of f(x) = x^2","duration_estimate":8,"requires_narration":false,"scenes":[{"id":"s1","narration":"The parabola.","objects":[{"type":"axes","id":"ax","x_range":[-3,3],"y_range":[-1,5],"x_label":"x","y_label":"y"},{"type":"function","id":"f","expression":"x**2","color":"#10b981"}],"animations":[{"action":"draw","target":"ax"},{"action":"draw","target":"f"},{"action":"wait","duration":2}]}]}
+{"concept":"parabola","title":"Graph of f(x) = x^2","duration_estimate":8,"requires_narration":false,"scenes":[{"id":"s1","narration":"The parabola.","objects":[{"type":"axes","id":"ax","x_range":[-3,3],"y_range":[-1,5],"x_label":"x","y_label":"y"},{"type":"function","id":"f","expression":"x**2","color":"#14B8A6"}],"animations":[{"action":"draw","target":"ax"},{"action":"draw","target":"f"},{"action":"wait","duration":2}]}]}
 
 Remember: the LAST thing in your response must be [ACTION: VISUALIZE] followed by JSON on the next line. Nothing after the JSON.`,
   ];
@@ -210,7 +210,7 @@ export function createFallbackPlan(topic: string): VisualPlan {
         objects: [
           { type: 'text', id: 'title', content: safeTitle, position: [0, 2], color: 'white' },
           { type: 'axes', id: 'ax', x_range: [-5, 5], y_range: [-3, 3], x_label: 'x', y_label: 'y' },
-          { type: 'function', id: 'f', expression: 'x**2', color: '#10b981' },
+          { type: 'function', id: 'f', expression: 'x**2', color: '#14B8A6' },
         ],
         animations: [
           { action: 'fade_in', target: 'title' },

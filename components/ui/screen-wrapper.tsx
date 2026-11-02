@@ -33,7 +33,7 @@ const styles = StyleSheet.create({
     top: 0,
     bottom: 0,
     width: 1,
-    backgroundColor: 'rgba(16,185,129,0.04)',
+    backgroundColor: 'rgba(20,184,166,0.04)',
   },
   glowOrbTop: {
     position: 'absolute',
@@ -42,7 +42,7 @@ const styles = StyleSheet.create({
     width: 280,
     height: 280,
     borderRadius: 140,
-    backgroundColor: 'rgba(16,185,129,0.07)',
+    backgroundColor: 'rgba(20,184,166,0.07)',
     zIndex: 0,
   },
   glowOrbBottom: {
@@ -52,7 +52,7 @@ const styles = StyleSheet.create({
     width: 240,
     height: 240,
     borderRadius: 120,
-    backgroundColor: 'rgba(16,185,129,0.05)',
+    backgroundColor: 'rgba(20,184,166,0.05)',
     zIndex: 0,
   },
   gradient: {

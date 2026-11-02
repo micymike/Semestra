@@ -44,7 +44,7 @@ export class UserVerificationService {
       type: 'lecturer_verified',
       title: 'Verified Lecturer',
       description: 'This user has been verified as a lecturer',
-      color: '#10b981',
+      color: '#14B8A6',
       icon: 'checkmark.shield.fill'
     },
     student_verified: {

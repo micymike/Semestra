@@ -75,7 +75,7 @@ function DiagramView({ visual }: { visual: TutorDiagram }) {
               <SvgText
                 x={(a.x + b.x) / 2}
                 y={(a.y + b.y) / 2 - 5}
-                fill="#d1fae5"
+                fill="#99F6E4"
                 fontSize={10}
                 textAnchor="middle"
               >
@@ -152,8 +152,8 @@ function GraphView({ visual }: { visual: TutorGraph }) {
             </React.Fragment>
           );
         })}
-        <Line x1={plot.left} y1={xAxisY} x2={plot.right} y2={xAxisY} stroke="#d1fae5" strokeWidth={1.5} />
-        <Line x1={yAxisX} y1={plot.top} x2={yAxisX} y2={plot.bottom} stroke="#d1fae5" strokeWidth={1.5} />
+        <Line x1={plot.left} y1={xAxisY} x2={plot.right} y2={xAxisY} stroke="#99F6E4" strokeWidth={1.5} />
+        <Line x1={yAxisX} y1={plot.top} x2={yAxisX} y2={plot.bottom} stroke="#99F6E4" strokeWidth={1.5} />
         {visual.series.map((series, seriesIndex) => {
           const color = series.color ?? COLORS[seriesIndex % COLORS.length];
           const points = series.points.map(([x, y]) =>
@@ -175,12 +175,12 @@ function GraphView({ visual }: { visual: TutorGraph }) {
           );
         })}
         {visual.xLabel && (
-          <SvgText x={plot.right} y={HEIGHT - 5} fill="#d1fae5" fontSize={10} textAnchor="end">
+          <SvgText x={plot.right} y={HEIGHT - 5} fill="#99F6E4" fontSize={10} textAnchor="end">
             {visual.xLabel.slice(0, 24)}
           </SvgText>
         )}
         {visual.yLabel && (
-          <SvgText x={9} y={plot.top} fill="#d1fae5" fontSize={10}>
+          <SvgText x={9} y={plot.top} fill="#99F6E4" fontSize={10}>
             {visual.yLabel.slice(0, 24)}
           </SvgText>
         )}
@@ -214,12 +214,12 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.045)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.045)',
   },
   title: {
     marginBottom: 4,
-    color: '#d1fae5',
+    color: '#99F6E4',
     fontSize: 12,
     fontWeight: '700',
   },
@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   legendText: {
-    color: '#d1fae5',
+    color: '#99F6E4',
     fontSize: 10,
   },
 });

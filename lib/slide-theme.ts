@@ -39,7 +39,7 @@ export interface ThemePreset {
 
 export const THEME_PRESETS: ThemePreset[] = [
   { name: 'Ocean', mode: 'light', accent: '#2563EB' },
-  { name: 'Forest', mode: 'light', accent: '#059669' },
+  { name: 'Forest', mode: 'light', accent: '#0F766E' },
   { name: 'Sunset', mode: 'light', accent: '#EA580C' },
   { name: 'Berry', mode: 'light', accent: '#DB2777' },
   { name: 'Royal', mode: 'dark', accent: '#818CF8' },

@@ -177,11 +177,11 @@ export default function ExploreCoursesScreen() {
   };
 
   const providerStyle = (provider: string) =>
-    PROVIDER_COLORS[provider] || { bg: 'rgba(16,185,129,0.12)', fg: '#34d399' };
+    PROVIDER_COLORS[provider] || { bg: 'rgba(20,184,166,0.12)', fg: '#34d399' };
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} hitSlop={10}>
             <Text style={styles.backBtnText}>← BACK</Text>
@@ -209,7 +209,7 @@ export default function ExploreCoursesScreen() {
             disabled={searching}
           >
             {searching ? (
-              <ActivityIndicator size="small" color="#059669" />
+              <ActivityIndicator size="small" color="#0F766E" />
             ) : (
               <Text style={styles.searchBtnText}>Search</Text>
             )}
@@ -279,9 +279,9 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E5E7EB',
   },
   backBtn: { paddingVertical: 4, paddingRight: 4 },
-  backBtnText: { color: '#059669', fontSize: 13, fontWeight: '800' },
+  backBtnText: { color: '#0F766E', fontSize: 13, fontWeight: '800' },
   headerText: { flex: 1 },
-  eyebrow: { fontSize: 9, color: '#059669', letterSpacing: 2, fontWeight: '700' },
+  eyebrow: { fontSize: 9, color: '#0F766E', letterSpacing: 2, fontWeight: '700' },
   title: { fontSize: 22, fontWeight: '900', color: '#11181C', marginTop: 2 },
   searchRow: {
     flexDirection: 'row',
@@ -301,7 +301,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   searchBtn: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 12,
     paddingHorizontal: 18,
     alignItems: 'center',
@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
   providerText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
   cardDesc: { color: '#4B5563', fontSize: 12, lineHeight: 17, marginBottom: 10 },
   cardMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 12 },
-  cardLevel: { color: '#059669', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  cardLevel: { color: '#0F766E', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
   tag: {
     color: '#4B5563',
     fontSize: 10,
@@ -353,14 +353,14 @@ const styles = StyleSheet.create({
   cardActions: { flexDirection: 'row', gap: 10 },
   openBtn: {
     flex: 1,
-    backgroundColor: 'rgba(16,185,129,0.14)',
+    backgroundColor: 'rgba(20,184,166,0.14)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 10,
     paddingVertical: 10,
     alignItems: 'center',
   },
-  openBtnText: { color: '#059669', fontSize: 12, fontWeight: '800' },
+  openBtnText: { color: '#0F766E', fontSize: 12, fontWeight: '800' },
   requestBtn: {
     flex: 1,
     backgroundColor: '#FFFFFF',

@@ -216,7 +216,7 @@ export function AITutorSidebar({
 
           {loading ? (
             <View style={s.loadingBox}>
-              <ActivityIndicator size="large" color="#059669" />
+              <ActivityIndicator size="large" color="#0F766E" />
             </View>
           ) : page === 'home' ? (
             <View style={s.homePage}>
@@ -407,7 +407,7 @@ const s = StyleSheet.create({
     height: '100%',
     backgroundColor: '#FFFFFF',
     borderRightWidth: 1,
-    borderRightColor: '#D1FAE5',
+    borderRightColor: '#99F6E4',
     shadowColor: '#000',
     shadowOffset: { width: 12, height: 0 },
     shadowOpacity: 0.35,
@@ -434,7 +434,7 @@ const s = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   headerTitleWrap: { flex: 1 },
-  eyebrow: { color: '#059669', fontSize: 9, fontWeight: '700', letterSpacing: 1.6, marginBottom: 4 },
+  eyebrow: { color: '#0F766E', fontSize: 9, fontWeight: '700', letterSpacing: 1.6, marginBottom: 4 },
   title: {
     fontSize: 18,
     fontWeight: '700',
@@ -497,7 +497,7 @@ const s = StyleSheet.create({
     flex: 1,
   },
   stepNumber: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 10,
     fontWeight: '700',
     textTransform: 'uppercase',
@@ -544,7 +544,7 @@ const s = StyleSheet.create({
     position: 'absolute',
     bottom: 10,
     right: 10,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -566,7 +566,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   btnPrimary: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
   },
   btnPrimaryText: {
     color: '#FFFFFF',

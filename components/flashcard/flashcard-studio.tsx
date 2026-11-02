@@ -724,7 +724,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
       )}
       {decks.length > 0 && totalDue === 0 && (
         <View style={styles.heroClear}>
-          <IconSymbol name="checkmark.circle.fill" size={22} color="#059669" />
+          <IconSymbol name="checkmark.circle.fill" size={22} color="#0F766E" />
           <View style={{ flex: 1 }}>
             <Text style={styles.heroClearTitle}>All clear</Text>
             <Text style={styles.heroClearSub}>Nothing due — come back tomorrow or cram ahead.</Text>
@@ -739,7 +739,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
         </Text>
         {decks.length > 0 && (
           <TouchableOpacity style={styles.createBtn} onPress={handleOpenCreateModal} hitSlop={8}>
-            <IconSymbol name="plus" size={16} color="#059669" />
+            <IconSymbol name="plus" size={16} color="#0F766E" />
           </TouchableOpacity>
         )}
       </View>
@@ -819,12 +819,12 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                             key={i}
                             style={[
                               styles.mcqOption,
-                              mcqLocked && isCorrect && { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' },
+                              mcqLocked && isCorrect && { borderColor: '#14B8A6', backgroundColor: 'rgba(20,184,166,0.1)' },
                               mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' },
                             ]}
                             onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setRevealed(true); } }}
                           >
-                            <Text style={[{ color: '#4B5563', fontSize: 13 }, mcqLocked && isCorrect && { color: '#059669' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>
+                            <Text style={[{ color: '#4B5563', fontSize: 13 }, mcqLocked && isCorrect && { color: '#0F766E' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>
                               {String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}
                             </Text>
                           </TouchableOpacity>
@@ -873,7 +873,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                       <MarkdownText
                         text={renderLatex(sessionCards[currentCard]?.back || '')}
                         fontSize={14}
-                        color="#d1fae5"
+                        color="#99F6E4"
                         lineHeight={20}
                         style={styles.cardAnswerText}
                       />
@@ -887,7 +887,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                       <MarkdownText
                         text={renderLatex(sessionCards[currentCard]?.back || '')}
                         fontSize={14}
-                        color="#d1fae5"
+                        color="#99F6E4"
                         lineHeight={20}
                         style={styles.cardAnswerText}
                       />
@@ -917,7 +917,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
               </>
             ) : (
               <View style={styles.emptyStudy}>
-                <IconSymbol name="checkmark.circle.fill" size={36} color="#059669" />
+                <IconSymbol name="checkmark.circle.fill" size={36} color="#0F766E" />
                 <Text style={styles.emptyTitle}>All caught up!</Text>
                 <Text style={styles.emptySub}>No cards due for review. Come back later.</Text>
                 <TouchableOpacity style={styles.quitBtn} onPress={handleEndSession}>
@@ -1069,7 +1069,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   />
                 </View>
                 {noteLoading && noteSources.length === 0 ? (
-                  <ActivityIndicator size="small" color="#059669" style={{ marginVertical: 12 }} />
+                  <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 12 }} />
                 ) : noteSources.length === 0 ? (
                   <Text style={styles.noteEmpty}>No notes here — try the other tab or upload first.</Text>
                 ) : (
@@ -1095,7 +1095,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                         disabled={noteLoading}
                       >
                         {noteLoading ? (
-                          <ActivityIndicator size="small" color="#059669" />
+                          <ActivityIndicator size="small" color="#0F766E" />
                         ) : (
                           <Text style={styles.noteMoreText}>Show more</Text>
                         )}
@@ -1114,7 +1114,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
             >
               {generating ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                  <ActivityIndicator size="small" color="#059669" />
+                  <ActivityIndicator size="small" color="#0F766E" />
                   <Text style={styles.generateBtnText}>AI is reading & generating...</Text>
                 </View>
               ) : (
@@ -1142,7 +1142,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
             <Text style={styles.modalSub} numberOfLines={1}>{deckForOptions?.name}</Text>
 
             <TouchableOpacity style={styles.optionBtn} onPress={() => deckForOptions && handleStartStudy(deckForOptions)}>
-              <IconSymbol name="book.fill" size={18} color="#059669" />
+              <IconSymbol name="book.fill" size={18} color="#0F766E" />
               <View style={{ flex: 1 }}>
                 <Text style={styles.optionBtnText}>Study Due Cards</Text>
                 <Text style={styles.optionBtnSub}>SM-2 scheduled review</Text>
@@ -1176,7 +1176,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
             {/* Oct 10: grow the deck — N new cards seeded from existing ones. */}
             <View style={styles.moreBox}>
               <View style={styles.moreHead}>
-                <IconSymbol name="plus" size={16} color="#059669" />
+                <IconSymbol name="plus" size={16} color="#0F766E" />
                 <Text style={styles.moreTitle}>Add more cards</Text>
               </View>
               <View style={styles.moreRow}>
@@ -1195,7 +1195,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   disabled={addingMore}
                 >
                   {addingMore ? (
-                    <ActivityIndicator size="small" color="#059669" />
+                    <ActivityIndicator size="small" color="#0F766E" />
                   ) : (
                     <Text style={styles.moreGoText}>Add {moreCount}</Text>
                   )}
@@ -1279,7 +1279,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   style={styles.presetBtn}
                   onPress={() => handleApplyFilter(preset.filter)}
                 >
-                  <IconSymbol name={preset.icon} size={14} color="#059669" />
+                  <IconSymbol name={preset.icon} size={14} color="#0F766E" />
                   <Text style={styles.presetBtnText}>{preset.name}</Text>
                 </TouchableOpacity>
               ))}
@@ -1449,14 +1449,14 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginTop: 4 },
   heroCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: '#059669', borderWidth: 1, borderColor: '#047857',
+    backgroundColor: '#0F766E', borderWidth: 1, borderColor: '#0F766E',
     borderRadius: 16, padding: 18, marginBottom: 16,
   },
   heroNum: { color: '#FFFFFF', fontSize: 28, fontWeight: '900' },
   heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600', marginTop: 4 },
   heroBtns: { flexDirection: 'row', gap: 8 },
   heroGo: { backgroundColor: '#FFFFFF', borderRadius: 12, paddingVertical: 13, paddingHorizontal: 24 },
-  heroGoText: { color: '#047857', fontWeight: '900', fontSize: 15 },
+  heroGoText: { color: '#0F766E', fontWeight: '900', fontSize: 15 },
   heroClear: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
     backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',
@@ -1466,9 +1466,9 @@ const styles = StyleSheet.create({
   heroClearSub: { color: '#4B5563', fontSize: 11, marginTop: 2 },
   srcTabs: { flexDirection: 'row', gap: 8, marginBottom: 14 },
   srcTab: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB', alignItems: 'center' },
-  srcTabActive: { borderColor: '#D1FAE5', backgroundColor: 'rgba(16,185,129,0.08)' },
+  srcTabActive: { borderColor: '#99F6E4', backgroundColor: 'rgba(20,184,166,0.08)' },
   srcTabText: { color: '#4B5563', fontSize: 13, fontWeight: '700' },
-  srcTabTextActive: { color: '#059669' },
+  srcTabTextActive: { color: '#0F766E' },
   pasteTitle: {
     borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, backgroundColor: '#FFFFFF',
     color: '#11181C', padding: 12, fontSize: 14, marginBottom: 8,
@@ -1489,10 +1489,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8, paddingHorizontal: 14, borderRadius: 9,
     borderWidth: 1, borderColor: '#E5E7EB',
   },
-  moreChipActive: { borderColor: '#D1FAE5', backgroundColor: 'rgba(16,185,129,0.08)' },
+  moreChipActive: { borderColor: '#99F6E4', backgroundColor: 'rgba(20,184,166,0.08)' },
   moreChipText: { color: '#4B5563', fontSize: 13, fontWeight: '700' },
-  moreChipTextActive: { color: '#059669' },
-  moreGo: { flex: 1, backgroundColor: '#10b981', borderRadius: 9, paddingVertical: 9, alignItems: 'center' },
+  moreChipTextActive: { color: '#0F766E' },
+  moreGo: { flex: 1, backgroundColor: '#14B8A6', borderRadius: 9, paddingVertical: 9, alignItems: 'center' },
   moreGoText: { color: '#FFFFFF', fontWeight: '900', fontSize: 13 },
   noteSearchRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
@@ -1508,27 +1508,27 @@ const styles = StyleSheet.create({
   },
   noteRowTitle: { color: '#11181C', fontSize: 13, fontWeight: '600' },
   noteRowMeta: { color: '#4B5563', fontSize: 10, marginTop: 2 },
-  noteRowGo: { color: '#059669', fontSize: 12, fontWeight: '800' },
-  noteMore: { borderWidth: 1, borderColor: '#D1FAE5', borderRadius: 10, padding: 10, alignItems: 'center', marginBottom: 6 },
-  noteMoreText: { color: '#059669', fontWeight: '800', fontSize: 13 },
-  noteBusy: { color: '#059669', fontSize: 12, textAlign: 'center', marginTop: 8 },
+  noteRowGo: { color: '#0F766E', fontSize: 12, fontWeight: '800' },
+  noteMore: { borderWidth: 1, borderColor: '#99F6E4', borderRadius: 10, padding: 10, alignItems: 'center', marginBottom: 6 },
+  noteMoreText: { color: '#0F766E', fontWeight: '800', fontSize: 13 },
+  noteBusy: { color: '#0F766E', fontSize: 12, textAlign: 'center', marginTop: 8 },
   headerTitle: { fontSize: 16, fontWeight: '800', color: '#11181C' },
-  createBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center' },
+  createBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(20,184,166,0.12)', borderWidth: 1, borderColor: '#99F6E4', alignItems: 'center', justifyContent: 'center' },
   deckList: { flex: 1, marginBottom: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 48, gap: 8 },
   emptyIcon: { fontSize: 36 },
   emptyTitle: { fontSize: 16, fontWeight: '700', color: '#11181C' },
   emptySub: { fontSize: 12, color: '#4B5563', textAlign: 'center' },
-  emptyBtn: { marginTop: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: '#D1FAE5' },
-  emptyBtnText: { color: '#059669', fontSize: 12, fontWeight: '700' },
+  emptyBtn: { marginTop: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(20,184,166,0.12)', borderWidth: 1, borderColor: '#99F6E4' },
+  emptyBtnText: { color: '#0F766E', fontSize: 12, fontWeight: '700' },
   deckCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E5E7EB', padding: 16, marginBottom: 12 },
   deckTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6, gap: 12 },
   deckName: { color: '#11181C', fontSize: 16, fontWeight: '800', flex: 1, lineHeight: 22 },
   deckMeta: { color: '#4B5563', fontSize: 12.5, fontWeight: '600', marginBottom: 12 },
-  deckMetaDue: { color: '#059669', fontWeight: '800' },
+  deckMetaDue: { color: '#0F766E', fontWeight: '800' },
   deckStat: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
-  deckStatDue: { color: '#059669', fontSize: 11, fontWeight: '600' },
-  studyBtn: { paddingVertical: 13, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
+  deckStatDue: { color: '#0F766E', fontSize: 11, fontWeight: '600' },
+  studyBtn: { paddingVertical: 13, borderRadius: 12, backgroundColor: '#14B8A6', alignItems: 'center' },
   studyBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
   modalCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
@@ -1540,12 +1540,12 @@ const styles = StyleSheet.create({
   },
   cardCountHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   cardCountLabel: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
-  cardCountValue: { color: '#059669', fontSize: 16, fontWeight: '800' },
+  cardCountValue: { color: '#0F766E', fontSize: 16, fontWeight: '800' },
   cardCountRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
   cardCountBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
-  cardCountBtnActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: '#D1FAE5' },
+  cardCountBtnActive: { backgroundColor: 'rgba(20,184,166,0.12)', borderColor: '#99F6E4' },
   cardCountBtnText: { color: '#4B5563', fontSize: 12, fontWeight: '700' },
-  cardCountBtnTextActive: { color: '#059669' },
+  cardCountBtnTextActive: { color: '#0F766E' },
   cardCountInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardCountInput: { flex: 1, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, color: '#11181C', fontSize: 12 },
   cardCountHint: { color: '#4B5563', fontSize: 10, fontWeight: '600' },
@@ -1555,30 +1555,30 @@ const styles = StyleSheet.create({
   filePickerIcon: { fontSize: 20 },
   filePickerText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
   filePickerSub: { color: '#4B5563', fontSize: 10, marginTop: 2 },
-  generateBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', marginBottom: 10 },
+  generateBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#14B8A6', alignItems: 'center', marginBottom: 10 },
   generateBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   cancelBtn: { paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
   cancelBtnText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
-  studyProgress: { textAlign: 'center', color: '#059669', fontSize: 12, fontWeight: '700', marginBottom: 16, letterSpacing: 1 },
+  studyProgress: { textAlign: 'center', color: '#0F766E', fontSize: 12, fontWeight: '700', marginBottom: 16, letterSpacing: 1 },
   cardArea: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#E5E7EB', padding: 24, minHeight: 200, justifyContent: 'center', marginBottom: 16 },
   cardQuestion: { color: '#11181C', fontSize: 18, fontWeight: '700', textAlign: 'center', lineHeight: 26 },
   cardAnswer: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
-  cardAnswerLabel: { color: '#059669', fontSize: 10, fontWeight: '700', letterSpacing: 1, marginBottom: 8, textTransform: 'uppercase' },
-  cardAnswerText: { color: '#d1fae5', fontSize: 16, fontWeight: '600', textAlign: 'center', lineHeight: 24 },
-  revealBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', marginBottom: 10 },
+  cardAnswerLabel: { color: '#0F766E', fontSize: 10, fontWeight: '700', letterSpacing: 1, marginBottom: 8, textTransform: 'uppercase' },
+  cardAnswerText: { color: '#99F6E4', fontSize: 16, fontWeight: '600', textAlign: 'center', lineHeight: 24 },
+  revealBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#14B8A6', alignItems: 'center', marginBottom: 10 },
   revealBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   answerRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
   wrongBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', alignItems: 'center' },
   wrongBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '700' },
-  correctBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center' },
-  correctBtnText: { color: '#059669', fontSize: 12, fontWeight: '700' },
+  correctBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(20,184,166,0.15)', borderWidth: 1, borderColor: '#99F6E4', alignItems: 'center' },
+  correctBtnText: { color: '#0F766E', fontSize: 12, fontWeight: '700' },
   gradeRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
   againBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', alignItems: 'center' },
   againBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '800' },
   hardBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(245,158,11,0.12)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)', alignItems: 'center' },
   hardBtnText: { color: '#f59e0b', fontSize: 12, fontWeight: '800' },
-  goodBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center' },
-  goodBtnText: { color: '#059669', fontSize: 12, fontWeight: '800' },
+  goodBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(20,184,166,0.12)', borderWidth: 1, borderColor: '#99F6E4', alignItems: 'center' },
+  goodBtnText: { color: '#0F766E', fontSize: 12, fontWeight: '800' },
   easyBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(59,130,246,0.12)', borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)', alignItems: 'center' },
   easyBtnText: { color: '#3b82f6', fontSize: 12, fontWeight: '800' },
   gradeSubText: { color: '#4B5563', fontSize: 9, marginTop: 2 },
@@ -1593,16 +1593,16 @@ const styles = StyleSheet.create({
   optionDivider: { height: 1, backgroundColor: '#FFFFFF', marginVertical: 8 },
   filterSectionLabel: { fontSize: 10, color: '#4B5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 8, marginTop: 12 },
   presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  presetBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: '#D1FAE5' },
-  presetBtnText: { color: '#059669', fontSize: 11, fontWeight: '700' },
+  presetBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(20,184,166,0.08)', borderWidth: 1, borderColor: '#99F6E4' },
+  presetBtnText: { color: '#0F766E', fontSize: 11, fontWeight: '700' },
   filterToggleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   filterToggle: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
-  filterToggleActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: '#D1FAE5' },
+  filterToggleActive: { backgroundColor: 'rgba(20,184,166,0.12)', borderColor: '#99F6E4' },
   filterToggleText: { color: '#4B5563', fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
-  filterToggleTextActive: { color: '#059669' },
+  filterToggleTextActive: { color: '#0F766E' },
   filterSwitchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4 },
   filterSwitchText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
   switchIndicator: { width: 36, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' },
-  switchIndicatorActive: { backgroundColor: '#10b981' },
-  filterMatchCount: { fontSize: 12, color: '#059669', fontWeight: '700', textAlign: 'center', marginVertical: 8 },
+  switchIndicatorActive: { backgroundColor: '#14B8A6' },
+  filterMatchCount: { fontSize: 12, color: '#0F766E', fontWeight: '700', textAlign: 'center', marginVertical: 8 },
 });

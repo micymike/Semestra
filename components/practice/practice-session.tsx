@@ -201,7 +201,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
 
           {phase === 'generating' && (
             <View style={styles.centerContent}>
-              <ActivityIndicator size="large" color="#059669" />
+              <ActivityIndicator size="large" color="#0F766E" />
               <Text style={styles.loadingText}>Generating all {count} practice problems...</Text>
               <Text style={[styles.loadingText, { textAlign: 'center' }]}>Large sets are built in smaller batches so questions are not silently cut off.</Text>
             </View>
@@ -235,7 +235,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
 
           {phase === 'done' && (
             <View style={styles.centerContent}>
-              <IconSymbol name="checkmark.circle.fill" size={48} color="#059669" />
+              <IconSymbol name="checkmark.circle.fill" size={48} color="#0F766E" />
               <Text style={styles.doneTitle}>Session Complete!</Text>
               <Text style={styles.doneScore}>{correctCount} / {problems.length} correct</Text>
               <Text style={styles.donePct}>{Math.round((correctCount / problems.length) * 100)}%</Text>
@@ -343,7 +343,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
 
         {showSolution && (
           <View style={styles.solutionBox}>
-            <Text style={[styles.solutionLabel, { color: results?.[problem.id] ? '#10b981' : '#ef4444' }]}>
+            <Text style={[styles.solutionLabel, { color: results?.[problem.id] ? '#14B8A6' : '#ef4444' }]}>
               {feedback}
             </Text>
             <Text style={styles.solutionTitle}>Worked Solution:</Text>
@@ -365,7 +365,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
               onPress={onSubmit}
               disabled={loading || (selectedOption === -1 && !userAnswer)}
             >
-              {loading ? <ActivityIndicator size="small" color="#059669" /> : <Text style={styles.nextBtnText}>Submit</Text>}
+              {loading ? <ActivityIndicator size="small" color="#0F766E" /> : <Text style={styles.nextBtnText}>Submit</Text>}
             </TouchableOpacity>
           </>
         ) : (
@@ -401,21 +401,21 @@ const styles = StyleSheet.create({
   errorText: { color: '#ef4444', fontSize: 13, marginBottom: 12 },
   countRow: { flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' },
   countBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
-  countBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#10b981' },
+  countBtnActive: { backgroundColor: 'rgba(20,184,166,0.08)', borderColor: '#14B8A6' },
   countBtnText: { fontSize: 13, color: '#4B5563', fontWeight: '700' },
-  countBtnTextActive: { color: '#059669' },
+  countBtnTextActive: { color: '#0F766E' },
   typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
   typeBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
-  typeBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#10b981' },
+  typeBtnActive: { backgroundColor: 'rgba(20,184,166,0.08)', borderColor: '#14B8A6' },
   typeBtnText: { fontSize: 11, color: '#4B5563', fontWeight: '600' },
-  typeBtnTextActive: { color: '#059669' },
-  startBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', marginTop: 12 },
+  typeBtnTextActive: { color: '#0F766E' },
+  startBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#14B8A6', alignItems: 'center', marginTop: 12 },
   startBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
   centerContent: { alignItems: 'center', paddingVertical: 40, gap: 10 },
   loadingText: { color: '#4B5563', fontSize: 13 },
   doneTitle: { fontSize: 20, fontWeight: '800', color: '#11181C' },
-  doneScore: { fontSize: 16, color: '#059669', fontWeight: '700', marginTop: 8 },
-  donePct: { fontSize: 36, fontWeight: '900', color: '#059669' },
+  doneScore: { fontSize: 16, color: '#0F766E', fontWeight: '700', marginTop: 8 },
+  donePct: { fontSize: 36, fontWeight: '900', color: '#0F766E' },
   closeBtn: { marginTop: 8, paddingVertical: 10, borderRadius: 10, alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 30 },
   closeBtnText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
   examTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexShrink: 0, width: '100%' },
@@ -430,29 +430,29 @@ const styles = StyleSheet.create({
   examScroll: { flexGrow: 0, flexShrink: 1, width: '100%', minHeight: 120, maxHeight: 420 },
   examScrollContent: { flexGrow: 0, paddingBottom: 8 },
   questionBox: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', padding: 18, marginBottom: 16 },
-  questionBadge: { backgroundColor: 'rgba(16,185,129,0.07)', borderWidth: 1, borderColor: '#D1FAE5', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 12 },
-  questionBadgeText: { fontSize: 9, color: '#059669', fontWeight: '700', letterSpacing: 1.5 },
+  questionBadge: { backgroundColor: 'rgba(20,184,166,0.07)', borderWidth: 1, borderColor: '#99F6E4', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 12 },
+  questionBadgeText: { fontSize: 9, color: '#0F766E', fontWeight: '700', letterSpacing: 1.5 },
   optionsContainer: { gap: 8, marginBottom: 16 },
   optionBtn: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' },
-  optionBtnSelected: { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' },
+  optionBtnSelected: { borderColor: '#14B8A6', backgroundColor: 'rgba(20,184,166,0.1)' },
   optionText: { color: '#4B5563', fontSize: 13 },
-  optionTextSelected: { color: '#059669', fontWeight: '700' },
+  optionTextSelected: { color: '#0F766E', fontWeight: '700' },
   textInput: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, color: '#11181C', fontSize: 14, marginBottom: 16 },
   hintBtn: { paddingVertical: 10, borderRadius: 10, alignItems: 'center', backgroundColor: 'rgba(251,191,36,0.08)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.2)', marginBottom: 8 },
   hintBtnText: { color: '#fbbf24', fontSize: 13, fontWeight: '700' },
   hintBox: { backgroundColor: 'rgba(251,191,36,0.06)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.15)', borderRadius: 10, padding: 12, marginBottom: 12 },
   hintLabel: { fontSize: 11, color: '#fbbf24', fontWeight: '700', marginBottom: 4 },
   hintText: { fontSize: 12, color: '#4B5563' },
-  solutionBox: { backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: '#D1FAE5', borderRadius: 10, padding: 14, marginBottom: 12 },
+  solutionBox: { backgroundColor: 'rgba(20,184,166,0.06)', borderWidth: 1, borderColor: '#99F6E4', borderRadius: 10, padding: 14, marginBottom: 12 },
   solutionLabel: { fontSize: 14, fontWeight: '700', marginBottom: 8 },
   solutionTitle: { fontSize: 11, color: '#4B5563', fontWeight: '700', letterSpacing: 1, marginBottom: 6 },
   examActions: { marginTop: 8, flexShrink: 0, width: '100%' },
-  nextBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
+  nextBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#14B8A6', alignItems: 'center' },
   nextBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
 
   doneStatsRow: { flexDirection: 'row', gap: 24, marginTop: 12 },
   doneStat: { alignItems: 'center' },
   doneStatValue: { fontSize: 20, fontWeight: '900', color: '#11181C' },
   doneStatLabel: { fontSize: 11, color: '#4B5563', fontWeight: '600', marginTop: 2 },
-  donePerfLabel: { fontSize: 15, fontWeight: '700', color: '#059669', marginTop: 10 },
+  donePerfLabel: { fontSize: 15, fontWeight: '700', color: '#0F766E', marginTop: 10 },
 });

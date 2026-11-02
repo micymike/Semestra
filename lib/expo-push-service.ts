@@ -42,7 +42,7 @@ export async function registerForPushNotificationsExpo(): Promise<string | null>
           name: 'default',
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#10b981',
+          lightColor: '#14B8A6',
         });
       } catch (channelError) {
         console.warn('[ExpoPush] Could not set notification channel:', channelError);

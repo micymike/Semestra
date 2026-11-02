@@ -267,7 +267,7 @@ export function CreateUnitModal({
           >
             <View style={styles.modalContent}>
               <LinearGradient
-                colors={['rgba(16,185,129,0.1)', 'rgba(16,185,129,0.02)']}
+                colors={['rgba(20,184,166,0.1)', 'rgba(20,184,166,0.02)']}
                 style={styles.modalHeader}
               >
                 <View style={styles.modalIconContainer}>
@@ -493,7 +493,7 @@ const styles = StyleSheet.create({
     width: "90%",
     maxWidth: 420,
     overflow: "hidden",
-    shadowColor: "#10b981",
+    shadowColor: "#14B8A6",
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 12,
@@ -503,13 +503,13 @@ const styles = StyleSheet.create({
     padding: 24,
     alignItems: "center",
     borderBottomWidth: 1,
-    borderBottomColor: "#D1FAE5",
+    borderBottomColor: "#99F6E4",
   },
   modalIconContainer: {
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: "rgba(16,185,129,0.2)",
+    backgroundColor: "rgba(20,184,166,0.2)",
     justifyContent: "center",
     alignItems: "center",
     marginBottom: 16,
@@ -517,7 +517,7 @@ const styles = StyleSheet.create({
   modalIcon: {
     fontSize: 28,
     fontWeight: "700",
-    color: "#059669",
+    color: "#0F766E",
   },
   modalTitle: {
     fontSize: 22,
@@ -549,14 +549,14 @@ const styles = StyleSheet.create({
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: "rgba(16,185,129,0.1)",
+    backgroundColor: "rgba(20,184,166,0.1)",
     justifyContent: "center",
     alignItems: "center",
   },
   inputIconText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#059669",
+    color: "#0F766E",
   },
   input: {
     backgroundColor: "#FFFFFF",
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#11181C",
     borderWidth: 1,
-    borderColor: "#D1FAE5",
+    borderColor: "#99F6E4",
   },
   modalButtons: {
     flexDirection: "row",
@@ -593,7 +593,7 @@ const styles = StyleSheet.create({
   },
   submitButton: {
     marginLeft: 8,
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
   },
   submitButtonText: {
     fontSize: 16,
@@ -618,7 +618,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   pickerOptionSelected: {
-    backgroundColor: "#10b981",
+    backgroundColor: "#14B8A6",
   },
   pickerOptionText: {
     color: "#11181C",

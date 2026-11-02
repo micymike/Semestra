@@ -28,7 +28,7 @@ export function ArtifactCard({ artifact, onOpen }: ArtifactCardProps) {
           <Ionicons
             name="document-text-outline"
             size={22}
-            color="#059669"
+            color="#0F766E"
           />
         </View>
         <View style={styles.meta}>
@@ -65,13 +65,13 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     flexShrink: 0,
   },
   meta: { flex: 1, minWidth: 0 },
-  kind: { fontSize: 9, fontWeight: '700', color: '#059669', letterSpacing: 1.2 },
+  kind: { fontSize: 9, fontWeight: '700', color: '#0F766E', letterSpacing: 1.2 },
   title: { fontSize: 14, fontWeight: '600', color: '#11181C', marginTop: 2 },
   sub: { fontSize: 11, color: '#4B5563', marginTop: 2 },
   openBtn: {
@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 9,
     paddingVertical: 9,
     marginTop: 10,

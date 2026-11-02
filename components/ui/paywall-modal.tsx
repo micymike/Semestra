@@ -61,7 +61,7 @@ export function PaywallModal({
     <Modal visible={visible && purchasing} transparent animationType="fade">
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <ActivityIndicator size="large" color="#059669" />
+          <ActivityIndicator size="large" color="#0F766E" />
           <Text style={styles.text}>Loading plans...</Text>
         </View>
       </View>

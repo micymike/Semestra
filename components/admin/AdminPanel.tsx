@@ -72,7 +72,7 @@ export function AdminPanel({ visible, onClose, unitId, unitName }: AdminPanelPro
 
   const getRoleColor = (role: string) => {
     switch (role) {
-      case 'class_rep': return '#10b981';
+      case 'class_rep': return '#14B8A6';
       case 'lecturer': return '#3b82f6';
       default: return '#6b7280';
     }
@@ -89,7 +89,7 @@ export function AdminPanel({ visible, onClose, unitId, unitName }: AdminPanelPro
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
       <View style={styles.container}>
-        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.header}>
             <Text style={styles.title}>Admin Panel</Text>
             <Text style={styles.subtitle}>{unitName}</Text>
@@ -218,7 +218,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 14,
-    color: '#059669',
+    color: '#0F766E',
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -244,7 +244,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '700',
     letterSpacing: 2,
     marginBottom: 16,
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
   },
   actionText: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
   },
   removeText: {
@@ -351,8 +351,8 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   roleOptionActive: {
-    borderColor: '#10b981',
-    backgroundColor: '#10b98120',
+    borderColor: '#14B8A6',
+    backgroundColor: '#14B8A620',
   },
   roleOptionText: {
     fontSize: 16,
@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   roleOptionTextActive: {
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
   },
   cancelButton: {

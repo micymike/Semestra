@@ -36,7 +36,7 @@ const CARD_GAP = 10;
 const CARD_WIDTH = (SCREEN_WIDTH - 40 - CARD_GAP) / 2;
 
 const CATEGORY_COLORS: Record<string, string> = {
-  NOTES: '#10b981',
+  NOTES: '#14B8A6',
   CATS: '#f59e0b',
   PAST_PAPERS: '#3b82f6',
   ASSIGNMENTS: '#8b5cf6',
@@ -378,7 +378,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         activeOpacity={0.7}
         onPress={() => { setSelectedNote(note); setShowDetail(true); }}
       >
-        <View style={[styles.gridAccent, { backgroundColor: CATEGORY_COLORS[note.category] || '#10b981' }]} />
+        <View style={[styles.gridAccent, { backgroundColor: CATEGORY_COLORS[note.category] || '#14B8A6' }]} />
         <View style={styles.gridCardBody}>
           <Text style={styles.gridUnitCode}>{note.unitCode || note.unitName}</Text>
           <Text style={styles.gridTitle} numberOfLines={3}>{note.title}</Text>
@@ -386,8 +386,8 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
             <Text style={styles.gridDesc} numberOfLines={2}>{note.description}</Text>
           ) : null}
           <View style={styles.gridFooter}>
-            <View style={[styles.gridBadge, { backgroundColor: (CATEGORY_COLORS[note.category] || '#10b981') + '18' }]}>
-              <Text style={[styles.gridBadgeText, { color: CATEGORY_COLORS[note.category] || '#10b981' }]}>{note.category}</Text>
+            <View style={[styles.gridBadge, { backgroundColor: (CATEGORY_COLORS[note.category] || '#14B8A6') + '18' }]}>
+              <Text style={[styles.gridBadgeText, { color: CATEGORY_COLORS[note.category] || '#14B8A6' }]}>{note.category}</Text>
             </View>
             <TouchableOpacity onPress={(e) => { e.stopPropagation(); toggleLike(note.id); }}>
               <Text style={[styles.gridHeart, likedIds.has(note.id) && styles.gridHeartActive]}>
@@ -442,7 +442,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         style={styles.scrollView}
         contentContainerStyle={styles.gridContainer}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#059669" colors={["#10b981"]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#0F766E" colors={["#14B8A6"]} />}
         onScrollEndDrag={() => {
           if (hasMore && !loading) handleLoadMore();
         }}
@@ -450,7 +450,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         <View style={styles.grid}>
           {filteredNotes.map((note, idx) => renderCard(note, idx))}
         </View>
-        {loading && <ActivityIndicator size="small" color="#059669" style={{ marginVertical: 20 }} />}
+        {loading && <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 20 }} />}
         {!hasMore && filteredNotes.length > 0 && (
           <Text style={styles.endText}>All caught up</Text>
         )}
@@ -499,32 +499,32 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         {quizHistory.filter(h => h.noteId === selectedNote.id).slice(0, 3).map((h, i) => (
                           <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 }}>
                             <Text style={{ color: '#4B5563', fontSize: 11 }}>{new Date(h.date).toLocaleDateString()}</Text>
-                            <Text style={{ color: h.score / h.total >= 0.7 ? '#10b981' : '#f59e0b', fontSize: 11, fontWeight: '700' }}>{h.score}/{h.total} ({Math.round(h.score / h.total * 100)}%)</Text>
+                            <Text style={{ color: h.score / h.total >= 0.7 ? '#14B8A6' : '#f59e0b', fontSize: 11, fontWeight: '700' }}>{h.score}/{h.total} ({Math.round(h.score / h.total * 100)}%)</Text>
                           </View>
                         ))}
                       </View>
                     )}
                     <View style={styles.detailActions}>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowSummary(true)}>
-                        <IconSymbol name="doc.text.fill" size={16} color="#059669" />
+                        <IconSymbol name="doc.text.fill" size={16} color="#0F766E" />
                         <Text style={styles.detailActionText}>Summary</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowExam(true)}>
-                        <IconSymbol name="graduationcap.fill" size={16} color="#059669" />
+                        <IconSymbol name="graduationcap.fill" size={16} color="#0F766E" />
                         <Text style={styles.detailActionText}>Exam</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => setShowPractice(true)}>
-                        <IconSymbol name="book.fill" size={16} color="#059669" />
+                        <IconSymbol name="book.fill" size={16} color="#0F766E" />
                         <Text style={styles.detailActionText}>Practice</Text>
                       </TouchableOpacity>
                     </View>
                     <View style={styles.detailActions}>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleGenerateStudy('flashcards')}>
-                        <IconSymbol name="rectangle.stack.fill" size={16} color="#059669" />
+                        <IconSymbol name="rectangle.stack.fill" size={16} color="#0F766E" />
                         <Text style={styles.detailActionText}>Flashcards</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={() => handleGenerateStudy('quiz')}>
-                        <IconSymbol name="checklist" size={16} color="#059669" />
+                        <IconSymbol name="checklist" size={16} color="#0F766E" />
                         <Text style={styles.detailActionText}>Quiz</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.detailActionBtn} onPress={async () => {
@@ -536,7 +536,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         setViewerPdfTitle(selectedNote.title);
                         setViewerVisible(true);
                       }}>
-                        <IconSymbol name="doc.fill" size={16} color="#059669" />
+                        <IconSymbol name="doc.fill" size={16} color="#0F766E" />
                         <Text style={styles.detailActionText}>Open Notes</Text>
                       </TouchableOpacity>
                     </View>
@@ -550,21 +550,21 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         setAiChatPdfTitle(selectedNote.title);
                         setAiChatVisible(true);
                       }}>
-                        <IconSymbol name="sparkles" size={16} color="#059669" />
+                        <IconSymbol name="sparkles" size={16} color="#0F766E" />
                         <Text style={styles.detailActionText}>AI Chat</Text>
                       </TouchableOpacity>
                     </View>
                   </>
                 ) : studyLoading ? (
                   <View style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>
-                    <ActivityIndicator color="#059669" size="large" />
+                    <ActivityIndicator color="#0F766E" size="large" />
                     <Text style={{ color: '#4B5563', fontSize: 13 }}>Generating {studyMode}...</Text>
                   </View>
                 ) : studyError ? (
                   <View style={{ alignItems: 'center', paddingVertical: 16, gap: 8 }}>
                     <Text style={{ color: '#ef4444', fontSize: 13 }}>{studyError}</Text>
                     <TouchableOpacity onPress={() => setStudyMode(null)}>
-                      <Text style={{ color: '#059669', fontSize: 13 }}>Go back</Text>
+                      <Text style={{ color: '#0F766E', fontSize: 13 }}>Go back</Text>
                     </TouchableOpacity>
                   </View>
                 ) : studyMode === 'flashcards' ? (
@@ -582,10 +582,10 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                           return (
                             <TouchableOpacity
                               key={i}
-                              style={[styles.quizOption, mcqLocked && isCorrect && { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' }, mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' }]}
+                              style={[styles.quizOption, mcqLocked && isCorrect && { borderColor: '#14B8A6', backgroundColor: 'rgba(20,184,166,0.1)' }, mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' }]}
                               onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setStudyRevealed(true); } }}
                             >
-                              <Text style={[styles.quizOptionText, mcqLocked && isCorrect && { color: '#059669' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {opt}</Text>
+                              <Text style={[styles.quizOptionText, mcqLocked && isCorrect && { color: '#0F766E' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {opt}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -627,8 +627,8 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
                     {/* Reveal answer for basic/cloze cards */}
                     {studyRevealed && (!studyData[studyCurrent]?.cardType || studyData[studyCurrent]?.cardType === 'basic' || studyData[studyCurrent]?.cardType === 'cloze' || studyData[studyCurrent]?.cardType === 'type') && (
-                      <View style={{ backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: 8, padding: 12, marginTop: 10 }}>
-                        <Text style={{ color: '#059669', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Answer</Text>
+                      <View style={{ backgroundColor: 'rgba(20,184,166,0.08)', borderRadius: 8, padding: 12, marginTop: 10 }}>
+                        <Text style={{ color: '#0F766E', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Answer</Text>
                         <MarkdownText text={renderLatex(studyData[studyCurrent]?.back || '')} fontSize={13} color="#4B5563" />
                       </View>
                     )}
@@ -680,7 +680,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         style={[styles.quizOption, quizAnswered && i === studyData[studyCurrent].correct && styles.quizOptionCorrect, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && styles.quizOptionWrong]}
                         onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); const correct = i === studyData[studyCurrent].correct; if (correct) setQuizScore(s => s + 1); gamification.handleAnswer(correct); GoalTrackerService.onCardStudied(selectedNote.id, correct ? 3 : 0); } }}
                       >
-                        <Text style={[styles.quizOptionText, quizAnswered && i === studyData[studyCurrent].correct && { color: '#059669' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
+                        <Text style={[styles.quizOptionText, quizAnswered && i === studyData[studyCurrent].correct && { color: '#0F766E' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
                       </TouchableOpacity>
                     ))}
                     <FeedbackToast message={gamification.feedback} correct={gamification.feedbackCorrect} visible={quizAnswered} />
@@ -692,11 +692,11 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                           </TouchableOpacity>
                         ) : (
                           <View style={{ flex: 1, alignItems: 'center' }}>
-                            <Text style={{ color: '#059669', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
+                            <Text style={{ color: '#0F766E', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
                             <Text style={{ color: '#f59e0b', fontSize: 13, fontWeight: '700' }}>{gamification.points} pts • 🔥 {gamification.bestStreak}</Text>
                             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                               <TouchableOpacity onPress={() => { saveQuizScore(selectedNote.id, quizScore, studyData.length); if (studySessionStart.current) { const m = Math.max(1, Math.round((Date.now() - studySessionStart.current) / 60000)); GoalTrackerService.onMinutesStudied(m, selectedNote.id).catch(() => {}); studySessionStart.current = null; } setStudyMode(null); }}>
-                                <Text style={{ color: '#059669', fontSize: 13 }}>Save & Close</Text>
+                                <Text style={{ color: '#0F766E', fontSize: 13 }}>Save & Close</Text>
                               </TouchableOpacity>
                               <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); gamification.reset(); }}>
                                 <Text style={{ color: '#4B5563', fontSize: 13 }}>Retry</Text>
@@ -771,7 +771,7 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   backBtn: { width: 60 },
-  backText: { color: '#059669', fontSize: 14, fontWeight: '600' },
+  backText: { color: '#0F766E', fontSize: 14, fontWeight: '600' },
   headerTitle: { color: '#11181C', fontSize: 18, fontWeight: '800' },
   searchRow: { paddingHorizontal: 20, marginBottom: 10 },
   searchInput: {
@@ -795,11 +795,11 @@ const styles = StyleSheet.create({
     borderColor: '#E5E7EB',
   },
   tabActive: {
-    backgroundColor: 'rgba(16,185,129,0.12)',
-    borderColor: '#D1FAE5',
+    backgroundColor: 'rgba(20,184,166,0.12)',
+    borderColor: '#99F6E4',
   },
   tabText: { color: '#4B5563', fontSize: 12, fontWeight: '600' },
-  tabTextActive: { color: '#059669' },
+  tabTextActive: { color: '#0F766E' },
   scrollView: { flex: 1 },
   gridContainer: { paddingHorizontal: 20 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
@@ -839,24 +839,24 @@ const styles = StyleSheet.create({
 
   },
   detailHandle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
-  detailCourse: { color: '#059669', fontSize: 10, fontWeight: '800', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 6 },
+  detailCourse: { color: '#0F766E', fontSize: 10, fontWeight: '800', letterSpacing: 1.5, textTransform: 'uppercase', marginBottom: 6 },
   detailTitle: { color: '#11181C', fontSize: 20, fontWeight: '800', marginBottom: 6 },
   detailMeta: { color: '#4B5563', fontSize: 12, marginBottom: 16 },
   detailDesc: { color: '#4B5563', fontSize: 14, lineHeight: 22, marginBottom: 16 },
   detailTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 16 },
-  detailTag: { backgroundColor: 'rgba(16,185,129,0.1)', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
-  detailTagText: { color: '#059669', fontSize: 11, fontWeight: '600' },
+  detailTag: { backgroundColor: 'rgba(20,184,166,0.1)', borderRadius: 6, paddingHorizontal: 8, paddingVertical: 4 },
+  detailTagText: { color: '#0F766E', fontSize: 11, fontWeight: '600' },
   detailActions: { flexDirection: 'row', gap: 10, marginTop: 8 },
   detailActionBtn: {
     flex: 1,
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     paddingVertical: 14,
     alignItems: 'center',
   },
-  detailActionText: { color: '#059669', fontSize: 13, fontWeight: '700' },
+  detailActionText: { color: '#0F766E', fontSize: 13, fontWeight: '700' },
   quizOption: {
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
@@ -867,8 +867,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   quizOptionCorrect: {
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.08)',
   },
   quizOptionWrong: {
     borderColor: 'rgba(239,68,68,0.5)',

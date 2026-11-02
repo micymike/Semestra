@@ -42,7 +42,7 @@ export default function CourseViewerScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} hitSlop={10}>
             <Text style={styles.backBtnText}>← BACK</Text>
@@ -94,7 +94,7 @@ export default function CourseViewerScreen() {
             startInLoadingState
             renderLoading={() => (
               <View style={styles.loading}>
-                <ActivityIndicator size="large" color="#059669" />
+                <ActivityIndicator size="large" color="#0F766E" />
                 <Text style={styles.loadingText}>Loading course…</Text>
               </View>
             )}
@@ -118,9 +118,9 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E5E7EB',
   },
   backBtn: { paddingVertical: 4, paddingRight: 4 },
-  backBtnText: { color: '#059669', fontSize: 13, fontWeight: '800' },
+  backBtnText: { color: '#0F766E', fontSize: 13, fontWeight: '800' },
   headerText: { flex: 1 },
-  eyebrow: { fontSize: 8, color: '#059669', letterSpacing: 1.6, fontWeight: '700' },
+  eyebrow: { fontSize: 8, color: '#0F766E', letterSpacing: 1.6, fontWeight: '700' },
   title: { color: '#11181C', fontSize: 14, fontWeight: '800', marginTop: 1 },
   externalBtn: {
     borderWidth: 1,
@@ -144,12 +144,12 @@ const styles = StyleSheet.create({
   errorTitle: { color: '#11181C', fontSize: 16, fontWeight: '800', textAlign: 'center' },
   errorText: { color: '#4B5563', fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 8 },
   retryBtn: {
-    backgroundColor: 'rgba(16,185,129,0.14)',
+    backgroundColor: 'rgba(20,184,166,0.14)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 10,
     paddingHorizontal: 24,
     paddingVertical: 12,
   },
-  retryBtnText: { color: '#059669', fontSize: 13, fontWeight: '800' },
+  retryBtnText: { color: '#0F766E', fontSize: 13, fontWeight: '800' },
 });

@@ -3,7 +3,7 @@ import { Animated, StyleSheet, View } from 'react-native';
 
 export function AnimatedProgressBar({
   progress,
-  color = '#059669',
+  color = '#0F766E',
   trackColor = '#4B5563',
   height = 3,
   marginBottom = 10,

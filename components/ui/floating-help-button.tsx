@@ -193,7 +193,7 @@ export function FloatingHelpButton() {
             {/* Header */}
             <View style={styles.header}>
               <View style={styles.avatar}>
-                <Ionicons name="sparkles" size={18} color="#059669" />
+                <Ionicons name="sparkles" size={18} color="#0F766E" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.botName}>Semestra Bot</Text>
@@ -239,7 +239,7 @@ export function FloatingHelpButton() {
   );
 }
 
-const EM = '#10b981';
+const EM = '#14B8A6';
 
 const styles = StyleSheet.create({
   container: {
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(16, 185, 129, 0.9)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#10b981',
+    shadowColor: '#14B8A6',
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
@@ -277,7 +277,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     overflow: 'hidden',
   },
   header: {
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#D1FAE5',
+    borderBottomColor: '#99F6E4',
     gap: 12,
   },
   avatar: {
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   botName: {
     fontSize: 15,
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
   botBubble: {
     backgroundColor: 'rgba(16, 185, 129, 0.08)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 16,
     borderBottomLeftRadius: 4,
     paddingHorizontal: 14,
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   chip: {
     backgroundColor: 'rgba(16, 185, 129, 0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 7,

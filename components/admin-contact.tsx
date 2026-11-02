@@ -64,7 +64,7 @@ export default function AdminContact({
   return (
     <View style={styles.container}>
       <LinearGradient 
-        colors={['rgba(16,185,129,0.1)', 'rgba(16,185,129,0.05)']} 
+        colors={['rgba(20,184,166,0.1)', 'rgba(20,184,166,0.05)']} 
         style={styles.card}
       >
         <View style={styles.header}>
@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 20,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   header: {
     marginBottom: 16,
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#059669',
+    color: '#0F766E',
     marginBottom: 8,
   },
   subtitle: {
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
   },
   phoneNumber: {
     fontSize: 14,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '500',
   },
   whatsappButton: {
@@ -150,16 +150,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   copyButton: {
-    backgroundColor: 'rgba(16,185,129,0.1)',
+    backgroundColor: 'rgba(20,184,166,0.1)',
     borderRadius: 8,
     paddingVertical: 12,
     paddingHorizontal: 16,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   copyButtonText: {
-    color: '#059669',
+    color: '#0F766E',
     fontSize: 14,
     fontWeight: '600',
   },

@@ -254,7 +254,7 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
       <View style={s.glowTop} pointerEvents="none" />
       <View style={s.glowBottom} pointerEvents="none" />
 
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={{ flex: 1 }}
@@ -347,7 +347,7 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
                 activeOpacity={0.85}
               >
                 <LinearGradient
-                  colors={loading ? ['#E5E7EB', '#E5E7EB'] : ['#10b981', '#059669']}
+                  colors={loading ? ['#E5E7EB', '#E5E7EB'] : ['#14B8A6', '#0F766E']}
                   start={{ x: 0, y: 0 }}
                   end={{ x: 1, y: 0 }}
                   style={s.submitGradient}
@@ -444,29 +444,29 @@ const s = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
   },
-  backBtnText: { fontSize: 24, color: '#059669', fontWeight: '300', marginTop: -4 },
+  backBtnText: { fontSize: 24, color: '#0F766E', fontWeight: '300', marginTop: -4 },
 
   // Background
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
   gridLine: {
     position: 'absolute', top: 0, bottom: 0, width: 1,
-    backgroundColor: 'rgba(16,185,129,0.03)',
+    backgroundColor: 'rgba(20,184,166,0.03)',
   },
   glowTop: {
     position: 'absolute', top: -100, right: -60,
     width: 280, height: 280, borderRadius: 140,
-    backgroundColor: 'rgba(16,185,129,0.07)', zIndex: 0,
+    backgroundColor: 'rgba(20,184,166,0.07)', zIndex: 0,
   },
   glowBottom: {
     position: 'absolute', bottom: -80, left: -60,
     width: 240, height: 240, borderRadius: 120,
-    backgroundColor: 'rgba(16,185,129,0.04)', zIndex: 0,
+    backgroundColor: 'rgba(20,184,166,0.04)', zIndex: 0,
   },
 
   // Scroll
@@ -481,17 +481,17 @@ const s = StyleSheet.create({
   header: { marginBottom: 52 },
   badge: {
     alignSelf: 'flex-start',
-    borderWidth: 1, borderColor: '#D1FAE5',
+    borderWidth: 1, borderColor: '#99F6E4',
     paddingHorizontal: 12, paddingVertical: 5,
     borderRadius: 2, marginBottom: 24,
   },
-  badgeText: { fontSize: 10, color: '#059669', fontWeight: '700', letterSpacing: 2.5 },
+  badgeText: { fontSize: 10, color: '#0F766E', fontWeight: '700', letterSpacing: 2.5 },
   wordmark: {
     fontSize: 52, fontWeight: '900', color: '#11181C',
     letterSpacing: -1.8, marginBottom: 12,
   },
   wordmarkLine: {
-    width: 48, height: 2, backgroundColor: '#10b981', marginBottom: 14,
+    width: 48, height: 2, backgroundColor: '#14B8A6', marginBottom: 14,
   },
   tagline: {
     fontSize: 12, color: '#4B5563',
@@ -502,7 +502,7 @@ const s = StyleSheet.create({
   form: { marginBottom: 32 },
   inputGroup: { marginBottom: 20 },
   inputLabel: {
-    fontSize: 9, color: '#059669', fontWeight: '700',
+    fontSize: 9, color: '#0F766E', fontWeight: '700',
     letterSpacing: 2.5, marginBottom: 8,
   },
   inputWrap: {
@@ -512,14 +512,14 @@ const s = StyleSheet.create({
     borderRadius: 2,
   },
   inputWrapFocused: {
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.03)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.03)',
   },
   inputGlyph: {
     width: 44, textAlign: 'center',
     fontSize: 14, color: '#4B5563', fontWeight: '700',
   },
-  inputGlyphFocused: { color: '#059669' },
+  inputGlyphFocused: { color: '#0F766E' },
   input: {
     flex: 1,
     paddingVertical: 14,
@@ -533,7 +533,7 @@ const s = StyleSheet.create({
   eyeText: {
     fontSize: 16, color: '#4B5563', fontWeight: '700',
   },
-  eyeTextVisible: { color: '#059669' },
+  eyeTextVisible: { color: '#0F766E' },
 
   // Submit
   submitBtn: {
@@ -628,7 +628,7 @@ const s = StyleSheet.create({
     marginBottom: 32,
   },
   toggleText: { fontSize: 13, color: '#4B5563' },
-  toggleLink: { fontSize: 13, fontWeight: '700', color: '#059669' },
+  toggleLink: { fontSize: 13, fontWeight: '700', color: '#0F766E' },
 
   // Footnote
   footnoteContainer: {
@@ -643,7 +643,7 @@ const s = StyleSheet.create({
     letterSpacing: 0.2,
   },
   footnoteLink: {
-    fontSize: 10, color: '#059669',
+    fontSize: 10, color: '#0F766E',
     textDecorationLine: 'underline',
     textAlign: 'center', lineHeight: 16,
     letterSpacing: 0.2,
@@ -655,7 +655,7 @@ const s = StyleSheet.create({
   },
   forgotLinkText: {
     fontSize: 12,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
   },
 });

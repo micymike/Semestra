@@ -24,7 +24,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { error as logError } from '@/lib/logger';
 
 const { width } = Dimensions.get('window');
-const EM = '#10b981';
+const EM = '#14B8A6';
 
 export default function ProfileEditScreen() {
   const { user, refreshUser } = useAuth();
@@ -174,7 +174,7 @@ export default function ProfileEditScreen() {
   if (loading) {
     return (
       <SafeAreaView style={s.container}>
-        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
           <View style={s.center}>
             <ActivityIndicator size="large" color={EM} />
           </View>
@@ -192,7 +192,7 @@ export default function ProfileEditScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -318,9 +318,9 @@ const s = StyleSheet.create({
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(16,185,129,0.15)',
+    backgroundColor: 'rgba(20,184,166,0.15)',
     borderWidth: 2,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -329,7 +329,7 @@ const s = StyleSheet.create({
     height: 80,
     borderRadius: 40,
     borderWidth: 2,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   avatarEditBadge: {
     position: 'absolute',

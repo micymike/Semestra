@@ -16,7 +16,7 @@ const { width } = Dimensions.get('window');
 
 // --- Icon Components ---
 
-const StudentIcon = ({ color = '#059669' }: { color?: string }) => (
+const StudentIcon = ({ color = '#0F766E' }: { color?: string }) => (
   <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
     <Path
       d="M22 10v6M2 10l10-5 10 5-10 5z"
@@ -172,7 +172,7 @@ export default function RoleSelectionScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
         <KeyboardAvoidingView
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
@@ -204,7 +204,7 @@ export default function RoleSelectionScreen() {
                 activeOpacity={0.8}
               >
                 <View style={[styles.roleIconWrap, isStudent && styles.roleIconWrapSelected]}>
-                  <StudentIcon color={isStudent ? '#10b981' : '#6b7280'} />
+                  <StudentIcon color={isStudent ? '#14B8A6' : '#6b7280'} />
                 </View>
                 <View style={styles.roleText}>
                   <Text style={[styles.roleTitle, isStudent && styles.roleTitleSelected]}>
@@ -230,7 +230,7 @@ export default function RoleSelectionScreen() {
                 activeOpacity={0.8}
               >
                 <View style={[styles.roleIconWrap, !isStudent && styles.roleIconWrapSelected]}>
-                  <RepIcon color={!isStudent ? '#10b981' : '#6b7280'} />
+                  <RepIcon color={!isStudent ? '#14B8A6' : '#6b7280'} />
                 </View>
                 <View style={styles.roleText}>
                   <Text style={[styles.roleTitle, !isStudent && styles.roleTitleSelected]}>
@@ -273,8 +273,8 @@ export default function RoleSelectionScreen() {
             {/* Class Rep info — no code needed */}
             {!isStudent && (
               <View style={styles.inputSection}>
-                <View style={{ backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: '#D1FAE5', borderRadius: 10, padding: 14, gap: 6 }}>
-                  <Text style={{ color: '#059669', fontSize: 13, fontWeight: '600' }}>
+                <View style={{ backgroundColor: 'rgba(20,184,166,0.06)', borderWidth: 1, borderColor: '#99F6E4', borderRadius: 10, padding: 14, gap: 6 }}>
+                  <Text style={{ color: '#0F766E', fontSize: 13, fontWeight: '600' }}>
                     No invite code needed
                   </Text>
                   <Text style={{ color: '#4B5563', fontSize: 12, lineHeight: 17 }}>
@@ -375,16 +375,16 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
-  backBtnText: { fontSize: 24, color: '#059669', fontWeight: '300', marginTop: -4 },
+  backBtnText: { fontSize: 24, color: '#0F766E', fontWeight: '300', marginTop: -4 },
   eyebrow: {
     fontSize: 11,
-    color: '#059669',
+    color: '#0F766E',
     letterSpacing: 3,
     fontWeight: '600',
     marginBottom: 4,
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
     padding: 16,
   },
   roleCardSelected: {
-    borderColor: '#10b981',
+    borderColor: '#14B8A6',
     backgroundColor: 'rgba(16, 185, 129, 0.05)',
   },
   roleIconWrap: {
@@ -431,7 +431,7 @@ const styles = StyleSheet.create({
   },
   roleIconWrapSelected: {
     backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
   },
   roleText: {
     flex: 1,
@@ -464,8 +464,8 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   radioOuterSelected: {
-    borderColor: '#10b981',
-    backgroundColor: '#10b981',
+    borderColor: '#14B8A6',
+    backgroundColor: '#14B8A6',
   },
   radioInner: {
     alignItems: 'center',
@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: 11,
-    color: '#059669',
+    color: '#0F766E',
     letterSpacing: 2,
     fontWeight: '600',
   },
@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
 
   // Submit Button
   submitBtn: {
-    backgroundColor: '#10b981',
+    backgroundColor: '#14B8A6',
     borderRadius: 8,
     paddingVertical: 15,
     alignItems: 'center',
@@ -556,7 +556,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: 'rgba(16, 185, 129, 0.1)',
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
@@ -564,7 +564,7 @@ const styles = StyleSheet.create({
   },
   stepNum: {
     fontSize: 11,
-    color: '#059669',
+    color: '#0F766E',
     fontWeight: '600',
   },
   stepText: {

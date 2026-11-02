@@ -54,7 +54,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const EM = '#10b981';
+const EM = '#14B8A6';
 
 const KIND_LABEL: Record<PlanBlock['kind'], string> = {
   class: 'CLASS',
@@ -71,7 +71,7 @@ const KIND_TINT: Record<PlanBlock['kind'], string> = {
   study: '#a78bfa',
   assignment: '#f59e0b',
   exam: '#ef4444',
-  personal: '#10b981',
+  personal: '#14B8A6',
   review: '#8b5cf6',
   break: '#6b7280',
 };
@@ -367,9 +367,9 @@ export default function PlannerScreen() {
               activeOpacity={0.85}
             >
               {chatBusy ? (
-                <ActivityIndicator size="small" color="#059669" />
+                <ActivityIndicator size="small" color="#0F766E" />
               ) : (
-                <Ionicons name="send" size={16} color="#059669" />
+                <Ionicons name="send" size={16} color="#0F766E" />
               )}
             </TouchableOpacity>
           </View>
@@ -395,7 +395,7 @@ export default function PlannerScreen() {
                 <View
                   style={[
                     styles.kindBar,
-                    { backgroundColor: item.status === 'done' ? '#10b981' : '#f59e0b' },
+                    { backgroundColor: item.status === 'done' ? '#14B8A6' : '#f59e0b' },
                   ]}
                 />
                 <View style={styles.blockBody}>
@@ -676,8 +676,8 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -689,7 +689,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     minWidth: 96,
     alignItems: 'center',
   },
@@ -710,8 +710,8 @@ const styles = StyleSheet.create({
 
   summaryCard: {
     borderWidth: 1,
-    borderColor: '#D1FAE5',
-    backgroundColor: 'rgba(16,185,129,0.04)',
+    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(20,184,166,0.04)',
     borderRadius: 16,
     padding: 16,
     gap: 12,
@@ -720,7 +720,7 @@ const styles = StyleSheet.create({
   summaryRange: { color: '#4B5563', fontSize: 12, fontWeight: '600' },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   statusDraft: { backgroundColor: 'rgba(245,158,11,0.15)' },
-  statusActive: { backgroundColor: 'rgba(16,185,129,0.15)' },
+  statusActive: { backgroundColor: 'rgba(20,184,166,0.15)' },
   statusPillText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.8, color: '#f59e0b' },
   summaryText: { color: '#11181C', fontSize: 13, lineHeight: 19 },
   statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
@@ -745,7 +745,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
   },
-  primaryBtnText: { color: '#059669', fontWeight: '800', fontSize: 13 },
+  primaryBtnText: { color: '#0F766E', fontWeight: '800', fontSize: 13 },
   secondaryBtn: {
     borderRadius: 12,
     paddingHorizontal: 14,
@@ -795,7 +795,7 @@ const styles = StyleSheet.create({
   blockStatus: { color: '#4B5563', fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
   tinyBtn: {
     borderWidth: 1,
-    borderColor: '#D1FAE5',
+    borderColor: '#99F6E4',
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
@@ -838,11 +838,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     maxWidth: '92%',
   },
-  chatUser: { alignSelf: 'flex-end', backgroundColor: '#F0FDF4' },
+  chatUser: { alignSelf: 'flex-end', backgroundColor: '#F0FDFA' },
   chatAi: { alignSelf: 'flex-start', backgroundColor: '#FFFFFF' },
-  chatUserText: { color: '#d1fae5', fontSize: 13, lineHeight: 18 },
+  chatUserText: { color: '#99F6E4', fontSize: 13, lineHeight: 18 },
   chatAiText: { color: '#11181C', fontSize: 13, lineHeight: 18 },
-  chatTools: { color: '#059669', fontSize: 10, marginTop: 4, fontWeight: '700' },
+  chatTools: { color: '#0F766E', fontSize: 10, marginTop: 4, fontWeight: '700' },
   chatRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end', marginTop: 4 },
   chatInput: {
     flex: 1,
