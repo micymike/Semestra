@@ -233,6 +233,25 @@ describe('queryAIStream', () => {
     expect(seen[seen.length - 1].done).toBe(true);
   });
 
+  it('forwards the selected model to the stream', async () => {
+    chatStream.mockImplementationOnce(async (_m: any, _i: any, _o: any, onChunk: any) => {
+      onChunk({ data: 'hi', done: false });
+      onChunk({ data: '', done: true });
+      return 'hi';
+    });
+    await queryAIStream('hello', { model: 'gpt-5-mini' }, () => {});
+    expect(chatStream.mock.calls[0][5]).toBe('gpt-5-mini');
+  });
+
+  it('sends no model when Auto is selected', async () => {
+    chatStream.mockImplementationOnce(async (_m: any, _i: any, _o: any, onChunk: any) => {
+      onChunk({ data: '', done: true });
+      return '';
+    });
+    await queryAIStream('hello', {}, () => {});
+    expect(chatStream.mock.calls[0][5]).toBeUndefined();
+  });
+
   it('short-circuits crisis turns as stream chunks', async () => {
     const seen: Array<{ data: string; done: boolean }> = [];
     const reply = await queryAIStream('I want to die', {}, (c) => seen.push(c));

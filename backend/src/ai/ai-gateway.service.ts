@@ -29,9 +29,41 @@ function messagesHash(messages: AiMessage[], action?: string, model?: string): s
   return createHash('sha256').update(payload).digest('hex').slice(0, 32);
 }
 
+/**
+ * Chat deployments the tutor model picker may request. Unknown ids fall back
+ * to default routing — a stale client can never break prod. `multimodal`
+ * gates image traffic: text-only picks with images reroute to the vision
+ * deployment instead of erroring. Embeddings are intentionally absent.
+ */
+const AZURE_CHAT_DEPLOYMENTS: Record<string, { provider: 'azure-openai' | 'anthropic'; multimodal: boolean }> = {
+  'gpt-6-luna': { provider: 'azure-openai', multimodal: true }, // serves image traffic via chat completions
+  'gpt-4.1-mini-2': { provider: 'azure-openai', multimodal: true },
+  'gpt-4.1-mini': { provider: 'azure-openai', multimodal: true },
+  'gpt-5-nano': { provider: 'azure-openai', multimodal: true },
+  'DeepSeek-V4-Flash': { provider: 'azure-openai', multimodal: false },
+  'gpt-5-mini': { provider: 'azure-openai', multimodal: true },
+  'DeepSeek-V3.2': { provider: 'azure-openai', multimodal: false },
+  'Phi-4-multimodal-instruct': { provider: 'azure-openai', multimodal: true },
+  'claude-haiku-5-5': { provider: 'anthropic', multimodal: true },
+};
+
+/**
+ * Default tutor model when AZURE_TUTOR_MODEL is unset. Claude Haiku won the
+ * same-prompt vibe comparison (Nov 2026): the warmest teacher with sharp depth.
+ */
+const DEFAULT_TUTOR_MODEL = 'claude-haiku-5-5';
+
 @Injectable()
 export class AiGatewayService {
   private readonly logger = new Logger(AiGatewayService.name);
+
+  /**
+   * The tutor default: AZURE_TUTOR_MODEL when set, else Claude Haiku.
+   * Flipping this (or the env var) moves every Auto-tutor turn.
+   */
+  private defaultTutorModel(): string {
+    return this.config.get<string>('AZURE_TUTOR_MODEL') || DEFAULT_TUTOR_MODEL;
+  }
 
   constructor(
     private readonly config: ConfigService,
@@ -80,7 +112,7 @@ export class AiGatewayService {
     const hasImages = messages.some((m) => containsImagePart(m.content));
     const action = input.action || 'ai_chat';
     const feature = input.feature || action;
-    const tutorModel = this.config.get<string>('AZURE_TUTOR_MODEL');
+    const tutorModel = this.defaultTutorModel();
     const cacheAction = action === 'ai_chat' && tutorModel ? `${action}#${tutorModel}` : action;
     const cacheable = !hasImages && (action === 'ai_chat' || action === 'quiz_generator');
 
@@ -97,9 +129,10 @@ export class AiGatewayService {
     }
 
     // Provider order depends on the surface:
-    //   AI tutor chat (action 'ai_chat', text-only): gpt-6-luna (AZURE_TUTOR_MODEL)
-    //   is the PRIMARY — the tutor is the flagship feature and a GPT-6-class
-    //   reasoning model is a materially better teacher than gpt-oss-120b.
+    //   AI tutor chat (action 'ai_chat', text-only): the tutor model
+    //   (AZURE_TUTOR_MODEL, default Claude Haiku) is the PRIMARY — the
+    //   tutor is the flagship feature and Haiku beats gpt-oss-120b on
+    //   warmth and depth (same-prompt comparison, Nov 2026).
     //   Everything else (quiz gen, flashcards, summaries, essays): Groq first
     //   (free), Azure DeepSeek (global deployment) fallback.
     //   Vision must use Azure — Groq's text models can't take image_url parts.
@@ -115,19 +148,25 @@ export class AiGatewayService {
 
     // `fallback_used` in ai_usage_logs means "the request did not complete on
     // its surface's primary provider" — kept honest per surface below.
-    const fallbackUsed = () => (tutorModel && action === 'ai_chat' && !hasImages
-      ? provider !== 'azure'
+    const tutorProvider = AZURE_CHAT_DEPLOYMENTS[tutorModel]?.provider === 'anthropic' ? 'anthropic' : 'azure';
+    const fallbackUsed = () => (action === 'ai_chat' && !hasImages
+      ? provider !== tutorProvider
       : provider === 'azure');
 
-    if (tutorModel && !hasImages && action === 'ai_chat') {
-      // Tutor: Azure gpt-6-luna → Groq → Azure default (DeepSeek).
+    if (!hasImages && action === 'ai_chat') {
+      // Tutor: default model → Groq → Azure default (DeepSeek).
       try {
-        result = await this.callAzure(messages, input.options, tutorModel);
-        provider = 'azure';
+        if (tutorProvider === 'anthropic') {
+          result = await this.callAnthropic(messages, input.options, tutorModel);
+          provider = 'anthropic';
+        } else {
+          result = await this.callAzure(messages, input.options, tutorModel);
+          provider = 'azure';
+        }
         modelUsed = result?.model || tutorModel;
       } catch (err: any) {
         this.logger.warn(
-          `Azure tutor call (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Groq`,
+          `Tutor primary call (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Groq`,
         );
       }
 
@@ -215,6 +254,8 @@ export class AiGatewayService {
     options?: { temperature?: number; maxTokens?: number };
     /** Label written to ai_usage_logs (e.g. the client's intent). Defaults to 'ai_chat_stream'. */
     feature?: string;
+    /** Tutor model picker selection (deployment id). Unknown ids are ignored. */
+    model?: string;
   }): Observable<{ data: string; done: boolean; reasoning?: boolean; truncated?: boolean }> {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
 
@@ -227,9 +268,12 @@ export class AiGatewayService {
         let collectedText = '';
         const startTime = Date.now();
         let usageLogged = false;
-        const lunaPrimary = !hasImages && !!this.config.get<string>('AZURE_TUTOR_MODEL');
+        let visionReroute = false;
+        // Assigned during routing: the intended primary's provider (explicit
+        // pick, else the tutor default) — fallback_used compares against it.
+        let intendedProvider = 'azure';
         // Real token counts from the Responses API stream (response.completed),
-        // replacing the chars/4 estimate when the tutor runs on luna.
+        // replacing the chars/4 estimate when the tutor runs on a gpt/o model.
         let realUsage: { inputTokens?: number; outputTokens?: number; cachedTokens?: number } | null = null;
 
         const logStreamUsage = (success: boolean) => {
@@ -246,7 +290,7 @@ export class AiGatewayService {
             outputTokens,
             cachedTokens: realUsage?.cachedTokens,
           });
-          this.logUsage(input.userId, input.feature || 'ai_chat_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes, undefined, lunaPrimary ? provider !== 'azure' : provider === 'azure').catch(() => {});
+          this.logUsage(input.userId, input.feature || 'ai_chat_stream', provider, modelUsed, inputTokens, outputTokens, totalTokens, latencyMs, success, costKes, undefined, (provider !== intendedProvider) || visionReroute).catch(() => {});
         };
 
         const trackingObserver: Observer<{ data: string; done: boolean; truncated?: boolean }> = {
@@ -256,11 +300,26 @@ export class AiGatewayService {
         };
 
         try {
-          // Tutor chat: gpt-6 family streams on the RESPONSES API so the app
-          // gets live reasoning summaries before the answer. Failures fall
-          // back to the chat-completions chain (luna → Groq → DeepSeek).
-          const tutorModel = this.config.get<string>('AZURE_TUTOR_MODEL');
-          if (!hasImages && tutorModel && /^(gpt-[5-9]|o[1-4])/i.test(tutorModel)) {
+          // Tutor chat: gpt/o-series tutor models stream on the RESPONSES API
+          // so the app gets live reasoning summaries before the answer.
+          // Failures fall back to the chat chain (primary → Groq → DeepSeek).
+          const tutorModel = this.defaultTutorModel();
+          // Model selection (AI tutor picker): only allowlisted deployments;
+          // anything else falls back to default routing so a stale client
+          // can never break prod.
+          const selectedModel =
+            input.model && AZURE_CHAT_DEPLOYMENTS[input.model] ? input.model : undefined;
+          // Default experience (Responses API + thinking UI) when nothing is
+          // selected, or when the tutor model itself is picked.
+          const defaultPath = !selectedModel || selectedModel === tutorModel;
+          const primaryChat = selectedModel ?? tutorModel;
+          intendedProvider = AZURE_CHAT_DEPLOYMENTS[primaryChat]?.provider === 'anthropic' ? 'anthropic' : 'azure';
+          const primaryOk =
+            !!primaryChat && (!hasImages || AZURE_CHAT_DEPLOYMENTS[primaryChat]?.multimodal === true);
+          // Images + text-only pick: reroute to the vision deployment (logged
+          // as a fallback) instead of erroring.
+          visionReroute = hasImages && !!selectedModel && !primaryOk;
+          if (!hasImages && defaultPath && /^(gpt-[5-9]|o[1-4])/i.test(tutorModel)) {
             try {
               provider = 'azure';
               modelUsed = tutorModel;
@@ -275,7 +334,7 @@ export class AiGatewayService {
               this.logger.warn(
                 `Azure tutor responses-api stream (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to chat-completions chain`,
               );
-              // If luna already emitted partial data, don't fallback — emit error to avoid garbled output
+              // If the primary already emitted partial data, don't fallback — emit error to avoid garbled output
               if (chunksEmitted) {
                 observer.next({ data: '\n\n[Connection interrupted. Please try again.]', done: true });
                 logStreamUsage(false);
@@ -285,19 +344,20 @@ export class AiGatewayService {
             }
           }
 
-          // Tutor chat streams from Azure gpt-6-luna first (same reasoning as
-          // complete()); Groq free tier is the streaming fallback.
-          if (!hasImages && tutorModel) {
+          // Primary chat stream: explicit pick, else the tutor model.
+          // Anthropic models (pick or default) stream via the Messages API.
+          if (primaryOk && primaryChat) {
             try {
-              provider = 'azure';
-              modelUsed = tutorModel;
-              await this.streamAzure(input.messages, input.options, trackingObserver, tutorModel);
+              provider = AZURE_CHAT_DEPLOYMENTS[primaryChat]?.provider === 'anthropic' ? 'anthropic' : 'azure';
+              modelUsed = primaryChat;
+              if (provider === 'anthropic') {
+                await this.streamAnthropic(input.messages, input.options, trackingObserver, primaryChat);
+              } else {
+                await this.streamAzure(input.messages, input.options, trackingObserver, primaryChat);
+              }
               return;
             } catch (err: any) {
-              this.logger.warn(
-                `Azure tutor stream (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Groq`,
-              );
-              // If luna already emitted partial data, don't fallback — emit error to avoid garbled output
+              this.logger.warn('Primary chat stream (' + primaryChat + ') failed (' + (err?.response?.status ?? err?.message ?? 'error') + '); falling back');
               if (chunksEmitted) {
                 observer.next({ data: '\n\n[Connection interrupted. Please try again.]', done: true });
                 logStreamUsage(false);
@@ -308,7 +368,7 @@ export class AiGatewayService {
           }
 
           // Groq is the primary LLM for non-tutor surfaces — stream first
-          if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
+          if (!hasImages && !selectedModel && this.config.get<string>('GROQ_API_KEY')) {
             try {
               provider = 'groq';
               modelUsed = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
@@ -379,7 +439,7 @@ export class AiGatewayService {
   ): Promise<{ inputTokens?: number; outputTokens?: number; cachedTokens?: number }> {
     const apiKey = this.config.get<string>('AZURE_API_KEY') || this.config.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
     const baseUrl = this.config.get<string>('AZURE_BASE_URL') || this.config.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
-    const tutorModel = this.config.get<string>('AZURE_TUTOR_MODEL');
+    const tutorModel = this.defaultTutorModel();
     if (!apiKey || !baseUrl || !tutorModel) {
       throw new InternalServerErrorException('Azure OpenAI configuration is incomplete');
     }
@@ -504,7 +564,15 @@ export class AiGatewayService {
     }
 
     const hasImages = messages.some((m) => containsImagePart(m.content));
-    const model = hasImages ? (visionDeployment as string) : (deploymentOverride || deployment);
+    const overrideEntry = deploymentOverride ? AZURE_CHAT_DEPLOYMENTS[deploymentOverride] : undefined;
+    let model: string;
+    if (deploymentOverride && (!hasImages || overrideEntry?.multimodal === true)) {
+      model = deploymentOverride;
+    } else if (hasImages) {
+      model = visionDeployment as string;
+    } else {
+      model = deployment;
+    }
     // gpt-5/6 families and all o-series reasoning models reject `max_tokens`
     // (400 "unsupported_parameter") — they take `max_completion_tokens` and
     // no `temperature`. Verified live against gpt-6-luna (Oct 27).
@@ -775,6 +843,160 @@ export class AiGatewayService {
     });
   }
 
+  /**
+   * Shared OpenAI → Anthropic message conversion: system prompts become the
+   * top-level `system` string; same-role turns merge and leading non-user
+   * turns drop (Anthropic 400s on both); image_url parts become image blocks.
+   */
+  private toAnthropicMessages(messages: AiMessage[]): { system: string; converted: Array<{ role: 'user' | 'assistant'; content: unknown[] }> } {
+    // System prompt is top-level in Anthropic API, never a message.
+    const system = messages
+      .filter((m) => m.role === 'system')
+      .map((m) => (typeof m.content === 'string' ? m.content : ''))
+      .filter(Boolean)
+      .join('\n\n');
+    // Convert OpenAI parts; merge consecutive same-role turns and drop any
+    // leading non-user turn — Anthropic rejects both with a 400.
+    const converted: Array<{ role: 'user' | 'assistant'; content: unknown[] }> = [];
+    for (const m of messages) {
+      if (m.role === 'system') continue;
+      const role = m.role === 'assistant' ? 'assistant' : 'user';
+      const blocks: unknown[] = [];
+      const parts = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : ((m.content as any[]) || []);
+      for (const p of parts as any[]) {
+        if (p?.type === 'text' && p.text) blocks.push({ type: 'text', text: p.text });
+        else if (p?.type === 'image_url') {
+          const url = typeof p.image_url === 'string' ? p.image_url : p.image_url?.url || '';
+          const dataMatch = /^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/.exec(url);
+          if (dataMatch) {
+            blocks.push({ type: 'image', source: { type: 'base64', media_type: dataMatch[1], data: dataMatch[2] } });
+          } else if (url) {
+            blocks.push({ type: 'image', source: { type: 'url', url } });
+          }
+        }
+      }
+      if (blocks.length === 0) continue;
+      const prev = converted[converted.length - 1];
+      if (prev && prev.role === role) prev.content.push(...blocks);
+      else converted.push({ role, content: blocks });
+    }
+    while (converted.length > 0 && converted[0].role !== 'user') converted.shift();
+    if (converted.length === 0) throw new Error('Anthropic: no user content to send');
+    return { system, converted };
+  }
+
+  /**
+   * Anthropic Messages API via Azure Foundry (Anthropic picks + the default).
+   * Wire shape differs from OpenAI: system is top-level, images are
+   * base64/url blocks, roles must alternate starting with user, SSE uses
+   * message events, and max_tokens is REQUIRED (callers that pass none get
+   * a high default — the removed output caps do not apply here).
+   */
+  private async streamAnthropic(
+    messages: AiMessage[],
+    options: { temperature?: number; maxTokens?: number } | undefined,
+    observer: Observer<{ data: string; done: boolean; truncated?: boolean }>,
+    deployment: string,
+  ): Promise<void> {
+    const baseUrl = (this.config.get<string>('ANTHROPIC_BASE_URL') ||
+      'https://sasapay-ai.services.ai.azure.com/anthropic').replace(/\/$/, '');
+    const apiKey = this.config.get<string>('ANTHROPIC_API_KEY') || this.config.get<string>('AZURE_API_KEY');
+    const { system, converted } = this.toAnthropicMessages(messages);
+    const body: Record<string, unknown> = {
+      model: deployment,
+      messages: converted,
+      stream: true,
+      max_tokens: options?.maxTokens ?? 8000,
+    };
+    if (system) body.system = system;
+    // Never send temperature: Foundry rejects it ("`temperature` is deprecated for this model").
+    const res = await axios.post(baseUrl + '/v1/messages', body, {
+      headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
+      responseType: 'stream',
+      timeout: 120000,
+    });
+    if (res.status < 200 || res.status >= 300) {
+      throw new Error('Anthropic stream rejected (HTTP ' + res.status + ') for ' + deployment);
+    }
+    let buffer = '';
+    let currentEvent = '';
+    let stopReason: string | undefined;
+    return new Promise<void>((resolve, reject) => {
+      const stream = res.data;
+      const finish = (truncated: boolean) => {
+        observer.next({ data: '', done: true, ...(truncated ? { truncated: true } : {}) });
+        observer.complete();
+        resolve();
+      };
+      stream.on('data', (chunk: Buffer) => {
+        buffer += chunk.toString('utf8');
+        const lines = buffer.split('\n');
+        buffer = lines.pop() ?? '';
+        for (const raw of lines) {
+          const line = raw.trim();
+          if (!line || line.startsWith(':')) continue;
+          if (line.startsWith('event:')) { currentEvent = line.slice(6).trim(); continue; }
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          try {
+            const evt = JSON.parse(payload);
+            if (currentEvent === 'content_block_delta' && evt.delta?.type === 'text_delta' && evt.delta.text) {
+              observer.next({ data: evt.delta.text, done: false });
+            } else if (currentEvent === 'message_delta') {
+              if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
+            } else if (currentEvent === 'message_stop') {
+              finish(stopReason === 'max_tokens');
+              return;
+            }
+          } catch { /* partial JSON — wait for more */ }
+        }
+      });
+      stream.on('end', () => finish(stopReason === 'max_tokens'));
+      stream.on('error', (err: Error) => { observer.error(err); reject(err); });
+    });
+  }
+
+  /**
+   * Non-streaming Anthropic Messages API via Azure Foundry. Returns an
+   * OpenAI-shaped result so usage logging, caching, and controllers work
+   * unchanged. Thinking blocks are dropped — only text is surfaced.
+   */
+  private async callAnthropic(messages: AiMessage[], options: { temperature?: number; maxTokens?: number } | undefined, deployment: string) {
+    const baseUrl = (this.config.get<string>('ANTHROPIC_BASE_URL') ||
+      'https://sasapay-ai.services.ai.azure.com/anthropic').replace(/\/$/, '');
+    const apiKey = this.config.get<string>('ANTHROPIC_API_KEY') || this.config.get<string>('AZURE_API_KEY');
+    const { system, converted } = this.toAnthropicMessages(messages);
+    const body: Record<string, unknown> = {
+      model: deployment,
+      messages: converted,
+      max_tokens: options?.maxTokens ?? 8000,
+    };
+    if (system) body.system = system;
+    // No temperature: Foundry rejects it for this model family.
+    const res = await axios.post(baseUrl + '/v1/messages', body, {
+      headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
+      timeout: 90000,
+    });
+    const data = res.data ?? {};
+    const text = ((data.content as any[]) || [])
+      .filter((b) => b && b.type === 'text' && b.text)
+      .map((b) => b.text)
+      .join('\n');
+    if (!text) {
+      throw new InternalServerErrorException('Anthropic returned an empty response');
+    }
+    return {
+      model: data.model || deployment,
+      choices: [{ message: { content: text }, finish_reason: data.stop_reason === 'max_tokens' ? 'length' : 'stop' }],
+      usage: {
+        prompt_tokens: data.usage?.input_tokens || 0,
+        completion_tokens: data.usage?.output_tokens || 0,
+        total_tokens: (data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0),
+      },
+    };
+  }
+
   private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, modelOverride?: string) {
     const apiKey = this.config.get<string>('GROQ_API_KEY');
     const model = modelOverride || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
@@ -822,7 +1044,15 @@ export class AiGatewayService {
         'Vision requests require AZURE_VISION_DEPLOYMENT_NAME to point at a multimodal deployment (e.g. gpt-5-nano, gpt-4o-mini, gpt-5-mini).',
       );
     }
-    const model = hasImages ? (visionDeployment as string) : (deploymentOverride || deployment);
+    const overrideEntry = deploymentOverride ? AZURE_CHAT_DEPLOYMENTS[deploymentOverride] : undefined;
+    let model: string;
+    if (deploymentOverride && (!hasImages || overrideEntry?.multimodal === true)) {
+      model = deploymentOverride;
+    } else if (hasImages) {
+      model = visionDeployment as string;
+    } else {
+      model = deployment;
+    }
 
     // Same new-family rule as streamAzure (verified live against gpt-6-luna).
     const isNewModelFamily = /^(gpt-[5-9]|o[1-4])/i.test(model);

@@ -67,6 +67,7 @@ export interface QueryContext {
   researchSources?: EssayResearchSource[];
   persona?: string;
   memory?: string;
+  model?: string | null;
 }
 
 // Minimal shape we rely on from the model response — kept loose since
@@ -700,6 +701,7 @@ export async function queryAIStream(
         onChunk(chunk);
       },
       control,
+      context.model ?? undefined,
     );
 
     if (!fullText.trim()) {

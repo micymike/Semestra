@@ -347,6 +347,7 @@ export class SimpleFreeAI {
     options: CompletionOptions = {},
     onChunk: (chunk: { data: string; done: boolean; reasoning?: boolean; truncated?: boolean }) => void,
     control?: StreamControl,
+    model?: string,
   ): Promise<string> {
     const token = await getAuthHeader();
     const endpoint = `${API_BASE}/ai/complete-stream`;
@@ -354,6 +355,7 @@ export class SimpleFreeAI {
     const body = JSON.stringify({
       messages,
       intent,
+      model,
       options: {
         temperature: options.temperature,
         maxTokens: options.maxTokens,
