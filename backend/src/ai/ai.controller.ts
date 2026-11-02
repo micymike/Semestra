@@ -69,6 +69,7 @@ export class AiController {
             userId: user.id,
             messages: dto.messages,
             feature: dto.intent,
+            model: dto.model,
             options: {
               temperature: dto.options?.temperature,
               maxTokens: dto.options?.maxTokens,

@@ -54,6 +54,13 @@ const MODEL_RATES: ModelRate[] = [
   // ── Azure embeddings (AZURE_EMBEDDING_DEPLOYMENT) — input tokens only ─────
   { match: 'text-embedding-3-large', inputUsdPerMillion: 0.13, outputUsdPerMillion: 0 },
   { match: 'text-embedding-3-small', inputUsdPerMillion: 0.02, outputUsdPerMillion: 0 },
+
+  // ── Azure AI Foundry — Anthropic (ANTHROPIC_BASE_URL) ───────────────────
+  // Claude Haiku 5-5, SHORT prompts (under 100K tokens): input $0.10, output
+  // $0.50, cache read $0.01 per 1M. The over-100K tier bills higher, but tutor
+  // requests never approach 100K input, so only this tier is priced. Cache
+  // writes are unpriced (see note above).
+  { match: 'claude-haiku-5-5', inputUsdPerMillion: 0.10, cachedInputUsdPerMillion: 0.01, outputUsdPerMillion: 0.5 },
 ];
 
 /**

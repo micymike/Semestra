@@ -51,7 +51,7 @@ Every feature that exists in the codebase today — not marketing copy, actual r
 |---|---------|-------------|
 | 23 | AI Chat (Normal) | Standard AI tutor with intent classification |
 | 24 | AI Chat (Deep Thinking) | Step-by-step reasoning mode |
-| 25 | AI Chat (Guided Learning) | 6-phase: plan → diagnose → teach → practice → assess → summary |
+| 25 | AI Chat (Guided Learning) | Free-form tutor that follows the student's lead, with topic mastery tracking |
 | 26 | AI Chat (Essay Writer) | Streaming essays, PDF export, collaboration canvas, up to 12 pages |
 | 27 | AI Chat (Human-like) | Natural conversation mode |
 | 28 | File Attachments | Up to 5 PDF/DOCX with text extraction |

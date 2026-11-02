@@ -39,6 +39,7 @@ import { parseTutorOutputSegments } from "@/lib/tutor-output";
 import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { AITutorSidebar } from "@/components/ai/ai-tutor-sidebar";
 import { getMemoryContext } from "@/lib/ai-memory-import";
+import { TUTOR_AI_MODELS, getTutorModelLabel, loadSelectedTutorModel, saveSelectedTutorModel } from "@/lib/ai-models";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
@@ -273,6 +274,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const [showModePicker, setShowModePicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  // Model picker state (null = Auto/default routing)
+  const [selectedModel, setSelectedModel] = useState<string | null>(null);
+  const [showModelPicker, setShowModelPicker] = useState(false);
+  useEffect(() => {
+    loadSelectedTutorModel().then((v) => { if (v) setSelectedModel(v); });
+  }, []);
+
   const [showAISettings, setShowAISettings] = useState(false);
   const [isFocusedMode, setIsFocusedMode] = useState(false);
 
@@ -1332,6 +1340,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           announcements: tutorContext.announcements,
           notifications: tutorContext.notifications,
           query: userText,
+          model: selectedModel ?? undefined,
           persona: memoryContext.persona,
           memory: memoryContext.memory,
           customInstructions: memoryContext.customInstructions,
@@ -1708,6 +1717,63 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         onSelectConversation={loadConversation}
         onDeleteConversation={deleteConversation}
       />
+
+      {/* Model picker */}
+      <Modal
+        visible={showModelPicker}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowModelPicker(false)}
+      >
+        <View style={sheetModalStyles.backdropWrap}>
+          <TouchableOpacity
+            style={StyleSheet.absoluteFill}
+            activeOpacity={1}
+            onPress={() => setShowModelPicker(false)}
+          />
+          <View style={[modePickerStyles.picker, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
+            <Text style={attachSheetStyles.title}>AI MODEL</Text>
+            <ScrollView style={{ maxHeight: 430 }} showsVerticalScrollIndicator={false}>
+              {[{ key: null as string | null, label: 'Auto', desc: 'Recommended — best model per task' },
+                ...TUTOR_AI_MODELS.map((m) => ({
+                  key: m.id as string | null,
+                  label: m.label,
+                  desc: m.blurb + (m.multimodal ? ' · sees images' : ' · text only'),
+                })),
+              ].map((opt) => (
+                <TouchableOpacity
+                  key={opt.key ?? 'auto'}
+                  style={[
+                    modePickerStyles.option,
+                    selectedModel === opt.key && modePickerStyles.optionActive,
+                  ]}
+                  onPress={() => {
+                    setSelectedModel(opt.key);
+                    saveSelectedTutorModel(opt.key);
+                    setShowModelPicker(false);
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <View style={[
+                    modePickerStyles.optionRadio,
+                    selectedModel === opt.key && modePickerStyles.optionRadioActive,
+                  ]}>
+                    {selectedModel === opt.key && <View style={modePickerStyles.optionRadioDot} />}
+                  </View>
+                  <View style={modePickerStyles.optionTextWrap}>
+                    <Text style={[
+                      modePickerStyles.optionLabel,
+                      selectedModel === opt.key && modePickerStyles.optionLabelActive,
+                    ]}>{opt.label}</Text>
+                    <Text style={modePickerStyles.optionDesc}>{opt.desc}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <Text style={modePickerStyles.optionDesc}>Text-only models: attached images are processed by the vision model.</Text>
+          </View>
+        </View>
+      </Modal>
 
       {/* Essay Page Count Modal */}
       <Modal
@@ -2574,6 +2640,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               },
             ]}
           >
+            <TouchableOpacity
+              style={modelPickerStyles.composerBtn}
+              onPress={() => setShowModelPicker(true)}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              accessibilityLabel="Choose AI model"
+            >
+              <Text style={modelPickerStyles.composerText} numberOfLines={1}>
+                {getTutorModelLabel(selectedModel)} ▾
+              </Text>
+            </TouchableOpacity>
             <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
               {/* Paperclip attach button — opens the menu; when an
                   attachment is pending it becomes "×" to remove it fast. */}
@@ -3572,6 +3648,21 @@ const essayStreamStyles = StyleSheet.create({
 
 
 // ── Mode picker styles ─────────────────────────────────────────────────────
+const modelPickerStyles = StyleSheet.create({
+  composerBtn: {
+    alignSelf: 'flex-start',
+    marginLeft: 12,
+    marginBottom: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    backgroundColor: '#101010',
+    borderWidth: 1,
+    borderColor: '#242424',
+  },
+  composerText: { fontSize: 11, color: '#9ca3af', fontWeight: '700', letterSpacing: 0.2 },
+});
+
 const sheetModalStyles = StyleSheet.create({
   backdropWrap: {
     flex: 1,

@@ -63,7 +63,7 @@ beforeEach(() => {
   mockedAxios.post.mockReset();
 });
 
-describe('AiGatewayService tutor routing (gpt-6-luna)', () => {
+describe('AiGatewayService tutor routing (explicit AZURE_TUTOR_MODEL)', () => {
   it('sends tutor chat to AZURE_TUTOR_MODEL with max_completion_tokens and no temperature', async () => {
     const logged: any[] = [];
     const service = buildService({ ...AZURE_CHAT, AZURE_TUTOR_MODEL: 'gpt-6-luna' }, logged);
@@ -74,13 +74,14 @@ describe('AiGatewayService tutor routing (gpt-6-luna)', () => {
       messages: [{ role: 'user', content: 'Why is the sky blue?' }],
       action: 'ai_chat',
       feature: 'explain',
+      options: { maxTokens: 5000 },
     });
 
     expect(axios.post).toHaveBeenCalledTimes(1);
     const [url, body] = mockedAxios.post.mock.calls[0];
     expect(String(url)).toContain('/chat/completions');
     expect((body as any).model).toBe('gpt-6-luna');
-    expect((body as any).max_completion_tokens).toBeDefined();
+    expect((body as any).max_completion_tokens).toBe(5000);
     expect((body as any).max_tokens).toBeUndefined();
     expect((body as any).temperature).toBeUndefined();
 
@@ -140,25 +141,41 @@ describe('AiGatewayService tutor routing (gpt-6-luna)', () => {
     const [url, body] = mockedAxios.post.mock.calls[0];
     expect(String(url)).not.toContain('groq.com');
     expect((body as any).model).toBe('DeepSeek-V4-Flash');
-    expect((body as any).max_tokens).toBeDefined(); // not a new-family model
+    expect((body as any).max_tokens).toBeUndefined(); // uncapped unless caller budgets
     expect((body as any).temperature).toBe(0.6);
     const row = logged.find((r) => r.feature === 'quiz_generator');
     expect(row.fallback_used).toBe(true); // azure served (groq unconfigured) — historic semantics
   });
 
-  it('behaves like before (DeepSeek fallback) when AZURE_TUTOR_MODEL is unset', async () => {
-    const service = buildService({ ...AZURE_CHAT });
-    mockedAxios.post.mockResolvedValue(azureResponse('DeepSeek-V4-Flash'));
+  it('defaults to Claude Haiku via the Messages API when AZURE_TUTOR_MODEL is unset', async () => {
+    const logged: any[] = [];
+    const service = buildService({ ...AZURE_CHAT }, logged);
+    mockedAxios.post.mockResolvedValue({
+      data: {
+        model: 'claude-haiku-5-5',
+        content: [{ type: 'text', text: 'ok' }],
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 100, output_tokens: 50 },
+      },
+    });
 
-    await service.complete({
+    const result = await service.complete({
       userId: 'u1',
       messages: [{ role: 'user', content: 'hi' }],
       action: 'ai_chat',
+      feature: 'general',
     });
 
-    const [, body] = mockedAxios.post.mock.calls[0];
-    expect((body as any).model).toBe('DeepSeek-V4-Flash');
-    expect((body as any).max_completion_tokens).toBeUndefined();
+    const [url, body] = mockedAxios.post.mock.calls[0];
+    expect(String(url)).toContain('/v1/messages');
+    expect((body as any).model).toBe('claude-haiku-5-5');
+    expect((body as any).temperature).toBeUndefined();
+    expect(result.choices[0].message.content).toBe('ok');
+    const row = logged.find((r) => r.feature === 'general');
+    expect(row.provider).toBe('anthropic');
+    expect(row.model).toBe('claude-haiku-5-5');
+    expect(row.fallback_used).toBe(false);
+    expect(row.output_tokens).toBe(50);
   });
 });
 
@@ -319,5 +336,308 @@ describe('estimateCostKes — gpt-6-luna rates', () => {
     // (2500*0.10 + 900*0.50)/1M = 0.0007 USD * 150 = 0.105 KES/tutor msg
     expect(kes).toBeCloseTo(0.105, 4);
     expect(kes).toBeLessThan(0.5);
+  });
+});
+
+describe('AiGatewayService stream truncation signalling', () => {
+  function fakeStream(lines: string[]) {
+    const stream = new EventEmitter();
+    queueMicrotask(() => {
+      queueMicrotask(() => {
+        for (const l of lines) stream.emit('data', Buffer.from(l + '\n'));
+        stream.emit('end');
+      });
+    });
+    return stream;
+  }
+
+  async function collectChunks(service: AiGatewayService) {
+    const chunks: any[] = [];
+    await new Promise<void>((resolve, reject) => {
+      service
+        .completeStream({
+          userId: 'u1',
+          messages: [{ role: 'user', content: 'hi' }],
+          feature: 'general',
+        })
+        .subscribe({ next: (c) => chunks.push(c), error: reject, complete: () => resolve() });
+    });
+    return chunks;
+  }
+
+  it('flags truncation when the Responses stream ends incomplete (max_output_tokens)', async () => {
+    const service = buildService({ ...AZURE_CHAT, AZURE_TUTOR_MODEL: 'gpt-6-luna' });
+    mockedAxios.post.mockImplementation(async () => ({
+      data: fakeStream([
+        'data: {"type":"response.output_text.delta","delta":"partial"}',
+        'data: {"type":"response.completed","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":10,"output_tokens":5}}}',
+      ]),
+    }));
+    const chunks = await collectChunks(service);
+    const last = chunks[chunks.length - 1];
+    expect(last.done).toBe(true);
+    expect(last.truncated).toBe(true);
+  });
+
+  it('flags truncation when a chat-completions stream ends with finish_reason length', async () => {
+    const service = buildService({ ...AZURE_CHAT, AZURE_TUTOR_MODEL: 'DeepSeek-V4-Flash' });
+    mockedAxios.post.mockImplementation(async () => ({
+      data: fakeStream([
+        'data: {"choices":[{"delta":{"content":"partial"},"finish_reason":null}]}',
+        'data: {"choices":[{"delta":{},"finish_reason":"length"}]}',
+        'data: [DONE]',
+      ]),
+    }));
+    const chunks = await collectChunks(service);
+    const last = chunks[chunks.length - 1];
+    expect(last.done).toBe(true);
+    expect(last.truncated).toBe(true);
+  });
+
+  it('leaves truncated unset on a normal stop', async () => {
+    const service = buildService({ ...AZURE_CHAT, AZURE_TUTOR_MODEL: 'DeepSeek-V4-Flash' });
+    mockedAxios.post.mockImplementation(async () => ({
+      data: fakeStream([
+        'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":null}]}',
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+        'data: [DONE]',
+      ]),
+    }));
+    const chunks = await collectChunks(service);
+    const last = chunks[chunks.length - 1];
+    expect(last.done).toBe(true);
+    expect(last.truncated).toBeUndefined();
+  });
+});
+describe('AiGatewayService model selection (tutor picker)', () => {
+  function fakeLines(lines: string[]) {
+    const stream = new EventEmitter();
+    queueMicrotask(() => {
+      queueMicrotask(() => {
+        for (const l of lines) stream.emit('data', Buffer.from(l + '\n'));
+        stream.emit('end');
+      });
+    });
+    return stream;
+  }
+
+  async function collect(service: AiGatewayService, input: any) {
+    const chunks: any[] = [];
+    await new Promise<void>((resolve, reject) => {
+      service.completeStream(input).subscribe({ next: (c) => chunks.push(c), error: reject, complete: () => resolve() });
+    });
+    return chunks;
+  }
+
+  const chatOk = [
+    'data: {"choices":[{"delta":{"content":"Hi"},"finish_reason":null}]}',
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+    'data: [DONE]',
+  ];
+
+  const anthropicOk = [
+    'event: message_start',
+    'data: {"type":"message_start","message":{"id":"m","usage":{"input_tokens":12}}}',
+    '',
+    'event: content_block_delta',
+    'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Hi"}}',
+    '',
+    'event: message_delta',
+    'data: {"type":"message_delta","delta":{"stop_reason":"end_turn"},"usage":{"output_tokens":3}}',
+    '',
+    'event: message_stop',
+    'data: {"type":"message_stop"}',
+    '',
+  ];
+
+  it('ignores unknown model ids and keeps default routing', async () => {
+    const service = buildService({ ...AZURE_CHAT, AZURE_TUTOR_MODEL: 'gpt-6-luna' });
+    let gotUrl = '';
+    mockedAxios.post.mockImplementation(async (url: string) => {
+      gotUrl = url;
+      return { status: 200, data: fakeLines([
+        'data: {"type":"response.output_text.delta","delta":"Hi"}',
+        'data: {"type":"response.completed","response":{"status":"completed","usage":{"input_tokens":10,"output_tokens":3}}}',
+      ]) };
+    });
+    const chunks = await collect(service, { userId: 'u1', messages: [{ role: 'user', content: 'hi' }], feature: 'general', model: 'not-a-model' });
+    expect(gotUrl).toContain('/responses');
+    expect(chunks[chunks.length - 1].done).toBe(true);
+  });
+
+  it('streams text through the selected Azure deployment', async () => {
+    const service = buildService({ ...AZURE_CHAT });
+    let gotBody: any = null;
+    mockedAxios.post.mockImplementation(async (url: string, body: any) => {
+      gotBody = body;
+      return { status: 200, data: fakeLines(chatOk) };
+    });
+    const chunks = await collect(service, { userId: 'u1', messages: [{ role: 'user', content: 'hi' }], feature: 'general', model: 'gpt-5-mini' });
+    expect(gotBody.model).toBe('gpt-5-mini');
+    expect(chunks[chunks.length - 1].done).toBe(true);
+  });
+
+  it('honours a multimodal pick for image traffic', async () => {
+    const service = buildService({ ...AZURE_CHAT });
+    let gotBody: any = null;
+    mockedAxios.post.mockImplementation(async (url: string, body: any) => {
+      gotBody = body;
+      return { status: 200, data: fakeLines(chatOk) };
+    });
+    const chunks = await collect(service, {
+      userId: 'u1',
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: 'what is this' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAABBBB' } },
+      ] }],
+      feature: 'general',
+      model: 'gpt-5-mini',
+    });
+    expect(gotBody.model).toBe('gpt-5-mini');
+    expect(chunks[chunks.length - 1].done).toBe(true);
+  });
+
+  it('reroutes text-only picks with images to the vision deployment', async () => {
+    const loggedRows: any[] = [];
+    const service = buildService({ ...AZURE_CHAT }, loggedRows);
+    let gotBody: any = null;
+    mockedAxios.post.mockImplementation(async (url: string, body: any) => {
+      gotBody = body;
+      return { status: 200, data: fakeLines(chatOk) };
+    });
+    const chunks = await collect(service, {
+      userId: 'u1',
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: 'what is this' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAABBBB' } },
+      ] }],
+      feature: 'general',
+      model: 'DeepSeek-V3.2',
+    });
+    expect(gotBody.model).toBe('gpt-5-nano');
+    expect(chunks[chunks.length - 1].done).toBe(true);
+    expect(loggedRows.length).toBeGreaterThan(0);
+    expect(loggedRows[loggedRows.length - 1].fallback_used).toBe(true);
+  });
+
+  it('streams Anthropic picks via the Messages API with converted parts', async () => {
+    const service = buildService({ ...AZURE_CHAT, ANTHROPIC_BASE_URL: 'https://anthropic.test/anthropic', ANTHROPIC_API_KEY: 'ak' });
+    let gotUrl = '';
+    let gotBody: any = null;
+    mockedAxios.post.mockImplementation(async (url: string, body: any) => {
+      gotUrl = url;
+      gotBody = body;
+      return { status: 200, data: fakeLines(anthropicOk) };
+    });
+    const chunks = await collect(service, {
+      userId: 'u1',
+      messages: [
+        { role: 'system', content: 'Be brief.' },
+        { role: 'user', content: [
+          { type: 'text', text: 'describe this' },
+          { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAABBBB' } },
+        ] },
+      ],
+      feature: 'general',
+      model: 'claude-haiku-5-5',
+      options: { temperature: 0.6 },
+    });
+    expect(gotUrl).toBe('https://anthropic.test/anthropic/v1/messages');
+    expect(gotBody.model).toBe('claude-haiku-5-5');
+    expect(gotBody.temperature).toBeUndefined(); // Foundry rejects temperature
+    expect(gotBody.system).toBe('Be brief.');
+    expect(gotBody.messages).toHaveLength(1);
+    expect(gotBody.messages[0].content).toContainEqual({ type: 'text', text: 'describe this' });
+    expect(gotBody.messages[0].content).toContainEqual({ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AAAABBBB' } });
+    expect(gotBody.max_tokens).toBe(8000);
+    expect(chunks.map((c) => c.data).join('')).toContain('Hi');
+    expect(chunks[chunks.length - 1].done).toBe(true);
+    expect(chunks[chunks.length - 1].truncated).toBeFalsy();
+  });
+
+  it('routes default image traffic to Luna now that it is multimodal', async () => {
+    const service = buildService({ ...AZURE_CHAT, AZURE_TUTOR_MODEL: 'gpt-6-luna' });
+    let gotBody: any = null;
+    mockedAxios.post.mockImplementation(async (url: string, body: any) => {
+      gotBody = body;
+      return { status: 200, data: fakeLines(chatOk) };
+    });
+    const chunks = await collect(service, {
+      userId: 'u1',
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: 'what is this' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAABBBB' } },
+      ] }],
+      feature: 'general',
+    });
+    expect(gotBody.model).toBe('gpt-6-luna');
+    expect(chunks[chunks.length - 1].done).toBe(true);
+  });
+
+  it('flags truncation on Anthropic max_tokens stop', async () => {
+    const service = buildService({ ...AZURE_CHAT, ANTHROPIC_BASE_URL: 'https://anthropic.test/anthropic', ANTHROPIC_API_KEY: 'ak' });
+    mockedAxios.post.mockImplementation(async () => ({
+      status: 200,
+      data: fakeLines([
+        'event: message_start',
+        'data: {"type":"message_start","message":{"id":"m"}}',
+        '',
+        'event: message_delta',
+        'data: {"type":"message_delta","delta":{"stop_reason":"max_tokens"}}',
+        '',
+        'event: message_stop',
+        'data: {"type":"message_stop"}',
+        '',
+      ]),
+    }));
+    const chunks = await collect(service, { userId: 'u1', messages: [{ role: 'user', content: 'hi' }], feature: 'general', model: 'claude-haiku-5-5' });
+    expect(chunks[chunks.length - 1].done).toBe(true);
+    expect(chunks[chunks.length - 1].truncated).toBe(true);
+  });
+
+  it('streams the default (unset tutor) through Claude Haiku, not as a fallback', async () => {
+    const loggedRows: any[] = [];
+    const service = buildService({ ...AZURE_CHAT }, loggedRows);
+    let gotUrl = '';
+    let gotBody: any = null;
+    mockedAxios.post.mockImplementation(async (url: string, body: any) => {
+      gotUrl = url;
+      gotBody = body;
+      return { status: 200, data: fakeLines(anthropicOk) };
+    });
+    const chunks = await collect(service, { userId: 'u1', messages: [{ role: 'user', content: 'hi' }], feature: 'general' });
+    expect(gotUrl).toContain('/v1/messages');
+    expect(gotBody.model).toBe('claude-haiku-5-5');
+    expect(chunks.map((c) => c.data).join('')).toContain('Hi');
+    expect(chunks[chunks.length - 1].done).toBe(true);
+    await new Promise((r) => setTimeout(r, 30));
+    const row = loggedRows[loggedRows.length - 1];
+    expect(row.provider).toBe('anthropic');
+    expect(row.model).toBe('claude-haiku-5-5');
+    expect(row.fallback_used).toBe(false);
+  });
+
+  it('serves default image traffic on Claude without a vision reroute', async () => {
+    const loggedRows: any[] = [];
+    const service = buildService({ ...AZURE_CHAT }, loggedRows);
+    let gotUrl = '';
+    mockedAxios.post.mockImplementation(async (url: string) => {
+      gotUrl = url;
+      return { status: 200, data: fakeLines(anthropicOk) };
+    });
+    const chunks = await collect(service, {
+      userId: 'u1',
+      messages: [{ role: 'user', content: [
+        { type: 'text', text: 'what is this' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAABBBB' } },
+      ] }],
+      feature: 'general',
+    });
+    expect(gotUrl).toContain('/v1/messages');
+    expect(chunks[chunks.length - 1].done).toBe(true);
+    await new Promise((r) => setTimeout(r, 30));
+    const row = loggedRows[loggedRows.length - 1];
+    expect(row.provider).toBe('anthropic');
+    expect(row.fallback_used).toBe(false);
   });
 });
