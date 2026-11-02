@@ -397,7 +397,7 @@ export class AiGatewayService {
       store: false,
       // Reasoning tokens count toward the output budget — floor at 2048 so a
       // small intent budget can't leave the actual answer starved.
-      max_output_tokens: Math.max(2048, Math.min(options?.maxTokens ?? 4096, 8192)),
+      ...(options?.maxTokens != null ? { max_output_tokens: Math.max(2048, Math.min(options.maxTokens, 16000)) } : {}),
       reasoning: { summary: 'auto' },
     };
     if (systemParts.length) body.instructions = systemParts.join('\n\n');
@@ -515,14 +515,16 @@ export class AiGatewayService {
     // on prod: 2,944 reasoning + 396 text). Vision on the new family gets a
     // 10k default (cap 16k) or replies come back EMPTY.
     const tokenBudget =
-      hasImages && isNewModelFamily
-        ? Math.min(options?.maxTokens ?? 10000, 16000)
-        : Math.min(options?.maxTokens ?? 4096, 8192);
+      options?.maxTokens != null
+        ? Math.min(options.maxTokens, 16000)
+        : hasImages && isNewModelFamily
+          ? 16000
+          : undefined;
 
     const body: Record<string, unknown> = {
       model,
       messages,
-      [tokenLimitParam]: tokenBudget,
+      ...(tokenBudget != null ? { [tokenLimitParam]: tokenBudget } : {}),
       stream: true,
     };
     if (!isNewModelFamily) {
@@ -689,7 +691,7 @@ export class AiGatewayService {
     const body: Record<string, unknown> = {
       model,
       messages,
-      [tokenLimitParam]: Math.min(options?.maxTokens ?? 16000, 16000),
+      ...(options?.maxTokens != null ? { [tokenLimitParam]: Math.min(options.maxTokens, 16000) } : {}),
       stream: true,
     };
     if (isGptOss) {
@@ -782,7 +784,7 @@ export class AiGatewayService {
     const body: Record<string, unknown> = {
       model,
       messages,
-      [tokenLimitParam]: Math.min(options?.maxTokens ?? 4096, 8192),
+      ...(options?.maxTokens != null ? { [tokenLimitParam]: Math.min(options.maxTokens, 16000) } : {}),
     };
     if (isGptOss) {
       body.reasoning_effort = options?.temperature !== undefined && options.temperature <= 0.2 ? 'low' : 'medium';
@@ -828,14 +830,16 @@ export class AiGatewayService {
 
     // Oct 10: same reasoning-budget rule as streamAzure — nano needs 10k.
     const tokenBudget =
-      hasImages && isNewModelFamily
-        ? Math.min(options?.maxTokens ?? 10000, 16000)
-        : Math.min(options?.maxTokens ?? 4096, 8192);
+      options?.maxTokens != null
+        ? Math.min(options.maxTokens, 16000)
+        : hasImages && isNewModelFamily
+          ? 16000
+          : undefined;
 
     const body: Record<string, unknown> = {
       model,
       messages,
-      [tokenLimitParam]: tokenBudget,
+      ...(tokenBudget != null ? { [tokenLimitParam]: tokenBudget } : {}),
     };
     if (!isNewModelFamily) {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));

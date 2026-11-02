@@ -74,13 +74,14 @@ describe('AiGatewayService tutor routing (gpt-6-luna)', () => {
       messages: [{ role: 'user', content: 'Why is the sky blue?' }],
       action: 'ai_chat',
       feature: 'explain',
+      options: { maxTokens: 5000 },
     });
 
     expect(axios.post).toHaveBeenCalledTimes(1);
     const [url, body] = mockedAxios.post.mock.calls[0];
     expect(String(url)).toContain('/chat/completions');
     expect((body as any).model).toBe('gpt-6-luna');
-    expect((body as any).max_completion_tokens).toBeDefined();
+    expect((body as any).max_completion_tokens).toBe(5000);
     expect((body as any).max_tokens).toBeUndefined();
     expect((body as any).temperature).toBeUndefined();
 
@@ -140,7 +141,7 @@ describe('AiGatewayService tutor routing (gpt-6-luna)', () => {
     const [url, body] = mockedAxios.post.mock.calls[0];
     expect(String(url)).not.toContain('groq.com');
     expect((body as any).model).toBe('DeepSeek-V4-Flash');
-    expect((body as any).max_tokens).toBeDefined(); // not a new-family model
+    expect((body as any).max_tokens).toBeUndefined(); // uncapped unless caller budgets
     expect((body as any).temperature).toBe(0.6);
     const row = logged.find((r) => r.feature === 'quiz_generator');
     expect(row.fallback_used).toBe(true); // azure served (groq unconfigured) — historic semantics
