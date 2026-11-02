@@ -3,7 +3,6 @@ import { FlashcardService, FlashcardDeck, StudySession, ReviewRating, Flashcard 
 import { CramModeService, CramMode, CramSession } from '@/lib/cram-mode-service';
 import { StudyFilterService, StudyFilter, SessionHistoryEntry, DEFAULT_PRESETS } from '@/lib/study-filter-service';
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
-import { StreakDisplay } from '@/components/gamification/streak-display';
 import { GradeButtons, type GradeAward } from '@/components/flashcard/GradeButtons';
 import { SessionCelebration } from '@/components/flashcard/SessionCelebration';
 import { GamificationService, gradeCard, levelProgress, type SessionAward } from '@/lib/gamification';
@@ -25,6 +24,7 @@ import { Alert } from '@/lib/alert';
 
 interface SectionProps {
   isGuest: boolean;
+  openCreateOnMount?: boolean;
 }
 
 function FadeIn({ delay = 0, children }: { delay?: number; children: React.ReactNode }) {
@@ -38,7 +38,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 const DEFAULT_COUNT_OPTIONS = [5, 10, 20, 40];
 const DEFAULT_MAX = 40;
 
-export function FlashcardStudio({ isGuest }: SectionProps) {
+export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
   const countConfig = { max: DEFAULT_MAX, options: DEFAULT_COUNT_OPTIONS, label: 'Max: 40' };
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [selectedDeck, setSelectedDeck] = useState<FlashcardDeck | null>(null);
@@ -119,6 +119,13 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (openCreateOnMount && !isGuest) {
+      handleOpenCreateModal();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openCreateOnMount]);
 
   const loadData = async () => {
     const d = await FlashcardService.getDecks();
@@ -697,33 +704,16 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
 
   return (
     <View style={styles.container}>
-      <StreakDisplay />
-
-      {/* Stats */}
-      <View style={styles.statsRow}>
-        <View style={styles.statBlock}>
-          <Text style={styles.statNum}>{decks.length}</Text>
-          <Text style={styles.statLabel}>Decks</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statBlock}>
-          <Text style={styles.statNum}>{totalReviews}</Text>
-          <Text style={styles.statLabel}>Reviews</Text>
-        </View>
-        <View style={styles.statDivider} />
-        <View style={styles.statBlock}>
-          <Text style={styles.statNum}>{avgScore}%</Text>
-          <Text style={styles.statLabel}>Avg Score</Text>
-        </View>
-      </View>
-
-      {/* Oct 10: ONE entry point — total due + big review button. Modes and
-          filters still exist behind deck options; the habit lives here. */}
+      {/* ONE entry point — total due + big review button. Stats collapse into
+          a single meta line so there's one clear next action. Parent already
+          renders <StreakDisplay />, so don't duplicate it here. */}
       {decks.length > 0 && totalDue > 0 && (
         <View style={styles.heroCard}>
           <View style={{ flex: 1 }}>
             <Text style={styles.heroNum}>{totalDue} due</Text>
-            <Text style={styles.heroSub}>across {decks.length} deck{decks.length === 1 ? '' : 's'} • SM-2 scheduled</Text>
+            <Text style={styles.heroSub}>
+              {decks.length} deck{decks.length === 1 ? '' : 's'} • {totalReviews} reviews • {avgScore}% avg
+            </Text>
           </View>
           <View style={styles.heroBtns}>
             <TouchableOpacity style={styles.heroGo} onPress={handleReviewAllDue} activeOpacity={0.85}>
@@ -734,7 +724,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       )}
       {decks.length > 0 && totalDue === 0 && (
         <View style={styles.heroClear}>
-          <IconSymbol name="checkmark.circle.fill" size={22} color="#10b981" />
+          <IconSymbol name="checkmark.circle.fill" size={22} color="#059669" />
           <View style={{ flex: 1 }}>
             <Text style={styles.heroClearTitle}>All clear</Text>
             <Text style={styles.heroClearSub}>Nothing due — come back tomorrow or cram ahead.</Text>
@@ -742,13 +732,14 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
         </View>
       )}
 
-      {/* Header — single icon-only create action (empty state owns the
-          zero-deck case, so no competing CTAs). */}
+      {/* Header — deck count lives here, single create action */}
       <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>Flashcard Decks</Text>
+        <Text style={styles.headerTitle}>
+          Flashcard Decks{decks.length > 0 ? ` (${decks.length})` : ''}
+        </Text>
         {decks.length > 0 && (
           <TouchableOpacity style={styles.createBtn} onPress={handleOpenCreateModal} hitSlop={8}>
-            <IconSymbol name="plus" size={16} color="#10b981" />
+            <IconSymbol name="plus" size={16} color="#059669" />
           </TouchableOpacity>
         )}
       </View>
@@ -757,7 +748,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
       <ScrollView style={styles.deckList} showsVerticalScrollIndicator={false}>
         {decks.length === 0 ? (
           <View style={styles.emptyState}>
-            <IconSymbol name="rectangle.stack.fill" size={36} color="#262626" />
+            <IconSymbol name="rectangle.stack.fill" size={36} color="#4B5563" />
             <Text style={styles.emptyTitle}>No flashcard decks</Text>
             <Text style={styles.emptySub}>Upload a PDF or DOCX to generate flashcards</Text>
             <TouchableOpacity style={styles.emptyBtn} onPress={handleOpenCreateModal}>
@@ -773,19 +764,22 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
               <FadeIn key={deck.id}>
                 <View style={styles.deckCard}>
                   <View style={styles.deckTop}>
-                    <Text style={styles.deckName}>{deck.name}</Text>
-                    <TouchableOpacity onPress={() => handleDeleteDeck(deck.id)}>
-                      <Text style={{ color: '#4a4a4a', fontSize: 14 }}>✕</Text>
+                    <Text style={styles.deckName} numberOfLines={2}>{deck.name}</Text>
+                    <TouchableOpacity onPress={() => handleDeleteDeck(deck.id)} hitSlop={8}>
+                      <Text style={{ color: '#9CA3AF', fontSize: 14 }}>✕</Text>
                     </TouchableOpacity>
                   </View>
-                  <Text style={styles.deckDesc}>{deck.description}</Text>
-                  <View style={styles.deckStats}>
-                    <Text style={styles.deckStat}>{deck.cards.length} cards</Text>
-                    <Text style={styles.deckStatDue}>{dueCount} due</Text>
-                    <Text style={styles.deckStat}>Score: {Math.round(deck.averageScore * 100)}%</Text>
-                  </View>
+                  <Text style={styles.deckMeta} numberOfLines={1}>
+                    {deck.cards.length} cards{'\u00A0'}•{'\u00A0'}
+                    <Text style={dueCount > 0 ? styles.deckMetaDue : styles.deckMeta}>
+                      {dueCount} due
+                    </Text>
+                    {'\u00A0'}•{'\u00A0'}{Math.round(deck.averageScore * 100)}%
+                  </Text>
                   <TouchableOpacity style={styles.studyBtn} onPress={() => { setDeckForOptions(deck); setShowStudyOptions(true); }}>
-                    <Text style={styles.studyBtnText}>Study →</Text>
+                    <Text style={styles.studyBtnText}>
+                      {dueCount > 0 ? `Study now — ${dueCount} due →` : 'Study →'}
+                    </Text>
                   </TouchableOpacity>
                 </View>
               </FadeIn>
@@ -809,7 +803,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   <MarkdownText
                     text={renderLatex(sessionCards[currentCard]?.front || '')}
                     fontSize={15}
-                    color="#ffffff"
+                    color="#11181C"
                     lineHeight={22}
                     style={styles.cardQuestion}
                   />
@@ -830,7 +824,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                             ]}
                             onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setRevealed(true); } }}
                           >
-                            <Text style={[{ color: '#d1d5db', fontSize: 13 }, mcqLocked && isCorrect && { color: '#10b981' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>
+                            <Text style={[{ color: '#4B5563', fontSize: 13 }, mcqLocked && isCorrect && { color: '#059669' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>
                               {String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}
                             </Text>
                           </TouchableOpacity>
@@ -842,7 +836,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   {/* Cloze Card */}
                   {sessionCards[currentCard]?.cardType === 'cloze' && sessionCards[currentCard]?.clozeText && (
                     <View style={{ marginTop: 12 }}>
-                      <Text style={{ color: '#d1d5db', fontSize: 14, lineHeight: 22 }}>
+                      <Text style={{ color: '#4B5563', fontSize: 14, lineHeight: 22 }}>
                         {revealed
                           ? renderLatex(sessionCards[currentCard].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '**$1**'))
                           : renderLatex(sessionCards[currentCard].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '_____'))}
@@ -856,7 +850,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                       <TextInput
                         style={styles.typeInput}
                         placeholder="Type your answer..."
-                        placeholderTextColor="#4a4a4a"
+                        placeholderTextColor="#4B5563"
                         value={typedAnswer}
                         onChangeText={setTypedAnswer}
                         autoCapitalize="none"
@@ -923,7 +917,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
               </>
             ) : (
               <View style={styles.emptyStudy}>
-                <IconSymbol name="checkmark.circle.fill" size={36} color="#10b981" />
+                <IconSymbol name="checkmark.circle.fill" size={36} color="#059669" />
                 <Text style={styles.emptyTitle}>All caught up!</Text>
                 <Text style={styles.emptySub}>No cards due for review. Come back later.</Text>
                 <TouchableOpacity style={styles.quitBtn} onPress={handleEndSession}>
@@ -984,7 +978,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                 <TextInput
                   style={styles.cardCountInput}
                   placeholder="Custom"
-                  placeholderTextColor="#4a4a4a"
+                  placeholderTextColor="#4B5563"
                   keyboardType="number-pad"
                   value={!countConfig.options.includes(cardCount) ? String(cardCount) : ''}
                   onChangeText={(val) => {
@@ -1001,7 +995,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
             {/* File Picker */}
             {createTab === 'file' && (
               <TouchableOpacity style={styles.filePickerBtn} onPress={handlePickFile}>
-                <IconSymbol name="doc.text" size={20} color="#6b7280" />
+                <IconSymbol name="doc.text" size={20} color="#4B5563" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.filePickerText}>
                     {selectedFile ? selectedFile.name : 'Tap to select PDF or DOCX'}
@@ -1019,7 +1013,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                 <TextInput
                   style={styles.pasteTitle}
                   placeholder="Deck title (optional)"
-                  placeholderTextColor="#4a4a4a"
+                  placeholderTextColor="#4B5563"
                   value={pastedTitle}
                   onChangeText={setPastedTitle}
                   maxLength={80}
@@ -1027,7 +1021,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                 <TextInput
                   style={styles.pasteBox}
                   placeholder="Paste your notes here (200+ characters)…"
-                  placeholderTextColor="#4a4a4a"
+                  placeholderTextColor="#4B5563"
                   value={pastedText}
                   onChangeText={setPastedText}
                   multiline
@@ -1060,11 +1054,11 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   ))}
                 </View>
                 <View style={styles.noteSearchRow}>
-                  <IconSymbol name="magnifyingglass" size={14} color="#4a4a4a" />
+                  <IconSymbol name="magnifyingglass" size={14} color="#4B5563" />
                   <TextInput
                     style={styles.noteSearchInput}
                     placeholder="Search titles…"
-                    placeholderTextColor="#4a4a4a"
+                    placeholderTextColor="#4B5563"
                     value={noteQuery}
                     onChangeText={(t) => {
                       setNoteQuery(t);
@@ -1075,7 +1069,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   />
                 </View>
                 {noteLoading && noteSources.length === 0 ? (
-                  <ActivityIndicator size="small" color="#10b981" style={{ marginVertical: 12 }} />
+                  <ActivityIndicator size="small" color="#059669" style={{ marginVertical: 12 }} />
                 ) : noteSources.length === 0 ? (
                   <Text style={styles.noteEmpty}>No notes here — try the other tab or upload first.</Text>
                 ) : (
@@ -1101,7 +1095,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                         disabled={noteLoading}
                       >
                         {noteLoading ? (
-                          <ActivityIndicator size="small" color="#10b981" />
+                          <ActivityIndicator size="small" color="#059669" />
                         ) : (
                           <Text style={styles.noteMoreText}>Show more</Text>
                         )}
@@ -1120,7 +1114,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
             >
               {generating ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                  <ActivityIndicator size="small" color="#04130d" />
+                  <ActivityIndicator size="small" color="#059669" />
                   <Text style={styles.generateBtnText}>AI is reading & generating...</Text>
                 </View>
               ) : (
@@ -1128,7 +1122,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
               )}
             </TouchableOpacity>
 
-            <Text style={{ color: '#4a4a4a', fontSize: 9, textAlign: 'center', marginBottom: 10 }}>
+            <Text style={{ color: '#4B5563', fontSize: 9, textAlign: 'center', marginBottom: 10 }}>
               Document is processed server-side — no local extraction libraries needed
             </Text>
 
@@ -1148,7 +1142,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
             <Text style={styles.modalSub} numberOfLines={1}>{deckForOptions?.name}</Text>
 
             <TouchableOpacity style={styles.optionBtn} onPress={() => deckForOptions && handleStartStudy(deckForOptions)}>
-              <IconSymbol name="book.fill" size={18} color="#10b981" />
+              <IconSymbol name="book.fill" size={18} color="#059669" />
               <View style={{ flex: 1 }}>
                 <Text style={styles.optionBtnText}>Study Due Cards</Text>
                 <Text style={styles.optionBtnSub}>SM-2 scheduled review</Text>
@@ -1182,7 +1176,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
             {/* Oct 10: grow the deck — N new cards seeded from existing ones. */}
             <View style={styles.moreBox}>
               <View style={styles.moreHead}>
-                <IconSymbol name="plus" size={16} color="#10b981" />
+                <IconSymbol name="plus" size={16} color="#059669" />
                 <Text style={styles.moreTitle}>Add more cards</Text>
               </View>
               <View style={styles.moreRow}>
@@ -1201,7 +1195,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   disabled={addingMore}
                 >
                   {addingMore ? (
-                    <ActivityIndicator size="small" color="#04110b" />
+                    <ActivityIndicator size="small" color="#059669" />
                   ) : (
                     <Text style={styles.moreGoText}>Add {moreCount}</Text>
                   )}
@@ -1285,7 +1279,7 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
                   style={styles.presetBtn}
                   onPress={() => handleApplyFilter(preset.filter)}
                 >
-                  <IconSymbol name={preset.icon} size={14} color="#10b981" />
+                  <IconSymbol name={preset.icon} size={14} color="#059669" />
                   <Text style={styles.presetBtnText}>{preset.name}</Text>
                 </TouchableOpacity>
               ))}
@@ -1447,168 +1441,168 @@ export function FlashcardStudio({ isGuest }: SectionProps) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  statsRow: { flexDirection: 'row', backgroundColor: '#090909', borderRadius: 14, borderWidth: 1, borderColor: '#161616', marginBottom: 8, overflow: 'hidden' },
+  statsRow: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', marginBottom: 8, overflow: 'hidden' },
   statBlock: { flex: 1, alignItems: 'center', paddingVertical: 16 },
-  statNum: { fontSize: 22, fontWeight: '900', color: '#ffffff' },
-  statLabel: { fontSize: 9, color: '#4a4a4a', letterSpacing: 1.5, fontWeight: '600', textTransform: 'uppercase', marginTop: 2 },
-  statDivider: { width: 1, backgroundColor: '#161616', marginVertical: 12 },
-  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  statNum: { fontSize: 22, fontWeight: '900', color: '#11181C' },
+  statLabel: { fontSize: 9, color: '#4B5563', letterSpacing: 1.5, fontWeight: '600', textTransform: 'uppercase', marginTop: 2 },
+  statDivider: { width: 1, backgroundColor: '#FFFFFF', marginVertical: 12 },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginTop: 4 },
   heroCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    backgroundColor: 'rgba(16,185,129,0.07)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)',
-    borderRadius: 14, padding: 16, marginBottom: 16,
+    backgroundColor: '#059669', borderWidth: 1, borderColor: '#047857',
+    borderRadius: 16, padding: 18, marginBottom: 16,
   },
-  heroNum: { color: '#ffffff', fontSize: 26, fontWeight: '900' },
-  heroSub: { color: '#6b7280', fontSize: 11, marginTop: 2 },
+  heroNum: { color: '#FFFFFF', fontSize: 28, fontWeight: '900' },
+  heroSub: { color: 'rgba(255,255,255,0.85)', fontSize: 12, fontWeight: '600', marginTop: 4 },
   heroBtns: { flexDirection: 'row', gap: 8 },
-  heroGo: { backgroundColor: '#10b981', borderRadius: 10, paddingVertical: 12, paddingHorizontal: 20 },
-  heroGoText: { color: '#04110b', fontWeight: '900', fontSize: 15 },
+  heroGo: { backgroundColor: '#FFFFFF', borderRadius: 12, paddingVertical: 13, paddingHorizontal: 24 },
+  heroGoText: { color: '#047857', fontWeight: '900', fontSize: 15 },
   heroClear: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    backgroundColor: '#080b09', borderWidth: 1, borderColor: '#1b2b25',
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',
     borderRadius: 14, padding: 14, marginBottom: 16,
   },
-  heroClearTitle: { color: '#ffffff', fontSize: 15, fontWeight: '800' },
-  heroClearSub: { color: '#6b7280', fontSize: 11, marginTop: 2 },
+  heroClearTitle: { color: '#11181C', fontSize: 15, fontWeight: '800' },
+  heroClearSub: { color: '#4B5563', fontSize: 11, marginTop: 2 },
   srcTabs: { flexDirection: 'row', gap: 8, marginBottom: 14 },
-  srcTab: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25', alignItems: 'center' },
-  srcTabActive: { borderColor: 'rgba(16,185,129,0.5)', backgroundColor: 'rgba(16,185,129,0.08)' },
-  srcTabText: { color: '#6b7280', fontSize: 13, fontWeight: '700' },
-  srcTabTextActive: { color: '#10b981' },
+  srcTab: { flex: 1, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB', alignItems: 'center' },
+  srcTabActive: { borderColor: '#D1FAE5', backgroundColor: 'rgba(16,185,129,0.08)' },
+  srcTabText: { color: '#4B5563', fontSize: 13, fontWeight: '700' },
+  srcTabTextActive: { color: '#059669' },
   pasteTitle: {
-    borderWidth: 1, borderColor: '#1b2b25', borderRadius: 10, backgroundColor: '#080b09',
-    color: '#e5e7eb', padding: 12, fontSize: 14, marginBottom: 8,
+    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, backgroundColor: '#FFFFFF',
+    color: '#11181C', padding: 12, fontSize: 14, marginBottom: 8,
   },
   pasteBox: {
-    minHeight: 130, maxHeight: 220, borderWidth: 1, borderColor: '#1b2b25', borderRadius: 10,
-    backgroundColor: '#080b09', color: '#e5e7eb', padding: 12, fontSize: 14,
+    minHeight: 130, maxHeight: 220, borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10,
+    backgroundColor: '#FFFFFF', color: '#11181C', padding: 12, fontSize: 14,
   },
-  pasteCount: { color: '#4b5563', fontSize: 11, textAlign: 'right', marginTop: 4, marginBottom: 8 },
+  pasteCount: { color: '#4B5563', fontSize: 11, textAlign: 'right', marginTop: 4, marginBottom: 8 },
   moreBox: {
-    borderWidth: 1, borderColor: '#1b2b25', borderRadius: 12, backgroundColor: '#080b09',
+    borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, backgroundColor: '#FFFFFF',
     padding: 12, marginTop: 4, marginBottom: 8,
   },
   moreHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
-  moreTitle: { color: '#e5e7eb', fontSize: 14, fontWeight: '800' },
+  moreTitle: { color: '#11181C', fontSize: 14, fontWeight: '800' },
   moreRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   moreChip: {
     paddingVertical: 8, paddingHorizontal: 14, borderRadius: 9,
-    borderWidth: 1, borderColor: '#1b2b25',
+    borderWidth: 1, borderColor: '#E5E7EB',
   },
-  moreChipActive: { borderColor: 'rgba(16,185,129,0.5)', backgroundColor: 'rgba(16,185,129,0.08)' },
-  moreChipText: { color: '#6b7280', fontSize: 13, fontWeight: '700' },
-  moreChipTextActive: { color: '#10b981' },
+  moreChipActive: { borderColor: '#D1FAE5', backgroundColor: 'rgba(16,185,129,0.08)' },
+  moreChipText: { color: '#4B5563', fontSize: 13, fontWeight: '700' },
+  moreChipTextActive: { color: '#059669' },
   moreGo: { flex: 1, backgroundColor: '#10b981', borderRadius: 9, paddingVertical: 9, alignItems: 'center' },
-  moreGoText: { color: '#04110b', fontWeight: '900', fontSize: 13 },
+  moreGoText: { color: '#FFFFFF', fontWeight: '900', fontSize: 13 },
   noteSearchRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 12, paddingVertical: 9, borderRadius: 10,
-    borderWidth: 1, borderColor: '#1b2b25', backgroundColor: '#080b09', marginBottom: 8,
+    borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF', marginBottom: 8,
   },
-  noteSearchInput: { flex: 1, color: '#e5e7eb', fontSize: 13, padding: 0 },
-  noteEmpty: { color: '#6b7280', fontSize: 12, textAlign: 'center', marginVertical: 12 },
+  noteSearchInput: { flex: 1, color: '#11181C', fontSize: 13, padding: 0 },
+  noteEmpty: { color: '#4B5563', fontSize: 12, textAlign: 'center', marginVertical: 12 },
   noteRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
-    padding: 11, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25',
-    backgroundColor: '#080b09', marginBottom: 6,
+    padding: 11, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF', marginBottom: 6,
   },
-  noteRowTitle: { color: '#e5e7eb', fontSize: 13, fontWeight: '600' },
-  noteRowMeta: { color: '#4b5563', fontSize: 10, marginTop: 2 },
-  noteRowGo: { color: '#10b981', fontSize: 12, fontWeight: '800' },
-  noteMore: { borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', borderRadius: 10, padding: 10, alignItems: 'center', marginBottom: 6 },
-  noteMoreText: { color: '#10b981', fontWeight: '800', fontSize: 13 },
-  noteBusy: { color: '#10b981', fontSize: 12, textAlign: 'center', marginTop: 8 },
-  headerTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
-  createBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', alignItems: 'center', justifyContent: 'center' },
+  noteRowTitle: { color: '#11181C', fontSize: 13, fontWeight: '600' },
+  noteRowMeta: { color: '#4B5563', fontSize: 10, marginTop: 2 },
+  noteRowGo: { color: '#059669', fontSize: 12, fontWeight: '800' },
+  noteMore: { borderWidth: 1, borderColor: '#D1FAE5', borderRadius: 10, padding: 10, alignItems: 'center', marginBottom: 6 },
+  noteMoreText: { color: '#059669', fontWeight: '800', fontSize: 13 },
+  noteBusy: { color: '#059669', fontSize: 12, textAlign: 'center', marginTop: 8 },
+  headerTitle: { fontSize: 16, fontWeight: '800', color: '#11181C' },
+  createBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center' },
   deckList: { flex: 1, marginBottom: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 48, gap: 8 },
   emptyIcon: { fontSize: 36 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#ffffff' },
-  emptySub: { fontSize: 12, color: '#4a4a4a', textAlign: 'center' },
-  emptyBtn: { marginTop: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
-  emptyBtnText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
-  deckCard: { backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#161616', padding: 16, marginBottom: 10 },
-  deckTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6 },
-  deckName: { color: '#ffffff', fontSize: 15, fontWeight: '700', flex: 1 },
-  deckDesc: { color: '#6b7280', fontSize: 12, marginBottom: 10 },
-  deckStats: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-  deckStat: { color: '#4a4a4a', fontSize: 11, fontWeight: '600' },
-  deckStatDue: { color: '#10b981', fontSize: 11, fontWeight: '600' },
-  studyBtn: { paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.1)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.25)', alignItems: 'center' },
-  studyBtnText: { color: '#10b981', fontSize: 12, fontWeight: '800' },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#11181C' },
+  emptySub: { fontSize: 12, color: '#4B5563', textAlign: 'center' },
+  emptyBtn: { marginTop: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: '#D1FAE5' },
+  emptyBtnText: { color: '#059669', fontSize: 12, fontWeight: '700' },
+  deckCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E5E7EB', padding: 16, marginBottom: 12 },
+  deckTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 6, gap: 12 },
+  deckName: { color: '#11181C', fontSize: 16, fontWeight: '800', flex: 1, lineHeight: 22 },
+  deckMeta: { color: '#4B5563', fontSize: 12.5, fontWeight: '600', marginBottom: 12 },
+  deckMetaDue: { color: '#059669', fontWeight: '800' },
+  deckStat: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
+  deckStatDue: { color: '#059669', fontSize: 11, fontWeight: '600' },
+  studyBtn: { paddingVertical: 13, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
+  studyBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
-  modalCard: { backgroundColor: '#0a0a0a', borderRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
-  modalHandle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 6 },
-  modalSub: { fontSize: 12, color: '#6b7280', marginBottom: 16, lineHeight: 17 },
+  modalCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
+  modalHandle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: '#11181C', marginBottom: 6 },
+  modalSub: { fontSize: 12, color: '#4B5563', marginBottom: 16, lineHeight: 17 },
   cardCountSection: {
-    backgroundColor: '#080808', borderRadius: 12, borderWidth: 1, borderColor: '#161616', padding: 12, marginBottom: 12,
+    backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', padding: 12, marginBottom: 12,
   },
   cardCountHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  cardCountLabel: { color: '#9ca3af', fontSize: 11, fontWeight: '600' },
-  cardCountValue: { color: '#10b981', fontSize: 16, fontWeight: '800' },
+  cardCountLabel: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
+  cardCountValue: { color: '#059669', fontSize: 16, fontWeight: '800' },
   cardCountRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 },
-  cardCountBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f' },
-  cardCountBtnActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.4)' },
-  cardCountBtnText: { color: '#6b7280', fontSize: 12, fontWeight: '700' },
-  cardCountBtnTextActive: { color: '#10b981' },
+  cardCountBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
+  cardCountBtnActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: '#D1FAE5' },
+  cardCountBtnText: { color: '#4B5563', fontSize: 12, fontWeight: '700' },
+  cardCountBtnTextActive: { color: '#059669' },
   cardCountInputRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  cardCountInput: { flex: 1, backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, color: '#ffffff', fontSize: 12 },
-  cardCountHint: { color: '#4b5563', fontSize: 10, fontWeight: '600' },
+  cardCountInput: { flex: 1, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, color: '#11181C', fontSize: 12 },
+  cardCountHint: { color: '#4B5563', fontSize: 10, fontWeight: '600' },
   filePickerBtn: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: '#080808', borderRadius: 12, borderWidth: 1, borderColor: '#161616', padding: 16, gap: 12, marginBottom: 12,
+    flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', padding: 16, gap: 12, marginBottom: 12,
   },
   filePickerIcon: { fontSize: 20 },
-  filePickerText: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
-  filePickerSub: { color: '#4a4a4a', fontSize: 10, marginTop: 2 },
+  filePickerText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
+  filePickerSub: { color: '#4B5563', fontSize: 10, marginTop: 2 },
   generateBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', marginBottom: 10 },
-  generateBtnText: { color: '#04130d', fontSize: 13, fontWeight: '900' },
+  generateBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   cancelBtn: { paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
-  cancelBtnText: { color: '#6b7280', fontSize: 13, fontWeight: '600' },
-  studyProgress: { textAlign: 'center', color: '#10b981', fontSize: 12, fontWeight: '700', marginBottom: 16, letterSpacing: 1 },
-  cardArea: { backgroundColor: '#080808', borderRadius: 18, borderWidth: 1, borderColor: '#1a1a1a', padding: 24, minHeight: 200, justifyContent: 'center', marginBottom: 16 },
-  cardQuestion: { color: '#ffffff', fontSize: 18, fontWeight: '700', textAlign: 'center', lineHeight: 26 },
-  cardAnswer: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#1a1a1a' },
-  cardAnswerLabel: { color: '#10b981', fontSize: 10, fontWeight: '700', letterSpacing: 1, marginBottom: 8, textTransform: 'uppercase' },
+  cancelBtnText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
+  studyProgress: { textAlign: 'center', color: '#059669', fontSize: 12, fontWeight: '700', marginBottom: 16, letterSpacing: 1 },
+  cardArea: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#E5E7EB', padding: 24, minHeight: 200, justifyContent: 'center', marginBottom: 16 },
+  cardQuestion: { color: '#11181C', fontSize: 18, fontWeight: '700', textAlign: 'center', lineHeight: 26 },
+  cardAnswer: { marginTop: 20, paddingTop: 20, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
+  cardAnswerLabel: { color: '#059669', fontSize: 10, fontWeight: '700', letterSpacing: 1, marginBottom: 8, textTransform: 'uppercase' },
   cardAnswerText: { color: '#d1fae5', fontSize: 16, fontWeight: '600', textAlign: 'center', lineHeight: 24 },
   revealBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', marginBottom: 10 },
-  revealBtnText: { color: '#000000', fontSize: 14, fontWeight: '800' },
+  revealBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   answerRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
   wrongBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', alignItems: 'center' },
   wrongBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '700' },
-  correctBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', alignItems: 'center' },
-  correctBtnText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
+  correctBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: 'rgba(16,185,129,0.15)', borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center' },
+  correctBtnText: { color: '#059669', fontSize: 12, fontWeight: '700' },
   gradeRow: { flexDirection: 'row', gap: 6, marginBottom: 10 },
   againBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.12)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)', alignItems: 'center' },
   againBtnText: { color: '#ef4444', fontSize: 12, fontWeight: '800' },
   hardBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(245,158,11,0.12)', borderWidth: 1, borderColor: 'rgba(245,158,11,0.3)', alignItems: 'center' },
   hardBtnText: { color: '#f59e0b', fontSize: 12, fontWeight: '800' },
-  goodBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', alignItems: 'center' },
-  goodBtnText: { color: '#10b981', fontSize: 12, fontWeight: '800' },
+  goodBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center' },
+  goodBtnText: { color: '#059669', fontSize: 12, fontWeight: '800' },
   easyBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(59,130,246,0.12)', borderWidth: 1, borderColor: 'rgba(59,130,246,0.3)', alignItems: 'center' },
   easyBtnText: { color: '#3b82f6', fontSize: 12, fontWeight: '800' },
-  gradeSubText: { color: '#4a4a4a', fontSize: 9, marginTop: 2 },
-  mcqOption: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#1e1e1e', backgroundColor: '#080808' },
-  typeInput: { backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff' },
+  gradeSubText: { color: '#4B5563', fontSize: 9, marginTop: 2 },
+  mcqOption: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' },
+  typeInput: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#11181C' },
   quitBtn: { paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
-  quitBtnText: { color: '#6b7280', fontSize: 12, fontWeight: '600' },
+  quitBtnText: { color: '#4B5563', fontSize: 12, fontWeight: '600' },
   emptyStudy: { alignItems: 'center', paddingVertical: 32, gap: 8 },
-  optionBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#080808', borderWidth: 1, borderColor: '#161616', marginBottom: 8 },
-  optionBtnText: { color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  optionBtnSub: { color: '#4a4a4a', fontSize: 11, marginTop: 2 },
-  optionDivider: { height: 1, backgroundColor: '#161616', marginVertical: 8 },
-  filterSectionLabel: { fontSize: 10, color: '#4a4a4a', fontWeight: '700', letterSpacing: 1.2, marginBottom: 8, marginTop: 12 },
+  optionBtn: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', marginBottom: 8 },
+  optionBtnText: { color: '#11181C', fontSize: 14, fontWeight: '700' },
+  optionBtnSub: { color: '#4B5563', fontSize: 11, marginTop: 2 },
+  optionDivider: { height: 1, backgroundColor: '#FFFFFF', marginVertical: 8 },
+  filterSectionLabel: { fontSize: 10, color: '#4B5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 8, marginTop: 12 },
   presetRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  presetBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)' },
-  presetBtnText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
+  presetBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: '#D1FAE5' },
+  presetBtnText: { color: '#059669', fontSize: 11, fontWeight: '700' },
   filterToggleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  filterToggle: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f' },
-  filterToggleActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.4)' },
-  filterToggleText: { color: '#6b7280', fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
-  filterToggleTextActive: { color: '#10b981' },
+  filterToggle: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
+  filterToggleActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: '#D1FAE5' },
+  filterToggleText: { color: '#4B5563', fontSize: 12, fontWeight: '600', textTransform: 'capitalize' },
+  filterToggleTextActive: { color: '#059669' },
   filterSwitchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 4 },
-  filterSwitchText: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
-  switchIndicator: { width: 36, height: 20, borderRadius: 10, backgroundColor: '#1f1f1f' },
+  filterSwitchText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
+  switchIndicator: { width: 36, height: 20, borderRadius: 10, backgroundColor: '#FFFFFF' },
   switchIndicatorActive: { backgroundColor: '#10b981' },
-  filterMatchCount: { fontSize: 12, color: '#10b981', fontWeight: '700', textAlign: 'center', marginVertical: 8 },
+  filterMatchCount: { fontSize: 12, color: '#059669', fontWeight: '700', textAlign: 'center', marginVertical: 8 },
 });

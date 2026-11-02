@@ -361,11 +361,11 @@ export default function StudyTimerScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
           <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-            <Ionicons name="chevron-back" size={22} color="#fff" />
+            <Ionicons name="chevron-back" size={22} color="#11181C" />
           </TouchableOpacity>
           <Text style={s.headerTitle}>Study Timer</Text>
           <View style={{ width: 40 }} />
@@ -392,14 +392,14 @@ export default function StudyTimerScreen() {
             {/* Alarm banner */}
             {alarmPlaying && (
               <TouchableOpacity style={s.alarmBanner} onPress={dismissAlarm} activeOpacity={0.8}>
-                <Ionicons name="alarm" size={24} color="#fff" />
+                <Ionicons name="alarm" size={24} color="#11181C" />
                 <View style={s.alarmTextWrap}>
                   <Text style={s.alarmTitle}>
                     {completedMode === 'work' ? 'Focus session complete!' : 'Break over!'}
                   </Text>
                   <Text style={s.alarmSub}>Tap to dismiss</Text>
                 </View>
-                <Ionicons name="close-circle" size={28} color="#fff" />
+                <Ionicons name="close-circle" size={28} color="#11181C" />
               </TouchableOpacity>
             )}
 
@@ -421,7 +421,7 @@ export default function StudyTimerScreen() {
                 <Text style={s.unitSelectorText} numberOfLines={1}>
                   {selectedUnit ? `${selectedUnit.unit_code} — ${selectedUnit.unit_name}` : 'General Study'}
                 </Text>
-                {units.length > 0 && <Ionicons name="swap-horizontal" size={16} color="#6b7280" />}
+                {units.length > 0 && <Ionicons name="swap-horizontal" size={16} color="#4B5563" />}
               </TouchableOpacity>
             </View>
 
@@ -462,7 +462,7 @@ export default function StudyTimerScreen() {
             {/* Controls */}
             <View style={s.controls}>
               <TouchableOpacity style={s.ctrlBtnSecondary} onPress={handleReset}>
-                <Ionicons name="refresh-outline" size={20} color="#9ca3af" />
+                <Ionicons name="refresh-outline" size={20} color="#4B5563" />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -470,11 +470,11 @@ export default function StudyTimerScreen() {
                 onPress={handleStartPause}
                 activeOpacity={0.8}
               >
-                <Ionicons name={running ? 'pause' : 'play'} size={28} color="#000" />
+                <Ionicons name={running ? 'pause' : 'play'} size={28} color="#11181C" />
               </TouchableOpacity>
 
               <TouchableOpacity style={s.ctrlBtnSecondary} onPress={handleSkip}>
-                <Ionicons name="play-skip-forward-outline" size={20} color="#9ca3af" />
+                <Ionicons name="play-skip-forward-outline" size={20} color="#4B5563" />
               </TouchableOpacity>
             </View>
 
@@ -491,7 +491,7 @@ export default function StudyTimerScreen() {
                           ? modeColor
                           : (round - 1) % ROUNDS_BEFORE_LONG_BREAK > i
                           ? `${EM}80`
-                          : 'rgba(255,255,255,0.1)',
+                          : '#E5E7EB',
                     },
                   ]}
                 />
@@ -514,7 +514,7 @@ export default function StudyTimerScreen() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -527,28 +527,28 @@ const s = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F9FAFB',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  headerTitle: { color: '#11181C', fontSize: 17, fontWeight: '700' },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, paddingBottom: 40 },
   statsRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
   statBox: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     padding: 14,
     alignItems: 'center',
   },
-  statNum: { color: '#fff', fontSize: 20, fontWeight: '800' },
-  statLbl: { color: '#6b7280', fontSize: 10, fontWeight: '600', marginTop: 2, textAlign: 'center' },
+  statNum: { color: '#11181C', fontSize: 20, fontWeight: '800' },
+  statLbl: { color: '#4B5563', fontSize: 10, fontWeight: '600', marginTop: 2, textAlign: 'center' },
   section: { marginTop: 20 },
   sectionTitle: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.5,
@@ -559,14 +559,14 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
-  unitSelectorText: { color: '#fff', fontSize: 14, fontWeight: '600', flex: 1 },
+  unitSelectorText: { color: '#11181C', fontSize: 14, fontWeight: '600', flex: 1 },
   timerWrap: { alignItems: 'center', marginTop: 30, marginBottom: 30 },
   timerCircle: {
     borderWidth: 3,
@@ -578,8 +578,8 @@ const s = StyleSheet.create({
   },
   timerInner: { alignItems: 'center' },
   timerMode: { fontSize: 12, fontWeight: '700', letterSpacing: 2, marginBottom: 8 },
-  timerText: { color: '#fff', fontSize: 48, fontWeight: '300', fontVariant: ['tabular-nums'] },
-  timerHint: { color: '#6b7280', fontSize: 12, marginTop: 8 },
+  timerText: { color: '#11181C', fontSize: 48, fontWeight: '300', fontVariant: ['tabular-nums'] },
+  timerHint: { color: '#4B5563', fontSize: 12, marginTop: 8 },
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 24 },
   ctrlBtnPrimary: {
     width: 64,
@@ -592,14 +592,14 @@ const s = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F9FAFB',
     alignItems: 'center',
     justifyContent: 'center',
   },
   roundDots: { flexDirection: 'row', justifyContent: 'center', gap: 8, marginTop: 20 },
   roundDot: { width: 10, height: 10, borderRadius: 5 },
   sessionInfo: { alignItems: 'center', marginTop: 16 },
-  sessionInfoText: { color: '#6b7280', fontSize: 12 },
+  sessionInfoText: { color: '#4B5563', fontSize: 12 },
   alarmBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -611,6 +611,6 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   alarmTextWrap: { flex: 1 },
-  alarmTitle: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  alarmSub: { color: 'rgba(255,255,255,0.7)', fontSize: 12, marginTop: 2 },
+  alarmTitle: { color: '#11181C', fontSize: 16, fontWeight: '800' },
+  alarmSub: { color: '#4B5563', fontSize: 12, marginTop: 2 },
 });

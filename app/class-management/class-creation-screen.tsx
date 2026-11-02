@@ -740,14 +740,14 @@ export default function ClassCreationScreen() {
   if (loading) {
     return (
       <View style={[styles.container, styles.centered]}>
-        <ActivityIndicator color="#10b981" size="large" />
+        <ActivityIndicator color="#059669" size="large" />
       </View>
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
         <KeyboardAvoidingView
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
@@ -776,7 +776,7 @@ export default function ClassCreationScreen() {
                   value={courseSearch}
                   onChangeText={setCourseSearch}
                   placeholder="Search by name or code…"
-                  placeholderTextColor="#4a4a4a"
+                  placeholderTextColor="#4B5563"
                   autoCapitalize="none"
                   autoCorrect={false}
                 />
@@ -809,14 +809,14 @@ export default function ClassCreationScreen() {
                       value={customCourseName}
                       onChangeText={setCustomCourseName}
                       placeholder="Course name (e.g. Bachelor of Science in Data Science)"
-                      placeholderTextColor="#4a4a4a"
+                      placeholderTextColor="#4B5563"
                     />
                     <TextInput
                       style={styles.input}
                       value={customCourseCode}
                       onChangeText={setCustomCourseCode}
                       placeholder="Short code (e.g. BSC-DS)"
-                      placeholderTextColor="#4a4a4a"
+                      placeholderTextColor="#4B5563"
                       autoCapitalize="characters"
                       autoCorrect={false}
                     />
@@ -845,7 +845,7 @@ export default function ClassCreationScreen() {
                       onChangeText={setIntakeYear}
                       keyboardType="numeric"
                       placeholder="e.g., 2023"
-                      placeholderTextColor="#4a4a4a"
+                      placeholderTextColor="#4B5563"
                     />
                   </View>
 
@@ -905,7 +905,7 @@ export default function ClassCreationScreen() {
                     onPress={handleCreateClass}
                     disabled={submitting}
                   >
-                    {submitting ? <ActivityIndicator color="#000" /> : <Text style={styles.submitButtonText}>Create Class</Text>}
+                    {submitting ? <ActivityIndicator color="#11181C" /> : <Text style={styles.submitButtonText}>Create Class</Text>}
                   </TouchableOpacity>
                 </View>
               )}
@@ -993,7 +993,7 @@ export default function ClassCreationScreen() {
                     onChangeText={setNewUnitCode}
                     autoCapitalize="characters"
                     placeholder="e.g., MTH 301"
-                    placeholderTextColor="#4a4a4a"
+                    placeholderTextColor="#4B5563"
                   />
                 </View>
 
@@ -1004,7 +1004,7 @@ export default function ClassCreationScreen() {
                     value={newUnitName}
                     onChangeText={setNewUnitName}
                     placeholder="e.g., Abstract Algebra"
-                    placeholderTextColor="#4a4a4a"
+                    placeholderTextColor="#4B5563"
                   />
                 </View>
 
@@ -1013,7 +1013,7 @@ export default function ClassCreationScreen() {
                   onPress={handleAddUnit}
                   disabled={submitting}
                 >
-                  {submitting ? <ActivityIndicator color="#000" /> : <Text style={styles.addButtonText}>Add Subject</Text>}
+                  {submitting ? <ActivityIndicator color="#11181C" /> : <Text style={styles.addButtonText}>Add Subject</Text>}
                 </TouchableOpacity>
               </View>
 
@@ -1047,7 +1047,7 @@ export default function ClassCreationScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   gradient: {
     flex: 1,
@@ -1072,22 +1072,22 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
-  backBtnText: { fontSize: 24, color: '#10b981', fontWeight: '300', marginTop: -4 },
+  backBtnText: { fontSize: 24, color: '#059669', fontWeight: '300', marginTop: -4 },
   title: {
     fontSize: 32,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 1,
     textTransform: 'uppercase',
     fontWeight: '600',
@@ -1097,7 +1097,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '800',
     letterSpacing: 2,
     marginBottom: 16,
@@ -1105,13 +1105,13 @@ const styles = StyleSheet.create({
   accessCodeCard: {
     backgroundColor: 'rgba(16,185,129,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     borderRadius: 14,
     padding: 14,
     gap: 12,
   },
   accessCodeText: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 12,
     lineHeight: 18,
   },
@@ -1125,7 +1125,7 @@ const styles = StyleSheet.create({
     borderColor: '#128C7E',
   },
   requestCodeButtonText: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 13,
     fontWeight: '800',
   },
@@ -1136,9 +1136,9 @@ const styles = StyleSheet.create({
   },
   courseCard: {
     width: (width - 58) / 2,
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     padding: 16,
   },
@@ -1148,28 +1148,28 @@ const styles = StyleSheet.create({
   },
   courseCode: {
     fontSize: 10,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
     marginBottom: 6,
   },
   courseName: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     lineHeight: 18,
   },
   courseSearchInput: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     padding: 14,
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 14,
     marginBottom: 14,
   },
   noResultsText: {
-    color: '#4a4a4a',
+    color: '#4B5563',
     fontSize: 13,
     textAlign: 'center',
     paddingVertical: 12,
@@ -1177,14 +1177,14 @@ const styles = StyleSheet.create({
   customCourseBox: {
     backgroundColor: 'rgba(16,185,129,0.04)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     borderRadius: 10,
     padding: 16,
     gap: 12,
     marginTop: 8,
   },
   customCourseTitle: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 13,
     fontWeight: '700',
     marginBottom: 2,
@@ -1197,7 +1197,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   createBtnText: {
-    color: '#000000',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '800',
     letterSpacing: 0.5,
@@ -1207,19 +1207,19 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 10,
-    color: '#4a4a4a',
+    color: '#4B5563',
     fontWeight: '700',
     marginBottom: 8,
     letterSpacing: 1,
   },
   input: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     padding: 14,
     fontSize: 16,
-    color: '#ffffff',
+    color: '#11181C',
   },
   pickerRow: {
     flexDirection: 'row',
@@ -1227,9 +1227,9 @@ const styles = StyleSheet.create({
   },
   pickerItem: {
     flex: 1,
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     paddingVertical: 12,
     alignItems: 'center',
@@ -1240,11 +1240,11 @@ const styles = StyleSheet.create({
   },
   pickerText: {
     fontSize: 12,
-    color: '#4a4a4a',
+    color: '#4B5563',
     fontWeight: '600',
   },
   pickerTextSelected: {
-    color: '#10b981',
+    color: '#059669',
   },
   submitButton: {
     backgroundColor: '#10b981',
@@ -1256,7 +1256,7 @@ const styles = StyleSheet.create({
   submitButtonText: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#000',
+    color: '#FFFFFF',
     textTransform: 'uppercase',
   },
   buttonDisabled: {
@@ -1284,24 +1284,24 @@ const styles = StyleSheet.create({
   successTitle: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     textAlign: 'center',
     marginBottom: 12,
   },
   successSubtitle: {
     fontSize: 16,
-    color: '#a0a0a0',
+    color: '#4B5563',
     textAlign: 'center',
     lineHeight: 24,
     marginBottom: 32,
   },
   highlightText: {
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
   },
   codeCard: {
     width: '100%',
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#10b981',
     borderRadius: 12,
@@ -1311,7 +1311,7 @@ const styles = StyleSheet.create({
   },
   codeLabel: {
     fontSize: 10,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '800',
     letterSpacing: 3,
     marginBottom: 12,
@@ -1319,7 +1319,7 @@ const styles = StyleSheet.create({
   codeText: {
     fontSize: 48,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: 8,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     marginBottom: 16,
@@ -1332,13 +1332,13 @@ const styles = StyleSheet.create({
   },
   copyButtonText: {
     fontSize: 10,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
     letterSpacing: 1,
   },
   codeInfo: {
     fontSize: 13,
-    color: '#4a4a4a',
+    color: '#4B5563',
     textAlign: 'center',
     lineHeight: 20,
     marginBottom: 40,
@@ -1353,26 +1353,26 @@ const styles = StyleSheet.create({
   proceedButtonText: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#000',
+    color: '#FFFFFF',
     textTransform: 'uppercase',
   },
   // Unit Step Styles
   infoBox: {
     backgroundColor: 'rgba(16,185,129,0.05)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     borderRadius: 8,
     padding: 16,
     marginBottom: 32,
   },
   infoText: {
     fontSize: 14,
-    color: '#d0d0d0',
+    color: '#4B5563',
     lineHeight: 22,
   },
   boldText: {
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
   },
   addButton: {
     backgroundColor: '#ffffff',
@@ -1383,35 +1383,35 @@ const styles = StyleSheet.create({
   addButtonText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#000',
+    color: '#11181C',
     textTransform: 'uppercase',
   },
   unitItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     padding: 16,
     marginBottom: 10,
   },
   unitItemCode: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
     marginRight: 12,
     width: 60,
   },
   unitItemName: {
     fontSize: 14,
-    color: '#ffffff',
+    color: '#11181C',
     fontWeight: '600',
     flex: 1,
   },
   sectionSubtitle: {
     fontSize: 12,
-    color: '#888888',
+    color: '#4B5563',
     marginBottom: 16,
     textAlign: 'center',
   },
@@ -1424,7 +1424,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     borderRadius: 8,
     paddingVertical: 16,
     alignItems: 'center',
@@ -1432,7 +1432,7 @@ const styles = StyleSheet.create({
   quickButtonText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
   },
   finishButton: {
     backgroundColor: '#10b981',
@@ -1444,7 +1444,7 @@ const styles = StyleSheet.create({
   finishButtonText: {
     fontSize: 16,
     fontWeight: '800',
-    color: '#000',
+    color: '#FFFFFF',
     textTransform: 'uppercase',
   },
   importButton: {
@@ -1452,7 +1452,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: 'rgba(16,185,129,0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
@@ -1467,16 +1467,16 @@ const styles = StyleSheet.create({
   importButtonText: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
     marginBottom: 2,
   },
   importButtonSubtext: {
     fontSize: 12,
-    color: '#888',
+    color: '#4B5563',
   },
   importButtonArrow: {
     fontSize: 24,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
   },
   dividerRow: {
@@ -1487,10 +1487,10 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#222',
+    backgroundColor: '#FFFFFF',
   },
   dividerText: {
-    color: '#555',
+    color: '#4B5563',
     fontSize: 11,
     fontWeight: '600',
     marginHorizontal: 12,

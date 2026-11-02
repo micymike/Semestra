@@ -294,7 +294,7 @@ export default function ImportUnitsScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <LinearGradient
-        colors={["#000000", "#050f05", "#000000"]}
+        colors={["#FFFFFF", "#ECFDF5", "#FFFFFF"]}
         style={styles.gradient}
       >
         <View style={styles.header}>
@@ -314,7 +314,7 @@ export default function ImportUnitsScreen() {
           >
             {processing ? (
               <View style={styles.processingContainer}>
-                <ActivityIndicator color="#10b981" size="large" />
+                <ActivityIndicator color="#059669" size="large" />
                 <Text style={styles.processingText}>
                   Analyzing your document...
                 </Text>
@@ -422,7 +422,7 @@ export default function ImportUnitsScreen() {
                   value={unit.code}
                   onChangeText={(v) => updateUnit(index, "code", v)}
                   placeholder="e.g., MTH 301"
-                  placeholderTextColor="#555"
+                  placeholderTextColor="#4B5563"
                   autoCapitalize="characters"
                 />
 
@@ -432,7 +432,7 @@ export default function ImportUnitsScreen() {
                   value={unit.name}
                   onChangeText={(v) => updateUnit(index, "name", v)}
                   placeholder="e.g., Abstract Algebra"
-                  placeholderTextColor="#555"
+                  placeholderTextColor="#4B5563"
                 />
               </View>
             ))}
@@ -453,7 +453,7 @@ export default function ImportUnitsScreen() {
               disabled={creating}
             >
               {creating ? (
-                <ActivityIndicator color="#052e21" />
+                <ActivityIndicator color="#059669" />
               ) : (
                 <Text style={styles.primaryButtonText}>
                   {`CREATE ${units.filter((u) => u.code && u.name).length} UNIT${
@@ -502,31 +502,31 @@ export default function ImportUnitsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: "#000" },
+  container: { flex: 1, backgroundColor: "#FFFFFF" },
   gradient: { flex: 1 },
   header: { paddingHorizontal: 24, paddingTop: 20, marginBottom: 8 },
-  backButton: { color: "#10b981", fontWeight: "700", fontSize: 14, marginBottom: 12 },
-  title: { fontSize: 28, fontWeight: "900", color: "#fff", marginBottom: 4 },
-  subtitle: { fontSize: 14, color: "#8a8a8a", fontWeight: "500" },
+  backButton: { color: "#059669", fontWeight: "700", fontSize: 14, marginBottom: 12 },
+  title: { fontSize: 28, fontWeight: "900", color: "#11181C", marginBottom: 4 },
+  subtitle: { fontSize: 14, color: "#4B5563", fontWeight: "500" },
 
   // Capture step
   captureContainer: { flex: 1, paddingHorizontal: 24, justifyContent: "center" },
   heroGlyph: {
     width: 84, height: 84, borderRadius: 22,
-    borderWidth: 1, borderColor: "rgba(16,185,129,0.35)",
+    borderWidth: 1, borderColor: "#D1FAE5",
     backgroundColor: "rgba(16,185,129,0.06)",
     justifyContent: "center", gap: 8, paddingHorizontal: 22,
     alignSelf: "center", marginBottom: 28,
   },
-  glyphRow: { height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.14)" },
+  glyphRow: { height: 6, borderRadius: 3, backgroundColor: "#F9FAFB" },
   glyphRowAccent: { backgroundColor: "#10b981", width: "55%" },
   glyphRowShort: { width: "40%" },
-  captureTitle: { fontSize: 22, fontWeight: "800", color: "#fff", textAlign: "center", marginBottom: 8 },
-  captureDesc: { fontSize: 14, color: "#888", textAlign: "center", lineHeight: 22, marginBottom: 32 },
+  captureTitle: { fontSize: 22, fontWeight: "800", color: "#11181C", textAlign: "center", marginBottom: 8 },
+  captureDesc: { fontSize: 14, color: "#4B5563", textAlign: "center", lineHeight: 22, marginBottom: 32 },
 
   processingContainer: { alignItems: "center", paddingVertical: 40 },
-  processingText: { fontSize: 18, fontWeight: "700", color: "#fff", marginTop: 20 },
-  processingSubtext: { fontSize: 13, color: "#888", marginTop: 8 },
+  processingText: { fontSize: 18, fontWeight: "700", color: "#11181C", marginTop: 20 },
+  processingSubtext: { fontSize: 13, color: "#4B5563", marginTop: 8 },
 
   errorBox: {
     backgroundColor: "rgba(239,68,68,0.1)", borderWidth: 1, borderColor: "rgba(239,68,68,0.3)",
@@ -538,27 +538,27 @@ const styles = StyleSheet.create({
     backgroundColor: "#10b981", borderRadius: 12, paddingVertical: 16,
     alignItems: "center", marginBottom: 12,
   },
-  primaryButtonText: { fontSize: 16, fontWeight: "800", color: "#052e21", letterSpacing: 0.5 },
+  primaryButtonText: { fontSize: 16, fontWeight: "800", color: "#FFFFFF", letterSpacing: 0.5 },
 
   divider: { flexDirection: "row", alignItems: "center", marginVertical: 16 },
-  dividerLine: { flex: 1, height: 1, backgroundColor: "#333" },
-  dividerText: { color: "#555", fontSize: 12, fontWeight: "600", marginHorizontal: 12 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: "#FFFFFF" },
+  dividerText: { color: "#4B5563", fontSize: 12, fontWeight: "600", marginHorizontal: 12 },
 
   manualButton: {
-    backgroundColor: "transparent", borderWidth: 1, borderColor: "#333",
+    backgroundColor: "transparent", borderWidth: 1, borderColor: "#E5E7EB",
     borderRadius: 12, paddingVertical: 14, alignItems: "center",
   },
-  manualButtonText: { fontSize: 14, fontWeight: "600", color: "#888" },
+  manualButtonText: { fontSize: 14, fontWeight: "600", color: "#4B5563" },
 
   // Review step
   reviewContainer: { flex: 1 },
   reviewContent: { paddingHorizontal: 24, paddingBottom: 40 },
   reviewHeader: { marginBottom: 16 },
-  reviewTitle: { fontSize: 20, fontWeight: "800", color: "#fff", marginBottom: 4 },
-  reviewSubtitle: { fontSize: 13, color: "#888" },
+  reviewTitle: { fontSize: 20, fontWeight: "800", color: "#11181C", marginBottom: 4 },
+  reviewSubtitle: { fontSize: 13, color: "#4B5563" },
 
   unitCard: {
-    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
     borderRadius: 12, padding: 16, marginBottom: 12,
   },
   unitHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 12 },
@@ -566,23 +566,23 @@ const styles = StyleSheet.create({
   confidenceHigh: { backgroundColor: "rgba(16,185,129,0.2)" },
   confidenceMedium: { backgroundColor: "rgba(245,158,11,0.2)" },
   confidenceLow: { backgroundColor: "rgba(239,68,68,0.2)" },
-  confidenceText: { fontSize: 9, fontWeight: "800", color: "#fff", letterSpacing: 1 },
+  confidenceText: { fontSize: 9, fontWeight: "800", color: "#11181C", letterSpacing: 1 },
   removeButton: { color: "#ef4444", fontSize: 18, fontWeight: "700" },
 
-  inputLabel: { fontSize: 10, color: "#555", fontWeight: "700", letterSpacing: 1, marginBottom: 6 },
+  inputLabel: { fontSize: 10, color: "#4B5563", fontWeight: "700", letterSpacing: 1, marginBottom: 6 },
   input: {
-    backgroundColor: "#111", borderWidth: 1, borderColor: "#222",
-    borderRadius: 8, padding: 12, fontSize: 15, color: "#fff", marginBottom: 8,
+    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
+    borderRadius: 8, padding: 12, fontSize: 15, color: "#11181C", marginBottom: 8,
   },
 
   addButton: {
-    borderWidth: 1, borderColor: "#333", borderStyle: "dashed",
+    borderWidth: 1, borderColor: "#E5E7EB", borderStyle: "dashed",
     borderRadius: 12, paddingVertical: 14, alignItems: "center", marginBottom: 20,
   },
-  addButtonText: { fontSize: 14, fontWeight: "600", color: "#10b981" },
+  addButtonText: { fontSize: 14, fontWeight: "600", color: "#059669" },
 
   retryButton: { alignItems: "center", paddingVertical: 12, marginBottom: 20 },
-  retryButtonText: { fontSize: 14, fontWeight: "600", color: "#888" },
+  retryButtonText: { fontSize: 14, fontWeight: "600", color: "#4B5563" },
 
   buttonDisabled: { opacity: 0.5 },
 
@@ -594,7 +594,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(16,185,129,0.08)",
     alignItems: "center", justifyContent: "center", marginBottom: 24,
   },
-  successCheck: { color: "#10b981", fontSize: 36, fontWeight: "700", lineHeight: 42 },
-  doneTitle: { fontSize: 24, fontWeight: "900", color: "#fff", marginBottom: 8 },
-  doneSubtitle: { fontSize: 14, color: "#888", textAlign: "center", lineHeight: 22, marginBottom: 32 },
+  successCheck: { color: "#059669", fontSize: 36, fontWeight: "700", lineHeight: 42 },
+  doneTitle: { fontSize: 24, fontWeight: "900", color: "#11181C", marginBottom: 8 },
+  doneSubtitle: { fontSize: 14, color: "#4B5563", textAlign: "center", lineHeight: 22, marginBottom: 32 },
 });

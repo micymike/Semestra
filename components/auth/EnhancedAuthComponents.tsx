@@ -66,7 +66,7 @@ export const SuperAdminLogin: React.FC<AuthScreenProps> = ({ onAuthSuccess }) =>
         disabled={loading}
       >
         {loading ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color="#11181C" />
         ) : (
           <Text style={styles.buttonText}>Login</Text>
         )}
@@ -175,7 +175,7 @@ export const ClassRepRegistration: React.FC = () => {
         disabled={loading}
       >
         {loading ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color="#11181C" />
         ) : (
           <Text style={styles.buttonText}>Submit Registration</Text>
         )}
@@ -271,7 +271,7 @@ export const StudentJoinRequest: React.FC<{ unitId: string }> = ({ unitId }) => 
         disabled={loading}
       >
         {loading ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color="#11181C" />
         ) : (
           <Text style={styles.buttonText}>Submit Request</Text>
         )}
@@ -387,7 +387,7 @@ export const InvitationJoin: React.FC = () => {
             disabled={loading}
           >
             {loading ? (
-              <ActivityIndicator color="#fff" />
+              <ActivityIndicator color="#11181C" />
             ) : (
               <Text style={styles.buttonText}>Join Class</Text>
             )}
@@ -484,7 +484,7 @@ export const PasswordChange: React.FC<{ userId: string }> = ({ userId }) => {
         disabled={loading}
       >
         {loading ? (
-          <ActivityIndicator color="#fff" />
+          <ActivityIndicator color="#11181C" />
         ) : (
           <Text style={styles.buttonText}>Change Password</Text>
         )}
@@ -608,17 +608,17 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     marginBottom: 8,
     textAlign: 'center',
-    color: '#333',
+    color: '#4B5563',
   },
   subtitle: {
     fontSize: 16,
     marginBottom: 24,
     textAlign: 'center',
-    color: '#666',
+    color: '#4B5563',
   },
   input: {
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     padding: 16,
     marginBottom: 16,
@@ -640,7 +640,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#ccc',
   },
   buttonText: {
-    color: '#fff',
+    color: '#11181C',
     fontSize: 16,
     fontWeight: 'bold',
   },
@@ -650,23 +650,23 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: '#E5E7EB',
   },
   sectionTitle: {
     fontSize: 18,
     fontWeight: 'bold',
     marginBottom: 16,
-    color: '#333',
+    color: '#4B5563',
   },
   loadingText: {
     marginTop: 16,
     fontSize: 16,
-    color: '#666',
+    color: '#4B5563',
   },
   emptyText: {
     textAlign: 'center',
     fontSize: 16,
-    color: '#666',
+    color: '#4B5563',
     marginTop: 32,
   },
   requestCard: {
@@ -675,13 +675,13 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: '#E5E7EB',
   },
   requestTitle: {
     fontSize: 18,
     fontWeight: 'bold',
     marginBottom: 8,
-    color: '#333',
+    color: '#4B5563',
   },
   requestEmail: {
     fontSize: 16,
@@ -690,12 +690,12 @@ const styles = StyleSheet.create({
   },
   requestDetail: {
     fontSize: 14,
-    color: '#666',
+    color: '#4B5563',
     marginBottom: 4,
   },
   requestDate: {
     fontSize: 12,
-    color: '#999',
+    color: '#4B5563',
     marginTop: 8,
     fontStyle: 'italic',
   },

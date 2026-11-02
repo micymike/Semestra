@@ -293,7 +293,7 @@ export function ClassRepManagement({ visible, onClose, onOpenInviteModal }: Clas
                 <TextInput
                   style={styles.input}
                   placeholder="Enter email address"
-                  placeholderTextColor="#666"
+                  placeholderTextColor="#4B5563"
                   value={newClassRepEmail}
                   onChangeText={setNewClassRepEmail}
                   keyboardType="email-address"
@@ -306,7 +306,7 @@ export function ClassRepManagement({ visible, onClose, onOpenInviteModal }: Clas
                   disabled={loading || !newClassRepEmail.trim()}
                 >
                   {loading ? (
-                    <ActivityIndicator color="#fff" size="small" />
+                    <ActivityIndicator color="#11181C" size="small" />
                   ) : (
                     <Text style={styles.buttonText}>Add Existing User</Text>
                   )}
@@ -341,7 +341,7 @@ export function ClassRepManagement({ visible, onClose, onOpenInviteModal }: Clas
               
               {loading ? (
                 <View style={styles.loadingContainer}>
-                  <ActivityIndicator color="#10b981" />
+                  <ActivityIndicator color="#059669" />
                 </View>
               ) : currentClassReps.length === 0 ? (
                 <View style={styles.emptyContainer}>
@@ -370,7 +370,7 @@ export function ClassRepManagement({ visible, onClose, onOpenInviteModal }: Clas
 
           {loading && (
             <View style={styles.loadingOverlay}>
-              <ActivityIndicator color="#10b981" size="large" />
+              <ActivityIndicator color="#059669" size="large" />
             </View>
           )}
         </View>
@@ -389,11 +389,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   modalContent: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 24,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     maxHeight: '80%',
   },
   modalHeader: {
@@ -405,24 +405,24 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: 'bold',
-    color: '#fff',
+    color: '#11181C',
   },
   closeButton: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
   },
   closeButtonText: {
     fontSize: 18,
-    color: '#fff',
+    color: '#11181C',
     fontWeight: 'bold',
   },
   tabContainer: {
     flexDirection: 'row',
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#FFFFFF',
     borderRadius: 10,
     padding: 4,
     marginBottom: 20,
@@ -440,10 +440,10 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#666',
+    color: '#4B5563',
   },
   tabTextActive: {
-    color: '#fff',
+    color: '#11181C',
   },
   section: {
     marginBottom: 20,
@@ -451,12 +451,12 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: 'bold',
-    color: '#fff',
+    color: '#11181C',
     marginBottom: 8,
   },
   sectionSubtitle: {
     fontSize: 12,
-    color: '#666',
+    color: '#4B5563',
     marginBottom: 16,
   },
   inputContainer: {
@@ -465,17 +465,17 @@ const styles = StyleSheet.create({
   inputLabel: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#fff',
+    color: '#11181C',
     marginBottom: 8,
   },
   input: {
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#333',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     padding: 12,
     fontSize: 14,
-    color: '#fff',
+    color: '#11181C',
     marginBottom: 16,
   },
   button: {
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#fff',
+    color: '#11181C',
   },
   loadingContainer: {
     alignItems: 'center',
@@ -502,12 +502,12 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: '#666',
+    color: '#4B5563',
   },
   repCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     padding: 16,
     marginBottom: 8,
@@ -518,12 +518,12 @@ const styles = StyleSheet.create({
   repEmail: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#fff',
+    color: '#11181C',
     marginBottom: 4,
   },
   repName: {
     fontSize: 12,
-    color: '#666',
+    color: '#4B5563',
   },
   removeButton: {
     backgroundColor: '#ef4444',
@@ -534,7 +534,7 @@ const styles = StyleSheet.create({
   removeButtonText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#fff',
+    color: '#11181C',
   },
   loadingOverlay: {
     position: 'absolute',
@@ -554,12 +554,12 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#333',
+    backgroundColor: '#FFFFFF',
   },
   dividerText: {
     paddingHorizontal: 12,
     fontSize: 12,
-    color: '#666',
+    color: '#4B5563',
   },
   inviteButton: {
     backgroundColor: '#3b82f6',

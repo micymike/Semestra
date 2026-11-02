@@ -4,15 +4,15 @@ import { StyleSheet } from 'react-native';
 export const colors = {
   primary: '#10b981',
   primaryDark: '#059669',
-  background: '#000000',
-  backgroundSecondary: '#080808',
-  textPrimary: '#ffffff',
-  textSecondary: '#e0e0e0',
-  textMuted: '#6a6a6a',
-  textDisabled: '#4a4a4a',
-  borderPrimary: 'rgba(16,185,129,0.4)',
-  borderSecondary: 'rgba(16,185,129,0.3)',
-  borderDefault: '#222222',
+  background: '#FFFFFF',
+  backgroundSecondary: '#F0FDF4',
+  textPrimary: '#11181C',
+  textSecondary: '#4B5563',
+  textMuted: '#4B5563',
+  textDisabled: '#4B5563',
+  borderPrimary: '#D1FAE5',
+  borderSecondary: '#D1FAE5',
+  borderDefault: '#E5E7EB',
   overlayPrimary: 'rgba(16,185,129,0.07)',
   overlaySecondary: 'rgba(16,185,129,0.06)',
   overlayTertiary: 'rgba(16,185,129,0.04)',
@@ -208,7 +208,7 @@ export const components = StyleSheet.create({
 
 // Gradients
 export const gradients = {
-  background: ['#000000', '#050f05', '#000000'] as const,
+  background: ['#FFFFFF', '#ECFDF5', '#FFFFFF'] as const,
   primary: ['#10b981', '#059669'] as const,
   card: ['rgba(16,185,129,0.08)', 'rgba(16,185,129,0.02)'] as const,
 };

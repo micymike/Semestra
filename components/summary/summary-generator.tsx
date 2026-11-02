@@ -64,7 +64,7 @@ export function SummaryGenerator({ visible, onClose, sourceId, sourceTitle, sour
               <Text style={styles.subtitle} numberOfLines={1}>{sourceTitle}</Text>
             </View>
             <TouchableOpacity onPress={handleClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
+              <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
             </TouchableOpacity>
           </View>
 
@@ -87,7 +87,7 @@ export function SummaryGenerator({ visible, onClose, sourceId, sourceTitle, sour
               </View>
 
               <TouchableOpacity style={styles.generateBtn} onPress={handleGenerate}>
-                <IconSymbol name="wand.and.stars" size={16} color="#000000" />
+                <IconSymbol name="wand.and.stars" size={16} color="#11181C" />
                 <Text style={styles.generateBtnText}>Generate Summary</Text>
               </TouchableOpacity>
             </>
@@ -95,7 +95,7 @@ export function SummaryGenerator({ visible, onClose, sourceId, sourceTitle, sour
 
           {loading && (
             <View style={styles.loadingContainer}>
-              <ActivityIndicator size="large" color="#10b981" />
+              <ActivityIndicator size="large" color="#059669" />
               <Text style={styles.loadingText}>AI is reading and summarizing...</Text>
             </View>
           )}
@@ -114,13 +114,13 @@ export function SummaryGenerator({ visible, onClose, sourceId, sourceTitle, sour
               {result.detailedSummary && (
                 <>
                   <Text style={styles.sectionLabel}>Detailed Summary</Text>
-                  <MarkdownText text={result.detailedSummary} fontSize={13} color="#d1d5db" lineHeight={20} />
+                  <MarkdownText text={result.detailedSummary} fontSize={13} color="#4B5563" lineHeight={20} />
                 </>
               )}
 
               <View style={styles.mainIdeaBox}>
                 <Text style={styles.mainIdeaLabel}>MAIN IDEA</Text>
-                <MarkdownText text={result.mainIdea} fontSize={14} color="#ffffff" lineHeight={20} />
+                <MarkdownText text={result.mainIdea} fontSize={14} color="#11181C" lineHeight={20} />
               </View>
 
               <Text style={styles.sectionLabel}>Key Points</Text>
@@ -129,7 +129,7 @@ export function SummaryGenerator({ visible, onClose, sourceId, sourceTitle, sour
                   <View style={styles.keyPointNum}>
                     <Text style={styles.keyPointNumText}>{i + 1}</Text>
                   </View>
-                  <MarkdownText text={point} fontSize={13} color="#d1d5db" lineHeight={18} style={{ flex: 1 }} />
+                  <MarkdownText text={point} fontSize={13} color="#4B5563" lineHeight={18} style={{ flex: 1 }} />
                 </View>
               ))}
 
@@ -139,14 +139,14 @@ export function SummaryGenerator({ visible, onClose, sourceId, sourceTitle, sour
                   {Object.entries(result.definitions).map(([term, def], i) => (
                     <View key={i} style={styles.defRow}>
                       <Text style={styles.defTerm}>{term}</Text>
-                      <MarkdownText text={def} fontSize={12} color="#9ca3af" lineHeight={16} />
+                      <MarkdownText text={def} fontSize={12} color="#4B5563" lineHeight={16} />
                     </View>
                   ))}
                 </>
               )}
 
               <View style={styles.resultMeta}>
-                <IconSymbol name="clock" size={11} color="#4b5563" />
+                <IconSymbol name="clock" size={11} color="#4B5563" />
                 <Text style={styles.resultMetaText}>~{result.estimatedReadTime}s read</Text>
                 <Text style={styles.resultMetaDot}>•</Text>
                 <Text style={styles.resultMetaText}>{result.model}</Text>
@@ -164,11 +164,11 @@ export function SummaryGenerator({ visible, onClose, sourceId, sourceTitle, sour
                     }
                   }}
                 >
-                  <IconSymbol name="doc.on.doc" size={14} color="#10b981" />
+                  <IconSymbol name="doc.on.doc" size={14} color="#059669" />
                   <Text style={styles.actionBtnText}>Copy</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={styles.actionBtn} onPress={() => { setResult(null); }}>
-                  <IconSymbol name="arrow.clockwise" size={14} color="#10b981" />
+                  <IconSymbol name="arrow.clockwise" size={14} color="#059669" />
                   <Text style={styles.actionBtnText}>Regenerate</Text>
                 </TouchableOpacity>
               </View>
@@ -183,56 +183,56 @@ export function SummaryGenerator({ visible, onClose, sourceId, sourceTitle, sour
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
   sheet: {
-    backgroundColor: '#0a0a0a', borderRadius: 20,
-    borderWidth: 1, borderColor: '#1b1b1b',
+    backgroundColor: '#FFFFFF', borderRadius: 20,
+    borderWidth: 1, borderColor: '#E5E7EB',
     padding: 20, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%',
   },
-  handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  handle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
-  title: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
-  subtitle: { fontSize: 11, color: '#4b5563', marginTop: 2 },
-  sectionLabel: { fontSize: 11, color: '#4b5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 10, marginTop: 8 },
+  title: { fontSize: 18, fontWeight: '800', color: '#11181C' },
+  subtitle: { fontSize: 11, color: '#4B5563', marginTop: 2 },
+  sectionLabel: { fontSize: 11, color: '#4B5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 10, marginTop: 8 },
   styleGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
   styleBtn: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
     paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10,
-    backgroundColor: '#0c0c0c', borderWidth: 1, borderColor: '#1c1c1c',
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',
   },
-  styleBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.4)' },
-  styleBtnText: { fontSize: 12, color: '#6b7280', fontWeight: '600' },
-  styleBtnTextActive: { color: '#10b981' },
+  styleBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#D1FAE5' },
+  styleBtnText: { fontSize: 12, color: '#4B5563', fontWeight: '600' },
+  styleBtnTextActive: { color: '#059669' },
   generateBtn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981',
   },
-  generateBtnText: { color: '#04130d', fontSize: 14, fontWeight: '900' },
+  generateBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
   loadingContainer: { alignItems: 'center', paddingVertical: 40, gap: 12 },
-  loadingText: { color: '#6b7280', fontSize: 13 },
+  loadingText: { color: '#4B5563', fontSize: 13 },
   errorContainer: { alignItems: 'center', paddingVertical: 20, gap: 12 },
   errorText: { color: '#ef4444', fontSize: 13, textAlign: 'center' },
   retryBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
   retryBtnText: { color: '#ef4444', fontSize: 13, fontWeight: '700' },
   resultScroll: { maxHeight: 500 },
   mainIdeaBox: {
-    backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)',
+    backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: '#D1FAE5',
     borderRadius: 12, padding: 14, marginBottom: 16,
   },
-  mainIdeaLabel: { fontSize: 9, color: '#10b981', fontWeight: '700', letterSpacing: 1.5, marginBottom: 8 },
+  mainIdeaLabel: { fontSize: 9, color: '#059669', fontWeight: '700', letterSpacing: 1.5, marginBottom: 8 },
   keyPointRow: { flexDirection: 'row', gap: 10, marginBottom: 10, alignItems: 'flex-start' },
   keyPointNum: {
     width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(16,185,129,0.1)',
-    borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)', alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: '#D1FAE5', alignItems: 'center', justifyContent: 'center',
   },
-  keyPointNumText: { fontSize: 11, color: '#10b981', fontWeight: '800' },
+  keyPointNumText: { fontSize: 11, color: '#059669', fontWeight: '800' },
   defRow: { marginBottom: 8, paddingLeft: 12, borderLeftWidth: 2, borderLeftColor: 'rgba(59,130,246,0.3)' },
   defTerm: { fontSize: 13, color: '#3b82f6', fontWeight: '700', marginBottom: 2 },
-  resultMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#1a1a1a' },
-  resultMetaText: { fontSize: 10, color: '#4b5563' },
-  resultMetaDot: { color: '#2a2a2a' },
+  resultMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
+  resultMetaText: { fontSize: 10, color: '#4B5563' },
+  resultMetaDot: { color: '#4B5563' },
   resultActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
   actionBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
-    paddingVertical: 11, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)',
+    paddingVertical: 11, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: '#D1FAE5',
   },
-  actionBtnText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
+  actionBtnText: { color: '#059669', fontSize: 12, fontWeight: '700' },
 });

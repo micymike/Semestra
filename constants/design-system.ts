@@ -7,32 +7,32 @@ export const colors = {
   primaryDark: '#059669',
   
   // Backgrounds
-  background: '#000000',
-  backgroundSecondary: '#080808',
-  backgroundTertiary: '#0a0a0a',
+  background: '#FFFFFF',
+  backgroundSecondary: '#F0FDF4',
+  backgroundTertiary: '#F9FAFB',
   
   // Gradients
-  gradientBackground: ['#000000', '#050f05', '#000000'] as const,
+  gradientBackground: ['#FFFFFF', '#ECFDF5', '#FFFFFF'] as const,
   gradientPrimary: ['#10b981', '#059669'] as const,
   gradientCard: ['rgba(16,185,129,0.08)', 'rgba(16,185,129,0.02)'] as const,
   
   // Text
-  textPrimary: '#ffffff',
-  textSecondary: '#e0e0e0',
-  textTertiary: '#cccccc',
-  textMuted: '#6a6a6a',
-  textDisabled: '#4a4a4a',
-  textPlaceholder: '#3a3a3a',
-  textFaint: '#2a2a2a',
+  textPrimary: '#11181C',
+  textSecondary: '#4B5563',
+  textTertiary: '#4B5563',
+  textMuted: '#4B5563',
+  textDisabled: '#4B5563',
+  textPlaceholder: '#4B5563',
+  textFaint: '#4B5563',
   
   // Borders
-  borderPrimary: 'rgba(16,185,129,0.4)',
-  borderSecondary: 'rgba(16,185,129,0.3)',
-  borderTertiary: 'rgba(16,185,129,0.12)',
-  borderDefault: '#222222',
-  borderLight: '#181818',
-  borderLighter: '#141414',
-  borderDisabled: '#1e1e1e',
+  borderPrimary: '#D1FAE5',
+  borderSecondary: '#D1FAE5',
+  borderTertiary: '#D1FAE5',
+  borderDefault: '#E5E7EB',
+  borderLight: '#E5E7EB',
+  borderLighter: '#E5E7EB',
+  borderDisabled: '#E5E7EB',
   
   // Overlays
   overlayPrimary: 'rgba(16,185,129,0.07)',

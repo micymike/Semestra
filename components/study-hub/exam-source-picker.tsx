@@ -291,7 +291,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
             <View style={styles.header}>
               <Text style={styles.title}>Mock Exam</Text>
               <TouchableOpacity onPress={handleClose}>
-                <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
+                <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
               </TouchableOpacity>
             </View>
 
@@ -300,12 +300,12 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                 <Text style={styles.subtitle}>Select a source to generate your exam</Text>
 
                 <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
-                  <IconSymbol name="doc.text.fill" size={22} color="#10b981" />
+                  <IconSymbol name="doc.text.fill" size={22} color="#059669" />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.optionTitle}>My Notes</Text>
                     <Text style={styles.optionSub}>Use notes from your Study Hub</Text>
                   </View>
-                  <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.optionCard} onPress={loadSemestraNotes} disabled={loading}>
@@ -314,7 +314,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                     <Text style={styles.optionTitle}>From Semestra</Text>
                     <Text style={styles.optionSub}>Community notes and past papers</Text>
                   </View>
-                  <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.optionCard} onPress={handleUpload} disabled={loading}>
@@ -323,7 +323,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                     <Text style={styles.optionTitle}>Upload from Computer</Text>
                     <Text style={styles.optionSub}>PDF, DOCX, or text file</Text>
                   </View>
-                  <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.optionCard} onPress={loadDecks} disabled={loading}>
@@ -332,7 +332,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                     <Text style={styles.optionTitle}>Flashcard Decks</Text>
                     <Text style={styles.optionSub}>Generate exam from your cards</Text>
                   </View>
-                  <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
               </>
@@ -342,19 +342,19 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
               <>
                 <View style={styles.listHeader}>
                   <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); }}>
-                    <IconSymbol name="chevron.left" size={16} color="#10b981" />
+                    <IconSymbol name="chevron.left" size={16} color="#059669" />
                   </TouchableOpacity>
                   <Text style={styles.listTitle}>Select a source</Text>
                 </View>
 
                 {loading ? (
                   <View style={styles.loadingState}>
-                    <ActivityIndicator size="large" color="#10b981" />
+                    <ActivityIndicator size="large" color="#059669" />
                     <Text style={styles.loadingText}>Loading...</Text>
                   </View>
                 ) : sources.length === 0 ? (
                   <View style={styles.emptyState}>
-                    <IconSymbol name="doc.text.fill" size={32} color="#262626" />
+                    <IconSymbol name="doc.text.fill" size={32} color="#4B5563" />
                     <Text style={styles.emptyTitle}>No sources found</Text>
                     <Text style={styles.emptySub}>Try a different option</Text>
 
@@ -369,7 +369,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                         activeOpacity={0.7}
                       >
                         <View style={styles.sourceHeader}>
-                          <IconSymbol name="doc.text.fill" size={14} color="#10b981" />
+                          <IconSymbol name="doc.text.fill" size={14} color="#059669" />
                           <Text style={styles.sourceTitle} numberOfLines={1}>{source.title}</Text>
                           <Text style={styles.sourceMeta}>{source.meta}</Text>
                         </View>
@@ -402,41 +402,41 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
   sheet: {
-    backgroundColor: '#0a0a0a', borderRadius: 20,
-    borderWidth: 1, borderColor: '#1b1b1b',
+    backgroundColor: '#FFFFFF', borderRadius: 20,
+    borderWidth: 1, borderColor: '#E5E7EB',
     padding: 20, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%',
   },
-  handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  handle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  title: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
-  subtitle: { fontSize: 13, color: '#6b7280', marginBottom: 20 },
+  title: { fontSize: 18, fontWeight: '800', color: '#11181C' },
+  subtitle: { fontSize: 13, color: '#4B5563', marginBottom: 20 },
   optionCard: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#161616',
+    backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB',
     padding: 16, marginBottom: 10,
   },
-  optionTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700', marginBottom: 2 },
-  optionSub: { color: '#6b7280', fontSize: 12 },
+  optionTitle: { color: '#11181C', fontSize: 15, fontWeight: '700', marginBottom: 2 },
+  optionSub: { color: '#4B5563', fontSize: 12 },
   listHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   backBtn: {
     width: 32, height: 32, borderRadius: 8, borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)', backgroundColor: 'rgba(16,185,129,0.06)',
+    borderColor: '#D1FAE5', backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center', justifyContent: 'center',
   },
-  listTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff' },
+  listTitle: { fontSize: 16, fontWeight: '800', color: '#11181C' },
   loadingState: { alignItems: 'center', paddingVertical: 40, gap: 12 },
-  loadingText: { color: '#6b7280', fontSize: 13 },
+  loadingText: { color: '#4B5563', fontSize: 13 },
   emptyState: { alignItems: 'center', paddingVertical: 40, gap: 8 },
-  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#ffffff' },
-  emptySub: { fontSize: 12, color: '#4a4a4a' },
+  emptyTitle: { fontSize: 15, fontWeight: '700', color: '#11181C' },
+  emptySub: { fontSize: 12, color: '#4B5563' },
   sourceList: { maxHeight: 400 },
   sourceCard: {
-    backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#161616',
+    backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB',
     padding: 14, marginBottom: 8,
   },
   sourceHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
-  sourceTitle: { flex: 1, color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  sourceMeta: { color: '#4a4a4a', fontSize: 11, fontWeight: '600' },
+  sourceTitle: { flex: 1, color: '#11181C', fontSize: 14, fontWeight: '700' },
+  sourceMeta: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
   selectHint: { flexDirection: 'row', justifyContent: 'flex-end' },
-  selectHintText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
+  selectHintText: { color: '#059669', fontSize: 12, fontWeight: '700' },
 });

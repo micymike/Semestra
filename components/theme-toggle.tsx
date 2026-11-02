@@ -57,19 +57,19 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#e5e5e5',
+    borderColor: '#E5E7EB',
     backgroundColor: '#f8f9fa',
   },
   toggleButtonDark: {
-    borderColor: '#333',
-    backgroundColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
   },
   toggleText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#333',
+    color: '#4B5563',
   },
   toggleTextDark: {
-    color: '#fff',
+    color: '#11181C',
   },
 });

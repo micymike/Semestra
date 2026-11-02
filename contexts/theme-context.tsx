@@ -15,7 +15,7 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemTheme = useColorScheme();
-  const [theme, setTheme] = useState<Theme>('dark'); // Default to dark for existing users
+  const [theme, setTheme] = useState<Theme>('light'); // Default to the light theme
   
   const isDark = theme === 'system' ? systemTheme === 'dark' : theme === 'dark';
   const navigationTheme = isDark ? DarkTheme : DefaultTheme;

@@ -68,7 +68,7 @@ const styles = StyleSheet.create({
   // ── Containers ──────────────────────────────────────────────────────────────
   container: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: "#FFFFFF",
   },
   gradient: {
     flex: 1,
@@ -83,10 +83,10 @@ const styles = StyleSheet.create({
   searchWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
     paddingHorizontal: 12,
     marginBottom: 14,
     gap: 8,
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     paddingVertical: 11,
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 13,
     fontFamily: "System",
   },
@@ -111,25 +111,25 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
   },
   filterChipActive: {
-    backgroundColor: "#064e3b",
+    backgroundColor: "#F0FDF4",
     borderColor: "#10b981",
   },
   filterChipText: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 12,
     fontWeight: "600",
     letterSpacing: 0.2,
   },
   filterChipTextActive: {
-    color: "#10b981",
+    color: "#059669",
   },
 
   // ── Stats Row ───────────────────────────────────────────────────────────────
@@ -140,32 +140,32 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     borderRadius: 10,
     paddingVertical: 12,
     paddingHorizontal: 10,
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
     gap: 4,
   },
   statIconWrapper: {
     width: 28,
     height: 28,
     borderRadius: 8,
-    backgroundColor: "#064e3b",
+    backgroundColor: "#F0FDF4",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
   },
   statNumber: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 20,
     fontWeight: "700",
     letterSpacing: -0.5,
   },
   statLabel: {
-    color: "#4b5563",
+    color: "#4B5563",
     fontSize: 10,
     fontWeight: "600",
     textTransform: "uppercase",
@@ -178,20 +178,20 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     alignSelf: "flex-start",
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
     marginBottom: 16,
   },
   starredToggleActive: {
-    backgroundColor: "#1a0a0a",
+    backgroundColor: "#FFFFFF",
     borderColor: "#7f1d1d",
   },
   starredToggleText: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 12,
     fontWeight: "600",
   },
@@ -209,10 +209,10 @@ const styles = StyleSheet.create({
   sectionHeaderLine: {
     flex: 1,
     height: 1,
-    backgroundColor: "#1c2e27",
+    backgroundColor: "#FFFFFF",
   },
   sectionHeaderText: {
-    color: "#4b5563",
+    color: "#4B5563",
     fontSize: 10,
     fontWeight: "700",
     textTransform: "uppercase",
@@ -225,10 +225,10 @@ const styles = StyleSheet.create({
     marginHorizontal: 0,
   },
   messageBubble: {
-    backgroundColor: "#0d1f18",
+    backgroundColor: "#F0FDF4",
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
     padding: 12,
     marginBottom: 2,
   },
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   uploaderName: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 12,
     fontWeight: "700",
     letterSpacing: 0.2,
@@ -248,14 +248,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   resourceTitle: {
-    color: "#f0fdf4",
+    color: "#11181C",
     fontSize: 14,
     fontWeight: "600",
     marginBottom: 6,
     lineHeight: 20,
   },
   resourceDescription: {
-    color: "#9ca3af",
+    color: "#4B5563",
     fontSize: 12,
     lineHeight: 18,
     marginBottom: 8,
@@ -268,7 +268,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "#1c2e27",
+    borderTopColor: "#E5E7EB",
     marginTop: 8,
   },
   actionButtons: {
@@ -287,19 +287,19 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   actionBtnEdit: {
-    backgroundColor: "#0d1f18",
-    borderColor: "#1c2e27",
+    backgroundColor: "#F0FDF4",
+    borderColor: "#E5E7EB",
   },
   actionBtnStar: {
-    backgroundColor: "#0d0d0d",
-    borderColor: "#1c2e27",
+    backgroundColor: "#FFFFFF",
+    borderColor: "#E5E7EB",
   },
   actionBtnDelete: {
-    backgroundColor: "#1a0505",
+    backgroundColor: "#FFFFFF",
     borderColor: "#7f1d1d",
   },
   actionBtnText: {
-    color: "#9ca3af",
+    color: "#4B5563",
     fontSize: 11,
     fontWeight: "600",
     letterSpacing: 0.3,
@@ -308,13 +308,13 @@ const styles = StyleSheet.create({
     color: "#ef4444",
   },
   actionBtnTextStar: {
-    color: "#10b981",
+    color: "#059669",
   },
   categoryBadge: {
     flexDirection: "row",
     alignItems: "center",
     gap: 3,
-    backgroundColor: "#064e3b",
+    backgroundColor: "#F0FDF4",
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
     borderColor: "#10b981",
   },
   categoryBadgeText: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 9,
     fontWeight: "700",
     textTransform: "uppercase",
@@ -339,10 +339,10 @@ const styles = StyleSheet.create({
     width: 2,
     height: 2,
     borderRadius: 1,
-    backgroundColor: "#4b5563",
+    backgroundColor: "#FFFFFF",
   },
   metaText: {
-    color: "#4b5563",
+    color: "#4B5563",
     fontSize: 10,
   },
 
@@ -357,8 +357,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   processingBadgePending: {
-    backgroundColor: "#1a1a05",
-    borderColor: "#3d3d00",
+    backgroundColor: "#FFFFFF",
+    borderColor: "#E5E7EB",
   },
   processingBadgeText: {
     fontSize: 10,
@@ -374,15 +374,15 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   loadingText: {
-    color: "#4b5563",
+    color: "#4B5563",
     fontSize: 13,
   },
   editInput: {
-    backgroundColor: "#111111",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1f2937",
+    borderColor: "#E5E7EB",
     borderRadius: 10,
-    color: "#e5e7eb",
+    color: "#11181C",
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
@@ -396,10 +396,10 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#1f2937",
+    borderColor: "#E5E7EB",
     alignItems: "center",
   },
-  editCancelText: { color: "#9ca3af", fontSize: 13, fontWeight: "600" },
+  editCancelText: { color: "#4B5563", fontSize: 13, fontWeight: "600" },
   editSaveBtn: {
     flex: 1,
     paddingVertical: 12,
@@ -407,7 +407,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#10b981",
     alignItems: "center",
   },
-  editSaveText: { color: "#04120c", fontSize: 13, fontWeight: "700" },
+  editSaveText: { color: "#FFFFFF", fontSize: 13, fontWeight: "700" },
   clearFilterBtn: {
     marginTop: 4,
     paddingHorizontal: 16,
@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#10b981",
   },
-  clearFilterText: { color: "#10b981", fontSize: 12, fontWeight: "600" },
+  clearFilterText: { color: "#059669", fontSize: 12, fontWeight: "600" },
   emptyState: {
     paddingVertical: 60,
     alignItems: "center",
@@ -426,20 +426,20 @@ const styles = StyleSheet.create({
     width: 72,
     height: 72,
     borderRadius: 20,
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
     marginBottom: 4,
   },
   emptyTitle: {
-    color: "#374151",
+    color: "#4B5563",
     fontSize: 15,
     fontWeight: "600",
   },
   emptyText: {
-    color: "#4b5563",
+    color: "#4B5563",
     fontSize: 13,
     textAlign: "center",
     lineHeight: 20,
@@ -450,26 +450,26 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   guestFeatureCard: {
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: "#E5E7EB",
     padding: 16,
     gap: 8,
   },
   guestFeatureTitle: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 15,
     fontWeight: "800",
   },
   guestFeatureSubtitle: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 11,
     fontWeight: "700",
     letterSpacing: 0.8,
   },
   guestFeatureDescription: {
-    color: "#9ca3af",
+    color: "#4B5563",
     fontSize: 12,
     lineHeight: 18,
   },
@@ -478,7 +478,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   guestFeatureBullet: {
-    color: "#d1d5db",
+    color: "#4B5563",
     fontSize: 11,
     lineHeight: 16,
   },
@@ -506,14 +506,14 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   fabSmart: {
-    backgroundColor: "#090909",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.3)",
+    borderColor: "#D1FAE5",
     shadowColor: "#000",
     shadowOpacity: 0.3,
   },
   fabText: {
-    color: "#ffffff",
+    color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "700",
     letterSpacing: 0.3,
@@ -526,19 +526,19 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   modalContent: {
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     padding: 24,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
     borderBottomWidth: 0,
     paddingBottom: 40,
   },
   modalHandle: {
     width: 36,
     height: 4,
-    backgroundColor: "#1c2e27",
+    backgroundColor: "#FFFFFF",
     borderRadius: 2,
     alignSelf: "center",
     marginBottom: 20,
@@ -553,12 +553,12 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: "#064e3b",
+    backgroundColor: "#F0FDF4",
     alignItems: "center",
     justifyContent: "center",
   },
   modalTitle: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 18,
     fontWeight: "700",
     letterSpacing: -0.3,
@@ -566,10 +566,10 @@ const styles = StyleSheet.create({
 
   // File picker
   filePicker: {
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
     borderStyle: "dashed",
     padding: 20,
     alignItems: "center",
@@ -579,21 +579,21 @@ const styles = StyleSheet.create({
   },
   filePickerActive: {
     borderColor: "#10b981",
-    backgroundColor: "#0d1f18",
+    backgroundColor: "#F0FDF4",
   },
   filePickerText: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 13,
     fontWeight: "500",
   },
   filePickerName: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 13,
     fontWeight: "600",
     textAlign: "center",
   },
   filePickerHint: {
-    color: "#374151",
+    color: "#4B5563",
     fontSize: 11,
   },
 
@@ -601,10 +601,10 @@ const styles = StyleSheet.create({
   inputWrapper: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
     paddingHorizontal: 12,
     marginBottom: 12,
     gap: 8,
@@ -612,7 +612,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     paddingVertical: 12,
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 14,
   },
   textAreaWrapper: {
@@ -626,7 +626,7 @@ const styles = StyleSheet.create({
 
   // Category picker
   fieldLabel: {
-    color: "#4b5563",
+    color: "#4B5563",
     fontSize: 10,
     fontWeight: "700",
     textTransform: "uppercase",
@@ -644,24 +644,24 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     paddingHorizontal: 11,
     paddingVertical: 7,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
   },
   catChipActive: {
-    backgroundColor: "#064e3b",
+    backgroundColor: "#F0FDF4",
     borderColor: "#10b981",
   },
   catChipText: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 12,
     fontWeight: "600",
   },
   catChipTextActive: {
-    color: "#10b981",
+    color: "#059669",
   },
 
   // Progress
@@ -675,22 +675,22 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   progressLabel: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 12,
     fontWeight: "600",
   },
   progressPercent: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 12,
     fontWeight: "700",
   },
   progressTrack: {
     height: 6,
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     borderRadius: 3,
     overflow: "hidden",
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
   },
   progressFill: {
     height: "100%",
@@ -712,12 +712,12 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 13,
     borderRadius: 10,
-    backgroundColor: "#0d0d0d",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
   },
   cancelBtnText: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 14,
     fontWeight: "600",
   },
@@ -735,7 +735,7 @@ const styles = StyleSheet.create({
     opacity: 0.45,
   },
   submitBtnText: {
-    color: "#ffffff",
+    color: "#FFFFFF",
     fontSize: 14,
     fontWeight: "700",
   },
@@ -748,12 +748,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   menuContainer: {
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderRadius: 16,
     width: "90%",
     maxWidth: 320,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
   },
   menuHeader: {
     flexDirection: "row",
@@ -761,10 +761,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
   },
   menuTitle: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 18,
     fontWeight: "700",
   },
@@ -779,7 +779,7 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
   },
   menuItemText: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 16,
     fontWeight: "500",
   },
@@ -787,7 +787,7 @@ const styles = StyleSheet.create({
   // ── PDF Viewer ────────────────────────────────────────────────────────────────
   pdfViewerContainer: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: "#FFFFFF",
   },
   pdfViewerHeader: {
     flexDirection: "row",
@@ -795,13 +795,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 20,
     paddingVertical: 16,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
     minHeight: 60,
   },
   pdfViewerTitle: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 16,
     fontWeight: "700",
     flex: 1,
@@ -817,35 +817,35 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   pdfLoadingText: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 16,
   },
 
   // ── Study Assist (PDF + AI Chat) ─────────────────────────────────────────────────
   studyAssistContainer: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: "#FFFFFF",
   },
   studyAssistHeader: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
     gap: 12,
   },
   studyAssistHeaderCenter: {
     flex: 1,
   },
   studyAssistTitle: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 16,
     fontWeight: "700",
   },
   studyAssistSubtitle: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 11,
     fontWeight: "600",
   },
@@ -855,14 +855,14 @@ const styles = StyleSheet.create({
   studyAssistPdfContainer: {
     height: "40%",
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
   },
   studyAssistPdf: {
     flex: 1,
   },
   studyAssistChatContainer: {
     flex: 1,
-    backgroundColor: "#020704",
+    backgroundColor: "#F0FDF4",
   },
   studyAssistChatMessages: {
     flex: 1,
@@ -877,12 +877,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   studyAssistEmptyText: {
-    color: "#d1fae5",
+    color: "#11181C",
     fontSize: 15,
     fontWeight: "600",
   },
   studyAssistEmptySubtext: {
-    color: "#374151",
+    color: "#4B5563",
     fontSize: 12,
   },
   studyAssistMessageRow: {
@@ -906,18 +906,18 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 4,
   },
   studyAssistBubbleAI: {
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: "#E5E7EB",
     borderBottomLeftRadius: 4,
   },
   studyAssistBubbleText: {
-    color: "#d1fae5",
+    color: "#4B5563",
     fontSize: 13,
     lineHeight: 18,
   },
   studyAssistBubbleTextUser: {
-    color: "#000000",
+    color: "#FFFFFF",
     fontWeight: "500",
   },
   studyAssistTyping: {
@@ -937,19 +937,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 8,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderTopWidth: 1,
-    borderTopColor: "#1c2e27",
+    borderTopColor: "#E5E7EB",
   },
   studyAssistInput: {
     flex: 1,
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: "#E5E7EB",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 13,
     maxHeight: 80,
   },
@@ -2126,7 +2126,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             <IconSymbol
               name={catConfig.icon as any}
               size={14}
-              color="#10b981"
+              color="#059669"
             />
             <Text style={styles.uploaderName}>{resource.uploaderName}</Text>
             <View style={styles.metaDot} />
@@ -2178,11 +2178,11 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                 <Text style={{ fontSize: 9, color: "#3b82f6", fontWeight: "600" }}>
                   AI Processing
                 </Text>
-                <Text style={{ fontSize: 9, color: "#6b7280" }}>
+                <Text style={{ fontSize: 9, color: "#4B5563" }}>
                   {resource.embeddingProgress}%
                 </Text>
               </View>
-              <View style={{ height: 3, backgroundColor: "#1f2937", borderRadius: 2, overflow: "hidden" }}>
+              <View style={{ height: 3, backgroundColor: "#FFFFFF", borderRadius: 2, overflow: "hidden" }}>
                 <View
                   style={{
                     height: "100%",
@@ -2205,8 +2205,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                 gap: 4,
               }}
             >
-              <IconSymbol name="brain" size={10} color="#10b981" />
-              <Text style={{ fontSize: 10, color: "#10b981", fontWeight: "600" }}>
+              <IconSymbol name="brain" size={10} color="#059669" />
+              <Text style={{ fontSize: 10, color: "#059669", fontWeight: "600" }}>
                 AI Ready
               </Text>
             </View>
@@ -2219,14 +2219,14 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <IconSymbol
                 name={catConfig.icon as any}
                 size={9}
-                color="#10b981"
+                color="#059669"
               />
               <Text style={styles.categoryBadgeText}>{catConfig.label}</Text>
             </View>
 
             {/* Metadata: size */}
             <View style={styles.cardMetaGroup}>
-              <IconSymbol name="doc.fill" size={9} color="#4b5563" />
+              <IconSymbol name="doc.fill" size={9} color="#4B5563" />
               <Text style={styles.metaText}>{resource.size}</Text>
             </View>
           </View>
@@ -2248,7 +2248,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             style={[styles.actionBtn, styles.actionBtnEdit]}
             onPress={() => openAiChat(resource)}
           >
-            <IconSymbol name="sparkles" size={12} color="#10b981" />
+            <IconSymbol name="sparkles" size={12} color="#059669" />
             <Text style={styles.actionBtnText}>Ask AI</Text>
           </TouchableOpacity>
 
@@ -2257,7 +2257,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             style={[styles.actionBtn, styles.actionBtnEdit]}
             onPress={() => handleEditDescription(resource)}
           >
-            <IconSymbol name="pencil" size={12} color="#10b981" />
+            <IconSymbol name="pencil" size={12} color="#059669" />
             <Text style={styles.actionBtnText}>Edit</Text>
           </TouchableOpacity>
 
@@ -2287,7 +2287,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             style={[styles.actionBtn, styles.actionBtnStar]}
             onPress={() => handleResourceMenu(resource)}
           >
-            <IconSymbol name="ellipsis" size={12} color="#6b7280" />
+            <IconSymbol name="ellipsis" size={12} color="#4B5563" />
             <Text style={styles.actionBtnText}>More</Text>
           </TouchableOpacity>
 
@@ -2332,11 +2332,11 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
       {/* Search */}
       <View style={styles.searchWrapper}>
-        <IconSymbol name="magnifyingglass" size={16} color="#4b5563" />
+        <IconSymbol name="magnifyingglass" size={16} color="#4B5563" />
         <TextInput
           style={styles.searchInput}
           placeholder="Search resources..."
-          placeholderTextColor="#4b5563"
+          placeholderTextColor="#4B5563"
           value={searchQuery}
           onChangeText={setSearchQuery}
           returnKeyType="search"
@@ -2346,7 +2346,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             onPress={() => setSearchQuery("")}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <IconSymbol name="xmark.circle.fill" size={16} color="#4b5563" />
+            <IconSymbol name="xmark.circle.fill" size={16} color="#4B5563" />
           </TouchableOpacity>
         )}
       </View>
@@ -2389,14 +2389,14 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       <View style={styles.statsRow}>
         <View style={styles.statCard}>
           <View style={styles.statIconWrapper}>
-            <IconSymbol name="doc.on.doc" size={14} color="#10b981" />
+            <IconSymbol name="doc.on.doc" size={14} color="#059669" />
           </View>
           <Text style={styles.statNumber}>{stats.total}</Text>
           <Text style={styles.statLabel}>Files</Text>
         </View>
         <View style={styles.statCard}>
           <View style={styles.statIconWrapper}>
-            <IconSymbol name="star.fill" size={14} color="#10b981" />
+            <IconSymbol name="star.fill" size={14} color="#059669" />
           </View>
           <Text style={styles.statNumber}>{stats.starred}</Text>
           <Text style={styles.statLabel}>Starred</Text>
@@ -2445,7 +2445,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <View style={styles.container}>
           <LinearGradient
-            colors={["#000000", "#021a10", "#000000"]}
+            colors={["#FFFFFF", "#ECFDF5", "#FFFFFF"]}
             locations={[0, 0.5, 1]}
             style={styles.gradient}
           >
@@ -2457,7 +2457,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor="#10b981"
+              tintColor="#059669"
             />
           }
           ListHeaderComponent={ListHeader}
@@ -2465,7 +2465,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           ListEmptyComponent={
             loading ? (
               <View style={styles.loadingContainer}>
-                <ActivityIndicator color="#10b981" size="large" />
+                <ActivityIndicator color="#059669" size="large" />
                 <Text style={styles.loadingText}>Loading resources…</Text>
               </View>
             ) : (
@@ -2474,7 +2474,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   <IconSymbol
                     name={searchQuery ? "magnifyingglass" : "tray"}
                     size={32}
-                    color="#1c2e27"
+                    color="#4B5563"
                   />
                 </View>
                 <Text style={styles.emptyTitle}>
@@ -2517,7 +2517,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           onPress={() => setShowAddModal(true)}
           activeOpacity={0.85}
         >
-          <IconSymbol name="plus" size={18} color="#ffffff" />
+          <IconSymbol name="plus" size={18} color="#11181C" />
           <Text style={styles.fabText}>Upload</Text>
         </TouchableOpacity>
       )}
@@ -2536,7 +2536,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
             <View style={styles.modalTitleRow}>
               <View style={styles.modalTitleIcon}>
-                <IconSymbol name="plus" size={20} color="#10b981" />
+                <IconSymbol name="plus" size={20} color="#059669" />
               </View>
               <Text style={styles.modalTitle}>Upload Resource</Text>
             </View>
@@ -2571,11 +2571,11 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
             {/* Title input */}
             <View style={styles.inputWrapper}>
-              <IconSymbol name="textformat" size={16} color="#6b7280" />
+              <IconSymbol name="textformat" size={16} color="#4B5563" />
               <TextInput
                 style={styles.input}
                 placeholder="Resource title"
-                placeholderTextColor="#6b7280"
+                placeholderTextColor="#4B5563"
                 value={newTitle}
                 onChangeText={setNewTitle}
                 maxLength={100}
@@ -2584,11 +2584,11 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
             {/* Description input */}
             <View style={[styles.inputWrapper, styles.textAreaWrapper]}>
-              <IconSymbol name="text.alignleft" size={16} color="#6b7280" />
+              <IconSymbol name="text.alignleft" size={16} color="#4B5563" />
               <TextInput
                 style={[styles.input, styles.textArea]}
                 placeholder="Description (optional)"
-                placeholderTextColor="#6b7280"
+                placeholderTextColor="#4B5563"
                 value={newDescription}
                 onChangeText={setNewDescription}
                 multiline
@@ -2664,7 +2664,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                 }}
                 disabled={isUploading}
               >
-                <IconSymbol name="xmark" size={16} color="#6b7280" />
+                <IconSymbol name="xmark" size={16} color="#4B5563" />
                 <Text style={styles.cancelBtnText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -2676,7 +2676,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                 onPress={handleAddResource}
                 disabled={!newTitle.trim() || !selectedFile || isUploading}
               >
-                <IconSymbol name="arrow.up" size={16} color="#ffffff" />
+                <IconSymbol name="arrow.up" size={16} color="#11181C" />
                 <Text style={styles.submitBtnText}>Upload</Text>
               </TouchableOpacity>
             </View>
@@ -2704,7 +2704,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             <View style={styles.modalHandle} />
             <View style={styles.modalTitleRow}>
               <View style={styles.modalTitleIcon}>
-                <IconSymbol name="pencil" size={20} color="#10b981" />
+                <IconSymbol name="pencil" size={20} color="#059669" />
               </View>
               <Text style={styles.modalTitle}>Edit description</Text>
             </View>
@@ -2713,7 +2713,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               value={editDesc}
               onChangeText={setEditDesc}
               placeholder="What is this file about?"
-              placeholderTextColor="#6b7280"
+              placeholderTextColor="#4B5563"
               multiline
               autoFocus
               maxLength={500}
@@ -2761,7 +2761,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   onPress={() => setShowResourceMenu(false)}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                 >
-                  <IconSymbol name="xmark" size={20} color="#ffffff" />
+                  <IconSymbol name="xmark" size={20} color="#11181C" />
                 </TouchableOpacity>
               </View>
 
@@ -2796,7 +2796,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="pin" size={20} color="#10b981" />
+                    <IconSymbol name="pin" size={20} color="#059669" />
                     <Text style={styles.menuItemText}>Pin for Everyone</Text>
                   </TouchableOpacity>
 
@@ -2807,7 +2807,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="pin" size={20} color="#10b981" />
+                    <IconSymbol name="pin" size={20} color="#059669" />
                     <Text style={styles.menuItemText}>Pin for Me Only</Text>
                   </TouchableOpacity>
 
@@ -2821,7 +2821,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                     <IconSymbol
                       name="square.and.arrow.up"
                       size={20}
-                      color="#6b7280"
+                      color="#4B5563"
                     />
                     <Text style={styles.menuItemText}>Share</Text>
                   </TouchableOpacity>
@@ -2856,7 +2856,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="doc.text" size={20} color="#6b7280" />
+                    <IconSymbol name="doc.text" size={20} color="#4B5563" />
                     <Text style={styles.menuItemText}>Open in App</Text>
                   </TouchableOpacity>
 
@@ -2867,7 +2867,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                       setShowResourceMenu(false);
                     }}
                   >
-                    <IconSymbol name="sparkles" size={20} color="#10b981" />
+                    <IconSymbol name="sparkles" size={20} color="#059669" />
                     <Text style={styles.menuItemText}>Chat with AI</Text>
                   </TouchableOpacity>
 
@@ -2904,7 +2904,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               {pdfTitle}
             </Text>
             <TouchableOpacity onPress={() => setShowPdfViewer(false)}>
-              <IconSymbol name="xmark" size={20} color="#ffffff" />
+              <IconSymbol name="xmark" size={20} color="#11181C" />
             </TouchableOpacity>
           </View>
           {pdfUrl ? (
@@ -2914,7 +2914,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               startInLoadingState
               renderLoading={() => (
                 <View style={styles.pdfLoading}>
-                  <ActivityIndicator color="#10b981" size="large" />
+                  <ActivityIndicator color="#059669" size="large" />
                   <Text style={styles.pdfLoadingText}>Loading document…</Text>
                 </View>
               )}

@@ -361,7 +361,7 @@ export default function AIUsageDashboard() {
   if (loading) {
     return (
       <SafeAreaView style={s.container}>
-        <LinearGradient colors={['#000', '#030d03', '#000']} style={s.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
           <ActivityIndicator color={EM} size="large" style={{ marginTop: 100 }} />
         </LinearGradient>
       </SafeAreaView>
@@ -370,7 +370,7 @@ export default function AIUsageDashboard() {
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#000', '#030d03', '#000']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
         <ScrollView
           refreshControl={
             <RefreshControl
@@ -384,7 +384,7 @@ export default function AIUsageDashboard() {
           {/* Header */}
           <View style={s.header}>
             <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/settings'); }} style={s.backBtn}>
-              <Ionicons name="arrow-back" size={20} color="#fff" />
+              <Ionicons name="arrow-back" size={20} color="#11181C" />
             </TouchableOpacity>
             <Text style={s.headerTitle}>AI Usage Dashboard</Text>
           </View>
@@ -475,7 +475,7 @@ export default function AIUsageDashboard() {
                   <View key={f.feature} style={[s.featureRow, i === stats.systemFeatures.length - 1 && { borderBottomWidth: 0 }]}>
                     <Text style={s.featureName}>{f.feature}</Text>
                     <Text style={s.featureCount}>{f.count}</Text>
-                    <Text style={[s.featureCost, { color: '#9ca3af' }]}>{f.tokens.toLocaleString()} tok</Text>
+                    <Text style={[s.featureCost, { color: '#4B5563' }]}>{f.tokens.toLocaleString()} tok</Text>
                   </View>
                 ))}
               </View>
@@ -606,13 +606,13 @@ export default function AIUsageDashboard() {
                 value={userSearch}
                 onChangeText={setUserSearch}
                 placeholder="Search email…"
-                placeholderTextColor="#555"
+                placeholderTextColor="#4B5563"
                 autoCapitalize="none"
                 autoCorrect={false}
               />
               <TouchableOpacity style={s.searchBtn} onPress={searchUsers} disabled={searching}>
                 {searching ? (
-                  <ActivityIndicator size="small" color="#000" />
+                  <ActivityIndicator size="small" color="#11181C" />
                 ) : (
                   <Text style={s.searchBtnText}>FIND</Text>
                 )}
@@ -645,7 +645,7 @@ export default function AIUsageDashboard() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
 
   header: {
@@ -656,13 +656,13 @@ const s = StyleSheet.create({
   },
   backBtn: {
     width: 36, height: 36, borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F9FAFB',
     alignItems: 'center', justifyContent: 'center',
   },
-  headerTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
+  headerTitle: { color: '#11181C', fontSize: 18, fontWeight: '800' },
 
   sectionLabel: {
-    color: '#4a4a4a', fontSize: 10, fontWeight: '800',
+    color: '#4B5563', fontSize: 10, fontWeight: '800',
     letterSpacing: 1.5, marginTop: 20, marginBottom: 8,
   },
 
@@ -671,18 +671,18 @@ const s = StyleSheet.create({
   },
   chip: {
     paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: '#F9FAFB',
+    borderWidth: 1, borderColor: '#E5E7EB',
   },
   chipActive: {
     backgroundColor: 'rgba(16,185,129,0.15)',
-    borderColor: 'rgba(16,185,129,0.5)',
+    borderColor: '#D1FAE5',
   },
-  chipText: { color: '#6a6a6a', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  chipText: { color: '#4B5563', fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   chipTextActive: { color: EM },
 
   caption: {
-    color: '#4a4a4a', fontSize: 10, lineHeight: 15, marginTop: 8,
+    color: '#4B5563', fontSize: 10, lineHeight: 15, marginTop: 8,
   },
 
   statsGrid: {
@@ -690,83 +690,83 @@ const s = StyleSheet.create({
   },
   statCard: {
     width: (width - 40) / 3 - 4,
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: '#F9FAFB',
     borderRadius: 12, padding: 12, alignItems: 'center',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1, borderColor: '#E5E7EB',
   },
-  statNumber: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  statLabel: { color: '#6a6a6a', fontSize: 10, marginTop: 4, textAlign: 'center' },
+  statNumber: { color: '#11181C', fontSize: 16, fontWeight: '800' },
+  statLabel: { color: '#4B5563', fontSize: 10, marginTop: 4, textAlign: 'center' },
 
   card: {
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: '#F9FAFB',
     borderRadius: 12,
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)',
+    borderWidth: 1, borderColor: '#E5E7EB',
     overflow: 'hidden',
   },
 
   providerRow: {
     flexDirection: 'row', justifyContent: 'space-between',
     paddingHorizontal: 16, paddingVertical: 14,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomWidth: 1, borderBottomColor: '#E5E7EB',
   },
-  providerName: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  providerCount: { color: '#9ca3af', fontSize: 13, fontWeight: '700' },
+  providerName: { color: '#11181C', fontSize: 13, fontWeight: '600' },
+  providerCount: { color: '#4B5563', fontSize: 13, fontWeight: '700' },
 
   dailyRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 16, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomWidth: 1, borderBottomColor: '#E5E7EB',
   },
-  dailyDate: { color: '#fff', fontSize: 12, fontWeight: '600', flex: 1 },
-  dailyReqs: { color: '#6a6a6a', fontSize: 11, width: 58, textAlign: 'right' },
-  dailySystem: { color: '#4a4a4a', fontSize: 11, width: 46, textAlign: 'right' },
+  dailyDate: { color: '#11181C', fontSize: 12, fontWeight: '600', flex: 1 },
+  dailyReqs: { color: '#4B5563', fontSize: 11, width: 58, textAlign: 'right' },
+  dailySystem: { color: '#4B5563', fontSize: 11, width: 46, textAlign: 'right' },
   dailyCost: { fontSize: 12, fontWeight: '700', width: 74, textAlign: 'right' },
 
   featureRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 16, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomWidth: 1, borderBottomColor: '#E5E7EB',
   },
-  featureName: { color: '#fff', fontSize: 12, fontWeight: '600', flex: 1 },
-  featureCount: { color: '#9ca3af', fontSize: 11, width: 50, textAlign: 'right' },
+  featureName: { color: '#11181C', fontSize: 12, fontWeight: '600', flex: 1 },
+  featureCount: { color: '#4B5563', fontSize: 11, width: 50, textAlign: 'right' },
   featureCost: { color: EM, fontSize: 11, fontWeight: '700', width: 80, textAlign: 'right' },
 
   userRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 16, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: 'rgba(255,255,255,0.04)',
+    borderBottomWidth: 1, borderBottomColor: '#E5E7EB',
   },
-  userEmail: { color: '#fff', fontSize: 11, fontWeight: '600', flex: 1 },
-  userReqs: { color: '#9ca3af', fontSize: 11, width: 40, textAlign: 'right' },
+  userEmail: { color: '#11181C', fontSize: 11, fontWeight: '600', flex: 1 },
+  userReqs: { color: '#4B5563', fontSize: 11, width: 40, textAlign: 'right' },
   userCost: { color: EM, fontSize: 11, fontWeight: '700', width: 80, textAlign: 'right' },
-  lastSeenText: { color: '#6a6a6a', fontSize: 9, marginTop: 2 },
+  lastSeenText: { color: '#4B5563', fontSize: 9, marginTop: 2 },
 
-  adminHint: { color: '#6a6a6a', fontSize: 11, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
+  adminHint: { color: '#4B5563', fontSize: 11, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 8 },
   searchRow: {
     flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 12,
   },
   searchInput: {
-    flex: 1, backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)',
+    flex: 1, backgroundColor: '#F9FAFB',
+    borderWidth: 1, borderColor: '#E5E7EB',
     borderRadius: 8, paddingHorizontal: 12, paddingVertical: 10,
-    color: '#fff', fontSize: 13,
+    color: '#11181C', fontSize: 13,
   },
   searchBtn: {
     backgroundColor: EM, borderRadius: 8,
     paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center',
   },
-  searchBtnText: { color: '#000', fontSize: 11, fontWeight: '800' },
+  searchBtnText: { color: '#11181C', fontSize: 11, fontWeight: '800' },
 
   searchResultRow: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
     paddingHorizontal: 16, paddingVertical: 12,
-    borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.04)',
+    borderTopWidth: 1, borderTopColor: '#E5E7EB',
   },
-  resultEmail: { color: '#fff', fontSize: 12, fontWeight: '600' },
-  resultRole: { color: '#6a6a6a', fontSize: 10, marginTop: 2 },
+  resultEmail: { color: '#11181C', fontSize: 12, fontWeight: '600' },
+  resultRole: { color: '#4B5563', fontSize: 10, marginTop: 2 },
   makeAdminBtn: {
     backgroundColor: 'rgba(16,185,129,0.1)',
-    borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)',
+    borderWidth: 1, borderColor: '#D1FAE5',
     borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8,
   },
   makeAdminBtnText: { color: EM, fontSize: 10, fontWeight: '800' },

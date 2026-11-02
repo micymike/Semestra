@@ -42,7 +42,7 @@ export function QuizAnswerInput({ onSubmit }: QuizAnswerInputProps) {
         value={answer}
         onChangeText={setAnswer}
         placeholder="Type your answer…"
-        placeholderTextColor="#6b7280"
+        placeholderTextColor="#4B5563"
         multiline
         style={mcqStyles.answerInput}
         accessibilityLabel="Type your quiz answer"
@@ -104,7 +104,7 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
               <MathMarkdownText
                 text={q.question}
                 fontSize={14}
-                color="#e5e7eb"
+                color="#11181C"
                 lineHeight={20}
                 fontWeight="600"
               />
@@ -414,9 +414,9 @@ const mcqStyles = StyleSheet.create({
   option: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#E5E7EB',
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -424,7 +424,7 @@ const mcqStyles = StyleSheet.create({
   },
   optionSelected: {
     backgroundColor: 'rgba(16,185,129,0.1)',
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
   },
   optionCorrect: {
     backgroundColor: 'rgba(16,185,129,0.12)',
@@ -440,11 +440,11 @@ const mcqStyles = StyleSheet.create({
     minHeight: 72,
     maxHeight: 180,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     borderRadius: 10,
     padding: 10,
-    color: '#e5e7eb',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    color: '#11181C',
+    backgroundColor: '#F9FAFB',
     textAlignVertical: 'top',
   },
   submitBtnDisabled: { opacity: 0.45 },
@@ -453,7 +453,7 @@ const mcqStyles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.2)',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -470,7 +470,7 @@ const mcqStyles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
   },
-  submitText: { color: '#000', fontSize: 13, fontWeight: '700' },
+  submitText: { color: '#11181C', fontSize: 13, fontWeight: '700' },
   resultBar: {
     backgroundColor: 'rgba(16,185,129,0.08)',
     borderRadius: 10,

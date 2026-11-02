@@ -183,7 +183,7 @@ export function FloatingHelpButton() {
     <>
       <View style={styles.container}>
         <TouchableOpacity style={styles.helpButton} onPress={handleOpen} activeOpacity={0.8}>
-          <Ionicons name="help-circle" size={26} color="#fff" />
+          <Ionicons name="help-circle" size={26} color="#11181C" />
         </TouchableOpacity>
       </View>
 
@@ -193,14 +193,14 @@ export function FloatingHelpButton() {
             {/* Header */}
             <View style={styles.header}>
               <View style={styles.avatar}>
-                <Ionicons name="sparkles" size={18} color="#10b981" />
+                <Ionicons name="sparkles" size={18} color="#059669" />
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={styles.botName}>Semestra Bot</Text>
                 <Text style={styles.botStatus}>Online — here to help</Text>
               </View>
               <TouchableOpacity onPress={handleClose} style={styles.closeBtn}>
-                <Ionicons name="close" size={20} color="#6a6a6a" />
+                <Ionicons name="close" size={20} color="#4B5563" />
               </TouchableOpacity>
             </View>
 
@@ -261,7 +261,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 8,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.2)',
+    borderColor: '#E5E7EB',
   },
   overlay: {
     flex: 1,
@@ -274,10 +274,10 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 480,
     height: '80%',
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.2)',
+    borderColor: '#D1FAE5',
     overflow: 'hidden',
   },
   header: {
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(16, 185, 129, 0.12)',
+    borderBottomColor: '#D1FAE5',
     gap: 12,
   },
   avatar: {
@@ -296,12 +296,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.3)',
+    borderColor: '#D1FAE5',
   },
   botName: {
     fontSize: 15,
     fontWeight: '800',
-    color: '#fff',
+    color: '#11181C',
   },
   botStatus: {
     fontSize: 11,
@@ -314,7 +314,7 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+    backgroundColor: '#F9FAFB',
   },
   chatArea: {
     flex: 1,
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
   botBubble: {
     backgroundColor: 'rgba(16, 185, 129, 0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.15)',
+    borderColor: '#D1FAE5',
     borderRadius: 16,
     borderBottomLeftRadius: 4,
     paddingHorizontal: 14,
@@ -341,7 +341,7 @@ const styles = StyleSheet.create({
     maxWidth: '85%',
   },
   userBubble: {
-    backgroundColor: 'rgba(255, 255, 255, 0.06)',
+    backgroundColor: '#F9FAFB',
     borderRadius: 16,
     borderBottomRightRadius: 4,
     paddingHorizontal: 14,
@@ -350,12 +350,12 @@ const styles = StyleSheet.create({
   },
   botText: {
     fontSize: 13,
-    color: '#d1d5db',
+    color: '#4B5563',
     lineHeight: 20,
   },
   userText: {
     fontSize: 13,
-    color: '#e0e0e0',
+    color: '#11181C',
     fontWeight: '600',
     lineHeight: 20,
   },
@@ -368,7 +368,7 @@ const styles = StyleSheet.create({
   chip: {
     backgroundColor: 'rgba(16, 185, 129, 0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.25)',
+    borderColor: '#D1FAE5',
     borderRadius: 16,
     paddingHorizontal: 12,
     paddingVertical: 7,

@@ -103,7 +103,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 20,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
   },
   header: {
     marginBottom: 16,
@@ -111,12 +111,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
     marginBottom: 8,
   },
   subtitle: {
     fontSize: 14,
-    color: '#666',
+    color: '#4B5563',
     lineHeight: 20,
   },
   contactInfo: {
@@ -128,12 +128,12 @@ const styles = StyleSheet.create({
   adminName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#333',
+    color: '#4B5563',
     marginBottom: 4,
   },
   phoneNumber: {
     fontSize: 14,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '500',
   },
   whatsappButton: {
@@ -156,10 +156,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
   },
   copyButtonText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 14,
     fontWeight: '600',
   },

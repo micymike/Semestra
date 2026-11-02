@@ -50,7 +50,7 @@ export function AdBanner() {
           </View>
         )}
         <Pressable style={styles.close} onPress={dismiss} hitSlop={10}>
-          <Ionicons name="close" size={14} color="#6b7280" />
+          <Ionicons name="close" size={14} color="#4B5563" />
         </Pressable>
       </Pressable>
     </View>
@@ -66,9 +66,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#0b0b0b',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.14)',
+    borderColor: '#D1FAE5',
     borderRadius: 12,
     paddingVertical: 10,
     paddingLeft: 0,
@@ -89,16 +89,16 @@ const styles = StyleSheet.create({
     fontSize: 8,
     fontWeight: '800',
     letterSpacing: 1.5,
-    color: '#4b5563',
+    color: '#4B5563',
   },
   title: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
   },
   body: {
     fontSize: 11,
-    color: '#9ca3af',
+    color: '#4B5563',
   },
   cta: {
     paddingHorizontal: 12,
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: 'rgba(16,185,129,0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.28)',
+    borderColor: '#D1FAE5',
   },
   ctaText: {
     fontSize: 10,

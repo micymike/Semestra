@@ -40,7 +40,7 @@ export default function PricingScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -53,7 +53,7 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -66,8 +66,8 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emoji: { fontSize: 40 },
-  title: { color: '#fff', fontSize: 22, fontWeight: '800' },
-  body: { color: '#9ca3af', fontSize: 14, lineHeight: 20, textAlign: 'center' },
+  title: { color: '#11181C', fontSize: 22, fontWeight: '800' },
+  body: { color: '#4B5563', fontSize: 14, lineHeight: 20, textAlign: 'center' },
 });
 
 

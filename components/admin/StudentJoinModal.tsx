@@ -72,7 +72,7 @@ export function StudentJoinModal({ visible, onClose, onRefresh }: StudentJoinMod
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
       <View style={styles.container}>
-        <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.header}>
             <Text style={styles.title}>Join Course</Text>
             <Text style={styles.subtitle}>Enter invite code from your Class Rep</Text>
@@ -92,7 +92,7 @@ export function StudentJoinModal({ visible, onClose, onRefresh }: StudentJoinMod
                   value={inviteCode}
                   onChangeText={setInviteCode}
                   placeholder="Enter class code (e.g., 2024SE11)"
-                  placeholderTextColor="#6b7280"
+                  placeholderTextColor="#4B5563"
                   autoCapitalize="characters"
                   autoFocus
                 />
@@ -129,7 +129,7 @@ export function StudentJoinModal({ visible, onClose, onRefresh }: StudentJoinMod
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   gradient: {
     flex: 1,
@@ -138,17 +138,17 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 60,
     borderBottomWidth: 1,
-    borderBottomColor: '#1a1a1a',
+    borderBottomColor: '#E5E7EB',
   },
   title: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 4,
   },
   subtitle: {
     fontSize: 14,
-    color: '#10b981',
+    color: '#059669',
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
   },
   closeText: {
     fontSize: 18,
-    color: '#6b7280',
+    color: '#4B5563',
   },
   content: {
     flex: 1,
@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
     letterSpacing: 2,
     marginBottom: 16,
@@ -184,19 +184,19 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
     marginBottom: 8,
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
   input: {
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#2a2a2a',
+    borderColor: '#E5E7EB',
     borderRadius: 6,
     padding: 16,
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 18,
     fontFamily: 'monospace',
     letterSpacing: 2,
@@ -212,12 +212,12 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   joinButtonText: {
-    color: '#000000',
+    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },
   successSection: {
-    backgroundColor: '#0a4f0a',
+    backgroundColor: '#F0FDF4',
     borderRadius: 8,
     padding: 20,
     borderWidth: 1,
@@ -227,13 +227,13 @@ const styles = StyleSheet.create({
   successText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#10b981',
+    color: '#059669',
     marginBottom: 4,
   textAlign: 'center',
   },
   successSubtext: {
     fontSize: 12,
-    color: '#6b7280',
+    color: '#4B5563',
     textAlign: 'center',
   },
 });

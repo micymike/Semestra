@@ -169,7 +169,7 @@ export function SessionCelebration({
         {/* Stat row */}
         <View style={styles.statsRow}>
           <View style={styles.stat}>
-            <Text style={[styles.statNum, { color: '#10b981' }]}>{correct}</Text>
+            <Text style={[styles.statNum, { color: '#059669' }]}>{correct}</Text>
             <Text style={styles.statLabel}>Got it</Text>
           </View>
           <View style={styles.statDivider} />
@@ -224,10 +224,10 @@ const styles = StyleSheet.create({
   confettiLayer: { ...StyleSheet.absoluteFillObject, overflow: 'hidden' },
   sheet: {
     width: '88%',
-    backgroundColor: '#111827',
+    backgroundColor: '#FFFFFF',
     borderRadius: 24,
     borderWidth: 1,
-    borderColor: '#1f2937',
+    borderColor: '#E5E7EB',
     paddingHorizontal: 22,
     paddingBottom: 24,
     paddingTop: 12,
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    backgroundColor: '#374151',
+    backgroundColor: '#FFFFFF',
     marginBottom: 14,
     alignSelf: 'center',
   },
@@ -252,8 +252,8 @@ const styles = StyleSheet.create({
   },
   starGrad: { width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center' },
   starEmoji: { fontSize: 36 },
-  headline: { color: '#ffffff', fontSize: 19, fontWeight: '900', textAlign: 'center' },
-  subline: { color: '#9ca3af', fontSize: 13, textAlign: 'center', marginTop: 4 },
+  headline: { color: '#11181C', fontSize: 19, fontWeight: '900', textAlign: 'center' },
+  subline: { color: '#4B5563', fontSize: 13, textAlign: 'center', marginTop: 4 },
   xpBig: {
     color: '#fbbf24',
     fontSize: 34,
@@ -280,12 +280,12 @@ const styles = StyleSheet.create({
     marginTop: 14,
     width: '100%',
   },
-  levelLabel: { color: '#9ca3af', fontSize: 11, fontWeight: '700', width: 64 },
+  levelLabel: { color: '#4B5563', fontSize: 11, fontWeight: '700', width: 64 },
   levelTrack: {
     flex: 1,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#1f2937',
+    backgroundColor: '#FFFFFF',
     overflow: 'hidden',
   },
   levelFill: { height: '100%', borderRadius: 4, backgroundColor: '#10b981' },
@@ -297,13 +297,13 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
   },
   stat: { alignItems: 'center', flex: 1 },
-  statDivider: { width: 1, height: 28, backgroundColor: '#1f2937' },
+  statDivider: { width: 1, height: 28, backgroundColor: '#FFFFFF' },
   statNum: { fontSize: 20, fontWeight: '900' },
-  statLabel: { color: '#6b7280', fontSize: 10, fontWeight: '700', marginTop: 2 },
+  statLabel: { color: '#4B5563', fontSize: 10, fontWeight: '700', marginTop: 2 },
   newBest: { color: '#f472b6', fontSize: 12, fontWeight: '800', marginTop: 10 },
   againBtn: { width: '100%', marginTop: 20, borderRadius: 14, overflow: 'hidden' },
   againGrad: { paddingVertical: 14, alignItems: 'center' },
-  againText: { color: '#000', fontSize: 15, fontWeight: '900' },
+  againText: { color: '#11181C', fontSize: 15, fontWeight: '900' },
   doneBtn: { paddingVertical: 12, marginTop: 4 },
-  doneText: { color: '#9ca3af', fontSize: 14, fontWeight: '700' },
+  doneText: { color: '#4B5563', fontSize: 14, fontWeight: '700' },
 });

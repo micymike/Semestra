@@ -200,7 +200,7 @@ export function AITutorSidebar({
                 accessibilityRole="button"
                 accessibilityLabel="Back to tutor sidebar"
               >
-                <IconSymbol name="chevron.left" size={17} color="#d1d5db" />
+                <IconSymbol name="chevron.left" size={17} color="#4B5563" />
               </TouchableOpacity>
             ) : null}
             <View style={s.headerTitleWrap}>
@@ -210,13 +210,13 @@ export function AITutorSidebar({
               </Text>
             </View>
             <TouchableOpacity onPress={onClose} style={s.closeBtn} accessibilityLabel="Close AI Tutor sidebar">
-              <IconSymbol name="xmark" size={17} color="#9ca3af" />
+              <IconSymbol name="xmark" size={17} color="#4B5563" />
             </TouchableOpacity>
           </View>
 
           {loading ? (
             <View style={s.loadingBox}>
-              <ActivityIndicator size="large" color="#10b981" />
+              <ActivityIndicator size="large" color="#059669" />
             </View>
           ) : page === 'home' ? (
             <View style={s.homePage}>
@@ -227,7 +227,7 @@ export function AITutorSidebar({
                 accessibilityRole="button"
                 accessibilityLabel="Start a new chat"
               >
-                <IconSymbol name="plus" size={17} color="#f3f4f6" />
+                <IconSymbol name="plus" size={17} color="#11181C" />
                 <Text style={s.newChatText}>New chat</Text>
               </TouchableOpacity>
 
@@ -237,18 +237,18 @@ export function AITutorSidebar({
                   onPress={() => setPage('persona')}
                   accessibilityRole="button"
                 >
-                  <View style={s.navigationIcon}><IconSymbol name="gearshape" size={16} color="#a7b0aa" /></View>
+                  <View style={s.navigationIcon}><IconSymbol name="gearshape" size={16} color="#4B5563" /></View>
                   <Text style={s.navigationText}>Personality</Text>
-                  <IconSymbol name="chevron.right" size={14} color="#59635d" />
+                  <IconSymbol name="chevron.right" size={14} color="#4B5563" />
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.navigationItem}
                   onPress={() => setPage('import')}
                   accessibilityRole="button"
                 >
-                  <View style={s.navigationIcon}><IconSymbol name="square.and.arrow.down" size={16} color="#a7b0aa" /></View>
+                  <View style={s.navigationIcon}><IconSymbol name="square.and.arrow.down" size={16} color="#4B5563" /></View>
                   <Text style={s.navigationText}>Import memory</Text>
-                  <IconSymbol name="chevron.right" size={14} color="#59635d" />
+                  <IconSymbol name="chevron.right" size={14} color="#4B5563" />
                 </TouchableOpacity>
               </View>
 
@@ -285,7 +285,7 @@ export function AITutorSidebar({
                       accessibilityRole="button"
                       accessibilityLabel={`Delete chat ${conversation.title}`}
                     >
-                      <IconSymbol name="trash" size={14} color="#64706a" />
+                      <IconSymbol name="trash" size={14} color="#4B5563" />
                     </TouchableOpacity>
                   </View>
                 ))}
@@ -305,7 +305,7 @@ export function AITutorSidebar({
                     value={persona}
                     onChangeText={setPersona}
                     placeholder='e.g. Be casual and direct. Use Kenyan examples. Keep answers short unless I ask for detail.'
-                    placeholderTextColor="#374151"
+                    placeholderTextColor="#4B5563"
                     multiline
                     numberOfLines={5}
                     textAlignVertical="top"
@@ -320,7 +320,7 @@ export function AITutorSidebar({
                     value={memory}
                     onChangeText={setMemory}
                     placeholder="Your imported memory will appear here..."
-                    placeholderTextColor="#374151"
+                    placeholderTextColor="#4B5563"
                     multiline
                     numberOfLines={8}
                     textAlignVertical="top"
@@ -335,7 +335,7 @@ export function AITutorSidebar({
                     value={customInstructions}
                     onChangeText={setCustomInstructions}
                     placeholder='e.g. Always end with a practice question. Be strict and challenge me. Prefer Kenyan examples.'
-                    placeholderTextColor="#374151"
+                    placeholderTextColor="#4B5563"
                     multiline
                     numberOfLines={5}
                     textAlignVertical="top"
@@ -376,7 +376,7 @@ export function AITutorSidebar({
                     value={importText}
                     onChangeText={setImportText}
                     placeholder="Paste the AI's response here..."
-                    placeholderTextColor="#374151"
+                    placeholderTextColor="#4B5563"
                     multiline
                     textAlignVertical="top"
                   />
@@ -405,9 +405,9 @@ const s = StyleSheet.create({
   },
   drawer: {
     height: '100%',
-    backgroundColor: '#080b0a',
+    backgroundColor: '#FFFFFF',
     borderRightWidth: 1,
-    borderRightColor: 'rgba(16,185,129,0.18)',
+    borderRightColor: '#D1FAE5',
     shadowColor: '#000',
     shadowOffset: { width: 12, height: 0 },
     shadowOpacity: 0.35,
@@ -422,7 +422,7 @@ const s = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#15201b',
+    borderBottomColor: '#E5E7EB',
   },
   headerBack: {
     width: 34,
@@ -431,14 +431,14 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 10,
-    backgroundColor: '#111613',
+    backgroundColor: '#FFFFFF',
   },
   headerTitleWrap: { flex: 1 },
-  eyebrow: { color: '#10b981', fontSize: 9, fontWeight: '700', letterSpacing: 1.6, marginBottom: 4 },
+  eyebrow: { color: '#059669', fontSize: 9, fontWeight: '700', letterSpacing: 1.6, marginBottom: 4 },
   title: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#f9fafb',
+    color: '#11181C',
   },
   closeBtn: {
     paddingHorizontal: 12,
@@ -453,11 +453,11 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#252c28',
-    backgroundColor: '#111513',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
   },
-  newChatText: { color: '#f3f4f6', fontSize: 13, fontWeight: '600' },
-  navigationGroup: { marginTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#1b211d' },
+  newChatText: { color: '#11181C', fontSize: 13, fontWeight: '600' },
+  navigationGroup: { marginTop: 12, paddingBottom: 10, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   navigationItem: {
     minHeight: 42,
     flexDirection: 'row',
@@ -467,12 +467,12 @@ const s = StyleSheet.create({
     borderRadius: 8,
   },
   navigationIcon: { width: 23, alignItems: 'center' },
-  navigationText: { flex: 1, color: '#d1d5db', fontSize: 12, fontWeight: '500' },
+  navigationText: { flex: 1, color: '#4B5563', fontSize: 12, fontWeight: '500' },
   recentsHeader: { paddingHorizontal: 8, paddingTop: 18, paddingBottom: 8 },
-  recentsTitle: { color: '#a7b0aa', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  recentsTitle: { color: '#4B5563', fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
   recentsList: { flex: 1 },
   recentsContent: { paddingBottom: 12, gap: 3 },
-  recentsEmpty: { paddingHorizontal: 8, paddingTop: 8, color: '#68736c', fontSize: 11, lineHeight: 17 },
+  recentsEmpty: { paddingHorizontal: 8, paddingTop: 8, color: '#4B5563', fontSize: 11, lineHeight: 17 },
   recentRow: {
     minHeight: 40,
     flexDirection: 'row',
@@ -481,13 +481,13 @@ const s = StyleSheet.create({
     paddingLeft: 9,
     paddingRight: 5,
   },
-  recentRowActive: { backgroundColor: '#1a1d1b' },
+  recentRowActive: { backgroundColor: '#FFFFFF' },
   recentChatButton: { flex: 1, justifyContent: 'center', minHeight: 40, gap: 2 },
-  recentChatTitle: { color: '#d1d5db', fontSize: 12 },
-  recentChatSummary: { color: '#6b7280', fontSize: 10 },
+  recentChatTitle: { color: '#4B5563', fontSize: 12 },
+  recentChatSummary: { color: '#4B5563', fontSize: 10 },
   deleteRecentButton: { width: 30, height: 34, alignItems: 'center', justifyContent: 'center' },
-  sidebarFooter: { color: '#4b554e', fontSize: 10, paddingTop: 10, paddingHorizontal: 8 },
-  sectionBody: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 22, borderBottomWidth: 1, borderBottomColor: '#18211c' },
+  sidebarFooter: { color: '#4B5563', fontSize: 10, paddingTop: 10, paddingHorizontal: 8 },
+  sectionBody: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 22, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   loadingBox: {
     flex: 1,
     justifyContent: 'center',
@@ -497,7 +497,7 @@ const s = StyleSheet.create({
     flex: 1,
   },
   stepNumber: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 10,
     fontWeight: '700',
     textTransform: 'uppercase',
@@ -505,38 +505,38 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   label: {
-    color: '#f9fafb',
+    color: '#11181C',
     fontSize: 14,
     fontWeight: '700',
     marginBottom: 4,
   },
   hint: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 12,
     lineHeight: 18,
     marginBottom: 10,
   },
   textArea: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 12,
     padding: 14,
-    color: '#f9fafb',
+    color: '#11181C',
     fontSize: 13,
     lineHeight: 20,
     minHeight: 100,
   },
   copyPromptBox: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 12,
     padding: 14,
     position: 'relative',
   },
   copyPromptText: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 12,
     lineHeight: 18,
   },
@@ -550,7 +550,7 @@ const s = StyleSheet.create({
     paddingVertical: 4,
   },
   copyBadgeText: {
-    color: '#000',
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -569,7 +569,7 @@ const s = StyleSheet.create({
     backgroundColor: '#10b981',
   },
   btnPrimaryText: {
-    color: '#000',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },

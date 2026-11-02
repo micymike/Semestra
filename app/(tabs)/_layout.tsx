@@ -2,7 +2,6 @@ import { OfflineModal } from '@/components/offline-modal';
 import { AdBanner } from '@/components/ads/ad-banner';
 import { FloatingTimerIndicator } from '@/components/timer/floating-timer-indicator';
 
-import { WhatsNewTour } from '@/components/ui/whats-new-tour';
 import { useAuth } from '@/contexts/auth-context';
 import { TabBarVisibilityContext, useTabBarVisibility, type TabBarMode } from '@/contexts/tab-bar-visibility-context';
 import { checkConnectivity, useNetwork } from '@/contexts/network-context';
@@ -39,7 +38,7 @@ const TABS: TabCfg[] = [
   { name: 'index',            label: 'Home',      icon: 'home',                       flex: 1    },
   { name: 'unit-dashboard',   label: 'Class Mgmt',icon: 'layers',                     flex: 1    },
   { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles',                   flex: 1    },
-  { name: 'ai-tutor',         label: 'AI Tutor',   icon: 'chatbubble-ellipses-sharp',  flex: 1.1  },
+  { name: 'ai-tutor',         label: 'AI Chat',   icon: 'chatbubble-ellipses-sharp',  flex: 1.1  },
   { name: 'settings',         label: 'Account',    icon: 'settings-sharp',             flex: 1    },
 ];
 
@@ -70,10 +69,10 @@ function TabItem({
     }).start();
 
   // Non-native interpolations (color, transform driven by JS-thread anim)
-  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: ['#111111', 'rgba(16,185,129,0.13)'] });
-  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: ['#1d1d1d', 'rgba(16,185,129,0.38)'] });
-  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: ['#9ca3af', EM] });
-  const itemOpacity= anim.interpolate({ inputRange: [0, 1], outputRange: [0.65, 1] });
+  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: ['#F3F4F6', 'rgba(16,185,129,0.13)'] });
+  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: ['#E5E7EB', 'rgba(16,185,129,0.38)'] });
+  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: ['#4B5563', EM] });
+  const itemOpacity= anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
   const iconScale  = anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.12] });
   const iconTransY = anim.interpolate({ inputRange: [0, 1], outputRange: [2, -1] });
   const dashWidth  = anim.interpolate({ inputRange: [0, 1], outputRange: [4, 14] });
@@ -114,8 +113,8 @@ function TabItem({
             <View style={{ width: 17, height: 17, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons
                 name={tab.icon}
-                size={17}
-                color={isActive ? EM : '#9ca3af'}
+                size={18}
+                color={isActive ? EM : '#4B5563'}
               />
             </View>
           </Animated.View>
@@ -286,7 +285,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (!user && !isConnected) {
     return (
-      <View style={{ flex: 1, backgroundColor: "#000000" }}>
+      <View style={{ flex: 1, backgroundColor: "#FFFFFF" }}>
         <OfflineModal
           visible={showOffline}
           onRetry={handleRetry}
@@ -297,12 +296,12 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#050505" }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top"]}>
       {!user && (
         <View style={{
           backgroundColor: "rgba(16,185,129,0.08)",
           borderBottomWidth: 1,
-          borderBottomColor: "rgba(16,185,129,0.16)",
+          borderBottomColor: "#D1FAE5",
           paddingVertical: 8,
           paddingHorizontal: 16,
           flexDirection: "row",
@@ -311,10 +310,10 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
           gap: 12,
         }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 11, color: "#10b981", fontWeight: "700", letterSpacing: 1.2 }}>
+            <Text style={{ fontSize: 11, color: "#059669", fontWeight: "700", letterSpacing: 1.2 }}>
               GUEST MODE
             </Text>
-            <Text style={{ fontSize: 12, color: "#d1d5db", marginTop: 2 }}>
+            <Text style={{ fontSize: 12, color: "#4B5563", marginTop: 2 }}>
               Browse and preview the app. Sign in to download, upload, and sync your work.
             </Text>
           </View>
@@ -326,10 +325,10 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
               borderRadius: 999,
               backgroundColor: "rgba(16,185,129,0.18)",
               borderWidth: 1,
-              borderColor: "rgba(16,185,129,0.28)",
+              borderColor: "#D1FAE5",
             }}
           >
-            <Text style={{ color: "#10b981", fontSize: 11, fontWeight: "700" }}>
+            <Text style={{ color: "#059669", fontSize: 11, fontWeight: "700" }}>
               Sign in
             </Text>
           </Pressable>
@@ -339,7 +338,6 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
       <AdBanner />
       {children}
       {tabBarMode !== 'hidden' && <FloatingTimerIndicator />}
-      <WhatsNewTour />
 
     </SafeAreaView>
   );
@@ -378,7 +376,7 @@ export default function TabLayout() {
 
 const styles = StyleSheet.create({
   wrapper: {
-    backgroundColor: '#050505',
+    backgroundColor: '#FFFFFF',
     position: 'relative',
   },
 
@@ -400,10 +398,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
     marginBottom: 4,
     height: PILL_H,
-    backgroundColor: '#090909',
+    backgroundColor: '#FFFFFF',
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.1)',
+    borderColor: '#D1FAE5',
     paddingHorizontal: PAD,
     // "Floating" shadow
     shadowColor: '#000',
@@ -449,9 +447,9 @@ const styles = StyleSheet.create({
   },
 
   label: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1,
+    fontSize: 10,
+    fontWeight: '900',
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
 

@@ -78,9 +78,9 @@ export default function AnnouncementAnalytics() {
   if (loading) {
     return (
       <SafeAreaView style={styles.container}>
-        <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.loadingContainer}>
-            <ActivityIndicator size="large" color="#10b981" />
+            <ActivityIndicator size="large" color="#059669" />
             <Text style={styles.loadingText}>Loading analytics...</Text>
           </View>
         </LinearGradient>
@@ -91,7 +91,7 @@ export default function AnnouncementAnalytics() {
   if (error) {
     return (
       <SafeAreaView style={styles.container}>
-        <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.errorContainer}>
             <Text style={styles.errorText}>{error}</Text>
             <TouchableOpacity style={styles.retryButton} onPress={loadAnnouncementAnalytics}>
@@ -112,7 +112,7 @@ export default function AnnouncementAnalytics() {
       </View>
       <View style={styles.glow} pointerEvents="none" />
 
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <View style={styles.header}>
             <View style={styles.badge}>
@@ -188,40 +188,40 @@ export default function AnnouncementAnalytics() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
   gridLine: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(16,185,129,0.03)' },
   glow: { position: 'absolute', top: -100, right: -60, width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(16,185,129,0.06)', zIndex: 0 },
   scroll: { paddingHorizontal: 20, paddingTop: 8 },
   header: { paddingTop: 16, paddingBottom: 32 },
-  badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
-  badgeText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2.5 },
-  title: { fontSize: 48, fontWeight: '900', color: '#ffffff', letterSpacing: -1.5, lineHeight: 52, marginBottom: 14 },
+  badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: '#D1FAE5', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
+  badgeText: { fontSize: 10, color: '#059669', fontWeight: '700', letterSpacing: 2.5 },
+  title: { fontSize: 48, fontWeight: '900', color: '#11181C', letterSpacing: -1.5, lineHeight: 52, marginBottom: 14 },
   titleLine: { width: 48, height: 2, backgroundColor: '#10b981', marginBottom: 12 },
-  subtitle: { fontSize: 12, color: '#4a4a4a', letterSpacing: 1, textTransform: 'uppercase' },
-  card: { backgroundColor: '#080808', borderRadius: 8, borderWidth: 1, borderColor: '#141414', padding: 16, marginBottom: 12 },
-  cardTitle: { fontSize: 18, fontWeight: '700', color: '#ffffff', marginBottom: 16 },
+  subtitle: { fontSize: 12, color: '#4B5563', letterSpacing: 1, textTransform: 'uppercase' },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E5E7EB', padding: 16, marginBottom: 12 },
+  cardTitle: { fontSize: 18, fontWeight: '700', color: '#11181C', marginBottom: 16 },
   statsRow: { flexDirection: 'row', justifyContent: 'space-between' },
   statBox: { alignItems: 'center' },
-  statNumber: { fontSize: 32, fontWeight: '900', color: '#10b981', marginBottom: 4 },
-  statLabel: { fontSize: 11, color: '#6b7280', letterSpacing: 1, textTransform: 'uppercase' },
-  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#ffffff', marginBottom: 12, letterSpacing: 1 },
-  announcementTitle: { fontSize: 16, fontWeight: '600', color: '#ffffff', marginBottom: 4 },
-  metaText: { fontSize: 11, color: '#6b7280', marginBottom: 12 },
-  progressBg: { backgroundColor: '#1e1e1e', borderRadius: 4, height: 8, marginVertical: 12, overflow: 'hidden' },
+  statNumber: { fontSize: 32, fontWeight: '900', color: '#059669', marginBottom: 4 },
+  statLabel: { fontSize: 11, color: '#4B5563', letterSpacing: 1, textTransform: 'uppercase' },
+  sectionTitle: { fontSize: 16, fontWeight: '700', color: '#11181C', marginBottom: 12, letterSpacing: 1 },
+  announcementTitle: { fontSize: 16, fontWeight: '600', color: '#11181C', marginBottom: 4 },
+  metaText: { fontSize: 11, color: '#4B5563', marginBottom: 12 },
+  progressBg: { backgroundColor: '#FFFFFF', borderRadius: 4, height: 8, marginVertical: 12, overflow: 'hidden' },
   progressBar: { backgroundColor: '#10b981', height: '100%' },
   metricsRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 16 },
-  metricNumber: { fontSize: 20, fontWeight: '700', color: '#10b981' },
-  metricNumberGray: { fontSize: 20, fontWeight: '700', color: '#4b5563' },
-  metricNumberWhite: { fontSize: 20, fontWeight: '700', color: '#ffffff' },
-  metricLabel: { fontSize: 10, color: '#6b7280', letterSpacing: 1, textTransform: 'uppercase' },
+  metricNumber: { fontSize: 20, fontWeight: '700', color: '#059669' },
+  metricNumberGray: { fontSize: 20, fontWeight: '700', color: '#4B5563' },
+  metricNumberWhite: { fontSize: 20, fontWeight: '700', color: '#11181C' },
+  metricLabel: { fontSize: 10, color: '#4B5563', letterSpacing: 1, textTransform: 'uppercase' },
   button: { backgroundColor: '#10b981', paddingVertical: 10, borderRadius: 6, alignItems: 'center' },
-  buttonText: { color: '#000000', fontWeight: '700', fontSize: 12, letterSpacing: 1 },
+  buttonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 12, letterSpacing: 1 },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  loadingText: { color: '#ffffff', marginTop: 16, fontSize: 16 },
+  loadingText: { color: '#11181C', marginTop: 16, fontSize: 16 },
   errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 32 },
   errorText: { color: '#ef4444', fontSize: 16, textAlign: 'center', marginBottom: 16 },
   retryButton: { backgroundColor: '#10b981', paddingHorizontal: 24, paddingVertical: 12, borderRadius: 8 },
-  retryButtonText: { color: '#000000', fontWeight: '700', fontSize: 14 },
+  retryButtonText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
 });

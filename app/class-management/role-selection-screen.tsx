@@ -16,7 +16,7 @@ const { width } = Dimensions.get('window');
 
 // --- Icon Components ---
 
-const StudentIcon = ({ color = '#10b981' }: { color?: string }) => (
+const StudentIcon = ({ color = '#059669' }: { color?: string }) => (
   <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
     <Path
       d="M22 10v6M2 10l10-5 10 5-10 5z"
@@ -35,7 +35,7 @@ const StudentIcon = ({ color = '#10b981' }: { color?: string }) => (
   </Svg>
 );
 
-const RepIcon = ({ color = '#6b7280' }: { color?: string }) => (
+const RepIcon = ({ color = '#4B5563' }: { color?: string }) => (
   <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
     <Circle cx={12} cy={8} r={4} stroke={color} strokeWidth={1.5} />
     <Path
@@ -172,7 +172,7 @@ export default function RoleSelectionScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
         <KeyboardAvoidingView
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
@@ -260,7 +260,7 @@ export default function RoleSelectionScreen() {
                 value={inviteCode}
                 onChangeText={setInviteCode}
                 placeholder="e.g. 2024SE11"
-                placeholderTextColor="#3a3a3a"
+                placeholderTextColor="#4B5563"
                 autoCapitalize="characters"
                 autoFocus
               />
@@ -273,11 +273,11 @@ export default function RoleSelectionScreen() {
             {/* Class Rep info — no code needed */}
             {!isStudent && (
               <View style={styles.inputSection}>
-                <View style={{ backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)', borderRadius: 10, padding: 14, gap: 6 }}>
-                  <Text style={{ color: '#10b981', fontSize: 13, fontWeight: '600' }}>
+                <View style={{ backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: '#D1FAE5', borderRadius: 10, padding: 14, gap: 6 }}>
+                  <Text style={{ color: '#059669', fontSize: 13, fontWeight: '600' }}>
                     No invite code needed
                   </Text>
-                  <Text style={{ color: '#6b7280', fontSize: 12, lineHeight: 17 }}>
+                  <Text style={{ color: '#4B5563', fontSize: 12, lineHeight: 17 }}>
                     You can register as a class representative and create your class space right away. We trust you \u2014 just make sure you\u2019re actually a class rep for your course.
                   </Text>
                 </View>
@@ -350,7 +350,7 @@ export default function RoleSelectionScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   gradient: {
     flex: 1,
@@ -375,16 +375,16 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 16,
   },
-  backBtnText: { fontSize: 24, color: '#10b981', fontWeight: '300', marginTop: -4 },
+  backBtnText: { fontSize: 24, color: '#059669', fontWeight: '300', marginTop: -4 },
   eyebrow: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 3,
     fontWeight: '600',
     marginBottom: 4,
@@ -392,12 +392,12 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 26,
     fontWeight: '500',
-    color: '#ffffff',
+    color: '#11181C',
     lineHeight: 32,
   },
   subtitle: {
     fontSize: 13,
-    color: '#6b7280',
+    color: '#4B5563',
     lineHeight: 18,
   },
 
@@ -411,7 +411,7 @@ const styles = StyleSheet.create({
     gap: 14,
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: '#2a2a2a',
+    borderColor: '#E5E7EB',
     borderRadius: 10,
     padding: 16,
   },
@@ -423,15 +423,15 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: '#2a2a2a',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
   roleIconWrapSelected: {
     backgroundColor: 'rgba(16, 185, 129, 0.1)',
-    borderColor: 'rgba(16, 185, 129, 0.2)',
+    borderColor: '#D1FAE5',
   },
   roleText: {
     flex: 1,
@@ -440,25 +440,25 @@ const styles = StyleSheet.create({
   roleTitle: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#9ca3af',
+    color: '#4B5563',
   },
   roleTitleSelected: {
-    color: '#ffffff',
+    color: '#11181C',
   },
   roleDesc: {
     fontSize: 12,
-    color: '#4b5563',
+    color: '#4B5563',
     lineHeight: 16,
   },
   roleDescSelected: {
-    color: '#6b7280',
+    color: '#4B5563',
   },
   radioOuter: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#374151',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
     flexShrink: 0,
@@ -478,26 +478,26 @@ const styles = StyleSheet.create({
   },
   inputLabel: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 2,
     fontWeight: '600',
   },
   input: {
-    backgroundColor: '#0d0d0d',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#2a2a2a',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     paddingVertical: 14,
     paddingHorizontal: 16,
     fontSize: 20,
-    color: '#ffffff',
+    color: '#11181C',
     fontFamily: Platform.OS === 'ios' ? 'Courier New' : 'monospace',
     letterSpacing: 6,
     textAlign: 'center',
   },
   inputHint: {
     fontSize: 12,
-    color: '#4b5563',
+    color: '#4B5563',
     textAlign: 'center',
     lineHeight: 16,
   },
@@ -515,11 +515,11 @@ const styles = StyleSheet.create({
   submitText: {
     fontSize: 14,
     fontWeight: '500',
-    color: '#000000',
+    color: '#FFFFFF',
     letterSpacing: 0.3,
   },
   submitTextDisabled: {
-    color: '#000000',
+    color: '#11181C',
   },
 
   // Instructions
@@ -534,11 +534,11 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: '#1f1f1f',
+    backgroundColor: '#FFFFFF',
   },
   dividerLabel: {
     fontSize: 10,
-    color: '#374151',
+    color: '#4B5563',
     letterSpacing: 1.5,
     fontWeight: '600',
   },
@@ -556,7 +556,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
     backgroundColor: 'rgba(16, 185, 129, 0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16, 185, 129, 0.2)',
+    borderColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
@@ -564,12 +564,12 @@ const styles = StyleSheet.create({
   },
   stepNum: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
   },
   stepText: {
     fontSize: 13,
-    color: '#6b7280',
+    color: '#4B5563',
     lineHeight: 20,
     flex: 1,
   },
@@ -587,6 +587,6 @@ const styles = StyleSheet.create({
   whatsappButtonText: {
     fontSize: 13,
     fontWeight: '500',
-    color: '#ffffff',
+    color: '#11181C',
   },
 });

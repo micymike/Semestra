@@ -73,7 +73,7 @@ export function MarkingResult({ marking }: MarkingResultProps) {
         <Text style={styles.toggleText}>
           {expanded ? 'Hide breakdown' : 'Show breakdown'}
         </Text>
-        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color="#9ca3af" />
+        <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={14} color="#4B5563" />
       </TouchableOpacity>
 
       {/* Criteria breakdown */}
@@ -100,7 +100,7 @@ export function MarkingResult({ marking }: MarkingResultProps) {
                 <MathMarkdownText
                   text={c.feedback}
                   fontSize={12}
-                  color="rgba(255,255,255,0.6)"
+                  color="#4B5563"
                   lineHeight={17}
                 />
               </View>
@@ -114,16 +114,16 @@ export function MarkingResult({ marking }: MarkingResultProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.1)',
+    borderColor: '#E5E7EB',
     borderRadius: 16,
     padding: 16,
     gap: 12,
     marginVertical: 8,
   },
   encouragement: {
-    color: '#e5e7eb',
+    color: '#11181C',
     fontSize: 14,
     lineHeight: 20,
     fontWeight: '500',
@@ -139,7 +139,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   scoreLabel: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 13,
     fontWeight: '600',
   },
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
   barTrack: {
     height: 4,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#F9FAFB',
     overflow: 'hidden',
   },
   barFill: {
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   toggleText: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -205,7 +205,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   criterionName: {
-    color: '#e5e7eb',
+    color: '#11181C',
     fontSize: 13,
     fontWeight: '600',
     flexShrink: 1,

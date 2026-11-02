@@ -122,7 +122,7 @@ export function EpisodePlayer({ url }: { url: string }) {
         } as any)}
       <View style={styles.row}>
         <TouchableOpacity style={styles.playBtn} onPress={toggle} activeOpacity={0.8}>
-          <IconSymbol name={playing ? 'pause.fill' : 'play.fill'} size={22} color="#04110b" />
+          <IconSymbol name={playing ? 'pause.fill' : 'play.fill'} size={22} color="#059669" />
         </TouchableOpacity>
         <View style={styles.mid}>
           <TouchableOpacity
@@ -161,13 +161,13 @@ const styles = StyleSheet.create({
   },
   mid: { flex: 1 },
   barTouch: { paddingVertical: 6 },
-  bar: { height: 5, borderRadius: 3, backgroundColor: '#1b2b25', overflow: 'hidden' },
+  bar: { height: 5, borderRadius: 3, backgroundColor: '#FFFFFF', overflow: 'hidden' },
   fill: { height: 5, borderRadius: 3, backgroundColor: '#10b981' },
   times: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 3 },
-  time: { color: '#6b7280', fontSize: 11, fontVariant: ['tabular-nums'] },
+  time: { color: '#4B5563', fontSize: 11, fontVariant: ['tabular-nums'] },
   rateBtn: {
     minWidth: 44, paddingVertical: 8, paddingHorizontal: 6, borderRadius: 8,
-    borderWidth: 1, borderColor: '#1b2b25', alignItems: 'center',
+    borderWidth: 1, borderColor: '#E5E7EB', alignItems: 'center',
   },
   rateText: { color: '#d1fae5', fontSize: 12, fontWeight: '800' },
 });

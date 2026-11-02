@@ -174,7 +174,7 @@ export default function ProfileEditScreen() {
   if (loading) {
     return (
       <SafeAreaView style={s.container}>
-        <LinearGradient colors={['#000000', '#050f05', '#000000']} style={s.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
           <View style={s.center}>
             <ActivityIndicator size="large" color={EM} />
           </View>
@@ -192,7 +192,7 @@ export default function ProfileEditScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -200,7 +200,7 @@ export default function ProfileEditScreen() {
           {/* Header */}
           <View style={s.header}>
             <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-              <Ionicons name="chevron-back" size={22} color="#fff" />
+              <Ionicons name="chevron-back" size={22} color="#11181C" />
             </TouchableOpacity>
             <Text style={s.headerTitle}>Edit Profile</Text>
             <View style={{ width: 40 }} />
@@ -224,9 +224,9 @@ export default function ProfileEditScreen() {
                   )}
                   <View style={s.avatarEditBadge}>
                     {uploadingAvatar ? (
-                      <ActivityIndicator size="small" color="#000" />
+                      <ActivityIndicator size="small" color="#11181C" />
                     ) : (
-                      <Ionicons name="camera" size={14} color="#000" />
+                      <Ionicons name="camera" size={14} color="#11181C" />
                     )}
                   </View>
                 </TouchableOpacity>
@@ -241,7 +241,7 @@ export default function ProfileEditScreen() {
                   value={fullName}
                   onChangeText={setFullName}
                   placeholder="Enter your full name"
-                  placeholderTextColor="#555"
+                  placeholderTextColor="#4B5563"
                   autoCapitalize="words"
                 />
               </View>
@@ -264,7 +264,7 @@ export default function ProfileEditScreen() {
                   value={studentId}
                   onChangeText={setStudentId}
                   placeholder="e.g. CT-2024-00123"
-                  placeholderTextColor="#555"
+                  placeholderTextColor="#4B5563"
                   autoCapitalize="characters"
                 />
                 <Text style={s.fieldHint}>Optional — helps your class rep identify you</Text>
@@ -278,7 +278,7 @@ export default function ProfileEditScreen() {
                 activeOpacity={0.7}
               >
                 {saving ? (
-                  <ActivityIndicator size="small" color="#000" />
+                  <ActivityIndicator size="small" color="#11181C" />
                 ) : (
                   <Text style={s.saveBtnText}>Save Changes</Text>
                 )}
@@ -292,7 +292,7 @@ export default function ProfileEditScreen() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: {
@@ -306,11 +306,11 @@ const s = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F9FAFB',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  headerTitle: { color: '#11181C', fontSize: 17, fontWeight: '700' },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 20, paddingBottom: 40 },
   avatarWrap: { alignItems: 'center', marginTop: 8, marginBottom: 28 },
@@ -320,7 +320,7 @@ const s = StyleSheet.create({
     borderRadius: 40,
     backgroundColor: 'rgba(16,185,129,0.15)',
     borderWidth: 2,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -329,7 +329,7 @@ const s = StyleSheet.create({
     height: 80,
     borderRadius: 40,
     borderWidth: 2,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
   },
   avatarEditBadge: {
     position: 'absolute',
@@ -342,24 +342,24 @@ const s = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 2,
-    borderColor: '#000',
+    borderColor: '#E5E7EB',
   },
   avatarText: { color: EM, fontSize: 28, fontWeight: '800' },
-  avatarHint: { color: '#555', fontSize: 11, marginTop: 8 },
+  avatarHint: { color: '#4B5563', fontSize: 11, marginTop: 8 },
   field: { marginBottom: 20 },
-  label: { color: '#9ca3af', fontSize: 12, fontWeight: '600', marginBottom: 6, letterSpacing: 0.5 },
+  label: { color: '#4B5563', fontSize: 12, fontWeight: '600', marginBottom: 6, letterSpacing: 0.5 },
   input: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#E5E7EB',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 13,
-    color: '#fff',
+    color: '#11181C',
     fontSize: 15,
   },
   inputDisabled: { opacity: 0.5 },
-  fieldHint: { color: '#555', fontSize: 11, marginTop: 4 },
+  fieldHint: { color: '#4B5563', fontSize: 11, marginTop: 4 },
   saveBtn: {
     backgroundColor: EM,
     borderRadius: 14,
@@ -368,5 +368,5 @@ const s = StyleSheet.create({
     marginTop: 12,
   },
   saveBtnDisabled: { opacity: 0.5 },
-  saveBtnText: { color: '#000', fontSize: 15, fontWeight: '700' },
+  saveBtnText: { color: '#11181C', fontSize: 15, fontWeight: '700' },
 });

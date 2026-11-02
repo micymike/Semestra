@@ -123,7 +123,7 @@ function processTextToHtml(text: string): string {
   return result;
 }
 
-export function MathText({ text, fontSize = 15, color = '#ffffff', style }: MathTextProps) {
+export function MathText({ text, fontSize = 15, color = '#11181C', style }: MathTextProps) {
   const [height, setHeight] = useState(40);
   const webViewRef = useRef<WebView>(null);
 

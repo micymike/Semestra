@@ -241,7 +241,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
                 activeOpacity={0.8}
               >
                 {purchasing === pkg.id ? (
-                  <ActivityIndicator size="small" color="#000000" />
+                  <ActivityIndicator size="small" color="#11181C" />
                 ) : (
                   <>
                     <Text style={packagePriceStyle}>{pkg.price}</Text>
@@ -310,7 +310,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
               activeOpacity={0.8}
             >
               {purchasing === pkg.id ? (
-                <ActivityIndicator size="small" color="#000000" />
+                <ActivityIndicator size="small" color="#11181C" />
               ) : (
                 <>
                   <Text style={packagePriceStyle}>{pkg.price}</Text>
@@ -334,7 +334,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
 const styles = StyleSheet.create({
   page: {
     flex: 1,
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -345,13 +345,13 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: '#111111',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
   },
   closeText: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 16,
     fontWeight: '600',
   },
@@ -359,20 +359,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   brand: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 11,
     fontWeight: '900',
     letterSpacing: 3,
     marginBottom: 14,
   },
   title: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 26,
     fontWeight: '800',
     textAlign: 'center',
   },
   titleAccent: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 26,
     fontWeight: '800',
     textAlign: 'center',
@@ -389,25 +389,25 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     borderRadius: 12,
     alignItems: 'center',
-    backgroundColor: '#0f0f0f',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
   },
   tierBtnActive: {
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderColor: '#10b981',
   },
   tierBtnText: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 14,
     fontWeight: '800',
     letterSpacing: 1,
   },
   tierBtnTextActive: {
-    color: '#10b981',
+    color: '#059669',
   },
   tierBtnPrice: {
-    color: '#4b5563',
+    color: '#4B5563',
     fontSize: 11,
     marginTop: 4,
   },
@@ -429,7 +429,7 @@ const styles = StyleSheet.create({
     marginTop: 6,
   },
   featureText: {
-    color: '#d1d5db',
+    color: '#4B5563',
     fontSize: 14,
     flex: 1,
     lineHeight: 20,
@@ -449,12 +449,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   packagePrice: {
-    color: '#000000',
+    color: '#11181C',
     fontSize: 18,
     fontWeight: '900',
   },
   packagePeriod: {
-    color: 'rgba(0,0,0,0.6)',
+    color: '#11181C',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -465,7 +465,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   disclaimer: {
-    color: '#4b5563',
+    color: '#4B5563',
     fontSize: 11,
     textAlign: 'center',
     lineHeight: 16,

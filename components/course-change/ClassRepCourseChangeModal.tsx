@@ -135,7 +135,7 @@ export function ClassRepCourseChangeModal({
                 value={phrase}
                 onChangeText={setPhrase}
                 placeholder={REQUIRED_PHRASE}
-                placeholderTextColor="#2a2a2a"
+                placeholderTextColor="#4B5563"
                 autoCapitalize="characters"
                 autoCorrect={false}
               />
@@ -162,7 +162,7 @@ export function ClassRepCourseChangeModal({
                 activeOpacity={0.7}
               >
                 {isLoading ? (
-                  <ActivityIndicator size="small" color="#000" />
+                  <ActivityIndicator size="small" color="#11181C" />
                 ) : (
                   <Text style={s.confirmBtnText}>CONFIRM COURSE CHANGE</Text>
                 )}
@@ -187,7 +187,7 @@ const s = StyleSheet.create({
     width: '100%',
     maxWidth: 400,
     maxHeight: '90%',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 4,
     borderWidth: 1,
     borderColor: 'rgba(239,68,68,0.25)',
@@ -220,7 +220,7 @@ const s = StyleSheet.create({
   },
   subtitle: {
     fontSize: 10,
-    color: '#3a3a3a',
+    color: '#4B5563',
     letterSpacing: 1,
     textTransform: 'uppercase',
     marginTop: 2,
@@ -228,10 +228,10 @@ const s = StyleSheet.create({
   routeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0d0d0d',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#141414',
+    borderColor: '#E5E7EB',
     padding: 14,
     gap: 12,
     marginBottom: 20,
@@ -240,13 +240,13 @@ const s = StyleSheet.create({
   routeLabel: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#3a3a3a',
+    color: '#4B5563',
     letterSpacing: 2,
     marginBottom: 4,
   },
-  routeValue: { fontSize: 12, fontWeight: '600', color: '#888', lineHeight: 17 },
-  routeValueAccent: { color: '#10b981' },
-  routeArrow: { fontSize: 16, color: '#2a2a2a', fontWeight: '300' },
+  routeValue: { fontSize: 12, fontWeight: '600', color: '#4B5563', lineHeight: 17 },
+  routeValueAccent: { color: '#059669' },
+  routeArrow: { fontSize: 16, color: '#4B5563', fontWeight: '300' },
   alertBox: {
     backgroundColor: 'rgba(239,68,68,0.05)',
     borderRadius: 2,
@@ -266,7 +266,7 @@ const s = StyleSheet.create({
   sectionTitleSafe: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 2,
     marginBottom: 10,
   },
@@ -277,30 +277,30 @@ const s = StyleSheet.create({
     marginBottom: 6,
   },
   listDotDanger: { fontSize: 10, color: '#ef4444', marginTop: 2, width: 10 },
-  listDotSafe: { fontSize: 11, color: '#10b981', marginTop: 1, width: 10 },
-  listText: { fontSize: 12, color: '#4a4a4a', flex: 1, lineHeight: 18 },
+  listDotSafe: { fontSize: 11, color: '#059669', marginTop: 1, width: 10 },
+  listText: { fontSize: 12, color: '#4B5563', flex: 1, lineHeight: 18 },
   confirmSection: {
     borderTopWidth: 1,
-    borderTopColor: '#111',
+    borderTopColor: '#E5E7EB',
     paddingTop: 16,
     marginBottom: 20,
   },
-  confirmLabel: { fontSize: 12, color: '#4a4a4a', marginBottom: 10, lineHeight: 18 },
+  confirmLabel: { fontSize: 12, color: '#4B5563', marginBottom: 10, lineHeight: 18 },
   confirmPhrase: { color: '#ef4444', fontWeight: '700' },
   confirmInput: {
-    backgroundColor: '#0d0d0d',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 14,
     fontWeight: '700',
     letterSpacing: 2,
   },
   confirmInputValid: {
-    borderColor: 'rgba(16,185,129,0.5)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.04)',
   },
   actions: {
@@ -311,15 +311,15 @@ const s = StyleSheet.create({
     flex: 1,
     paddingVertical: 13,
     borderRadius: 2,
-    backgroundColor: '#0d0d0d',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
   },
   cancelBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#3a3a3a',
+    color: '#4B5563',
     letterSpacing: 1.5,
   },
   confirmBtn: {
@@ -329,11 +329,11 @@ const s = StyleSheet.create({
     backgroundColor: '#ef4444',
     alignItems: 'center',
   },
-  confirmBtnDisabled: { backgroundColor: '#1a0505', opacity: 0.6 },
+  confirmBtnDisabled: { backgroundColor: '#FFFFFF', opacity: 0.6 },
   confirmBtnText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: 0.8,
   },
   btnDisabled: { opacity: 0.5 },

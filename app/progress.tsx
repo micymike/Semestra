@@ -337,7 +337,7 @@ export default function ProgressScreen() {
   if (loading) {
     return (
       <SafeAreaView style={s.container}>
-        <LinearGradient colors={['#000', '#050f05', '#000']} style={s.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
           <View style={s.center}>
             <ActivityIndicator size="large" color={EM} />
           </View>
@@ -357,11 +357,11 @@ export default function ProgressScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#000', '#050f05', '#000']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
           <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={s.backBtn}>
-            <Ionicons name="chevron-back" size={22} color="#fff" />
+            <Ionicons name="chevron-back" size={22} color="#11181C" />
           </TouchableOpacity>
           <Text style={s.headerTitle}>My Progress</Text>
           <View style={{ width: 40 }} />
@@ -391,7 +391,7 @@ export default function ProgressScreen() {
                       })
                     }
                   >
-                    <Ionicons name="chatbubble-ellipses" size={15} color="#000" />
+                    <Ionicons name="chatbubble-ellipses" size={15} color="#11181C" />
                     <Text style={s.nudgeBtnText}>{nudge.ctaLabel}</Text>
                   </TouchableOpacity>
                 </View>
@@ -521,7 +521,7 @@ export default function ProgressScreen() {
                   const barHeight = Math.max((d.cards / maxCards) * 50, 4);
                   return (
                     <View key={i} style={s.weeklyBarWrap}>
-                      <View style={[s.weeklyBar, { height: barHeight, backgroundColor: d.goalMet ? EM : d.cards > 0 ? 'rgba(16,185,129,0.4)' : 'rgba(255,255,255,0.08)' }]} />
+                      <View style={[s.weeklyBar, { height: barHeight, backgroundColor: d.goalMet ? EM : d.cards > 0 ? 'rgba(16,185,129,0.4)' : '#E5E7EB' }]} />
                       <Text style={[s.weeklyLabel, d.cards > 0 && { color: EM }]}>{d.day}</Text>
                       {d.cards > 0 && <Text style={s.weeklyCount}>{d.cards}</Text>}
                     </View>
@@ -571,7 +571,7 @@ export default function ProgressScreen() {
                   <View style={s.lockedBadgeRow}>
                     {lockedBadges.map((badge) => (
                       <View key={badge.id} style={s.lockedBadge}>
-                        <Ionicons name={badge.icon as any} size={14} color="#4b5563" />
+                        <Ionicons name={badge.icon as any} size={14} color="#4B5563" />
                         <Text style={s.lockedBadgeText}>{badge.threshold}d</Text>
                       </View>
                     ))}
@@ -801,7 +801,7 @@ export default function ProgressScreen() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   header: {
@@ -815,16 +815,16 @@ const s = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F9FAFB',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerTitle: { color: '#fff', fontSize: 17, fontWeight: '700' },
+  headerTitle: { color: '#11181C', fontSize: 17, fontWeight: '700' },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 16, paddingBottom: 40 },
   section: { marginTop: 20 },
   sectionTitle: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.5,
@@ -832,19 +832,19 @@ const s = StyleSheet.create({
     marginLeft: 4,
   },
   card: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     padding: 16,
   },
-  cardTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  cardSub: { color: '#6b7280', fontSize: 13, marginTop: 4 },
+  cardTitle: { color: '#11181C', fontSize: 15, fontWeight: '700' },
+  cardSub: { color: '#4B5563', fontSize: 13, marginTop: 4 },
   tagRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
   tag: {
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -858,22 +858,22 @@ const s = StyleSheet.create({
     backgroundColor: EM,
   },
   unitCode: { color: EM, fontSize: 13, fontWeight: '700' },
-  unitName: { color: '#d1d5db', fontSize: 13, marginTop: 2 },
+  unitName: { color: '#4B5563', fontSize: 13, marginTop: 2 },
   statsGrid: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   statCard: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     padding: 16,
     alignItems: 'center',
   },
-  statNumber: { color: '#fff', fontSize: 24, fontWeight: '800' },
-  statLabel: { color: '#6b7280', fontSize: 11, fontWeight: '600', marginTop: 4, letterSpacing: 0.5 },
+  statNumber: { color: '#11181C', fontSize: 24, fontWeight: '800' },
+  statLabel: { color: '#4B5563', fontSize: 11, fontWeight: '600', marginTop: 4, letterSpacing: 0.5 },
   progressBar: {
     height: 8,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F9FAFB',
     borderRadius: 4,
     marginTop: 10,
     overflow: 'hidden',
@@ -883,26 +883,26 @@ const s = StyleSheet.create({
     backgroundColor: EM,
     borderRadius: 4,
   },
-  emptyText: { color: '#6b7280', fontSize: 14, textAlign: 'center', paddingVertical: 8 },
-  emptyHint: { color: '#4a4a4a', fontSize: 12, textAlign: 'center', marginTop: 4 },
+  emptyText: { color: '#4B5563', fontSize: 14, textAlign: 'center', paddingVertical: 8 },
+  emptyHint: { color: '#4B5563', fontSize: 12, textAlign: 'center', marginTop: 4 },
   goalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   goalMetBadge: {
     backgroundColor: 'rgba(16,185,129,0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   goalMetText: { color: EM, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   goalRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 10 },
-  goalLabel: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
-  goalValue: { color: '#fff', fontSize: 13, fontWeight: '700', marginLeft: 'auto' },
-  goalDecks: { color: '#6b7280', fontSize: 11, marginTop: 10, fontWeight: '500' },
+  goalLabel: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
+  goalValue: { color: '#11181C', fontSize: 13, fontWeight: '700', marginLeft: 'auto' },
+  goalDecks: { color: '#4B5563', fontSize: 11, marginTop: 10, fontWeight: '500' },
   streakCard: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     padding: 16,
     flexDirection: 'row',
@@ -912,9 +912,9 @@ const s = StyleSheet.create({
   },
   streakLeft: { flexDirection: 'row', alignItems: 'center' },
   streakRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1, justifyContent: 'flex-end' },
-  streakNumber: { color: '#fff', fontSize: 24, fontWeight: '800' },
-  streakLabel: { color: '#6b7280', fontSize: 11, fontWeight: '600' },
-  streakHint: { color: '#4a4a4a', fontSize: 11, textAlign: 'right' },
+  streakNumber: { color: '#11181C', fontSize: 24, fontWeight: '800' },
+  streakLabel: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
+  streakHint: { color: '#4B5563', fontSize: 11, textAlign: 'right' },
   freezeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -932,9 +932,9 @@ const s = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-end',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     padding: 16,
     height: 100,
@@ -943,11 +943,11 @@ const s = StyleSheet.create({
   },
   weeklyBarWrap: { alignItems: 'center', flex: 1 },
   weeklyBar: { width: 18, borderRadius: 4, marginBottom: 6 },
-  weeklyLabel: { color: '#4a4a4a', fontSize: 10, fontWeight: '600' },
-  weeklyCount: { color: '#6b7280', fontSize: 8, fontWeight: '600', marginTop: 2 },
+  weeklyLabel: { color: '#4B5563', fontSize: 10, fontWeight: '600' },
+  weeklyCount: { color: '#4B5563', fontSize: 8, fontWeight: '600', marginTop: 2 },
   badgeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   badgeCard: {
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
     borderRadius: 14,
     padding: 14,
@@ -956,23 +956,23 @@ const s = StyleSheet.create({
     flex: 1,
   },
   badgeLabel: { fontSize: 11, fontWeight: '700', marginTop: 6, textAlign: 'center' },
-  badgeDate: { fontSize: 9, color: '#6b7280', marginTop: 2 },
+  badgeDate: { fontSize: 9, color: '#4B5563', marginTop: 2 },
   lockedBadgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   lockedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 3,
-    backgroundColor: 'rgba(255,255,255,0.02)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.04)',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 4,
   },
-  lockedBadgeText: { fontSize: 10, color: '#4b5563', fontWeight: '600' },
+  lockedBadgeText: { fontSize: 10, color: '#4B5563', fontWeight: '600' },
   deckRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  deckMeta: { color: '#6b7280', fontSize: 12, marginTop: 2 },
-  deckPct: { color: '#6b7280', fontSize: 11, marginTop: 6, textAlign: 'right' },
+  deckMeta: { color: '#4B5563', fontSize: 12, marginTop: 2 },
+  deckPct: { color: '#4B5563', fontSize: 11, marginTop: 6, textAlign: 'right' },
   masteryBadge: {
     borderRadius: 8,
     borderWidth: 1,
@@ -984,12 +984,12 @@ const s = StyleSheet.create({
   nudgeCard: {
     backgroundColor: 'rgba(16,185,129,0.07)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.25)',
+    borderColor: '#D1FAE5',
     borderRadius: 14,
     padding: 16,
   },
-  nudgeHeadline: { color: '#fff', fontSize: 16, fontWeight: '800' },
-  nudgeBody: { color: '#d1d5db', fontSize: 13, marginTop: 6, lineHeight: 18 },
+  nudgeHeadline: { color: '#11181C', fontSize: 16, fontWeight: '800' },
+  nudgeBody: { color: '#4B5563', fontSize: 13, marginTop: 6, lineHeight: 18 },
   nudgeBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1000,7 +1000,7 @@ const s = StyleSheet.create({
     paddingVertical: 11,
     marginTop: 12,
   },
-  nudgeBtnText: { color: '#000', fontSize: 13, fontWeight: '800' },
+  nudgeBtnText: { color: '#11181C', fontSize: 13, fontWeight: '800' },
   tutorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 6 },
   practiceBtn: {
     paddingHorizontal: 12,
@@ -1008,11 +1008,11 @@ const s = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: 'rgba(16,185,129,0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
   },
   practiceBtnText: { color: EM, fontSize: 12, fontWeight: '800' },
   sessionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sessionDate: { color: '#fff', fontSize: 13, fontWeight: '600' },
-  sessionMeta: { color: '#6b7280', fontSize: 12, marginTop: 2 },
+  sessionDate: { color: '#11181C', fontSize: 13, fontWeight: '600' },
+  sessionMeta: { color: '#4B5563', fontSize: 12, marginTop: 2 },
   sessionAcc: { fontSize: 18, fontWeight: '800' },
 });

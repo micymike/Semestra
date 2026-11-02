@@ -89,7 +89,7 @@ export function AdminPanel({ visible, onClose, unitId, unitName }: AdminPanelPro
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet">
       <View style={styles.container}>
-        <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.header}>
             <Text style={styles.title}>Admin Panel</Text>
             <Text style={styles.subtitle}>{unitName}</Text>
@@ -199,7 +199,7 @@ export function AdminPanel({ visible, onClose, unitId, unitName }: AdminPanelPro
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   gradient: {
     flex: 1,
@@ -208,17 +208,17 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingTop: 60,
     borderBottomWidth: 1,
-    borderBottomColor: '#1a1a1a',
+    borderBottomColor: '#E5E7EB',
   },
   title: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 4,
   },
   subtitle: {
     fontSize: 14,
-    color: '#10b981',
+    color: '#059669',
     textTransform: 'uppercase',
     letterSpacing: 1,
   },
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
   },
   closeText: {
     fontSize: 18,
-    color: '#6b7280',
+    color: '#4B5563',
   },
   content: {
     flex: 1,
@@ -244,23 +244,23 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
     letterSpacing: 2,
     marginBottom: 16,
   },
   loadingText: {
-    color: '#6b7280',
+    color: '#4B5563',
     textAlign: 'center',
     padding: 20,
   },
   memberCard: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     flexDirection: 'row',
     alignItems: 'center',
   },
@@ -270,17 +270,17 @@ const styles = StyleSheet.create({
   memberName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 4,
   },
   memberEmail: {
     fontSize: 14,
-    color: '#6b7280',
+    color: '#4B5563',
     marginBottom: 2,
   },
   studentId: {
     fontSize: 12,
-    color: '#4b5563',
+    color: '#4B5563',
   },
   memberActions: {
     alignItems: 'flex-end',
@@ -298,7 +298,7 @@ const styles = StyleSheet.create({
   actionButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 4,
   },
   removeButton: {
@@ -306,7 +306,7 @@ const styles = StyleSheet.create({
   },
   actionText: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
   },
   removeText: {
@@ -320,23 +320,23 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   roleModal: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     padding: 24,
     width: '100%',
     maxWidth: 400,
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
   },
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 8,
   },
   modalSubtitle: {
     fontSize: 14,
-    color: '#6b7280',
+    color: '#4B5563',
     marginBottom: 20,
   },
   roleOptions: {
@@ -345,10 +345,10 @@ const styles = StyleSheet.create({
   },
   roleOption: {
     padding: 16,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 6,
     borderWidth: 1,
-    borderColor: '#2a2a2a',
+    borderColor: '#E5E7EB',
   },
   roleOptionActive: {
     borderColor: '#10b981',
@@ -356,11 +356,11 @@ const styles = StyleSheet.create({
   },
   roleOptionText: {
     fontSize: 16,
-    color: '#ffffff',
+    color: '#11181C',
     textAlign: 'center',
   },
   roleOptionTextActive: {
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
   },
   cancelButton: {
@@ -369,6 +369,6 @@ const styles = StyleSheet.create({
   },
   cancelText: {
     fontSize: 14,
-    color: '#6b7280',
+    color: '#4B5563',
   },
 });

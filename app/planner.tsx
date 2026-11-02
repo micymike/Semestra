@@ -339,7 +339,7 @@ export default function PlannerScreen() {
             <TextInput
               style={styles.chatInput}
               placeholder="Tell the AI what to schedule… (Enter to send)"
-              placeholderTextColor="#4b5563"
+              placeholderTextColor="#4B5563"
               value={chatInput}
               editable={!chatBusy}
               multiline
@@ -367,9 +367,9 @@ export default function PlannerScreen() {
               activeOpacity={0.85}
             >
               {chatBusy ? (
-                <ActivityIndicator size="small" color="#042f1e" />
+                <ActivityIndicator size="small" color="#059669" />
               ) : (
-                <Ionicons name="send" size={16} color="#042f1e" />
+                <Ionicons name="send" size={16} color="#059669" />
               )}
             </TouchableOpacity>
           </View>
@@ -583,7 +583,7 @@ export default function PlannerScreen() {
               <TextInput
                 style={styles.input}
                 placeholder="e.g. Gym, side project, family time"
-                placeholderTextColor="#4b5563"
+                placeholderTextColor="#4B5563"
                 value={personalTitle}
                 onChangeText={setPersonalTitle}
               />
@@ -591,7 +591,7 @@ export default function PlannerScreen() {
                 <TextInput
                   style={[styles.input, styles.inputNarrow]}
                   placeholder="min"
-                  placeholderTextColor="#4b5563"
+                  placeholderTextColor="#4B5563"
                   keyboardType="number-pad"
                   value={personalMinutes}
                   onChangeText={setPersonalMinutes}
@@ -599,7 +599,7 @@ export default function PlannerScreen() {
                 <TextInput
                   style={[styles.input, styles.inputWide]}
                   placeholder="due YYYY-MM-DD (optional)"
-                  placeholderTextColor="#4b5563"
+                  placeholderTextColor="#4B5563"
                   value={personalDue}
                   onChangeText={setPersonalDue}
                 />
@@ -651,7 +651,7 @@ function TaskRow({ task, onRemove }: { task: PlannerTask; onRemove?: () => void 
       </View>
       {onRemove ? (
         <TouchableOpacity onPress={onRemove} hitSlop={8}>
-          <Ionicons name="close" size={16} color="#6b7280" />
+          <Ionicons name="close" size={16} color="#4B5563" />
         </TouchableOpacity>
       ) : null}
     </View>
@@ -659,9 +659,9 @@ function TaskRow({ task, onRemove }: { task: PlannerTask; onRemove?: () => void 
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000' },
+  root: { flex: 1, backgroundColor: '#FFFFFF' },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12 },
-  muted: { color: '#6b7280', fontSize: 13 },
+  muted: { color: '#4B5563', fontSize: 13 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -669,27 +669,27 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     gap: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#111',
+    borderBottomColor: '#E5E7EB',
   },
   backBtn: {
     width: 32,
     height: 32,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerText: { flex: 1 },
   eyebrow: { fontSize: 9, color: EM, letterSpacing: 2, fontWeight: '700' },
-  headerTitle: { fontSize: 20, fontWeight: '800', color: '#fff' },
+  headerTitle: { fontSize: 20, fontWeight: '800', color: '#11181C' },
   ghostBtn: {
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
     minWidth: 96,
     alignItems: 'center',
   },
@@ -698,45 +698,45 @@ const styles = StyleSheet.create({
 
   emptyCard: {
     borderWidth: 1,
-    borderColor: '#161616',
-    backgroundColor: '#080808',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 24,
     alignItems: 'center',
     gap: 10,
   },
-  emptyTitle: { color: '#fff', fontSize: 18, fontWeight: '800' },
-  emptyBody: { color: '#9ca3af', fontSize: 13, lineHeight: 19, textAlign: 'center' },
+  emptyTitle: { color: '#11181C', fontSize: 18, fontWeight: '800' },
+  emptyBody: { color: '#4B5563', fontSize: 13, lineHeight: 19, textAlign: 'center' },
 
   summaryCard: {
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.25)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.04)',
     borderRadius: 16,
     padding: 16,
     gap: 12,
   },
   summaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  summaryRange: { color: '#d1d5db', fontSize: 12, fontWeight: '600' },
+  summaryRange: { color: '#4B5563', fontSize: 12, fontWeight: '600' },
   statusPill: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
   statusDraft: { backgroundColor: 'rgba(245,158,11,0.15)' },
   statusActive: { backgroundColor: 'rgba(16,185,129,0.15)' },
   statusPillText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.8, color: '#f59e0b' },
-  summaryText: { color: '#e5e7eb', fontSize: 13, lineHeight: 19 },
+  summaryText: { color: '#11181C', fontSize: 13, lineHeight: 19 },
   statRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   stat: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,
     minWidth: 64,
     borderWidth: 1,
-    borderColor: '#161616',
+    borderColor: '#E5E7EB',
   },
-  statValue: { color: '#fff', fontSize: 13, fontWeight: '800' },
-  statLabel: { color: '#6b7280', fontSize: 9, fontWeight: '600', marginTop: 2 },
+  statValue: { color: '#11181C', fontSize: 13, fontWeight: '800' },
+  statLabel: { color: '#4B5563', fontSize: 9, fontWeight: '600', marginTop: 2 },
   summaryActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  sourceNote: { color: '#4b5563', fontSize: 10 },
+  sourceNote: { color: '#4B5563', fontSize: 10 },
 
   primaryBtn: {
     backgroundColor: EM,
@@ -745,39 +745,39 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
   },
-  primaryBtnText: { color: '#042f1e', fontWeight: '800', fontSize: 13 },
+  primaryBtnText: { color: '#059669', fontWeight: '800', fontSize: 13 },
   secondaryBtn: {
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 11,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1f2937',
-    backgroundColor: '#0a0a0a',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
   },
-  secondaryBtnText: { color: '#d1d5db', fontWeight: '700', fontSize: 12 },
+  secondaryBtnText: { color: '#4B5563', fontWeight: '700', fontSize: 12 },
 
   dayCard: {
     borderWidth: 1,
-    borderColor: '#141414',
-    backgroundColor: '#070707',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 12,
     gap: 8,
   },
   dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  dayLabel: { color: '#fff', fontSize: 14, fontWeight: '800' },
-  dayDate: { color: '#6b7280', fontSize: 11, marginTop: 1 },
+  dayLabel: { color: '#11181C', fontSize: 14, fontWeight: '800' },
+  dayDate: { color: '#4B5563', fontSize: 11, marginTop: 1 },
   dayTotal: { color: EM, fontSize: 12, fontWeight: '700' },
-  dayEmpty: { color: '#4b5563', fontSize: 12, fontStyle: 'italic', paddingVertical: 4 },
+  dayEmpty: { color: '#4B5563', fontSize: 12, fontStyle: 'italic', paddingVertical: 4 },
 
   blockRow: {
     flexDirection: 'row',
-    backgroundColor: '#0c0c0c',
+    backgroundColor: '#FFFFFF',
     borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#151515',
+    borderColor: '#E5E7EB',
     marginBottom: 6,
   },
   blockDone: { opacity: 0.55 },
@@ -786,40 +786,40 @@ const styles = StyleSheet.create({
   blockBody: { flex: 1, padding: 10, gap: 4 },
   blockMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   kindLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 0.6 },
-  unitCode: { color: '#9ca3af', fontSize: 10, fontWeight: '700' },
+  unitCode: { color: '#4B5563', fontSize: 10, fontWeight: '700' },
   prioWrap: { flexDirection: 'row', alignItems: 'center' },
   prioDot: { width: 6, height: 6, borderRadius: 3 },
-  blockTime: { color: '#6b7280', fontSize: 10, marginLeft: 'auto' },
-  blockTitle: { color: '#f3f4f6', fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  blockTime: { color: '#4B5563', fontSize: 10, marginLeft: 'auto' },
+  blockTitle: { color: '#11181C', fontSize: 13, fontWeight: '600', lineHeight: 18 },
   blockActions: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 2 },
-  blockStatus: { color: '#4b5563', fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
+  blockStatus: { color: '#4B5563', fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
   tinyBtn: {
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
     borderRadius: 8,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   tinyBtnText: { color: EM, fontSize: 10, fontWeight: '700' },
-  tinyBtnMuted: { color: '#6b7280', fontSize: 10, fontWeight: '700' },
+  tinyBtnMuted: { color: '#4B5563', fontSize: 10, fontWeight: '700' },
 
   poolCard: {
     borderWidth: 1,
-    borderColor: '#141414',
-    backgroundColor: '#070707',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 14,
     gap: 8,
   },
   poolHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  poolTitle: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  poolTitle: { color: '#11181C', fontSize: 14, fontWeight: '800' },
   poolAction: { color: EM, fontSize: 12, fontWeight: '700' },
-  poolHint: { color: '#4b5563', fontSize: 11, marginBottom: 4 },
+  poolHint: { color: '#4B5563', fontSize: 11, marginBottom: 4 },
 
   chatCard: {
     borderWidth: 1,
-    borderColor: '#141414',
-    backgroundColor: '#070707',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 14,
     gap: 8,
@@ -831,26 +831,26 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 4,
   },
-  chatHint: { color: '#4b5563', fontSize: 11 },
+  chatHint: { color: '#4B5563', fontSize: 11 },
   chatBubble: {
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
     maxWidth: '92%',
   },
-  chatUser: { alignSelf: 'flex-end', backgroundColor: '#064e3b' },
-  chatAi: { alignSelf: 'flex-start', backgroundColor: '#111827' },
+  chatUser: { alignSelf: 'flex-end', backgroundColor: '#F0FDF4' },
+  chatAi: { alignSelf: 'flex-start', backgroundColor: '#FFFFFF' },
   chatUserText: { color: '#d1fae5', fontSize: 13, lineHeight: 18 },
-  chatAiText: { color: '#e5e7eb', fontSize: 13, lineHeight: 18 },
-  chatTools: { color: '#10b981', fontSize: 10, marginTop: 4, fontWeight: '700' },
+  chatAiText: { color: '#11181C', fontSize: 13, lineHeight: 18 },
+  chatTools: { color: '#059669', fontSize: 10, marginTop: 4, fontWeight: '700' },
   chatRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end', marginTop: 4 },
   chatInput: {
     flex: 1,
-    backgroundColor: '#0c0c0c',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1f2937',
+    borderColor: '#E5E7EB',
     borderRadius: 10,
-    color: '#fff',
+    color: '#11181C',
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
@@ -865,16 +865,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   chatSendDisabled: { opacity: 0.5 },
-  blockMetaLine: { color: '#6b7280', fontSize: 11, marginBottom: 2 },
-  strike: { textDecorationLine: 'line-through', color: '#6b7280' },
+  blockMetaLine: { color: '#4B5563', fontSize: 11, marginBottom: 2 },
+  strike: { textDecorationLine: 'line-through', color: '#4B5563' },
   form: { gap: 8, marginBottom: 6 },
   formRow: { flexDirection: 'row', gap: 8 },
   input: {
-    backgroundColor: '#0c0c0c',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1f2937',
+    borderColor: '#E5E7EB',
     borderRadius: 10,
-    color: '#fff',
+    color: '#11181C',
     paddingHorizontal: 12,
     paddingVertical: 10,
     fontSize: 13,
@@ -887,9 +887,9 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 8,
     borderTopWidth: 1,
-    borderTopColor: '#121212',
+    borderTopColor: '#E5E7EB',
   },
   taskInfo: { flex: 1 },
-  taskTitle: { color: '#e5e7eb', fontSize: 13, fontWeight: '600' },
-  taskMeta: { color: '#6b7280', fontSize: 11, marginTop: 2 },
+  taskTitle: { color: '#11181C', fontSize: 13, fontWeight: '600' },
+  taskMeta: { color: '#4B5563', fontSize: 11, marginTop: 2 },
 });

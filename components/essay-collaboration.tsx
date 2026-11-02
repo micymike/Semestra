@@ -475,7 +475,7 @@ export function EssayCollaboration({
           disabled={!instruction.trim() || isEditing}
           activeOpacity={0.7}
         >
-          <Ionicons name="arrow-up" size={18} color="#000" />
+          <Ionicons name="arrow-up" size={18} color="#11181C" />
         </TouchableOpacity>
       </View>
     </View>
@@ -519,9 +519,9 @@ export function EssayCollaboration({
               activeOpacity={0.8}
             >
               {isExporting ? (
-                <ActivityIndicator size="small" color="#000" />
+                <ActivityIndicator size="small" color="#11181C" />
               ) : (
-                <Ionicons name="download-outline" size={16} color="#000" />
+                <Ionicons name="download-outline" size={16} color="#11181C" />
               )}
             </TouchableOpacity>
           </View>
@@ -660,7 +660,7 @@ const s = StyleSheet.create({
     flexShrink: 1,
   },
   chatTextUser: {
-    color: '#000',
+    color: '#11181C',
     fontWeight: '600',
   },
   chatTextAi: {
@@ -792,7 +792,7 @@ const s = StyleSheet.create({
     backgroundColor: colors.primary,
   },
   editNowText: {
-    color: '#000',
+    color: '#11181C',
     fontSize: 12,
     fontWeight: '800',
   },

@@ -36,8 +36,8 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = 'semestra-math-markdown';
   style.textContent = `
-    .mm-root { word-wrap: break-word; overflow-wrap: break-word; }
-    .mm-root p { margin: 0 0 8px; }
+    .mm-root { word-wrap: break-word; overflow-wrap: break-word; line-height: 1.75; letter-spacing: 0.15px; }
+    .mm-root p { margin: 0 0 14px; }
     .mm-root p:last-child { margin-bottom: 0; }
     /* Keep KaTeX's accessible MathML available to assistive tech, but never
        let it render as a second visible copy when the CDN stylesheet is late. */
@@ -47,7 +47,7 @@ function ensureStyles(): void {
     }
     .mm-root h1, .mm-root h2, .mm-root h3,
     .mm-root h4, .mm-root h5, .mm-root h6 {
-      color: #ffffff; font-weight: 700; margin: 14px 0 6px; line-height: 1.3;
+      color: #11181C; font-weight: 700; margin: 20px 0 10px; line-height: 1.4;
     }
     .mm-root h1 { font-size: 1.45em; }
     .mm-root h2 { font-size: 1.3em; }
@@ -56,21 +56,21 @@ function ensureStyles(): void {
     .mm-root h5, .mm-root h6 { font-size: 1em; }
     .mm-root code {
       font-family: 'Courier New', ui-monospace, monospace;
-      background: rgba(16,185,129,0.08); color: #10b981;
+      background: rgba(16,185,129,0.08); color: #059669;
       padding: 1px 3px; border-radius: 3px; font-size: 0.92em;
     }
     .mm-root pre {
-      background: rgba(0,0,0,0.4); border: 1px solid rgba(16,185,129,0.15);
+      background: #F9FAFB; border: 1px solid #D1FAE5;
       border-radius: 8px; padding: 10px; margin: 8px 0; overflow-x: auto;
     }
-    .mm-root pre code { background: transparent; padding: 0; color: #10b981; }
-    .mm-root a { color: #10b981; text-decoration: underline; }
-    .mm-root ul, .mm-root ol { margin: 6px 0; padding-left: 22px; }
-    .mm-root li { margin: 4px 0; line-height: 1.5; }
-    .mm-root li::marker { color: #10b981; font-weight: 600; }
+    .mm-root pre code { background: transparent; padding: 0; color: #059669; }
+    .mm-root a { color: #059669; text-decoration: underline; }
+    .mm-root ul, .mm-root ol { margin: 12px 0 16px; padding-left: 24px; }
+    .mm-root li { margin: 8px 0; line-height: 1.7; }
+    .mm-root li::marker { color: #059669; font-weight: 600; }
     .mm-root blockquote {
       border-left: 3px solid rgba(16,185,129,0.4); padding-left: 10px;
-      margin: 8px 0; color: rgba(209,250,229,0.7); font-style: italic;
+      margin: 8px 0; color: #4B5563; font-style: italic;
     }
     .mm-root table {
       border-collapse: collapse; margin: 10px 0;
@@ -78,7 +78,7 @@ function ensureStyles(): void {
       overflow: hidden; display: block; max-width: 100%;
     }
     .mm-root th {
-      background: rgba(16,185,129,0.08); color: #ffffff; font-weight: 700;
+      background: rgba(16,185,129,0.08); color: #11181C; font-weight: 700;
       padding: 8px 10px; border-right: 1px solid rgba(16,185,129,0.15);
       text-align: left; white-space: nowrap;
     }
@@ -86,7 +86,7 @@ function ensureStyles(): void {
       padding: 8px 10px; border-right: 1px solid rgba(16,185,129,0.1);
       border-top: 1px solid rgba(16,185,129,0.1); vertical-align: top;
     }
-    .mm-root tr:nth-child(even) td { background: rgba(255,255,255,0.02); }
+    .mm-root tr:nth-child(even) td { background: #F9FAFB; }
     .mm-display { text-align: center; margin: 12px 0; overflow-x: auto; padding: 4px 0; }
     .mm-math-fallback { white-space: pre-wrap; font-family: ui-monospace, monospace; }
   `;
@@ -387,7 +387,7 @@ function toPx(v: number | string | undefined): string | undefined {
 export function MathMarkdownText({
   text,
   fontSize = 13.5,
-  color = '#d1fae5',
+  color = '#11181C',
   lineHeight = 21,
   fontWeight = '400',
   style,

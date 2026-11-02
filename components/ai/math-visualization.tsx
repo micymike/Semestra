@@ -73,7 +73,7 @@ export function MathVisualization({ jobId, onComplete, onFail }: MathVisualizati
     return (
       <View style={styles.container}>
         <View style={styles.loadingBox}>
-          <ActivityIndicator size="large" color="#10b981" />
+          <ActivityIndicator size="large" color="#059669" />
           <Text style={styles.loadingTitle}>Generating video explanation…</Text>
           <Text style={styles.loadingStatus}>{statusLabel(status)}</Text>
         </View>
@@ -116,33 +116,33 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   videoBox: {
-    backgroundColor: '#000',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     overflow: 'hidden',
   },
   video: {
     width: '100%',
     height: 220,
-    backgroundColor: '#000',
+    backgroundColor: '#FFFFFF',
   },
   loadingBox: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.15)',
+    borderColor: '#D1FAE5',
     padding: 28,
     alignItems: 'center',
     gap: 8,
   },
   loadingTitle: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 14,
     fontWeight: '700',
   },
   loadingStatus: {
-    color: '#6a6a6a',
+    color: '#4B5563',
     fontSize: 12,
   },
   errorBox: {
@@ -159,12 +159,12 @@ const styles = StyleSheet.create({
     color: '#ef4444',
   },
   errorTitle: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 14,
     fontWeight: '700',
   },
   errorBody: {
-    color: '#9a9a9a',
+    color: '#4B5563',
     fontSize: 12,
     textAlign: 'center',
     lineHeight: 18,

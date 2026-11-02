@@ -61,7 +61,7 @@ export default function CustomSplashScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000', // Black background
+    backgroundColor: '#FFFFFF', // Black background
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 40,
@@ -89,11 +89,11 @@ const styles = StyleSheet.create({
   logoText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#FFFFFF',
+    color: '#11181C',
     textAlign: 'center',
     marginHorizontal: 2,
     fontFamily: 'Inter_600SemiBold',
-    textShadowColor: 'rgba(0, 0, 0, 0.3)',
+    textShadowColor: '#11181C',
     textShadowOffset: { width: 0, height: 2 },
     textShadowRadius: 4,
   },
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#333333', // Dark grey
+    backgroundColor: '#FFFFFF', // Dark grey
   },
   dotActive: {
     backgroundColor: '#FF6B35', // Orange accent
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 14,
-    color: '#FFFFFF',
+    color: '#11181C',
     fontFamily: 'Inter_400Regular',
     textAlign: 'center',
     opacity: 0.8,
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   },
   brandingText: {
     fontSize: 12,
-    color: '#FFFFFF',
+    color: '#11181C',
     fontFamily: 'Inter_500Medium',
     textAlign: 'center',
     opacity: 0.6,
@@ -141,13 +141,13 @@ const styles = StyleSheet.create({
   divider: {
     width: 40,
     height: 1,
-    backgroundColor: '#333333',
+    backgroundColor: '#FFFFFF',
     opacity: 0.3,
     marginBottom: 8,
   },
   versionText: {
     fontSize: 10,
-    color: '#FFFFFF',
+    color: '#11181C',
     fontFamily: 'Inter_400Regular',
     textAlign: 'center',
     opacity: 0.4,

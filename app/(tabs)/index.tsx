@@ -30,7 +30,7 @@ const { width } = Dimensions.get('window');
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   gradient: {
     flex: 1,
@@ -107,19 +107,19 @@ const styles = StyleSheet.create({
   liveText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 3,
   },
   dateText: {
     fontSize: 10,
-    color: '#4a4a4a',
+    color: '#4B5563',
     letterSpacing: 2,
     fontWeight: '600',
   },
   greeting: {
     fontSize: 52,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     lineHeight: 56,
     letterSpacing: -1.5,
     marginBottom: 16,
@@ -132,7 +132,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 13,
-    color: '#5a5a5a',
+    color: '#4B5563',
     letterSpacing: 1,
     textTransform: 'uppercase',
     fontWeight: '500',
@@ -145,28 +145,28 @@ const styles = StyleSheet.create({
   },
   featureCard: {
     width: '48%',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#161616',
+    borderColor: '#E5E7EB',
     padding: 16,
     minHeight: 126,
     justifyContent: 'space-between',
   },
   featureTitle: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 15,
     fontWeight: '800',
     marginBottom: 8,
   },
   featureDesc: {
-    color: '#8b8b8b',
+    color: '#4B5563',
     fontSize: 12,
     lineHeight: 17,
     marginBottom: 12,
   },
   featureCTA: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1,
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     marginBottom: 32,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     overflow: 'hidden',
   },
   courseGradient: {
@@ -190,14 +190,14 @@ const styles = StyleSheet.create({
   },
   courseBadge: {
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 2,
   },
   courseBadgeText: {
     fontSize: 9,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
     letterSpacing: 2,
   },
@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   changeButtonText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 1.5,
@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
   courseName: {
     fontSize: 26,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: -0.5,
     marginBottom: 12,
     lineHeight: 30,
@@ -226,14 +226,14 @@ const styles = StyleSheet.create({
   },
   courseFaculty: {
     fontSize: 12,
-    color: '#6a6a6a',
+    color: '#4B5563',
     marginBottom: 4,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
   courseDepartment: {
     fontSize: 12,
-    color: '#5a5a5a',
+    color: '#4B5563',
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
@@ -241,11 +241,11 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(16,185,129,0.1)',
+    borderTopColor: '#D1FAE5',
   },
   unitsCount: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
     letterSpacing: 1,
     textTransform: 'uppercase',
@@ -254,11 +254,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(16,185,129,0.1)',
+    borderTopColor: '#D1FAE5',
   },
   enrollmentCount: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
     letterSpacing: 1,
     textTransform: 'uppercase',
@@ -267,11 +267,11 @@ const styles = StyleSheet.create({
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(16,185,129,0.1)',
+    borderTopColor: '#D1FAE5',
   },
   playStoreText: {
     fontSize: 10,
-    color: '#6a6a6a',
+    color: '#4B5563',
     fontWeight: '500',
     letterSpacing: 0.5,
     textAlign: 'center',
@@ -283,12 +283,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.08)',
   },
   playStoreShareText: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
   },
   noCourseCard: {
@@ -297,25 +297,25 @@ const styles = StyleSheet.create({
     marginBottom: 32,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     borderStyle: 'dashed',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
   },
   noCourseGlyph: {
     fontSize: 40,
-    color: '#2a2a2a',
+    color: '#4B5563',
     marginBottom: 16,
   },
   noCourseTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 8,
     letterSpacing: -0.3,
   },
   noCourseSubtitle: {
     fontSize: 13,
-    color: '#5a5a5a',
+    color: '#4B5563',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
@@ -329,28 +329,28 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
-    backgroundColor: '#0a0a0a',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
   },
   filterChipActive: {
     backgroundColor: 'rgba(16,185,129,0.12)',
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
   },
   filterChipText: {
-    color: '#7a7a7a',
+    color: '#4B5563',
     fontSize: 11,
     fontWeight: '700',
   },
   filterChipTextActive: {
-    color: '#10b981',
+    color: '#059669',
   },
   guestSearchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     paddingHorizontal: 12,
     marginBottom: 12,
     gap: 8,
@@ -358,7 +358,7 @@ const styles = StyleSheet.create({
   guestSearchInput: {
     flex: 1,
     paddingVertical: 11,
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 13,
   },
   categoryTabsRow: { marginBottom: 12 },
@@ -367,46 +367,46 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 20,
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
   },
   categoryTabActive: {
     backgroundColor: 'rgba(16,185,129,0.12)',
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
   },
-  categoryTabText: { color: '#6a6a6a', fontSize: 12, fontWeight: '600' },
-  categoryTabTextActive: { color: '#10b981' },
+  categoryTabText: { color: '#4B5563', fontSize: 12, fontWeight: '600' },
+  categoryTabTextActive: { color: '#059669' },
   noteCarousel: { marginBottom: 16 },
   noteCarouselContent: { paddingHorizontal: 20, gap: 12 },
   notePreviewCard: {
     width: 160,
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     overflow: 'hidden',
   },
   noteAccentBar: { height: 3, width: '100%' },
   notePreviewBody: { padding: 12, minHeight: 140, justifyContent: 'space-between' },
-  notePreviewUnitCode: { color: '#4a4a4a', fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginBottom: 6 },
-  notePreviewTitle: { color: '#ffffff', fontSize: 13, fontWeight: '700', lineHeight: 18 },
+  notePreviewUnitCode: { color: '#4B5563', fontSize: 10, fontWeight: '700', letterSpacing: 0.5, marginBottom: 6 },
+  notePreviewTitle: { color: '#11181C', fontSize: 13, fontWeight: '700', lineHeight: 18 },
   notePreviewFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 10 },
   notePreviewBadge: { borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
   notePreviewBadgeText: { fontSize: 9, fontWeight: '700' },
-  notePreviewHeart: { fontSize: 16, color: '#4a4a4a' },
+  notePreviewHeart: { fontSize: 16, color: '#4B5563' },
   notePreviewHeartActive: { color: '#ef4444' },
   noteEmptyCard: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     padding: 24,
     marginHorizontal: 20,
     alignItems: 'center',
   },
-  noteEmptyTitle: { color: '#ffffff', fontSize: 14, fontWeight: '700', marginBottom: 4 },
-  noteEmptyMeta: { color: '#6a6a6a', fontSize: 12, textAlign: 'center' },
+  noteEmptyTitle: { color: '#11181C', fontSize: 14, fontWeight: '700', marginBottom: 4 },
+  noteEmptyMeta: { color: '#4B5563', fontSize: 12, textAlign: 'center' },
   communityNotesCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -415,8 +415,8 @@ const styles = StyleSheet.create({
     padding: 16,
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#1a1a1a',
-    backgroundColor: '#0a0a0a',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
   },
   communityNotesIconWrap: {
     width: 48,
@@ -429,20 +429,20 @@ const styles = StyleSheet.create({
   },
   communityNotesIcon: { fontSize: 24 },
   communityNotesBody: { flex: 1 },
-  communityNotesTitle: { color: '#ffffff', fontSize: 16, fontWeight: '800', marginBottom: 4 },
-  communityNotesSubtitle: { color: '#6a6a6a', fontSize: 12, lineHeight: 17 },
-  communityNotesArrow: { color: '#10b981', fontSize: 20, fontWeight: '700', marginLeft: 12 },
+  communityNotesTitle: { color: '#11181C', fontSize: 16, fontWeight: '800', marginBottom: 4 },
+  communityNotesSubtitle: { color: '#4B5563', fontSize: 12, lineHeight: 17 },
+  communityNotesArrow: { color: '#059669', fontSize: 20, fontWeight: '700', marginLeft: 12 },
   loadMoreBtn: {
     alignSelf: 'center',
     paddingHorizontal: 20,
     paddingVertical: 10,
     borderRadius: 20,
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     marginBottom: 16,
   },
-  loadMoreBtnText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
+  loadMoreBtnText: { color: '#059669', fontSize: 12, fontWeight: '700' },
   likeBtn: {
     width: 32,
     height: 32,
@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
   },
   likeBtnText: {
     fontSize: 16,
-    color: '#4a4a4a',
+    color: '#4B5563',
   },
   likeBtnTextActive: {
     color: '#ef4444',
@@ -468,10 +468,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   noteDetailCard: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#1b1b1b',
+    borderColor: '#E5E7EB',
     padding: 24,
     paddingBottom: 30,
     width: '92%',
@@ -481,13 +481,13 @@ const styles = StyleSheet.create({
   noteDetailHandle: {
     width: 36,
     height: 4,
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     alignSelf: 'center',
     marginBottom: 20,
   },
   noteDetailCourse: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.5,
@@ -495,18 +495,18 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   noteDetailTitle: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 20,
     fontWeight: '800',
     marginBottom: 6,
   },
   noteDetailMeta: {
-    color: '#6a6a6a',
+    color: '#4B5563',
     fontSize: 12,
     marginBottom: 16,
   },
   noteDetailDesc: {
-    color: '#d1d5db',
+    color: '#4B5563',
     fontSize: 14,
     lineHeight: 22,
     marginBottom: 20,
@@ -521,7 +521,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#10b981',
   },
   noteDetailAIButtonText: {
-    color: '#000000',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '800',
   },
@@ -542,7 +542,7 @@ const styles = StyleSheet.create({
   },
   studyBtnFlashcards: {
     backgroundColor: 'rgba(16,185,129,0.1)',
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
   },
   studyBtnQuiz: {
     backgroundColor: 'rgba(59,130,246,0.1)',
@@ -553,15 +553,15 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   studyCard: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     padding: 20,
     marginBottom: 16,
   },
   studyCardQuestion: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 16,
     fontWeight: '700',
     lineHeight: 22,
@@ -573,16 +573,16 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: '#1e1e1e',
+    borderTopColor: '#E5E7EB',
   },
   studyOption: {
     paddingVertical: 12,
     paddingHorizontal: 14,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     marginBottom: 8,
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
   },
   studyOptionSelected: {
     borderColor: '#10b981',
@@ -597,18 +597,18 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(239,68,68,0.1)',
   },
   studyOptionText: {
-    color: '#cfcfcf',
+    color: '#4B5563',
     fontSize: 13,
     fontWeight: '600',
   },
   studyOptionTextCorrect: {
-    color: '#10b981',
+    color: '#059669',
   },
   studyOptionTextWrong: {
     color: '#ef4444',
   },
   studyCounter: {
-    color: '#4a4a4a',
+    color: '#4B5563',
     fontSize: 11,
     textAlign: 'center',
     marginBottom: 10,
@@ -623,12 +623,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderRadius: 10,
     alignItems: 'center',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
   },
   studyNavBtnText: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 13,
     fontWeight: '600',
   },
@@ -639,12 +639,12 @@ const styles = StyleSheet.create({
     backgroundColor: '#10b981',
   },
   studyRevealBtnText: {
-    color: '#000000',
+    color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '700',
   },
   studyScore: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 16,
     fontWeight: '800',
     textAlign: 'center',
@@ -654,12 +654,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 8,
     alignItems: 'center',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
   },
   studyCloseBtnText: {
-    color: '#6a6a6a',
+    color: '#4B5563',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -668,12 +668,12 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: 8,
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.03)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#E5E7EB',
   },
   endStudyBtnText: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -718,14 +718,14 @@ const styles = StyleSheet.create({
     gap: 2,
     backgroundColor: 'rgba(16,185,129,0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     borderRadius: 12,
     paddingVertical: 12,
   },
   goodBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
   },
   easyBtn: {
     flex: 1,
@@ -744,33 +744,33 @@ const styles = StyleSheet.create({
   },
   gradeSubText: {
     fontSize: 9,
-    color: '#4b5563',
+    color: '#4B5563',
     fontWeight: '500',
   },
   holidayCard: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     padding: 20,
     marginBottom: 28,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.18)',
+    borderColor: '#D1FAE5',
   },
   holidayEyebrow: {
     fontSize: 9,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '800',
     letterSpacing: 2,
     marginBottom: 8,
   },
   holidayTitle: {
     fontSize: 18,
-    color: '#ffffff',
+    color: '#11181C',
     fontWeight: '800',
     marginBottom: 8,
   },
   holidayText: {
     fontSize: 12,
-    color: '#5a5a5a',
+    color: '#4B5563',
     lineHeight: 18,
   },
   archiveModeCard: {
@@ -779,7 +779,7 @@ const styles = StyleSheet.create({
     padding: 14,
     marginBottom: 18,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.24)',
+    borderColor: '#D1FAE5',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
@@ -789,25 +789,25 @@ const styles = StyleSheet.create({
   },
   archiveModeLabel: {
     fontSize: 9,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '800',
     letterSpacing: 1.8,
     marginBottom: 3,
   },
   archiveModeTitle: {
     fontSize: 13,
-    color: '#ffffff',
+    color: '#11181C',
     fontWeight: '700',
   },
   archiveExitButton: {
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 2,
   },
   archiveExitText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1,
@@ -821,7 +821,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 2.5,
   },
   sectionLine: {
@@ -833,14 +833,14 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     paddingVertical: 10,
     paddingHorizontal: 12,
     alignItems: 'center',
     marginTop: 'auto',
   },
   featureCTAText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 12,
     fontWeight: '800',
     letterSpacing: 0.5,
@@ -854,28 +854,28 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     padding: 18,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#181818',
+    borderColor: '#E5E7EB',
   },
   statIcon: {
     fontSize: 16,
-    color: '#10b981',
+    color: '#059669',
     marginBottom: 10,
   },
   statNumber: {
     fontSize: 30,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: -1,
     marginBottom: 6,
   },
   statLabel: {
     fontSize: 10,
-    color: '#4a4a4a',
+    color: '#4B5563',
     textAlign: 'center',
     lineHeight: 14,
     letterSpacing: 0.5,
@@ -890,11 +890,11 @@ const styles = StyleSheet.create({
   activityItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#141414',
+    borderColor: '#E5E7EB',
     gap: 14,
   },
   activityIconWrap: {
@@ -902,14 +902,14 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   activityIcon: {
     fontSize: 13,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
   },
   activityContent: {
@@ -918,19 +918,19 @@ const styles = StyleSheet.create({
   activityTitle: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#e0e0e0',
+    color: '#11181C',
     marginBottom: 3,
     letterSpacing: 0.1,
   },
   activityTime: {
     fontSize: 11,
-    color: '#3a3a3a',
+    color: '#4B5563',
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
   activityArrow: {
     fontSize: 20,
-    color: '#2a2a2a',
+    color: '#4B5563',
     fontWeight: '300',
   },
   noActivity: {
@@ -941,13 +941,13 @@ const styles = StyleSheet.create({
   noActivityText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#d1d5db',
+    color: '#4B5563',
     marginBottom: 8,
     textAlign: 'center',
   },
   noActivitySubtext: {
     fontSize: 12,
-    color: '#9ca3af',
+    color: '#4B5563',
     textAlign: 'center',
     lineHeight: 18,
   },
@@ -960,7 +960,7 @@ const styles = StyleSheet.create({
     borderColor: '#10b981',
   },
   noActivityCtaText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -971,7 +971,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     padding: 24,
     margin: 20,
@@ -981,7 +981,7 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 16,
     textAlign: 'center',
   },
@@ -989,11 +989,11 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   courseOption: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 4,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#141414',
+    borderColor: '#E5E7EB',
   },
   selectedCourseOption: {
     backgroundColor: 'rgba(16,185,129,0.1)',
@@ -1002,7 +1002,7 @@ const styles = StyleSheet.create({
   courseOptionText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 2,
   },
   courseOptionHeader: {
@@ -1021,15 +1021,15 @@ const styles = StyleSheet.create({
   },
   selectedIndicatorText: {
     fontSize: 12,
-    color: '#000000',
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   courseOptionSubtext: {
     fontSize: 12,
-    color: '#6a6a6a',
+    color: '#4B5563',
   },
   modalCancelButton: {
-    backgroundColor: '#141414',
+    backgroundColor: '#FFFFFF',
     borderRadius: 4,
     padding: 12,
     marginTop: 8,
@@ -1037,7 +1037,7 @@ const styles = StyleSheet.create({
   modalCancelButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     textAlign: 'center',
   },
 });
@@ -1611,7 +1611,7 @@ Separate each question with a blank line.`;
       <View style={styles.glowOrb} pointerEvents="none" />
 
       <LinearGradient
-        colors={['#000000', '#050f05', '#000000']}
+        colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']}
         style={styles.gradient}
       >
         <ScrollView
@@ -1622,7 +1622,7 @@ Separate each question with a blank line.`;
             <RefreshControl
               refreshing={refreshing}
               onRefresh={handleRefresh}
-              tintColor="#10b981"
+              tintColor="#059669"
               colors={["#10b981"]}
             />
           }
@@ -1934,7 +1934,7 @@ Separate each question with a blank line.`;
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
                     {selectedGuestNote.tags.map((tag: string) => (
                       <View key={tag} style={{ backgroundColor: 'rgba(16,185,129,0.1)', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 }}>
-                        <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '600' }}>{tag}</Text>
+                        <Text style={{ color: '#059669', fontSize: 11, fontWeight: '600' }}>{tag}</Text>
                       </View>
                     ))}
                   </View>
@@ -1951,7 +1951,7 @@ Separate each question with a blank line.`;
                   <>
                     {guestStudyPicking ? (
                       <View style={{ paddingVertical: 8 }}>
-                        <Text style={{ color: '#9ca3af', fontSize: 12, fontWeight: '600', marginBottom: 10, textAlign: 'center' }}>
+                        <Text style={{ color: '#4B5563', fontSize: 12, fontWeight: '600', marginBottom: 10, textAlign: 'center' }}>
                           How many questions?
                         </Text>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'center', marginBottom: 14 }}>
@@ -1976,16 +1976,16 @@ Separate each question with a blank line.`;
                         </View>
                         <View style={{ flexDirection: 'row', gap: 8 }}>
                           <TouchableOpacity
-                            style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(255,255,255,0.04)', borderColor: 'rgba(255,255,255,0.08)' }]}
+                            style={[styles.studyBtn, { flex: 1, backgroundColor: '#F9FAFB', borderColor: '#E5E7EB' }]}
                             onPress={() => setGuestStudyPicking(null)}
                           >
-                            <Text style={[styles.studyBtnText, { color: '#9ca3af' }]}>Cancel</Text>
+                            <Text style={[styles.studyBtnText, { color: '#4B5563' }]}>Cancel</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
-                            style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.3)' }]}
+                            style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.12)', borderColor: '#D1FAE5' }]}
                             onPress={() => handleGenerateStudy(guestStudyPicking === 'flashcards' ? 'flashcards' : 'quiz')}
                           >
-                            <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Start</Text>
+                            <Text style={[styles.studyBtnText, { color: '#059669' }]}>Start</Text>
                           </TouchableOpacity>
                         </View>
                       </View>
@@ -1996,8 +1996,8 @@ Separate each question with a blank line.`;
                             style={[styles.studyBtn, styles.studyBtnFlashcards]}
                             onPress={() => { setGuestStudyPicking('flashcards' as any); setGuestStudyCount(5); }}
                           >
-                            <IconSymbol name="rectangle.stack.fill" size={16} color="#10b981" />
-                            <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Flashcards</Text>
+                            <IconSymbol name="rectangle.stack.fill" size={16} color="#059669" />
+                            <Text style={[styles.studyBtnText, { color: '#059669' }]}>Flashcards</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={[styles.studyBtn, styles.studyBtnQuiz]}
@@ -2010,7 +2010,7 @@ Separate each question with a blank line.`;
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
                       {!isGuest && (
                         <TouchableOpacity
-                          style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
+                          style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#D1FAE5' }]}
                           onPress={async () => {
                             const { NoteOrganizerService } = await import('@/lib/note-organizer-service');
                             const note = NoteOrganizerService.organizeFromText({
@@ -2027,11 +2027,11 @@ Separate each question with a blank line.`;
                           }}
                         >
                           <Text style={{ fontSize: 14 }}>📥</Text>
-                          <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Save</Text>
+                          <Text style={[styles.studyBtnText, { color: '#059669' }]}>Save</Text>
                         </TouchableOpacity>
                       )}
                       <TouchableOpacity
-                        style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
+                        style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#D1FAE5' }]}
                         onPress={async () => {
                           const url = await resolveFileUrl(selectedGuestNote);
                           if (!url) { Alert.alert('Error', 'Could not load document.'); return; }
@@ -2043,11 +2043,11 @@ Separate each question with a blank line.`;
                           setViewerVisible(true);
                         }}
                       >
-                        <IconSymbol name="doc.fill" size={16} color="#10b981" />
-                        <Text style={[styles.studyBtnText, { color: '#10b981' }]}>Open Notes</Text>
+                        <IconSymbol name="doc.fill" size={16} color="#059669" />
+                        <Text style={[styles.studyBtnText, { color: '#059669' }]}>Open Notes</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.2)' }]}
+                        style={[styles.studyBtn, { flex: 1, backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#D1FAE5' }]}
                         onPress={async () => {
                           const url = await resolveFileUrl(selectedGuestNote);
                           if (!url) { Alert.alert('Error', 'Could not load document.'); return; }
@@ -2059,8 +2059,8 @@ Separate each question with a blank line.`;
                           setShowGuestAIChat(true);
                         }}
                       >
-                        <IconSymbol name="sparkles" size={16} color="#10b981" />
-                        <Text style={[styles.studyBtnText, { color: '#10b981' }]}>AI Chat</Text>
+                        <IconSymbol name="sparkles" size={16} color="#059669" />
+                        <Text style={[styles.studyBtnText, { color: '#059669' }]}>AI Chat</Text>
                       </TouchableOpacity>
                     </View>
                   </>
@@ -2068,8 +2068,8 @@ Separate each question with a blank line.`;
                   </>
                 ) : guestStudyLoading ? (
                   <View style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>
-                    <ActivityIndicator color="#10b981" size="large" />
-                    <Text style={{ color: '#6b7280', fontSize: 13 }}>Generating {guestStudyMode}…</Text>
+                    <ActivityIndicator color="#059669" size="large" />
+                    <Text style={{ color: '#4B5563', fontSize: 13 }}>Generating {guestStudyMode}…</Text>
                   </View>
                 ) : guestStudyError ? (
                   <View style={{ alignItems: 'center', paddingVertical: 16, gap: 8 }}>
@@ -2083,9 +2083,9 @@ Separate each question with a blank line.`;
                     <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length} • {guestFlashcardScore} correct</Text>
                     <ScrollView style={{ maxHeight: 280 }}>
                       <View style={styles.studyCard}>
-                        <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#ffffff" />
+                        <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#11181C" />
                         {guestStudyRevealed && (
-                          <View style={{ paddingTop: 14, borderTopWidth: 1, borderTopColor: '#1e1e1e' }}>
+                          <View style={{ paddingTop: 14, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
                             <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.a || '')} fontSize={14} color="#d1fae5" />
                           </View>
                         )}
@@ -2125,7 +2125,7 @@ Separate each question with a blank line.`;
                     <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length}</Text>
                     <ScrollView style={{ maxHeight: 300 }}>
                       <View style={styles.studyCard}>
-                        <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#ffffff" />
+                        <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#11181C" />
                         {guestStudyData[guestStudyCurrent]?.options.map((opt: string, oi: number) => {
                           const correct = guestStudyData[guestStudyCurrent]?.correct;
                           let optStyle: StyleProp<ViewStyle> = styles.studyOption;
@@ -2173,8 +2173,8 @@ Separate each question with a blank line.`;
                             <Text style={styles.studyNavBtnText}>Next →</Text>
                           </TouchableOpacity>
                         ) : (
-                          <TouchableOpacity style={[styles.studyCloseBtn, { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: 'rgba(16,185,129,0.4)' }]} onPress={() => setGuestStudyMode(null)}>
-                            <Text style={[styles.studyCloseBtnText, { color: '#10b981', fontSize: 13, fontWeight: '700' }]}>Done</Text>
+                          <TouchableOpacity style={[styles.studyCloseBtn, { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#D1FAE5' }]} onPress={() => setGuestStudyMode(null)}>
+                            <Text style={[styles.studyCloseBtnText, { color: '#059669', fontSize: 13, fontWeight: '700' }]}>Done</Text>
                           </TouchableOpacity>
                         )}
                       </View>
@@ -2214,7 +2214,7 @@ Separate each question with a blank line.`;
 /* const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   gradient: {
     flex: 1,
@@ -2291,19 +2291,19 @@ Separate each question with a blank line.`;
   liveText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 3,
   },
   dateText: {
     fontSize: 10,
-    color: '#4a4a4a',
+    color: '#4B5563',
     letterSpacing: 2,
     fontWeight: '600',
   },
   greeting: {
     fontSize: 52,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     lineHeight: 56,
     letterSpacing: -1.5,
     marginBottom: 16,
@@ -2316,7 +2316,7 @@ Separate each question with a blank line.`;
   },
   subtitle: {
     fontSize: 13,
-    color: '#5a5a5a',
+    color: '#4B5563',
     letterSpacing: 1,
     textTransform: 'uppercase',
     fontWeight: '500',
@@ -2325,7 +2325,7 @@ Separate each question with a blank line.`;
     borderRadius: 2,
     marginBottom: 32,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     overflow: 'hidden',
   },
   courseGradient: {
@@ -2339,14 +2339,14 @@ Separate each question with a blank line.`;
   },
   courseBadge: {
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 2,
   },
   courseBadgeText: {
     fontSize: 9,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
     letterSpacing: 2,
   },
@@ -2355,7 +2355,7 @@ Separate each question with a blank line.`;
     paddingVertical: 6,
   },
   changeButtonText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 10,
     fontWeight: '700',
     letterSpacing: 1.5,
@@ -2363,7 +2363,7 @@ Separate each question with a blank line.`;
   courseName: {
     fontSize: 26,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: -0.5,
     marginBottom: 12,
     lineHeight: 30,
@@ -2375,14 +2375,14 @@ Separate each question with a blank line.`;
   },
   courseFaculty: {
     fontSize: 12,
-    color: '#6a6a6a',
+    color: '#4B5563',
     marginBottom: 4,
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
   courseDepartment: {
     fontSize: 12,
-    color: '#5a5a5a',
+    color: '#4B5563',
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
@@ -2390,11 +2390,11 @@ Separate each question with a blank line.`;
     marginTop: 12,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(16,185,129,0.1)',
+    borderTopColor: '#D1FAE5',
   },
   unitsCount: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
     letterSpacing: 1,
     textTransform: 'uppercase',
@@ -2403,11 +2403,11 @@ Separate each question with a blank line.`;
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(16,185,129,0.1)',
+    borderTopColor: '#D1FAE5',
   },
   enrollmentCount: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
     letterSpacing: 1,
     textTransform: 'uppercase',
@@ -2416,11 +2416,11 @@ Separate each question with a blank line.`;
     marginTop: 8,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(16,185,129,0.1)',
+    borderTopColor: '#D1FAE5',
   },
   playStoreText: {
     fontSize: 10,
-    color: '#6a6a6a',
+    color: '#4B5563',
     fontWeight: '500',
     letterSpacing: 0.5,
     textAlign: 'center',
@@ -2432,12 +2432,12 @@ Separate each question with a blank line.`;
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.08)',
   },
   playStoreShareText: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
   },
   noCourseCard: {
@@ -2446,25 +2446,25 @@ Separate each question with a blank line.`;
     marginBottom: 32,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     borderStyle: 'dashed',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
   },
   noCourseGlyph: {
     fontSize: 40,
-    color: '#2a2a2a',
+    color: '#4B5563',
     marginBottom: 16,
   },
   noCourseTitle: {
     fontSize: 18,
     fontWeight: '800',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 8,
     letterSpacing: -0.3,
   },
   noCourseSubtitle: {
     fontSize: 13,
-    color: '#5a5a5a',
+    color: '#4B5563',
     textAlign: 'center',
     marginBottom: 24,
     lineHeight: 20,
@@ -2478,7 +2478,7 @@ Separate each question with a blank line.`;
   sectionLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 2.5,
   },
   sectionLine: {
@@ -2495,28 +2495,28 @@ Separate each question with a blank line.`;
   },
   statCard: {
     flex: 1,
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     padding: 18,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#181818',
+    borderColor: '#E5E7EB',
   },
   statIcon: {
     fontSize: 16,
-    color: '#10b981',
+    color: '#059669',
     marginBottom: 10,
   },
   statNumber: {
     fontSize: 30,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: -1,
     marginBottom: 6,
   },
   statLabel: {
     fontSize: 10,
-    color: '#4a4a4a',
+    color: '#4B5563',
     textAlign: 'center',
     lineHeight: 14,
     letterSpacing: 0.5,
@@ -2531,11 +2531,11 @@ Separate each question with a blank line.`;
   activityItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#141414',
+    borderColor: '#E5E7EB',
     gap: 14,
   },
   activityIconWrap: {
@@ -2543,14 +2543,14 @@ Separate each question with a blank line.`;
     height: 32,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
   activityIcon: {
     fontSize: 13,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
   },
   activityContent: {
@@ -2559,19 +2559,19 @@ Separate each question with a blank line.`;
   activityTitle: {
     fontSize: 13,
     fontWeight: '600',
-    color: '#e0e0e0',
+    color: '#11181C',
     marginBottom: 3,
     letterSpacing: 0.1,
   },
   activityTime: {
     fontSize: 11,
-    color: '#3a3a3a',
+    color: '#4B5563',
     letterSpacing: 0.5,
     textTransform: 'uppercase',
   },
   activityArrow: {
     fontSize: 20,
-    color: '#2a2a2a',
+    color: '#4B5563',
     fontWeight: '300',
   },
   noActivity: {
@@ -2582,13 +2582,13 @@ Separate each question with a blank line.`;
   noActivityText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#d1d5db',
+    color: '#4B5563',
     marginBottom: 8,
     textAlign: 'center',
   },
   noActivitySubtext: {
     fontSize: 12,
-    color: '#9ca3af',
+    color: '#4B5563',
     textAlign: 'center',
     lineHeight: 18,
   },
@@ -2601,7 +2601,7 @@ Separate each question with a blank line.`;
     borderColor: '#10b981',
   },
   noActivityCtaText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -2612,7 +2612,7 @@ Separate each question with a blank line.`;
     alignItems: 'center',
   },
   modalContent: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     padding: 24,
     margin: 20,
@@ -2622,7 +2622,7 @@ Separate each question with a blank line.`;
   modalTitle: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 16,
     textAlign: 'center',
   },
@@ -2630,11 +2630,11 @@ Separate each question with a blank line.`;
     gap: 8,
   },
   courseOption: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 4,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#141414',
+    borderColor: '#E5E7EB',
   },
   selectedCourseOption: {
     backgroundColor: 'rgba(16,185,129,0.1)',
@@ -2643,7 +2643,7 @@ Separate each question with a blank line.`;
   courseOptionText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 2,
   },
   courseOptionHeader: {
@@ -2662,15 +2662,15 @@ Separate each question with a blank line.`;
   },
   selectedIndicatorText: {
     fontSize: 12,
-    color: '#000000',
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   courseOptionSubtext: {
     fontSize: 12,
-    color: '#6a6a6a',
+    color: '#4B5563',
   },
   modalCancelButton: {
-    backgroundColor: '#141414',
+    backgroundColor: '#FFFFFF',
     borderRadius: 4,
     padding: 12,
     marginTop: 8,
@@ -2678,7 +2678,7 @@ Separate each question with a blank line.`;
   modalCancelButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     textAlign: 'center',
   },
 });

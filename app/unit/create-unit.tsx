@@ -217,7 +217,7 @@ export default function CreateUnitScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
         <KeyboardAvoidingView
           style={styles.flex}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -248,7 +248,7 @@ export default function CreateUnitScreen() {
                 value={code}
                 onChangeText={setCode}
                 placeholder="e.g., MTH101"
-                placeholderTextColor="#4a4a4a"
+                placeholderTextColor="#4B5563"
                 autoCapitalize="characters"
                 autoCorrect={false}
                 maxLength={16}
@@ -261,7 +261,7 @@ export default function CreateUnitScreen() {
                 value={name}
                 onChangeText={setName}
                 placeholder="e.g., Linear Algebra"
-                placeholderTextColor="#4a4a4a"
+                placeholderTextColor="#4B5563"
                 autoCorrect={false}
                 maxLength={80}
                 returnKeyType="done"
@@ -284,7 +284,7 @@ export default function CreateUnitScreen() {
 
             {units.length === 0 ? (
               <View style={styles.emptyState}>
-                <IconSymbol name="doc.text" size={30} color="#262626" />
+                <IconSymbol name="doc.text" size={30} color="#4B5563" />
                 <Text style={styles.emptyTitle}>No units added yet</Text>
                 <Text style={styles.emptyHint}>
                   Type a unit code and name above, tap Add unit, then repeat for every subject.
@@ -320,7 +320,7 @@ export default function CreateUnitScreen() {
               activeOpacity={0.85}
             >
               {isSubmitting ? (
-                <ActivityIndicator color="#052e21" />
+                <ActivityIndicator color="#059669" />
               ) : (
                 <Text style={styles.submitButtonText}>
                   CREATE {units.length > 0 ? `${units.length} UNIT${units.length === 1 ? '' : 'S'}` : 'UNITS'}
@@ -335,7 +335,7 @@ export default function CreateUnitScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1, paddingHorizontal: 20 },
   flex: { flex: 1 },
   header: {
@@ -345,35 +345,35 @@ const styles = StyleSheet.create({
     paddingBottom: 18,
     gap: 16,
   },
-  backButton: { color: '#10b981', fontWeight: '700', fontSize: 14 },
+  backButton: { color: '#059669', fontWeight: '700', fontSize: 14 },
   headerTextWrap: { flex: 1 },
-  title: { fontSize: 24, fontWeight: '800', color: '#fff' },
-  subtitle: { color: '#888', fontSize: 13, marginTop: 4, lineHeight: 18 },
+  title: { fontSize: 24, fontWeight: '800', color: '#11181C' },
+  subtitle: { color: '#4B5563', fontSize: 13, marginTop: 4, lineHeight: 18 },
   scrollContent: { paddingBottom: 40 },
   card: {
-    backgroundColor: '#121212',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     padding: 18,
     marginTop: 8,
   },
   cardLabel: {
-    color: '#888',
+    color: '#4B5563',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 1.2,
     marginBottom: 8,
   },
   input: {
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingVertical: 14,
     borderRadius: 12,
-    color: '#fff',
+    color: '#11181C',
     fontSize: 16,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.15)',
+    borderColor: '#D1FAE5',
     marginBottom: 16,
   },
   addButton: {
@@ -383,13 +383,13 @@ const styles = StyleSheet.create({
     gap: 8,
     backgroundColor: 'rgba(16,185,129,0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
     borderStyle: 'dashed',
     paddingVertical: 13,
     borderRadius: 12,
   },
-  addButtonIcon: { color: '#10b981', fontSize: 16, fontWeight: '800' },
-  addButtonText: { color: '#10b981', fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
+  addButtonIcon: { color: '#059669', fontSize: 16, fontWeight: '800' },
+  addButtonText: { color: '#059669', fontSize: 13, fontWeight: '700', letterSpacing: 0.5 },
   listHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -397,7 +397,7 @@ const styles = StyleSheet.create({
     marginTop: 26,
     marginBottom: 12,
   },
-  listTitle: { color: '#888', fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
+  listTitle: { color: '#4B5563', fontSize: 11, fontWeight: '700', letterSpacing: 1.2 },
   countBadge: {
     minWidth: 22,
     height: 22,
@@ -407,28 +407,28 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 6,
   },
-  countBadgeText: { color: '#052e21', fontSize: 12, fontWeight: '800' },
+  countBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   emptyState: {
     alignItems: 'center',
-    backgroundColor: '#0d0d0d',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 16,
     paddingVertical: 28,
     paddingHorizontal: 20,
   },
   emptyIcon: { fontSize: 28, marginBottom: 10 },
-  emptyTitle: { color: '#ccc', fontSize: 15, fontWeight: '700', marginBottom: 6 },
-  emptyHint: { color: '#666', fontSize: 13, textAlign: 'center', lineHeight: 18 },
+  emptyTitle: { color: '#4B5563', fontSize: 15, fontWeight: '700', marginBottom: 6 },
+  emptyHint: { color: '#4B5563', fontSize: 13, textAlign: 'center', lineHeight: 18 },
   unitList: { gap: 8 },
   unitRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: '#121212',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
@@ -438,8 +438,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  unitCodeText: { color: '#10b981', fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
-  unitNameText: { flex: 1, color: '#eee', fontSize: 15, fontWeight: '600' },
+  unitCodeText: { color: '#059669', fontSize: 13, fontWeight: '800', letterSpacing: 0.5 },
+  unitNameText: { flex: 1, color: '#11181C', fontSize: 15, fontWeight: '600' },
   removeButton: {
     width: 28,
     height: 28,
@@ -462,5 +462,5 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   submitButtonDisabled: { opacity: 0.35, shadowOpacity: 0, elevation: 0 },
-  submitButtonText: { color: '#052e21', fontWeight: '800', fontSize: 15, letterSpacing: 0.6 },
+  submitButtonText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15, letterSpacing: 0.6 },
 });

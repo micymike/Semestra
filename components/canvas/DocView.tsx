@@ -28,7 +28,7 @@ export function DocView({ title, body, meta, fonts }: DocViewProps) {
       <MathMarkdownText
         text={withoutLeadingH1(body)}
         fontSize={14}
-        color="#e5e7eb"
+        color="#11181C"
         lineHeight={23}
         fontWeight="400"
         fontFamily={fonts?.body}
@@ -41,7 +41,7 @@ export function DocView({ title, body, meta, fonts }: DocViewProps) {
 const d = StyleSheet.create({
   root: { flex: 1 },
   content: { paddingBottom: 32 },
-  title: { fontSize: 22, color: '#ffffff', lineHeight: 30 },
-  meta: { fontSize: 11, color: '#6b7280', marginTop: 6, letterSpacing: 0.3 },
-  divider: { height: 1, backgroundColor: '#161616', marginVertical: 14 },
+  title: { fontSize: 22, color: '#11181C', lineHeight: 30 },
+  meta: { fontSize: 11, color: '#4B5563', marginTop: 6, letterSpacing: 0.3 },
+  divider: { height: 1, backgroundColor: '#FFFFFF', marginVertical: 14 },
 });

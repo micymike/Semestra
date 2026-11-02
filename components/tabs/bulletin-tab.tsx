@@ -216,20 +216,20 @@ export function BulletinTab() {
 
   if (isGuest) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#000000', padding: 20, justifyContent: 'center' }}>
+      <View style={{ flex: 1, backgroundColor: '#FFFFFF', padding: 20, justifyContent: 'center' }}>
         <View style={{
-          backgroundColor: '#0b0b0b',
+          backgroundColor: '#FFFFFF',
           borderWidth: 1,
-          borderColor: '#14231d',
+          borderColor: '#E5E7EB',
           borderRadius: 16,
           padding: 18,
           gap: 10,
         }}>
-          <Text style={{ color: '#ffffff', fontSize: 22, fontWeight: '800' }}>Bulletins are class-based</Text>
-          <Text style={{ color: '#8a8a8a', fontSize: 13, lineHeight: 19 }}>
+          <Text style={{ color: '#11181C', fontSize: 22, fontWeight: '800' }}>Bulletins are class-based</Text>
+          <Text style={{ color: '#4B5563', fontSize: 13, lineHeight: 19 }}>
             Guest users can explore the app, but announcements and class bulletin boards become available after sign in and class access.
           </Text>
-          <Text style={{ color: '#10b981', fontSize: 12, fontWeight: '700' }}>
+          <Text style={{ color: '#059669', fontSize: 12, fontWeight: '700' }}>
             Sign in to view your class announcements.
           </Text>
         </View>
@@ -263,11 +263,11 @@ export function BulletinTab() {
 
           {/* Debug Info */}
           <View style={{ padding: 10, backgroundColor: '#f0f0f0', margin: 10, borderRadius: 5 }}>
-            <Text style={{ fontSize: 12, color: '#666' }}>Debug Info:</Text>
-            <Text style={{ fontSize: 10, color: '#666' }}>Loading: {loading ? 'Yes' : 'No'}</Text>
-            <Text style={{ fontSize: 10, color: '#666' }}>Announcements: {announcements.length}</Text>
-            <Text style={{ fontSize: 10, color: '#666' }}>User: {user?.email}</Text>
-            <Text style={{ fontSize: 10, color: '#666' }}>Role: {role}</Text>
+            <Text style={{ fontSize: 12, color: '#4B5563' }}>Debug Info:</Text>
+            <Text style={{ fontSize: 10, color: '#4B5563' }}>Loading: {loading ? 'Yes' : 'No'}</Text>
+            <Text style={{ fontSize: 10, color: '#4B5563' }}>Announcements: {announcements.length}</Text>
+            <Text style={{ fontSize: 10, color: '#4B5563' }}>User: {user?.email}</Text>
+            <Text style={{ fontSize: 10, color: '#4B5563' }}>Role: {role}</Text>
           </View>
 
           {/* Bulletin Items */}
@@ -328,7 +328,7 @@ export function BulletinTab() {
           onPress={() => setShowAddModal(true)}
           activeOpacity={0.85}
         >
-          <IconSymbol name="plus" size={18} color="#ffffff" />
+          <IconSymbol name="plus" size={18} color="#11181C" />
           
         </TouchableOpacity>
       )}
@@ -348,7 +348,7 @@ export function BulletinTab() {
             <TextInput
               style={styles.input}
               placeholder="e.g., Exam Schedule Update"
-              placeholderTextColor="#3a3a3a"
+              placeholderTextColor="#4B5563"
               value={newTitle}
               onChangeText={setNewTitle}
             />
@@ -357,7 +357,7 @@ export function BulletinTab() {
             <TextInput
               style={[styles.input, styles.textArea]}
               placeholder="Write your announcement here..."
-              placeholderTextColor="#3a3a3a"
+              placeholderTextColor="#4B5563"
               multiline
               numberOfLines={4}
               value={newContent}
@@ -389,7 +389,7 @@ export function BulletinTab() {
                 disabled={isSubmitting}
               >
                 {isSubmitting ? (
-                  <ActivityIndicator size="small" color="#000000" />
+                  <ActivityIndicator size="small" color="#11181C" />
                 ) : (
                   <Text style={styles.submitButtonText}>POST</Text>
                 )}

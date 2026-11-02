@@ -91,11 +91,11 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     borderTopWidth: 1,
-    borderColor: "#161616",
+    borderColor: "#E5E7EB",
     paddingHorizontal: 28,
     paddingBottom: 40,
     alignItems: "center",
@@ -104,7 +104,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 4,
     borderRadius: 2,
-    backgroundColor: "#1e1e1e",
+    backgroundColor: "#FFFFFF",
     alignSelf: "center",
     marginTop: 12,
     marginBottom: 24,
@@ -128,13 +128,13 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 20,
     fontWeight: "800",
-    color: "#f9fafb",
+    color: "#11181C",
     letterSpacing: -0.3,
     marginBottom: 8,
   },
   message: {
     fontSize: 13,
-    color: "#6b7280",
+    color: "#4B5563",
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 20,
@@ -146,7 +146,7 @@ const styles = StyleSheet.create({
     gap: 7,
     backgroundColor: "rgba(16,185,129,0.07)",
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)",
+    borderColor: "#D1FAE5",
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 10,
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
   },
   hintText: {
     fontSize: 12,
-    color: "#10b981",
+    color: "#059669",
     fontWeight: "600",
   },
   retryBtn: {
@@ -174,6 +174,6 @@ const styles = StyleSheet.create({
   retryText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#000000",
+    color: "#FFFFFF",
   },
 });

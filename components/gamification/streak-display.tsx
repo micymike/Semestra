@@ -82,10 +82,10 @@ export function StreakDisplay({ compact = false }: { compact?: boolean }) {
 
 const styles = StyleSheet.create({
   container: {
-    backgroundColor: '#090909',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#161616',
+    borderColor: '#E5E7EB',
     padding: 14,
     marginBottom: 8,
   },
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   },
   fireEmoji: { fontSize: 16 },
   streakNum: { fontSize: 20, fontWeight: '900' },
-  streakLabel: { fontSize: 11, color: '#4a4a4a', fontWeight: '600' },
+  streakLabel: { fontSize: 11, color: '#4B5563', fontWeight: '600' },
   freezeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -119,7 +119,7 @@ const styles = StyleSheet.create({
   progressContainer: { gap: 6 },
   progressTrack: {
     height: 6,
-    backgroundColor: '#111',
+    backgroundColor: '#FFFFFF',
     borderRadius: 3,
     overflow: 'hidden',
   },
@@ -127,8 +127,8 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
   },
-  progressLabel: { fontSize: 11, color: '#6b7280', fontWeight: '600' },
-  bestStreak: { fontSize: 10, color: '#4b5563', marginTop: 6, fontWeight: '500' },
+  progressLabel: { fontSize: 11, color: '#4B5563', fontWeight: '600' },
+  bestStreak: { fontSize: 10, color: '#4B5563', marginTop: 6, fontWeight: '500' },
   compactRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -136,5 +136,5 @@ const styles = StyleSheet.create({
   },
   compactFire: { fontSize: 12 },
   compactStreak: { fontSize: 13, fontWeight: '800' },
-  compactGoal: { fontSize: 10, color: '#6b7280', fontWeight: '600' },
+  compactGoal: { fontSize: 10, color: '#4B5563', fontWeight: '600' },
 });

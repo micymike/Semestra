@@ -141,7 +141,7 @@ export function ClassMembersModal({
             <TextInput
               style={styles.searchInput}
               placeholder="Search members..."
-              placeholderTextColor="#2a2a2a"
+              placeholderTextColor="#4B5563"
               value={search}
               onChangeText={setSearch}
             />
@@ -198,18 +198,18 @@ const styles = StyleSheet.create({
   },
   sheet: {
     height: Dimensions.get("window").height * 0.82,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderTopLeftRadius: 2,
     borderTopRightRadius: 2,
     borderTopWidth: 1,
-    borderColor: "#141414",
+    borderColor: "#E5E7EB",
     overflow: "hidden",
   },
   handle: {
     width: 32,
     height: 3,
     borderRadius: 2,
-    backgroundColor: "#1e1e1e",
+    backgroundColor: "#FFFFFF",
     alignSelf: "center",
     marginTop: 12,
     marginBottom: 8,
@@ -224,7 +224,7 @@ const styles = StyleSheet.create({
   },
   headerBadge: {
     fontSize: 9,
-    color: "#10b981",
+    color: "#059669",
     fontWeight: "700",
     letterSpacing: 2.5,
     marginBottom: 4,
@@ -232,13 +232,13 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 24,
     fontWeight: "900",
-    color: "#ffffff",
+    color: "#11181C",
     letterSpacing: -0.5,
     marginBottom: 2,
   },
   headerCount: {
     fontSize: 11,
-    color: "#4a4a4a",
+    color: "#4B5563",
     fontWeight: "600",
   },
   closeBtn: {
@@ -246,15 +246,15 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: "#1e1e1e",
-    backgroundColor: "#0a0a0a",
+    borderColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
     marginTop: 2,
   },
   closeBtnText: {
     fontSize: 12,
-    color: "#4a4a4a",
+    color: "#4B5563",
     fontWeight: "700",
   },
   copyBtn: {
@@ -262,14 +262,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
     backgroundColor: "rgba(16,185,129,0.08)",
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)",
+    borderColor: "#D1FAE5",
     paddingVertical: 8,
     borderRadius: 2,
     alignItems: "center",
   },
   copyBtnText: {
     fontSize: 11,
-    color: "#10b981",
+    color: "#059669",
     fontWeight: "700",
     letterSpacing: 0.5,
   },
@@ -278,13 +278,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   searchInput: {
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#181818",
+    borderColor: "#E5E7EB",
     borderRadius: 2,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 12,
   },
   list: {
@@ -301,21 +301,21 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 12,
-    color: "#4a4a4a",
+    color: "#4B5563",
     fontWeight: "600",
   },
   emptyText: {
     fontSize: 12,
-    color: "#3a3a3a",
+    color: "#4B5563",
     fontWeight: "600",
   },
   memberCard: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#141414",
+    borderColor: "#E5E7EB",
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 2,
@@ -326,14 +326,14 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: "rgba(16,185,129,0.1)",
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)",
+    borderColor: "#D1FAE5",
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
   memberAvatarText: {
     fontSize: 13,
-    color: "#10b981",
+    color: "#059669",
     fontWeight: "700",
   },
   memberInfo: {
@@ -342,25 +342,25 @@ const styles = StyleSheet.create({
   },
   memberName: {
     fontSize: 13,
-    color: "#ffffff",
+    color: "#11181C",
     fontWeight: "600",
   },
   memberEmail: {
     fontSize: 10,
-    color: "#4a4a4a",
+    color: "#4B5563",
     fontWeight: "500",
   },
   memberRole: {
     backgroundColor: "rgba(16,185,129,0.06)",
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)",
+    borderColor: "#D1FAE5",
     paddingHorizontal: 6,
     paddingVertical: 3,
     borderRadius: 2,
   },
   memberRoleText: {
     fontSize: 8,
-    color: "#10b981",
+    color: "#059669",
     fontWeight: "700",
     letterSpacing: 0.5,
   },

@@ -42,7 +42,7 @@ export default function CourseViewerScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} hitSlop={10}>
             <Text style={styles.backBtnText}>← BACK</Text>
@@ -94,7 +94,7 @@ export default function CourseViewerScreen() {
             startInLoadingState
             renderLoading={() => (
               <View style={styles.loading}>
-                <ActivityIndicator size="large" color="#10b981" />
+                <ActivityIndicator size="large" color="#059669" />
                 <Text style={styles.loadingText}>Loading course…</Text>
               </View>
             )}
@@ -106,7 +106,7 @@ export default function CourseViewerScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -115,25 +115,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#111111',
+    borderBottomColor: '#E5E7EB',
   },
   backBtn: { paddingVertical: 4, paddingRight: 4 },
-  backBtnText: { color: '#10b981', fontSize: 13, fontWeight: '800' },
+  backBtnText: { color: '#059669', fontSize: 13, fontWeight: '800' },
   headerText: { flex: 1 },
-  eyebrow: { fontSize: 8, color: '#10b981', letterSpacing: 1.6, fontWeight: '700' },
-  title: { color: '#fff', fontSize: 14, fontWeight: '800', marginTop: 1 },
+  eyebrow: { fontSize: 8, color: '#059669', letterSpacing: 1.6, fontWeight: '700' },
+  title: { color: '#11181C', fontSize: 14, fontWeight: '800', marginTop: 1 },
   externalBtn: {
     borderWidth: 1,
-    borderColor: '#222222',
-    backgroundColor: '#0d0d0d',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  externalBtnText: { color: '#9ca3af', fontSize: 11, fontWeight: '700' },
+  externalBtnText: { color: '#4B5563', fontSize: 11, fontWeight: '700' },
   webview: { flex: 1, backgroundColor: '#ffffff' },
-  loading: { ...StyleSheet.absoluteFillObject, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' },
-  loadingText: { color: '#888', fontSize: 12, marginTop: 10 },
+  loading: { ...StyleSheet.absoluteFillObject, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  loadingText: { color: '#4B5563', fontSize: 12, marginTop: 10 },
   errorBox: {
     flex: 1,
     alignItems: 'center',
@@ -141,15 +141,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
     gap: 10,
   },
-  errorTitle: { color: '#fff', fontSize: 16, fontWeight: '800', textAlign: 'center' },
-  errorText: { color: '#6b7280', fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 8 },
+  errorTitle: { color: '#11181C', fontSize: 16, fontWeight: '800', textAlign: 'center' },
+  errorText: { color: '#4B5563', fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 8 },
   retryBtn: {
     backgroundColor: 'rgba(16,185,129,0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
     borderRadius: 10,
     paddingHorizontal: 24,
     paddingVertical: 12,
   },
-  retryBtnText: { color: '#10b981', fontSize: 13, fontWeight: '800' },
+  retryBtnText: { color: '#059669', fontSize: 13, fontWeight: '800' },
 });

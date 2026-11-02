@@ -92,7 +92,7 @@ export default function RepDashboard() {
       </View>
       <View style={styles.glow} pointerEvents="none" />
 
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <View style={styles.header}>
             <View style={styles.badge}>
@@ -185,7 +185,7 @@ export default function RepDashboard() {
             <TextInput
               style={styles.modalInput}
               placeholder="Category (e.g., Lecture Notes, Assignments)"
-              placeholderTextColor="#6b7280"
+              placeholderTextColor="#4B5563"
               value={category}
               onChangeText={setCategory}
             />
@@ -193,7 +193,7 @@ export default function RepDashboard() {
             <TextInput
               style={styles.modalInput}
               placeholder="Academic Year (e.g., 2024)"
-              placeholderTextColor="#6b7280"
+              placeholderTextColor="#4B5563"
               value={year}
               onChangeText={setYear}
               keyboardType="numeric"
@@ -202,7 +202,7 @@ export default function RepDashboard() {
             <TextInput
               style={styles.modalInput}
               placeholder="Tags (comma-separated)"
-              placeholderTextColor="#6b7280"
+              placeholderTextColor="#4B5563"
               value={tags}
               onChangeText={setTags}
             />
@@ -223,20 +223,20 @@ export default function RepDashboard() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
   gridLine: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(16,185,129,0.03)' },
   glow: { position: 'absolute', top: -100, right: -60, width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(16,185,129,0.06)', zIndex: 0 },
   scroll: { paddingHorizontal: 20, paddingTop: 8 },
   header: { paddingTop: 16, paddingBottom: 32 },
-  badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
-  badgeText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2.5 },
-  title: { fontSize: 48, fontWeight: '900', color: '#ffffff', letterSpacing: -1.5, lineHeight: 52, marginBottom: 14 },
+  badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: '#D1FAE5', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
+  badgeText: { fontSize: 10, color: '#059669', fontWeight: '700', letterSpacing: 2.5 },
+  title: { fontSize: 48, fontWeight: '900', color: '#11181C', letterSpacing: -1.5, lineHeight: 52, marginBottom: 14 },
   titleLine: { width: 48, height: 2, backgroundColor: '#10b981', marginBottom: 12 },
-  subtitle: { fontSize: 12, color: '#4a4a4a', letterSpacing: 1, textTransform: 'uppercase' },
+  subtitle: { fontSize: 12, color: '#4B5563', letterSpacing: 1, textTransform: 'uppercase' },
   uploadCard: { 
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     borderWidth: 2,
     borderColor: '#10b981',
@@ -260,12 +260,12 @@ const styles = StyleSheet.create({
   uploadTitle: { 
     fontSize: 18,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 8,
   },
   uploadDescription: { 
     fontSize: 12,
-    color: '#6b7280',
+    color: '#4B5563',
     textAlign: 'center',
   },
   statsRow: {
@@ -275,22 +275,22 @@ const styles = StyleSheet.create({
   },
   statCard: {
     flex: 1,
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#141414',
+    borderColor: '#E5E7EB',
     padding: 16,
     alignItems: 'center',
   },
   statNumber: {
     fontSize: 24,
     fontWeight: '900',
-    color: '#10b981',
+    color: '#059669',
     marginBottom: 4,
   },
   statLabel: {
     fontSize: 10,
-    color: '#6b7280',
+    color: '#4B5563',
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
@@ -300,7 +300,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
     marginBottom: 16,
     letterSpacing: 1,
   },
@@ -315,19 +315,19 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#6b7280',
+    color: '#4B5563',
     marginBottom: 8,
   },
   emptyDescription: {
     fontSize: 14,
-    color: '#4a4a4a',
+    color: '#4B5563',
     textAlign: 'center',
   },
   fileCard: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#141414',
+    borderColor: '#E5E7EB',
     padding: 16,
     marginBottom: 12,
   },
@@ -346,11 +346,11 @@ const styles = StyleSheet.create({
   fileName: { 
     fontSize: 14,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
   },
   fileSize: {
     fontSize: 11,
-    color: '#6b7280',
+    color: '#4B5563',
     marginTop: 2,
   },
   fileMeta: {
@@ -367,13 +367,13 @@ const styles = StyleSheet.create({
   },
   categoryText: {
     fontSize: 10,
-    color: '#000000',
+    color: '#11181C',
     fontWeight: '600',
     letterSpacing: 1,
   },
   yearText: {
     fontSize: 11,
-    color: '#6b7280',
+    color: '#4B5563',
   },
   tagRow: { 
     flexDirection: 'row', 
@@ -381,14 +381,14 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   tag: { 
-    backgroundColor: '#1e1e1e', 
+    backgroundColor: '#FFFFFF', 
     paddingHorizontal: 8, 
     paddingVertical: 4, 
     borderRadius: 4,
   },
   tagText: { 
     fontSize: 9,
-    color: '#9ca3af',
+    color: '#4B5563',
   },
   modalOverlay: { 
     flex: 1, 
@@ -396,7 +396,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.7)' 
   },
   modalContent: { 
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     padding: 20,
@@ -411,26 +411,26 @@ const styles = StyleSheet.create({
   modalTitle: { 
     fontSize: 20,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
   },
   closeButton: {
     fontSize: 20,
-    color: '#6b7280',
+    color: '#4B5563',
   },
   modalDescription: {
     fontSize: 12,
-    color: '#6b7280',
+    color: '#4B5563',
     marginBottom: 20,
   },
   modalInput: { 
-    backgroundColor: '#1e1e1e', 
-    color: '#ffffff', 
+    backgroundColor: '#FFFFFF', 
+    color: '#11181C', 
     padding: 16, 
     borderRadius: 8, 
     marginBottom: 16,
     fontSize: 16,
     borderWidth: 1,
-    borderColor: '#2a2a2a',
+    borderColor: '#E5E7EB',
   },
   modalActions: {
     flexDirection: 'row',
@@ -439,17 +439,17 @@ const styles = StyleSheet.create({
   },
   cancelButton: {
     flex: 1,
-    backgroundColor: '#1e1e1e',
+    backgroundColor: '#FFFFFF',
     paddingVertical: 16,
     borderRadius: 8,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#2a2a2a',
+    borderColor: '#E5E7EB',
   },
   cancelButtonText: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#6b7280',
+    color: '#4B5563',
   },
   uploadButton: { 
     flex: 1,
@@ -461,6 +461,6 @@ const styles = StyleSheet.create({
   uploadButtonText: { 
     fontSize: 14,
     fontWeight: '700',
-    color: '#000000',
+    color: '#FFFFFF',
   },
 });

@@ -79,28 +79,28 @@ async function uriToBase64DataUrl(uri: string): Promise<string> {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#000000",
+    backgroundColor: "#FFFFFF",
   },
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
     gap: 12,
   },
   headerCenter: {
     flex: 1,
   },
   headerTitle: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 16,
     fontWeight: "700",
   },
   headerSubtitle: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 11,
     fontWeight: "600",
   },
@@ -114,26 +114,26 @@ const styles = StyleSheet.create({
   },
   pdfContainer: {
     flex: 0.4,
-    backgroundColor: "#020704",
+    backgroundColor: "#F0FDF4",
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
   },
   // Web: document panel takes the left half, divider on the right edge.
   pdfContainerWeb: {
     flex: 1,
     borderBottomWidth: 0,
     borderRightWidth: 1,
-    borderRightColor: "#1c2e27",
+    borderRightColor: "#E5E7EB",
   },
   pdfHeader: {
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
   },
   pdfHeaderText: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 12,
     fontWeight: "600",
   },
@@ -147,12 +147,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   pdfLoadingText: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 13,
   },
   chatContainer: {
     flex: 0.6,
-    backgroundColor: "#020704",
+    backgroundColor: "#F0FDF4",
     flexDirection: "column",
   },
   // Web: chat panel on the right, fixed width so it stays readable on wide screens.
@@ -165,18 +165,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
     gap: 12,
   },
   chatHeaderTitle: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 14,
     fontWeight: "700",
   },
   chatHeaderSubtitle: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 11,
     marginTop: 2,
   },
@@ -197,7 +197,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   emptySubtext: {
-    color: "#374151",
+    color: "#4B5563",
     fontSize: 11,
   },
   messageRow: {
@@ -221,9 +221,9 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 4,
   },
   bubbleAI: {
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: "#E5E7EB",
     borderBottomLeftRadius: 4,
   },
   bubbleText: {
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   bubbleTextUser: {
-    color: "#000000",
+    color: "#11181C",
     fontWeight: "500",
   },
   typingContainer: {
@@ -251,7 +251,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   videoSuggestLabel: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 12,
     fontWeight: "600",
     marginBottom: 2,
@@ -261,28 +261,28 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: "#F9FAFB",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: "#E5E7EB",
   },
   videoThumb: {
     width: 80,
     height: 50,
     borderRadius: 4,
-    backgroundColor: "#111",
+    backgroundColor: "#FFFFFF",
   },
   videoInfo: {
     flex: 1,
     justifyContent: "center",
   },
   videoTitle: {
-    color: "#e5e5e5",
+    color: "#11181C",
     fontSize: 12,
     fontWeight: "500",
     marginBottom: 2,
   },
   videoChannel: {
-    color: "#777",
+    color: "#4B5563",
     fontSize: 10,
   },
   inputRow: {
@@ -291,19 +291,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     gap: 8,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderTopWidth: 1,
-    borderTopColor: "#1c2e27",
+    borderTopColor: "#E5E7EB",
   },
   input: {
     flex: 1,
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: "#E5E7EB",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 12,
     maxHeight: 60,
   },
@@ -322,9 +322,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 12,
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: "#E5E7EB",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -334,7 +334,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 8,
     paddingBottom: 4,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     gap: 8,
   },
   imagePreviewThumb: {
@@ -342,18 +342,18 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#1c2e27",
+    borderColor: "#E5E7EB",
   },
   imagePreviewInfo: {
     flex: 1,
   },
   imagePreviewLabel: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 11,
     fontWeight: "600",
   },
   imagePreviewHint: {
-    color: "#374151",
+    color: "#4B5563",
     fontSize: 10,
     marginTop: 2,
   },
@@ -361,9 +361,9 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: "#E5E7EB",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -376,15 +376,15 @@ const styles = StyleSheet.create({
   extractingBanner: {
     paddingHorizontal: 16,
     paddingVertical: 8,
-    backgroundColor: "#0a1a12",
+    backgroundColor: "#F0FDF4",
     borderBottomWidth: 1,
-    borderBottomColor: "#1c2e27",
+    borderBottomColor: "#E5E7EB",
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
   extractingText: {
-    color: "#6b7280",
+    color: "#4B5563",
     fontSize: 11,
   },
   pdfContainerFull: {
@@ -396,9 +396,9 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#1a1a1a",
+    borderColor: "#E5E7EB",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 8,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.15)",
+    borderColor: "#E5E7EB",
   },
 });
 
@@ -630,7 +630,7 @@ export function VaultAIChatModal({
           {/* Header */}
           <View style={styles.header}>
             <TouchableOpacity onPress={handleClose}>
-              <IconSymbol name="chevron.left" size={20} color="#10b981" />
+              <IconSymbol name="chevron.left" size={20} color="#059669" />
             </TouchableOpacity>
             <View style={styles.headerCenter}>
               <Text style={styles.headerTitle} numberOfLines={1}>
@@ -647,7 +647,7 @@ export function VaultAIChatModal({
                   setInput("");
                 }}
               >
-                <IconSymbol name="trash" size={18} color="#374151" />
+                <IconSymbol name="trash" size={18} color="#4B5563" />
               </TouchableOpacity>
             )}
           </View>
@@ -655,7 +655,7 @@ export function VaultAIChatModal({
           {/* Extraction status banner */}
           {extracting && (
             <View style={styles.extractingBanner}>
-              <ActivityIndicator size="small" color="#10b981" />
+              <ActivityIndicator size="small" color="#059669" />
               <Text style={styles.extractingText}>Reading document…</Text>
             </View>
           )}
@@ -674,7 +674,7 @@ export function VaultAIChatModal({
                   startInLoadingState
                   renderLoading={() => (
                     <View style={styles.pdfLoading}>
-                      <ActivityIndicator color="#10b981" size="large" />
+                      <ActivityIndicator color="#059669" size="large" />
                       <Text style={styles.pdfLoadingText}>Loading document…</Text>
                     </View>
                   )}
@@ -682,7 +682,7 @@ export function VaultAIChatModal({
                 />
               ) : (
                 <View style={styles.pdfLoading}>
-                  <IconSymbol name="doc.fill" size={32} color="#374151" />
+                  <IconSymbol name="doc.fill" size={32} color="#4B5563" />
                   <Text style={styles.pdfLoadingText}>No document selected</Text>
                 </View>
               )}
@@ -701,7 +701,7 @@ export function VaultAIChatModal({
                   </Text>
                 </View>
                 <TouchableOpacity onPress={() => setChatVisible(false)} style={styles.chatCloseBtn}>
-                  <IconSymbol name="xmark.circle.fill" size={22} color="#6b7280" />
+                  <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
                 </TouchableOpacity>
               </View>
 
@@ -716,7 +716,7 @@ export function VaultAIChatModal({
               >
                 {messages.length === 0 && !loading && (
                   <View style={styles.emptyState}>
-                    <IconSymbol name="sparkles" size={28} color="#10b981" />
+                    <IconSymbol name="sparkles" size={28} color="#059669" />
                     <Text style={styles.emptyTitle}>Ask about your notes</Text>
                     <Text style={styles.emptySubtext}>
                       {contextReady
@@ -755,7 +755,7 @@ export function VaultAIChatModal({
                       <MathMarkdownText
                         text={msg.text}
                         fontSize={12}
-                        color={msg.sender === "user" ? "#000000" : "#d1fae5"}
+                        color={msg.sender === "user" ? "#FFFFFF" : "#4B5563"}
                         lineHeight={18}
                         fontWeight={msg.sender === "user" ? "500" : "400"}
                       />
@@ -823,7 +823,7 @@ export function VaultAIChatModal({
                     style={styles.imageRemoveBtn}
                     onPress={() => setPendingImage(null)}
                   >
-                    <IconSymbol name="xmark" size={14} color="#6b7280" />
+                    <IconSymbol name="xmark" size={14} color="#4B5563" />
                   </TouchableOpacity>
                 </View>
               )}
@@ -835,7 +835,7 @@ export function VaultAIChatModal({
                   onPress={pickImage}
                   disabled={loading || !contextReady}
                 >
-                  <IconSymbol name="photo" size={18} color="#10b981" />
+                  <IconSymbol name="photo" size={18} color="#059669" />
                 </TouchableOpacity>
                 <TextInput
                   ref={inputRef}
@@ -845,7 +845,7 @@ export function VaultAIChatModal({
                       ? "Ask about the document..."
                       : "Preparing document…"
                   }
-                  placeholderTextColor="#374151"
+                  placeholderTextColor="#4B5563"
                   value={input}
                   onChangeText={setInput}
                   multiline
@@ -864,9 +864,9 @@ export function VaultAIChatModal({
                   disabled={!canSend}
                 >
                   {loading ? (
-                    <ActivityIndicator size="small" color="#000" />
+                    <ActivityIndicator size="small" color="#11181C" />
                   ) : (
-                    <IconSymbol name="arrow.up" size={16} color="#000" />
+                    <IconSymbol name="arrow.up" size={16} color="#11181C" />
                   )}
                 </TouchableOpacity>
               </View>
@@ -879,7 +879,7 @@ export function VaultAIChatModal({
                 onPress={() => setChatVisible(true)}
                 activeOpacity={0.8}
               >
-                <IconSymbol name="sparkles" size={20} color="#000000" />
+                <IconSymbol name="sparkles" size={20} color="#11181C" />
               </TouchableOpacity>
             )}
           </View>

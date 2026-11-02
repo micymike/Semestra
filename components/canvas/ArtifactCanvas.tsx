@@ -119,7 +119,7 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
       <SafeAreaView style={c.root}>
         <View style={c.header}>
           <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-            <Ionicons name="chevron-down" size={24} color="#e5e7eb" />
+            <Ionicons name="chevron-down" size={24} color="#11181C" />
           </TouchableOpacity>
           <View style={c.titleWrap}>
             <Text style={c.badge}>{kindLabel}</Text>
@@ -162,7 +162,7 @@ export function ArtifactCanvas({ artifact, onClose }: ArtifactCanvasProps) {
 export { ArtifactCard };
 
 const c = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#000000' },
+  root: { flex: 1, backgroundColor: '#FFFFFF' },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -170,12 +170,12 @@ const c = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#101010',
+    borderBottomColor: '#E5E7EB',
   },
   titleWrap: { flex: 1, minWidth: 0 },
-  badge: { fontSize: 9, fontWeight: '700', color: '#10b981', letterSpacing: 1.4 },
-  title: { fontSize: 16, fontWeight: '700', color: '#ffffff', marginTop: 2 },
-  meta: { fontSize: 11, color: '#6b7280', marginTop: 2 },
+  badge: { fontSize: 9, fontWeight: '700', color: '#059669', letterSpacing: 1.4 },
+  title: { fontSize: 16, fontWeight: '700', color: '#11181C', marginTop: 2 },
+  meta: { fontSize: 11, color: '#4B5563', marginTop: 2 },
   body: { flex: 1 },
   bodyContent: { padding: 14, paddingBottom: 24 },
   footer: {
@@ -184,7 +184,7 @@ const c = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: '#101010',
+    borderTopColor: '#E5E7EB',
   },
   actionBtn: {
     flex: 1,
@@ -192,14 +192,14 @@ const c = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: '#0d0d0d',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#222',
+    borderColor: '#E5E7EB',
     borderRadius: 10,
     paddingVertical: 11,
   },
   actionPrimary: { backgroundColor: '#10b981', borderColor: '#10b981' },
   actionDim: { opacity: 0.5 },
-  actionText: { fontSize: 12, fontWeight: '600', color: '#e5e7eb' },
-  actionTextPrimary: { color: '#000', fontWeight: '700' },
+  actionText: { fontSize: 12, fontWeight: '600', color: '#11181C' },
+  actionTextPrimary: { color: '#11181C', fontWeight: '700' },
 });

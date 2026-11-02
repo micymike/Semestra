@@ -28,7 +28,7 @@ interface ThinkingStatusProps {
   fontSize?: number;
 }
 
-export function ThinkingStatus({ color = "#10b981", fontSize = 13 }: ThinkingStatusProps) {
+export function ThinkingStatus({ color = "#059669", fontSize = 13 }: ThinkingStatusProps) {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {

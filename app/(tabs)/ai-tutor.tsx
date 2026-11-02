@@ -1837,7 +1837,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
       </Modal>
 
-      <LinearGradient colors={["#000000", "#030a05"]} style={styles.gradient}>
+      <LinearGradient colors={["#FFFFFF", "#ECFDF5"]} style={styles.gradient}>
         {/* ── Web split: Notes + AI side-by-side ────────────────────────── */}
         <View style={isWeb && showNotesPanel ? styles.webSplitContainer : {flex: 1}}>
           {isWeb && showNotesPanel && (
@@ -1846,7 +1846,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             <View style={styles.notesPanel}>
               <View style={styles.notesPanelHeader}>
                 <View style={styles.notesPanelTitleRow}>
-                  <IconSymbol name="doc.text" size={14} color="#10b981" />
+                  <IconSymbol name="doc.text" size={14} color="#059669" />
                   <Text style={styles.notesPanelTitle}>My Notes</Text>
                   <Text style={styles.notesPanelCount}>{vaultNotesList.length}</Text>
                 </View>
@@ -1854,23 +1854,23 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   onPress={() => setShowNotesPanel(false)}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <IconSymbol name="xmark" size={14} color="#6b7280" />
+                  <IconSymbol name="xmark" size={14} color="#4B5563" />
                 </TouchableOpacity>
               </View>
 
               {/* Search */}
               <View style={styles.notesSearchRow}>
-                <IconSymbol name="magnifyingglass" size={13} color="#374151" />
+                <IconSymbol name="magnifyingglass" size={13} color="#4B5563" />
                 <TextInput
                   style={styles.notesSearchInput}
                   placeholder="Search notes..."
-                  placeholderTextColor="#6b7280"
+                  placeholderTextColor="#4B5563"
                   value={noteSearchQuery}
                   onChangeText={setNoteSearchQuery}
                 />
                 {noteSearchQuery.length > 0 && (
                   <TouchableOpacity onPress={() => setNoteSearchQuery('')}>
-                    <IconSymbol name="xmark.circle" size={13} color="#374151" />
+                    <IconSymbol name="xmark.circle" size={13} color="#4B5563" />
                   </TouchableOpacity>
                 )}
               </View>
@@ -1910,7 +1910,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           <IconSymbol name="star.fill" size={10} color="#f59e0b" />
                         )}
                         {note.pinned && (
-                          <IconSymbol name="pin.fill" size={10} color="#6b7280" />
+                          <IconSymbol name="pin.fill" size={10} color="#4B5563" />
                         )}
                       </View>
                       <Text style={styles.noteItemTitle} numberOfLines={1}>{note.title}</Text>
@@ -1936,7 +1936,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   ))}
                 {vaultNotesList.length === 0 && (
                   <View style={styles.notesEmpty}>
-                    <IconSymbol name="doc.text" size={28} color="#1a1a1a" />
+                    <IconSymbol name="doc.text" size={28} color="#4B5563" />
                     <Text style={styles.notesEmptyTitle}>No vault notes yet</Text>
                     <Text style={styles.notesEmptySub}>Upload files to your vault to see them here</Text>
                   </View>
@@ -1966,7 +1966,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <IconSymbol name="chevron.left" size={16} color="#10b981" />
+            <IconSymbol name="chevron.left" size={16} color="#059669" />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
@@ -1996,7 +1996,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityLabel="Open AI settings menu"
             >
-              <IconSymbol name="line.3.horizontal" size={16} color="#9ca3af" />
+              <IconSymbol name="line.3.horizontal" size={16} color="#4B5563" />
               {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
             </TouchableOpacity>
             <TouchableOpacity
@@ -2029,7 +2029,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityLabel="Clear chat history"
             >
-              <IconSymbol name="trash" size={13} color="#6b7280" />
+              <IconSymbol name="trash" size={13} color="#4B5563" />
               {isWeb && <Text style={styles.iconTooltip}>Clear</Text>}
             </TouchableOpacity>
           </View>
@@ -2062,7 +2062,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <View style={styles.emptyState}>
                 <View style={styles.emptyGlow}>
                   <View style={styles.emptyIconBox}>
-                    <IconSymbol name="sparkles" size={28} color="#10b981" />
+                    <IconSymbol name="sparkles" size={28} color="#059669" />
                   </View>
                 </View>
                 <Text style={styles.emptyTitle}>Your AI study partner</Text>
@@ -2093,7 +2093,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   {msg.role === "ai" && <View style={styles.msgAccent} />}
                   <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
                     {msg.role === "ai" && msg.content?.trim() && (
-                      <Text style={{ fontSize: 10, color: '#10b981', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
+                      <Text style={{ fontSize: 10, color: '#059669', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
                     )}
                     {editingIndex === i && msg.role === "user" ? (
                       <View style={styles.editBox}>
@@ -2104,7 +2104,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           multiline
                           autoFocus
                           placeholder="Edit your prompt…"
-                          placeholderTextColor="#9ca3af"
+                          placeholderTextColor="#4B5563"
                         />
                         <View style={styles.editBtnRow}>
                           <TouchableOpacity
@@ -2160,9 +2160,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                   <View key={i}>
                                     <MathMarkdownText
                                       text={seg.question}
-                                      fontSize={14.5}
-                                      color="#d1fae5"
-                                      lineHeight={22}
+                                      fontSize={15.5}
+                                      color="#11181C"
+                                      lineHeight={27}
                                       fontWeight="400"
                                       fontFamily={aiFontFamily}
                                       boldFontFamily={boldFontFamily}
@@ -2182,9 +2182,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                     {preText ? (
                                       <MathMarkdownText
                                         text={preText}
-                                        fontSize={14.5}
-                                        color="#d1fae5"
-                                        lineHeight={22}
+                                        fontSize={15.5}
+                                        color="#11181C"
+                                        lineHeight={27}
                                         fontWeight="400"
                                         fontFamily={aiFontFamily}
                                         boldFontFamily={boldFontFamily}
@@ -2202,9 +2202,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                 <MathMarkdownText
                                   key={i}
                                   text={seg.text}
-                                  fontSize={14.5}
-                                  color="#d1fae5"
-                                  lineHeight={22}
+                                  fontSize={15.5}
+                                  color="#11181C"
+                                  lineHeight={27}
                                   fontWeight="400"
                                   fontFamily={aiFontFamily}
                                   boldFontFamily={boldFontFamily}
@@ -2218,7 +2218,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         <MathMarkdownText
                           text={msg.content}
                           fontSize={14.5}
-                          color="#000000"
+                          color="#11181C"
                           lineHeight={22}
                           fontWeight="500"
                           fontFamily={userFontFamily}
@@ -2251,7 +2251,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                               />
                             ) : (
                               <View style={[styles.videoThumb, { alignItems: "center", justifyContent: "center" }]}>
-                                <IconSymbol name="play.rectangle" size={20} color="#10b981" />
+                                <IconSymbol name="play.rectangle" size={20} color="#059669" />
                               </View>
                             )}
                             <View style={styles.videoInfo}>
@@ -2272,7 +2272,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           onPress={() => startEditPrompt(i)}
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
-                          <IconSymbol name="pencil" size={11} color="rgba(0,0,0,0.55)" />
+                          <IconSymbol name="pencil" size={11} color="#11181C" />
                           <Text style={[styles.msgActionText, styles.msgActionTextUser, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Edit</Text>
                         </TouchableOpacity>
                       </View>
@@ -2284,7 +2284,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           onPress={() => setRetryMenuIndex(retryMenuIndex === i ? null : i)}
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
-                          <IconSymbol name="arrow.clockwise" size={11} color="#6b7280" />
+                          <IconSymbol name="arrow.clockwise" size={11} color="#4B5563" />
                           <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Retry</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
@@ -2292,7 +2292,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           onPress={() => copyAIMessage(msg.content)}
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
-                          <IconSymbol name="doc.on.doc" size={11} color="#6b7280" />
+                          <IconSymbol name="doc.on.doc" size={11} color="#4B5563" />
                           <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
@@ -2334,7 +2334,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                             style={styles.retryMenuItem}
                             onPress={opt.action}
                           >
-                            <IconSymbol name={opt.icon as any} size={13} color="#10b981" />
+                            <IconSymbol name={opt.icon as any} size={13} color="#059669" />
                             <Text style={[styles.retryMenuText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>{opt.label}</Text>
                           </TouchableOpacity>
                         ))}
@@ -2342,8 +2342,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           style={styles.retryMenuItem}
                           onPress={() => setRetryMenuIndex(null)}
                         >
-                          <IconSymbol name="xmark" size={13} color="#6b7280" />
-                          <Text style={[styles.retryMenuText, { color: '#6b7280' }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
+                          <IconSymbol name="xmark" size={13} color="#4B5563" />
+                          <Text style={[styles.retryMenuText, { color: '#4B5563' }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -2356,7 +2356,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             {isLoading && !isEssayStreaming && !answerStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
-                  <IconSymbol name="sparkles" size={10} color="#10b981" />
+                  <IconSymbol name="sparkles" size={10} color="#059669" />
                 </View>
                 <View style={styles.msgBubbleAI}>
                   <View style={styles.msgContentAI}>
@@ -2382,7 +2382,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             {isEssayStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
-                  <IconSymbol name="sparkles" size={10} color="#10b981" />
+                  <IconSymbol name="sparkles" size={10} color="#059669" />
                 </View>
                 <View style={styles.msgBubbleAI}>
                   <View style={styles.msgContentAI}>
@@ -2445,7 +2445,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   }
                   activeOpacity={0.7}
                 >
-                  <IconSymbol name={q.icon as any} size={13} color="#10b981" />
+                  <IconSymbol name={q.icon as any} size={13} color="#059669" />
                   <Text style={styles.quickBtnLabel}>{q.label}</Text>
                 </TouchableOpacity>
               ))}
@@ -2502,7 +2502,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   </View>
                 </View>
                 <TouchableOpacity onPress={() => { setShowPDFOptions(false); setPendingFile(null); setExtractedPDFText(null); }}>
-                  <IconSymbol name="xmark.circle.fill" size={18} color="#374151" />
+                  <IconSymbol name="xmark.circle.fill" size={18} color="#4B5563" />
                 </TouchableOpacity>
               </View>
 
@@ -2537,7 +2537,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>💬</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Ask AI</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4B5563" }]}>Ask AI</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
@@ -2546,7 +2546,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>🃏</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Flashcards</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4B5563" }]}>Flashcards</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
@@ -2555,7 +2555,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>📝</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#6b7280" }]}>Summary</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4B5563" }]}>Summary</Text>
                     </TouchableOpacity>
               </View>
             </View>
@@ -2611,7 +2611,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   : unitName ? `Ask about ${unitName}…`
                   : "Ask anything…"
                 }
-                placeholderTextColor="#6b7280"
+                placeholderTextColor="#4B5563"
                 value={input}
                 onChangeText={text => { setInput(text); updateSuggestions(text); }}
                 onFocus={() => {
@@ -2657,7 +2657,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               />
               {input.length > 0 && (
                 <TouchableOpacity onPress={() => setInput("")} style={styles.inputClear}>
-                  <IconSymbol name="xmark.circle" size={16} color="#374151" />
+                  <IconSymbol name="xmark.circle" size={16} color="#4B5563" />
                 </TouchableOpacity>
               )}
               {isLoading ? (
@@ -2669,7 +2669,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   accessibilityHint="Stops the AI response and keeps what has streamed so far"
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
-                  <IconSymbol name="stop.fill" size={13} color="#000000" />
+                  <IconSymbol name="stop.fill" size={13} color="#11181C" />
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
@@ -2681,7 +2681,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   <IconSymbol
                     name="arrow.up"
                     size={15}
-                    color={canSend ? "#000000" : "#2d3748"}
+                    color={canSend ? "#FFFFFF" : "#4B5563"}
                   />
                 </TouchableOpacity>
               )}
@@ -2771,7 +2771,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         <Text style={[
                           modePickerStyles.optionLabel,
                           currentAIMode === mode.key && modePickerStyles.optionLabelActive,
-                          isLocked && { color: '#6b7280' },
+                          isLocked && { color: '#4B5563' },
                         ]}>{mode.label}{isLocked ? ' 🔒' : ''}</Text>
                         <Text style={modePickerStyles.optionDesc}>{mode.desc}</Text>
                       </View>
@@ -2805,7 +2805,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       accessibilityLabel="Close attach menu"
                     >
-                      <IconSymbol name="xmark" size={13} color="#9ca3af" />
+                      <IconSymbol name="xmark" size={13} color="#4B5563" />
                     </TouchableOpacity>
                   </View>
                   <TouchableOpacity
@@ -2814,7 +2814,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     onPress={() => { setShowAttachMenu(false); takePhoto(); }}
                   >
                     <View style={attachSheetStyles.rowIcon}>
-                      <IconSymbol name="camera" size={15} color="#9ca3af" />
+                      <IconSymbol name="camera" size={15} color="#4B5563" />
                     </View>
                     <View style={modePickerStyles.optionTextWrap}>
                       <Text style={modePickerStyles.optionLabel}>Take Photo</Text>
@@ -2829,7 +2829,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     onPress={() => { setShowAttachMenu(false); pickImage(); }}
                   >
                     <View style={attachSheetStyles.rowIcon}>
-                      <IconSymbol name="photo" size={15} color="#9ca3af" />
+                      <IconSymbol name="photo" size={15} color="#4B5563" />
                     </View>
                     <View style={modePickerStyles.optionTextWrap}>
                       <Text style={modePickerStyles.optionLabel}>Photo</Text>
@@ -2844,7 +2844,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     onPress={() => { setShowAttachMenu(false); pickDocument(); }}
                   >
                     <View style={attachSheetStyles.rowIcon}>
-                      <IconSymbol name="doc" size={15} color="#9ca3af" />
+                      <IconSymbol name="doc" size={15} color="#4B5563" />
                     </View>
                     <View style={modePickerStyles.optionTextWrap}>
                       <Text style={modePickerStyles.optionLabel}>File</Text>
@@ -2865,7 +2865,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <View style={modePickerStyles.optionTextWrap}>
                         <Text style={[
                           modePickerStyles.optionLabel,
-                          showNotesPanel && { color: '#10b981' },
+                          showNotesPanel && { color: '#059669' },
                         ]}>Notes</Text>
                         <Text style={modePickerStyles.optionDesc}>
                           {showNotesPanel ? "Close the saved-notes panel" : "Open your saved notes beside the chat"}
@@ -2909,7 +2909,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
 // ── Main styles ───────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000000", position: 'relative' },
+  root: { flex: 1, backgroundColor: "#FFFFFF", position: 'relative' },
   gradient: { flex: 1 },
 
   // ── Header ────────────────────────────────────────────────────────────────
@@ -2919,31 +2919,31 @@ const styles = StyleSheet.create({
   },
   backBtn: {
     width: 34, height: 34, borderRadius: 10,
-    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
     alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
   headerCenter: { flexGrow: 1, flexBasis: 150, minWidth: 150, gap: 2 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   brandDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
-  brandLabel: { fontSize: 10, color: "#10b981", fontWeight: "700", letterSpacing: 3 },
-  headerTitle: { fontSize: 22, fontWeight: "800", color: "#f9fafb", letterSpacing: -0.5 },
-  headerContext: { fontSize: 11, color: "#4b5563", fontWeight: "500", letterSpacing: 0.2 },
+  brandLabel: { fontSize: 10, color: "#059669", fontWeight: "700", letterSpacing: 3 },
+  headerTitle: { fontSize: 22, fontWeight: "800", color: "#11181C", letterSpacing: -0.5 },
+  headerContext: { fontSize: 11, color: "#4B5563", fontWeight: "500", letterSpacing: 0.2 },
   headerActions: {
     flexDirection: "row", alignItems: "center", gap: 6,
     flexGrow: 1, flexShrink: 1, justifyContent: "flex-end",
   },
   attachBtn: {
     width: 34, height: 34, borderRadius: 10,
-    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
     alignItems: "center", justifyContent: "center",
   },
   attachBtnActive: {
     backgroundColor: "rgba(16,185,129,0.12)",
-    borderColor: "rgba(16,185,129,0.3)",
+    borderColor: "#D1FAE5",
   },
   focusModeBtnActive: {
     backgroundColor: "rgba(16,185,129,0.12)",
-    borderColor: "rgba(16,185,129,0.32)",
+    borderColor: "#D1FAE5",
   },
   focusExitFloating: {
     position: 'absolute',
@@ -2957,22 +2957,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(9,13,11,0.92)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
   },
   clearBtn: {
     width: 34, height: 34, borderRadius: 10,
-    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
     alignItems: "center", justifyContent: "center",
   },
   iconTooltip: {
     position: "absolute",
     bottom: -14,
     fontSize: 8,
-    color: "#4b5563",
+    color: "#4B5563",
     fontWeight: "500",
     letterSpacing: 0.3,
   },
-  headerDivider: { height: 1, backgroundColor: "#0e0e0e", marginHorizontal: 16 },
+  headerDivider: { height: 1, backgroundColor: "#FFFFFF", marginHorizontal: 16 },
   disclaimerWrap: {
     alignItems: 'center',
     justifyContent: 'center',
@@ -2980,7 +2980,7 @@ const styles = StyleSheet.create({
     paddingTop: 1,
     opacity: 0.48,
   },
-  disclaimerText: { color: '#9ca3af', fontSize: 9, fontStyle: 'italic' },
+  disclaimerText: { color: '#4B5563', fontSize: 9, fontStyle: 'italic' },
 
   // ── Layout ────────────────────────────────────────────────────────────────
   kav: { flex: 1 },
@@ -2989,67 +2989,67 @@ const styles = StyleSheet.create({
 
   // ── Web Split Layout ──────────────────────────────────────────────────────
   webSplitContainer: { flex: 1, flexDirection: "row" },
-  webSplitDivider: { width: 1, backgroundColor: "#161616" },
+  webSplitDivider: { width: 1, backgroundColor: "#FFFFFF" },
   chatPanel: { flex: 1 },
 
   // ── Notes Panel ───────────────────────────────────────────────────────────
   notesPanel: {
-    width: 340, backgroundColor: "#050505",
-    borderRightWidth: 1, borderRightColor: "#161616",
+    width: 340, backgroundColor: "#FFFFFF",
+    borderRightWidth: 1, borderRightColor: "#E5E7EB",
     flexDirection: "column",
   },
   notesPanelHeader: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: 16, paddingVertical: 14,
-    borderBottomWidth: 1, borderBottomColor: "#111111",
+    borderBottomWidth: 1, borderBottomColor: "#E5E7EB",
   },
   notesPanelTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  notesPanelTitle: { fontSize: 13, fontWeight: "700", color: "#f9fafb" },
+  notesPanelTitle: { fontSize: 13, fontWeight: "700", color: "#11181C" },
   notesPanelCount: {
-    fontSize: 10, fontWeight: "700", color: "#10b981",
+    fontSize: 10, fontWeight: "700", color: "#059669",
     backgroundColor: "rgba(16,185,129,0.1)",
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
   },
   notesSearchRow: {
     flexDirection: "row", alignItems: "center",
     marginHorizontal: 12, marginTop: 10, marginBottom: 6,
-    backgroundColor: "#0a0a0a", borderRadius: 10,
-    borderWidth: 1, borderColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF", borderRadius: 10,
+    borderWidth: 1, borderColor: "#E5E7EB",
     paddingHorizontal: 10, gap: 6,
   },
-  notesSearchInput: { flex: 1, paddingVertical: 8, color: "#f3f4f6", fontSize: 12 },
+  notesSearchInput: { flex: 1, paddingVertical: 8, color: "#11181C", fontSize: 12 },
   notesList: { flex: 1 },
   notesListContent: { padding: 12, gap: 8 },
   noteItem: {
-    backgroundColor: "#0a0a0a", borderRadius: 10,
-    borderWidth: 1, borderColor: "#161616",
+    backgroundColor: "#FFFFFF", borderRadius: 10,
+    borderWidth: 1, borderColor: "#E5E7EB",
     padding: 12, gap: 6,
   },
-  noteItemActive: { borderColor: "rgba(16,185,129,0.35)", backgroundColor: "rgba(16,185,129,0.04)" },
+  noteItemActive: { borderColor: "#D1FAE5", backgroundColor: "rgba(16,185,129,0.04)" },
   noteItemTop: { flexDirection: "row", alignItems: "center", gap: 6 },
   noteItemCatBadge: {
     backgroundColor: "rgba(16,185,129,0.1)",
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
   },
-  noteItemCatText: { fontSize: 9, fontWeight: "700", color: "#10b981", letterSpacing: 0.5 },
-  noteItemTitle: { fontSize: 13, fontWeight: "700", color: "#f9fafb" },
-  noteItemDesc: { fontSize: 11, color: "#6b7280", lineHeight: 16 },
+  noteItemCatText: { fontSize: 9, fontWeight: "700", color: "#059669", letterSpacing: 0.5 },
+  noteItemTitle: { fontSize: 13, fontWeight: "700", color: "#11181C" },
+  noteItemDesc: { fontSize: 11, color: "#4B5563", lineHeight: 16 },
   noteItemExpanded: {
     marginTop: 4, paddingTop: 8,
-    borderTopWidth: 1, borderTopColor: "#1a1a1a",
+    borderTopWidth: 1, borderTopColor: "#E5E7EB",
   },
-  noteItemContent: { fontSize: 11, color: "#9ca3af", lineHeight: 17 },
+  noteItemContent: { fontSize: 11, color: "#4B5563", lineHeight: 17 },
   noteItemFooter: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
-  noteItemDate: { fontSize: 9, color: "#6b7280" },
+  noteItemDate: { fontSize: 9, color: "#4B5563" },
   noteItemTags: { flexDirection: "row", gap: 4 },
   noteItemTag: {
-    fontSize: 9, color: "#10b981", fontWeight: "600",
+    fontSize: 9, color: "#059669", fontWeight: "600",
     backgroundColor: "rgba(16,185,129,0.08)",
     paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4,
   },
   notesEmpty: { alignItems: "center", paddingVertical: 40, gap: 8 },
-  notesEmptyTitle: { fontSize: 13, fontWeight: "700", color: "#4b5563" },
-  notesEmptySub: { fontSize: 11, color: "#6b7280", textAlign: "center" },
+  notesEmptyTitle: { fontSize: 13, fontWeight: "700", color: "#4B5563" },
+  notesEmptySub: { fontSize: 11, color: "#4B5563", textAlign: "center" },
 
   // ── Empty state ───────────────────────────────────────────────────────────
   emptyState: { alignItems: "center", paddingTop: 48, paddingBottom: 24, gap: 12 },
@@ -3064,14 +3064,14 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(16,185,129,0.12)",
     alignItems: "center", justifyContent: "center",
   },
-  emptyTitle: { fontSize: 17, fontWeight: "700", color: "#d1d5db", letterSpacing: -0.2 },
-  emptySub: { fontSize: 12, color: "#9ca3af", lineHeight: 18, textAlign: "center" },
+  emptyTitle: { fontSize: 17, fontWeight: "700", color: "#4B5563", letterSpacing: -0.2 },
+  emptySub: { fontSize: 12, color: "#4B5563", lineHeight: 18, textAlign: "center" },
 
   // ── Messages ──────────────────────────────────────────────────────────────
   msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   reasoningStreamText: {
     fontSize: 11.5,
-    color: "#8b93a3",
+    color: "#4B5563",
     fontStyle: "italic",
     lineHeight: 16,
     marginTop: 6,
@@ -3082,7 +3082,7 @@ const styles = StyleSheet.create({
   msgAvatar: {
     width: 26, height: 26, borderRadius: 8,
     backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)", alignItems: "center", justifyContent: "center", flexShrink: 0,
+    borderColor: "#D1FAE5", alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
   msgCard: {
     maxWidth: "80%", borderRadius: 14,
@@ -3099,11 +3099,11 @@ const styles = StyleSheet.create({
   msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
   // AI content sits directly in the centered column (which already pads
   // horizontally), so only vertical breathing room here.
-  msgContentAI: { flex: 1, paddingVertical: 11 },
-  msgText: { fontSize: 14.5, color: "#d1fae5", lineHeight: 22, fontWeight: "400" },
-  msgTextUser: { color: "#000000", fontWeight: "500" },
-  msgTime: { fontSize: 9, color: "#6b7280", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
-  msgTimeUser: { color: "rgba(0,0,0,0.3)" },
+  msgContentAI: { flex: 1, paddingVertical: 14, paddingRight: 8 },
+  msgText: { fontSize: 15.5, color: "#11181C", lineHeight: 27, fontWeight: "400" },
+  msgTextUser: { color: "#11181C", fontWeight: "500" },
+  msgTime: { fontSize: 9, color: "#4B5563", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
+  msgTimeUser: { color: "#11181C" },
   msgActions: {
     flexDirection: 'row',
     gap: 12,
@@ -3117,7 +3117,7 @@ const styles = StyleSheet.create({
   },
   msgActionText: {
     fontSize: 10,
-    color: '#6b7280',
+    color: '#4B5563',
     fontWeight: '600',
   },
   retryMenu: {
@@ -3130,7 +3130,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(16,185,129,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.12)',
+    borderColor: '#D1FAE5',
   },
   retryMenuItem: {
     flexDirection: 'row',
@@ -3139,36 +3139,36 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
   },
   retryMenuText: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
   },
   // User-bubble actions sit on green — dark-on-green, right aligned.
   msgActionsUser: { justifyContent: "flex-end", paddingLeft: 0, paddingRight: 2 },
-  msgActionTextUser: { color: "rgba(0,0,0,0.55)" },
+  msgActionTextUser: { color: "#FFFFFF" },
   // ── Inline prompt editor (ChatGPT-style edit & resubmit) ───────────────
   editBox: { backgroundColor: "#ffffff", borderRadius: 10, padding: 10, marginBottom: 6, minHeight: 90 },
-  editInput: { color: "#111111", fontSize: 13.5, lineHeight: 20, minHeight: 60, textAlignVertical: "top" },
+  editInput: { color: "#11181C", fontSize: 13.5, lineHeight: 20, minHeight: 60, textAlignVertical: "top" },
   editBtnRow: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 8 },
   editCancelBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#f3f4f6" },
-  editCancelText: { fontSize: 12, color: "#374151", fontWeight: "600" },
+  editCancelText: { fontSize: 12, color: "#4B5563", fontWeight: "600" },
   editSaveBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#10b981" },
   editSaveBtnOff: { opacity: 0.5 },
-  editSaveText: { fontSize: 12, color: "#000000", fontWeight: "700" },
-  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
+  editSaveText: { fontSize: 12, color: "#FFFFFF", fontWeight: "700" },
+  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#FFFFFF" },
   videoSuggestions: { marginTop: 12, gap: 8 },
-  videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },
+  videoSuggestLabel: { color: "#059669", fontSize: 12, fontWeight: "600", marginBottom: 2 },
   videoCard: {
     flexDirection: "row", gap: 10, padding: 8, borderRadius: 8,
-    backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
+    backgroundColor: "#F9FAFB", borderWidth: 1, borderColor: "#E5E7EB",
   },
-  videoThumb: { width: 80, height: 50, borderRadius: 4, backgroundColor: "#111" },
+  videoThumb: { width: 80, height: 50, borderRadius: 4, backgroundColor: "#FFFFFF" },
   videoInfo: { flex: 1, justifyContent: "center" },
-  videoTitle: { color: "#e5e5e5", fontSize: 12, fontWeight: "500", marginBottom: 2 },
-  videoChannel: { color: "#777", fontSize: 10 },
+  videoTitle: { color: "#11181C", fontSize: 12, fontWeight: "500", marginBottom: 2 },
+  videoChannel: { color: "#4B5563", fontSize: 10 },
 
   // ── Quick prompts ─────────────────────────────────────────────────────────
   quickSection: {
@@ -3177,10 +3177,10 @@ const styles = StyleSheet.create({
   },
   quickBtn: {
     flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "#080808", borderWidth: 1, borderColor: "#161616",
+    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
     paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20,
   },
-  quickBtnLabel: { fontSize: 12, color: "#4b5563", fontWeight: "600", letterSpacing: 0.1 },
+  quickBtnLabel: { fontSize: 12, color: "#4B5563", fontWeight: "600", letterSpacing: 0.1 },
 
   // ── @ Suggestions ─────────────────────────────────────────────────────────
   suggestSection: {
@@ -3190,37 +3190,37 @@ const styles = StyleSheet.create({
   suggestChip: {
     flexDirection: "row", alignItems: "center", gap: 5,
     backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.22)", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16,
+    borderColor: "#D1FAE5", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16,
   },
-  suggestIcon: { fontSize: 12, color: "#10b981", fontWeight: "700" },
-  suggestText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
+  suggestIcon: { fontSize: 12, color: "#059669", fontWeight: "700" },
+  suggestText: { fontSize: 11, color: "#059669", fontWeight: "600" },
 
   // ── Image preview ─────────────────────────────────────────────────────────
   previewBar: {
     flexDirection: "row", alignItems: "center",
     marginHorizontal: 14, marginBottom: 8,
-    backgroundColor: "#080808", borderRadius: 12,
-    borderWidth: 1, borderColor: "rgba(16,185,129,0.2)",
+    backgroundColor: "#FFFFFF", borderRadius: 12,
+    borderWidth: 1, borderColor: "#D1FAE5",
     padding: 10, gap: 10,
   },
-  previewThumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: "#1a1a1a" },
+  previewThumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: "#FFFFFF" },
   previewInfo: { flex: 1, gap: 2 },
   previewLabelRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  previewLabel: { fontSize: 10, color: "#10b981", fontWeight: "700", letterSpacing: 0.3 },
-  previewName: { fontSize: 11, color: "#d1d5db", fontWeight: "600" },
+  previewLabel: { fontSize: 10, color: "#059669", fontWeight: "700", letterSpacing: 0.3 },
+  previewName: { fontSize: 11, color: "#4B5563", fontWeight: "600" },
   previewClose: { flexShrink: 0 },
 
   // ── PDF Panel ────────────────────────────────────────────────────────────
   pdfPanel: {
     marginHorizontal: 14, marginBottom: 8,
-    backgroundColor: "#080808", borderRadius: 12,
+    backgroundColor: "#FFFFFF", borderRadius: 12,
     borderWidth: 1, borderColor: "rgba(59,130,246,0.2)",
     overflow: "hidden",
   },
   pdfPanelHeader: {
     flexDirection: "row", justifyContent: "space-between",
     alignItems: "center", paddingHorizontal: 12, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: "#0f0f0f",
+    borderBottomWidth: 1, borderBottomColor: "#E5E7EB",
   },
   pdfPanelTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
   pdfPanelIcon: {
@@ -3229,11 +3229,11 @@ const styles = StyleSheet.create({
     borderColor: "rgba(59,130,246,0.2)", alignItems: "center", justifyContent: "center",
   },
   pdfPanelTitle: { fontSize: 12, color: "#93c5fd", fontWeight: "700" },
-  pdfPanelSub: { fontSize: 10, color: "#9ca3af", fontWeight: "500", marginTop: 1 },
+  pdfPanelSub: { fontSize: 10, color: "#4B5563", fontWeight: "500", marginTop: 1 },
   pdfPanelStatus: {
     flexDirection: "row", alignItems: "center", gap: 7,
     paddingHorizontal: 12, paddingVertical: 8,
-    borderBottomWidth: 1, borderBottomColor: "#0a0a0a",
+    borderBottomWidth: 1, borderBottomColor: "#E5E7EB",
   },
   pdfStatusDot: { width: 6, height: 6, borderRadius: 3, alignItems: "center", justifyContent: "center" },
   pdfStatusDotInner: { width: 6, height: 6, borderRadius: 3 },
@@ -3241,29 +3241,29 @@ const styles = StyleSheet.create({
   pdfPanelActions: { flexDirection: "row", gap: 6, padding: 10 },
   pdfPanelAction: {
     flex: 1, borderRadius: 8,
-    backgroundColor: "#0f0f0f", borderWidth: 1, borderColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 5, paddingVertical: 10,
   },
   pdfActionDisabled: { opacity: 0.4 },
   pdfActionEmoji: { fontSize: 14 },
-  pdfActionLabel: { fontSize: 11, color: "#d1d5db", fontWeight: "600" },
+  pdfActionLabel: { fontSize: 11, color: "#4B5563", fontWeight: "600" },
 
   // ── Input bar ─────────────────────────────────────────────────────────────
   inputBar: {
-    flexShrink: 0, backgroundColor: "#000000",
-    borderTopWidth: 1, borderTopColor: "#0e0e0e",
+    flexShrink: 0, backgroundColor: "#FFFFFF",
+    borderTopWidth: 1, borderTopColor: "#E5E7EB",
     paddingHorizontal: 14, paddingTop: 4, gap: 6,
   },
   inputShell: {
     flexDirection: "row", alignItems: "center",
-    backgroundColor: "#080808", borderRadius: 22,
-    borderWidth: 1, borderColor: "#181818",
+    backgroundColor: "#FFFFFF", borderRadius: 22,
+    borderWidth: 1, borderColor: "#E5E7EB",
     paddingLeft: 8, paddingRight: 4, minHeight: 48,
   },
-  inputShellFocused: { borderColor: "rgba(16,185,129,0.35)", backgroundColor: "#090d0a" },
+  inputShellFocused: { borderColor: "#D1FAE5", backgroundColor: "#F0FDF4" },
   textInput: {
-    flex: 1, color: "#f3f4f6", fontSize: 14, lineHeight: 20,
+    flex: 1, color: "#11181C", fontSize: 14, lineHeight: 20,
     paddingVertical: 12, maxHeight: 120, textAlignVertical: "top", fontWeight: "400",
   },
   inputClear: { paddingRight: 6, paddingLeft: 2 },
@@ -3275,11 +3275,11 @@ const styles = StyleSheet.create({
   attachPlusBtn: {
     width: 32, height: 32, borderRadius: 16,
     alignItems: "center", justifyContent: "center", flexShrink: 0,
-    backgroundColor: "#10160f", borderWidth: 1, borderColor: "#1d2a1f",
+    backgroundColor: "#F0FDF4", borderWidth: 1, borderColor: "#D1FAE5",
     marginRight: 4,
   },
   attachPlusBtnActive: {
-    backgroundColor: "#1a1010", borderColor: "#33201d",
+    backgroundColor: "#FFFFFF", borderColor: "#E5E7EB",
   },
   // ── Attachment chips: content-width rectangles (never full width) ──────
   attachChipRow: {
@@ -3290,35 +3290,35 @@ const styles = StyleSheet.create({
   },
   attachChip: {
     flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "#0b100d",
-    borderWidth: 1, borderColor: "rgba(16,185,129,0.25)",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1, borderColor: "#D1FAE5",
     borderRadius: 10,
     paddingVertical: 6, paddingHorizontal: 10,
     maxWidth: "70%",
     flexShrink: 1,
   },
-  attachChipThumb: { width: 18, height: 18, borderRadius: 4, backgroundColor: "#1a1a1a" },
-  attachChipName: { fontSize: 11, color: "#d1d5db", fontWeight: "600", flexShrink: 1 },
+  attachChipThumb: { width: 18, height: 18, borderRadius: 4, backgroundColor: "#FFFFFF" },
+  attachChipName: { fontSize: 11, color: "#4B5563", fontWeight: "600", flexShrink: 1 },
   sendBtn: {
     width: 38, height: 38, borderRadius: 19,
     backgroundColor: "#10b981",
     alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
-  sendBtnOff: { backgroundColor: "#181818", opacity: 0.5 },
+  sendBtnOff: { backgroundColor: "#FFFFFF", opacity: 0.5 },
   stopBtn: { backgroundColor: "#f59e0b" },
 
   inputFooter: {
     flexDirection: "row", alignItems: "center",
     justifyContent: "space-between", paddingHorizontal: 4, paddingBottom: 2,
   },
-  inputHint: { fontSize: 10, color: "#9ca3af", fontWeight: "500" },
+  inputHint: { fontSize: 10, color: "#4B5563", fontWeight: "500" },
   modeBtn: {
     flexDirection: "row", alignItems: "center", gap: 4,
     backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
+    borderColor: "#D1FAE5", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
   },
-  modeBtnText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
-  modeBtnTextActive: { color: "#ffffff" },
+  modeBtnText: { fontSize: 11, color: "#059669", fontWeight: "600" },
+  modeBtnTextActive: { color: "#11181C" },
 });
 
 
@@ -3335,10 +3335,10 @@ const essayModalStyles = StyleSheet.create({
   modal: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     padding: 24,
     gap: 16,
   },
@@ -3349,11 +3349,11 @@ const essayModalStyles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#f9fafb',
+    color: '#11181C',
   },
   subtitle: {
     fontSize: 13,
-    color: '#6b7280',
+    color: '#4B5563',
     fontWeight: '500',
   },
   inputRow: {
@@ -3366,9 +3366,9 @@ const essayModalStyles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#111111',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3377,25 +3377,25 @@ const essayModalStyles = StyleSheet.create({
   },
   pageBtnText: {
     fontSize: 20,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
   },
   input: {
     width: 64,
     height: 56,
     borderRadius: 12,
-    backgroundColor: '#111111',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#10b981',
     textAlign: 'center',
     fontSize: 28,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
   },
   hint: {
     textAlign: 'center',
     fontSize: 12,
-    color: '#4b5563',
+    color: '#4B5563',
     fontWeight: '500',
   },
   presets: {
@@ -3408,21 +3408,21 @@ const essayModalStyles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: '#111111',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
   },
   presetBtnActive: {
     backgroundColor: 'rgba(16,185,129,0.15)',
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
   },
   presetText: {
     fontSize: 12,
-    color: '#6b7280',
+    color: '#4B5563',
     fontWeight: '600',
   },
   presetTextActive: {
-    color: '#10b981',
+    color: '#059669',
   },
   actions: {
     flexDirection: 'row',
@@ -3433,14 +3433,14 @@ const essayModalStyles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 10,
-    backgroundColor: '#111111',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
   },
   cancelText: {
     fontSize: 13,
-    color: '#6b7280',
+    color: '#4B5563',
     fontWeight: '600',
   },
   confirmBtn: {
@@ -3452,23 +3452,23 @@ const essayModalStyles = StyleSheet.create({
   },
   confirmText: {
     fontSize: 13,
-    color: '#000000',
+    color: '#FFFFFF',
     fontWeight: '700',
   },
   sourcesWrap: {
     gap: 6,
     borderTopWidth: 1,
-    borderTopColor: '#1a1a1a',
+    borderTopColor: '#E5E7EB',
     paddingTop: 12,
   },
   sourcesTitle: {
     fontSize: 12,
-    color: '#9ca3af',
+    color: '#4B5563',
     fontWeight: '700',
   },
   sourcesEmpty: {
     fontSize: 12,
-    color: '#6b7280',
+    color: '#4B5563',
     lineHeight: 16,
   },
   sourceRow: {
@@ -3478,26 +3478,26 @@ const essayModalStyles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 10,
-    backgroundColor: '#111111',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
   },
   sourceRowActive: {
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.08)',
   },
   sourceCheck: {
     fontSize: 14,
-    color: '#10b981',
+    color: '#059669',
   },
   sourceTitle: {
     fontSize: 12,
-    color: '#f9fafb',
+    color: '#11181C',
     fontWeight: '600',
   },
   sourceDomain: {
     fontSize: 11,
-    color: '#6b7280',
+    color: '#4B5563',
   },
 });
 
@@ -3517,12 +3517,12 @@ const essayStreamStyles = StyleSheet.create({
   },
   progressText: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
   },
   wordCount: {
     fontSize: 10,
-    color: '#4b5563',
+    color: '#4B5563',
     fontWeight: '500',
     marginTop: 4,
   },
@@ -3532,16 +3532,16 @@ const essayStreamStyles = StyleSheet.create({
     justifyContent: 'space-between',
     marginHorizontal: 14,
     marginBottom: 8,
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   downloadLabel: {
     fontSize: 12,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '600',
   },
   downloadBtns: {
@@ -3554,18 +3554,18 @@ const essayStreamStyles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: 'rgba(16,185,129,0.12)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
   },
   downloadBtnDisabled: {
     opacity: 0.4,
   },
   downloadBtnOutline: {
     backgroundColor: 'transparent',
-    borderColor: 'rgba(255,255,255,0.15)',
+    borderColor: '#E5E7EB',
   },
   downloadBtnText: {
     fontSize: 11,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
   },
 });
@@ -3592,9 +3592,9 @@ const sheetModalStyles = StyleSheet.create({
     borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#151515',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#242424',
+    borderColor: '#E5E7EB',
   },
 });
 
@@ -3602,7 +3602,7 @@ const attachSheetStyles = StyleSheet.create({
   title: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#6b7280',
+    color: '#4B5563',
     letterSpacing: 0.8,
     paddingHorizontal: 12,
     paddingTop: 2,
@@ -3612,9 +3612,9 @@ const attachSheetStyles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: '#121212',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1f1f1f',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3634,12 +3634,12 @@ const modePickerStyles = StyleSheet.create({
     flex: 1,
   },
   picker: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     borderWidth: 1,
     borderBottomWidth: 0,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     paddingHorizontal: 12,
     paddingTop: 12,
     paddingBottom: 28,
@@ -3661,7 +3661,7 @@ const modePickerStyles = StyleSheet.create({
     height: 18,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#374151',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -3679,15 +3679,15 @@ const modePickerStyles = StyleSheet.create({
   },
   optionLabel: {
     fontSize: 14,
-    color: '#d1d5db',
+    color: '#4B5563',
     fontWeight: '600',
   },
   optionLabelActive: {
-    color: '#10b981',
+    color: '#059669',
   },
   optionDesc: {
     fontSize: 11,
-    color: '#4b5563',
+    color: '#4B5563',
     fontWeight: '400',
     marginTop: 1,
   },

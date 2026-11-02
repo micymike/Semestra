@@ -99,7 +99,7 @@ export default function OTPVerificationScreen({ email, onVerified, onBack }: OTP
       <View style={styles.glowOrb} pointerEvents="none" />
 
       <LinearGradient
-        colors={['#000000', '#050f05', '#000000']}
+        colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']}
         style={styles.gradient}
       >
         <KeyboardAvoidingView
@@ -190,7 +190,7 @@ export default function OTPVerificationScreen({ email, onVerified, onBack }: OTP
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   gradient: {
     flex: 1,
@@ -236,7 +236,7 @@ const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: 2,
@@ -244,14 +244,14 @@ const styles = StyleSheet.create({
   },
   badgeText: {
     fontSize: 10,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
     letterSpacing: 2.5,
   },
   title: {
     fontSize: 48,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: -1.5,
     marginBottom: 8,
   },
@@ -263,7 +263,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 12,
-    color: '#4a4a4a',
+    color: '#4B5563',
     letterSpacing: 1,
     textTransform: 'uppercase',
   },
@@ -273,7 +273,7 @@ const styles = StyleSheet.create({
   },
   timerText: {
     fontSize: 14,
-    color: '#6a6a6a',
+    color: '#4B5563',
   },
   otpContainer: {
     flexDirection: 'row',
@@ -284,13 +284,13 @@ const styles = StyleSheet.create({
   otpInput: {
     width: 50,
     height: 60,
-    backgroundColor: '#0a0a0f',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     borderRadius: 8,
     fontSize: 24,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     textAlign: 'center',
   },
   verifyButton: {
@@ -309,7 +309,7 @@ const styles = StyleSheet.create({
   buttonText: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
   },
   resendContainer: {
     alignItems: 'center',
@@ -317,18 +317,18 @@ const styles = StyleSheet.create({
   },
   resendText: {
     fontSize: 14,
-    color: '#6a6a6a',
+    color: '#4B5563',
   },
   resendLink: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#10b981',
+    color: '#059669',
   },
   backButton: {
     alignItems: 'center',
   },
   backText: {
     fontSize: 14,
-    color: '#6a6a6a',
+    color: '#4B5563',
   },
 });

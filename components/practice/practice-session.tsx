@@ -151,7 +151,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
               <View style={styles.header}>
                 <Text style={styles.title}>Practice Problems</Text>
                 <TouchableOpacity onPress={handleClose}>
-                  <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
+                  <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
                 </TouchableOpacity>
               </View>
               <Text style={styles.subtitle} numberOfLines={1}>{sourceTitle}</Text>
@@ -201,7 +201,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
 
           {phase === 'generating' && (
             <View style={styles.centerContent}>
-              <ActivityIndicator size="large" color="#10b981" />
+              <ActivityIndicator size="large" color="#059669" />
               <Text style={styles.loadingText}>Generating all {count} practice problems...</Text>
               <Text style={[styles.loadingText, { textAlign: 'center' }]}>Large sets are built in smaller batches so questions are not silently cut off.</Text>
             </View>
@@ -235,7 +235,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
 
           {phase === 'done' && (
             <View style={styles.centerContent}>
-              <IconSymbol name="checkmark.circle.fill" size={48} color="#10b981" />
+              <IconSymbol name="checkmark.circle.fill" size={48} color="#059669" />
               <Text style={styles.doneTitle}>Session Complete!</Text>
               <Text style={styles.doneScore}>{correctCount} / {problems.length} correct</Text>
               <Text style={styles.donePct}>{Math.round((correctCount / problems.length) * 100)}%</Text>
@@ -275,7 +275,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
       <AnimatedProgressBar progress={progress || 0} />
       <View style={styles.examTopBar}>
         <TouchableOpacity onPress={onClose}>
-          <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
+          <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
         </TouchableOpacity>
         <Text style={styles.counterText}>{index + 1} / {total} • {correctCount} correct{streak >= 2 ? ` • 🔥${streak}` : ''}</Text>
         <View style={[styles.diffBadge, { backgroundColor: PracticeService.getDifficultyColor(problem.difficulty) + '20', borderColor: PracticeService.getDifficultyColor(problem.difficulty) + '40' }]}>
@@ -297,7 +297,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
           <View style={styles.questionBadge}>
             <Text style={styles.questionBadgeText}>{problem.type.toUpperCase()}</Text>
           </View>
-          <MarkdownText text={renderLatex(problem.question)} fontSize={15} color="#ffffff" lineHeight={22} />
+          <MarkdownText text={renderLatex(problem.question)} fontSize={15} color="#11181C" lineHeight={22} />
         </View>
 
         {problem.type === 'mcq' && problem.options && (
@@ -316,7 +316,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
           <TextInput
             style={[styles.textInput, problem.type === 'short-answer' && { minHeight: 60 }, problem.type === 'proof' && { minHeight: 100 }]}
             placeholder="Type your answer..."
-            placeholderTextColor="#4a4a4a"
+            placeholderTextColor="#4B5563"
             value={userAnswer}
             onChangeText={setUserAnswer}
             multiline={problem.type !== 'fill-blank'}
@@ -347,7 +347,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
               {feedback}
             </Text>
             <Text style={styles.solutionTitle}>Worked Solution:</Text>
-            <MarkdownText text={renderLatex(problem.workedSolution)} fontSize={12} color="#d1d5db" lineHeight={18} />
+            <MarkdownText text={renderLatex(problem.workedSolution)} fontSize={12} color="#4B5563" lineHeight={18} />
           </View>
         )}
       </ScrollView>
@@ -365,7 +365,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
               onPress={onSubmit}
               disabled={loading || (selectedOption === -1 && !userAnswer)}
             >
-              {loading ? <ActivityIndicator size="small" color="#04130d" /> : <Text style={styles.nextBtnText}>Submit</Text>}
+              {loading ? <ActivityIndicator size="small" color="#059669" /> : <Text style={styles.nextBtnText}>Submit</Text>}
             </TouchableOpacity>
           </>
         ) : (
@@ -381,9 +381,9 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
   sheet: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
-    borderWidth: 1, borderColor: '#1b1b1b',
+    borderWidth: 1, borderColor: '#E5E7EB',
     padding: 20, paddingBottom: 30,
     width: '92%',
     maxWidth: 520,
@@ -393,33 +393,33 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 1,
   },
-  handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  handle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  title: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
-  subtitle: { fontSize: 12, color: '#4b5563', marginBottom: 20 },
-  label: { fontSize: 11, color: '#4b5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 10, marginTop: 8 },
+  title: { fontSize: 18, fontWeight: '800', color: '#11181C' },
+  subtitle: { fontSize: 12, color: '#4B5563', marginBottom: 20 },
+  label: { fontSize: 11, color: '#4B5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 10, marginTop: 8 },
   errorText: { color: '#ef4444', fontSize: 13, marginBottom: 12 },
   countRow: { flexDirection: 'row', gap: 8, marginBottom: 8, flexWrap: 'wrap' },
-  countBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: '#0c0c0c', borderWidth: 1, borderColor: '#1c1c1c' },
+  countBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
   countBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#10b981' },
-  countBtnText: { fontSize: 13, color: '#6b7280', fontWeight: '700' },
-  countBtnTextActive: { color: '#10b981' },
+  countBtnText: { fontSize: 13, color: '#4B5563', fontWeight: '700' },
+  countBtnTextActive: { color: '#059669' },
   typeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 20 },
-  typeBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, backgroundColor: '#0c0c0c', borderWidth: 1, borderColor: '#1c1c1c' },
+  typeBtn: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
   typeBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#10b981' },
-  typeBtnText: { fontSize: 11, color: '#6b7280', fontWeight: '600' },
-  typeBtnTextActive: { color: '#10b981' },
+  typeBtnText: { fontSize: 11, color: '#4B5563', fontWeight: '600' },
+  typeBtnTextActive: { color: '#059669' },
   startBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', marginTop: 12 },
-  startBtnText: { color: '#04130d', fontSize: 15, fontWeight: '900' },
+  startBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
   centerContent: { alignItems: 'center', paddingVertical: 40, gap: 10 },
-  loadingText: { color: '#6b7280', fontSize: 13 },
-  doneTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff' },
-  doneScore: { fontSize: 16, color: '#10b981', fontWeight: '700', marginTop: 8 },
-  donePct: { fontSize: 36, fontWeight: '900', color: '#10b981' },
-  closeBtn: { marginTop: 8, paddingVertical: 10, borderRadius: 10, alignItems: 'center', backgroundColor: '#111', borderWidth: 1, borderColor: '#1c1c1c', paddingHorizontal: 30 },
-  closeBtnText: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
+  loadingText: { color: '#4B5563', fontSize: 13 },
+  doneTitle: { fontSize: 20, fontWeight: '800', color: '#11181C' },
+  doneScore: { fontSize: 16, color: '#059669', fontWeight: '700', marginTop: 8 },
+  donePct: { fontSize: 36, fontWeight: '900', color: '#059669' },
+  closeBtn: { marginTop: 8, paddingVertical: 10, borderRadius: 10, alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 30 },
+  closeBtnText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
   examTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexShrink: 0, width: '100%' },
-  counterText: { fontSize: 13, fontWeight: '700', color: '#9ca3af' },
+  counterText: { fontSize: 13, fontWeight: '700', color: '#4B5563' },
   diffBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1 },
   diffBadgeText: { fontSize: 11, fontWeight: '800' },
   // Mobile fix: NEVER use flex:1 on a ScrollView inside an auto-sized modal
@@ -429,30 +429,30 @@ const styles = StyleSheet.create({
   practiceRoot: { width: '100%', flexGrow: 0, flexShrink: 1 },
   examScroll: { flexGrow: 0, flexShrink: 1, width: '100%', minHeight: 120, maxHeight: 420 },
   examScrollContent: { flexGrow: 0, paddingBottom: 8 },
-  questionBox: { backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#1a1a1a', padding: 18, marginBottom: 16 },
-  questionBadge: { backgroundColor: 'rgba(16,185,129,0.07)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 12 },
-  questionBadgeText: { fontSize: 9, color: '#10b981', fontWeight: '700', letterSpacing: 1.5 },
+  questionBox: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', padding: 18, marginBottom: 16 },
+  questionBadge: { backgroundColor: 'rgba(16,185,129,0.07)', borderWidth: 1, borderColor: '#D1FAE5', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start', marginBottom: 12 },
+  questionBadgeText: { fontSize: 9, color: '#059669', fontWeight: '700', letterSpacing: 1.5 },
   optionsContainer: { gap: 8, marginBottom: 16 },
-  optionBtn: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#1c1c1c', backgroundColor: '#0c0c0c' },
+  optionBtn: { paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' },
   optionBtnSelected: { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' },
-  optionText: { color: '#d1d5db', fontSize: 13 },
-  optionTextSelected: { color: '#10b981', fontWeight: '700' },
-  textInput: { backgroundColor: '#111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 14, marginBottom: 16 },
+  optionText: { color: '#4B5563', fontSize: 13 },
+  optionTextSelected: { color: '#059669', fontWeight: '700' },
+  textInput: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, color: '#11181C', fontSize: 14, marginBottom: 16 },
   hintBtn: { paddingVertical: 10, borderRadius: 10, alignItems: 'center', backgroundColor: 'rgba(251,191,36,0.08)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.2)', marginBottom: 8 },
   hintBtnText: { color: '#fbbf24', fontSize: 13, fontWeight: '700' },
   hintBox: { backgroundColor: 'rgba(251,191,36,0.06)', borderWidth: 1, borderColor: 'rgba(251,191,36,0.15)', borderRadius: 10, padding: 12, marginBottom: 12 },
   hintLabel: { fontSize: 11, color: '#fbbf24', fontWeight: '700', marginBottom: 4 },
-  hintText: { fontSize: 12, color: '#d1d5db' },
-  solutionBox: { backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)', borderRadius: 10, padding: 14, marginBottom: 12 },
+  hintText: { fontSize: 12, color: '#4B5563' },
+  solutionBox: { backgroundColor: 'rgba(16,185,129,0.06)', borderWidth: 1, borderColor: '#D1FAE5', borderRadius: 10, padding: 14, marginBottom: 12 },
   solutionLabel: { fontSize: 14, fontWeight: '700', marginBottom: 8 },
-  solutionTitle: { fontSize: 11, color: '#4b5563', fontWeight: '700', letterSpacing: 1, marginBottom: 6 },
+  solutionTitle: { fontSize: 11, color: '#4B5563', fontWeight: '700', letterSpacing: 1, marginBottom: 6 },
   examActions: { marginTop: 8, flexShrink: 0, width: '100%' },
   nextBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
-  nextBtnText: { color: '#04130d', fontSize: 15, fontWeight: '900' },
+  nextBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
 
   doneStatsRow: { flexDirection: 'row', gap: 24, marginTop: 12 },
   doneStat: { alignItems: 'center' },
-  doneStatValue: { fontSize: 20, fontWeight: '900', color: '#ffffff' },
-  doneStatLabel: { fontSize: 11, color: '#6b7280', fontWeight: '600', marginTop: 2 },
-  donePerfLabel: { fontSize: 15, fontWeight: '700', color: '#10b981', marginTop: 10 },
+  doneStatValue: { fontSize: 20, fontWeight: '900', color: '#11181C' },
+  doneStatLabel: { fontSize: 11, color: '#4B5563', fontWeight: '600', marginTop: 2 },
+  donePerfLabel: { fontSize: 15, fontWeight: '700', color: '#059669', marginTop: 10 },
 });

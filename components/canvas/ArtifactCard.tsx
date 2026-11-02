@@ -28,7 +28,7 @@ export function ArtifactCard({ artifact, onOpen }: ArtifactCardProps) {
           <Ionicons
             name="document-text-outline"
             size={22}
-            color="#10b981"
+            color="#059669"
           />
         </View>
         <View style={styles.meta}>
@@ -42,7 +42,7 @@ export function ArtifactCard({ artifact, onOpen }: ArtifactCardProps) {
         </View>
       </View>
       <TouchableOpacity style={styles.openBtn} onPress={() => onOpen(artifact)} activeOpacity={0.85}>
-        <Ionicons name="open-outline" size={14} color="#000000" />
+        <Ionicons name="open-outline" size={14} color="#11181C" />
         <Text style={styles.openText}>Open Canvas</Text>
       </TouchableOpacity>
     </View>
@@ -51,9 +51,9 @@ export function ArtifactCard({ artifact, onOpen }: ArtifactCardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#0b0b0b',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1c1c1c',
+    borderColor: '#E5E7EB',
     borderRadius: 12,
     padding: 12,
     marginVertical: 6,
@@ -67,13 +67,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.25)',
+    borderColor: '#D1FAE5',
     flexShrink: 0,
   },
   meta: { flex: 1, minWidth: 0 },
-  kind: { fontSize: 9, fontWeight: '700', color: '#10b981', letterSpacing: 1.2 },
-  title: { fontSize: 14, fontWeight: '600', color: '#ffffff', marginTop: 2 },
-  sub: { fontSize: 11, color: '#6b7280', marginTop: 2 },
+  kind: { fontSize: 9, fontWeight: '700', color: '#059669', letterSpacing: 1.2 },
+  title: { fontSize: 14, fontWeight: '600', color: '#11181C', marginTop: 2 },
+  sub: { fontSize: 11, color: '#4B5563', marginTop: 2 },
   openBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -84,5 +84,5 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     marginTop: 10,
   },
-  openText: { fontSize: 13, fontWeight: '700', color: '#000000' },
+  openText: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
 });

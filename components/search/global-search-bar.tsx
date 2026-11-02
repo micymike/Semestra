@@ -15,23 +15,23 @@ const styles = StyleSheet.create({
   searchContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#E5E7EB',
   },
   searchContainerExpanded: {
     borderColor: '#e94560',
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
   },
   searchIcon: {
     marginRight: 12,
   },
   searchPlaceholder: {
     flex: 1,
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 16,
   },
   filterButton: {
@@ -91,10 +91,10 @@ export default function GlobalSearchBar({ onPress, isExpanded }: GlobalSearchBar
         onPress={handlePress}
         activeOpacity={0.8}
       >
-        <IconSymbol name="magnifyingglass" size={20} color="#6b7280" style={styles.searchIcon} />
+        <IconSymbol name="magnifyingglass" size={20} color="#4B5563" style={styles.searchIcon} />
         <Text style={styles.searchPlaceholder}>Search across all semesters...</Text>
         <TouchableOpacity style={styles.filterButton}>
-          <IconSymbol name="line.3.horizontal.decrease.circle" size={20} color="#6b7280" />
+          <IconSymbol name="line.3.horizontal.decrease.circle" size={20} color="#4B5563" />
         </TouchableOpacity>
         <TouchableOpacity style={styles.timeTravelButton}>
           <IconSymbol name="clock.arrow.circlepath" size={20} color="#e94560" />

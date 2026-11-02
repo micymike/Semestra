@@ -90,21 +90,21 @@ export interface Shadows {
 
 export const colors: ColorPalette = {
   primary: '#10B981',
-  primaryLight: '#34D399',
+  primaryLight: '#D1FAE5',
   primaryDark: '#059669',
-  secondary: '#111827',
-  surface: '#1F2937',
-  surfaceLight: '#374151',
-  background: '#0F172A',
+  secondary: '#4B5563',
+  surface: '#FFFFFF',
+  surfaceLight: '#F9FAFB',
+  background: '#FFFFFF',
   white: '#FFFFFF',
-  gray: '#6B7280',
-  grayLight: '#9CA3AF',
+  gray: '#4B5563',
+  grayLight: '#4B5563',
   grayDark: '#4B5563',
   error: '#EF4444',
   warning: '#F59E0B',
   success: '#10B981',
   accent: '#F59E0B',
-  dark: '#000000',
+  dark: '#11181C',
 };
 
 export const typography: Typography = {

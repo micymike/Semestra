@@ -322,7 +322,7 @@ export function AITutorModal({
                       <MathMarkdownText
                         text={msg.content}
                         fontSize={13}
-                        color={msg.role === "user" ? "#000000" : "#e0e0e0"}
+                        color={msg.role === "user" ? "#FFFFFF" : "#4B5563"}
                         lineHeight={19}
                         fontWeight={msg.role === "user" ? "500" : "400"}
                       />
@@ -418,7 +418,7 @@ export function AITutorModal({
                   placeholder={
                     unitName ? `Ask about ${unitName}...` : "Ask anything..."
                   }
-                  placeholderTextColor="#2a2a2a"
+                  placeholderTextColor="#4B5563"
                   value={input}
                   onChangeText={(text) => {
                     setInput(text);
@@ -445,7 +445,7 @@ export function AITutorModal({
                     colors={
                       input.trim() && !isLoading
                         ? ["#10b981", "#059669"]
-                        : ["#141414", "#141414"]
+                        : ["#E5E7EB", "#E5E7EB"]
                     }
                     start={{ x: 0, y: 0 }}
                     end={{ x: 1, y: 0 }}
@@ -505,7 +505,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 3,
     borderRadius: 2,
-    backgroundColor: "#1e1e1e",
+    backgroundColor: "#FFFFFF",
     alignSelf: "center",
     marginTop: 12,
     marginBottom: 4,
@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
   aiBadge: {
     alignSelf: "flex-start",
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.35)",
+    borderColor: "#D1FAE5",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 2,
@@ -530,21 +530,21 @@ const styles = StyleSheet.create({
   },
   aiBadgeText: {
     fontSize: 9,
-    color: "#10b981",
+    color: "#059669",
     fontWeight: "700",
     letterSpacing: 2.5,
   },
   title: {
     fontSize: 36,
     fontWeight: "900",
-    color: "#ffffff",
+    color: "#11181C",
     letterSpacing: -1,
     lineHeight: 38,
     marginBottom: 6,
   },
   unitContext: {
     fontSize: 11,
-    color: "#10b981",
+    color: "#059669",
     letterSpacing: 0.5,
     fontWeight: "600",
   },
@@ -553,20 +553,20 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: "#1e1e1e",
-    backgroundColor: "#0a0a0a",
+    borderColor: "#E5E7EB",
+    backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
     marginTop: 4,
   },
   closeBtnText: {
     fontSize: 12,
-    color: "#4a4a4a",
+    color: "#4B5563",
     fontWeight: "700",
   },
   headerDivider: {
     height: 1,
-    backgroundColor: "#0f0f0f",
+    backgroundColor: "#FFFFFF",
     marginHorizontal: 20,
   },
   body: {
@@ -583,18 +583,18 @@ const styles = StyleSheet.create({
   },
   emptyGlyph: {
     fontSize: 40,
-    color: "#1a1a1a",
+    color: "#4B5563",
     marginBottom: 16,
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: "800",
-    color: "#3a3a3a",
+    color: "#4B5563",
     marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 12,
-    color: "#2a2a2a",
+    color: "#4B5563",
     letterSpacing: 0.3,
   },
   messageRow: {
@@ -610,12 +610,12 @@ const styles = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: "rgba(16,185,129,0.1)",
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.25)",
+    borderColor: "#D1FAE5",
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
-  aiAvatarText: { fontSize: 12, color: "#10b981" },
+  aiAvatarText: { fontSize: 12, color: "#059669" },
   bubble: {
     maxWidth: "75%",
     borderRadius: 2,
@@ -625,22 +625,22 @@ const styles = StyleSheet.create({
     backgroundColor: "#10b981",
   },
   bubbleAI: {
-    backgroundColor: "#0a0a0a",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#161616",
+    borderColor: "#E5E7EB",
   },
   bubbleText: {
     fontSize: 13,
-    color: "#e0e0e0",
+    color: "#11181C",
     lineHeight: 19,
   },
   bubbleTextUser: {
-    color: "#000000",
+    color: "#11181C",
     fontWeight: "500",
   },
   bubbleTime: {
     fontSize: 9,
-    color: "rgba(255,255,255,0.2)",
+    color: "#4B5563",
     marginTop: 6,
     textAlign: "right",
     letterSpacing: 0.5,
@@ -650,7 +650,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   videoSuggestLabel: {
-    color: "#10b981",
+    color: "#059669",
     fontSize: 12,
     fontWeight: "600",
     marginBottom: 2,
@@ -660,28 +660,28 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "rgba(255,255,255,0.06)",
+    backgroundColor: "#F9FAFB",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.08)",
+    borderColor: "#E5E7EB",
   },
   videoThumb: {
     width: 80,
     height: 50,
     borderRadius: 4,
-    backgroundColor: "#111",
+    backgroundColor: "#FFFFFF",
   },
   videoInfo: {
     flex: 1,
     justifyContent: "center",
   },
   videoTitle: {
-    color: "#e5e5e5",
+    color: "#11181C",
     fontSize: 12,
     fontWeight: "500",
     marginBottom: 2,
   },
   videoChannel: {
-    color: "#777",
+    color: "#4B5563",
     fontSize: 10,
   },
   quickScroll: { marginBottom: 8 },
@@ -690,33 +690,33 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: "#181818",
+    borderColor: "#E5E7EB",
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 2,
   },
-  quickIcon: { fontSize: 10, color: "#10b981" },
+  quickIcon: { fontSize: 10, color: "#059669" },
   quickLabel: {
     fontSize: 9,
-    color: "#6a6a6a",
+    color: "#4B5563",
     fontWeight: "600",
     letterSpacing: 0.2,
   },
   suggestScroll: { marginBottom: 4 },
   suggestContent: { gap: 4, paddingRight: 0 },
   suggestChip: {
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.25)",
+    borderColor: "#D1FAE5",
   },
   suggestText: {
     fontSize: 9,
-    color: "#10b981",
+    color: "#059669",
     fontWeight: "600",
   },
   inputRow: {
@@ -725,17 +725,17 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingVertical: 12,
     borderTopWidth: 1,
-    borderTopColor: "#0f0f0f",
+    borderTopColor: "#E5E7EB",
   },
   input: {
     flex: 1,
-    backgroundColor: "#080808",
+    backgroundColor: "#FFFFFF",
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: "#181818",
+    borderColor: "#E5E7EB",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 13,
     minHeight: 46,
     maxHeight: 120,
@@ -756,10 +756,10 @@ const styles = StyleSheet.create({
   },
   sendBtnText: {
     fontSize: 18,
-    color: "#000000",
+    color: "#11181C",
     fontWeight: "900",
   },
   sendBtnTextDisabled: {
-    color: "#3a3a3a",
+    color: "#4B5563",
   },
 });

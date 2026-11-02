@@ -66,7 +66,7 @@ export function FeatureAnnouncementBanner() {
       <View style={s.card}>
         <View style={s.iconRow}>
           <View style={s.iconBox}>
-            <IconSymbol name="sparkles" size={16} color="#10b981" />
+            <IconSymbol name="sparkles" size={16} color="#059669" />
           </View>
           <Text style={s.badge}>AI TUTOR UPGRADE</Text>
           <TouchableOpacity onPress={handleDismiss} style={s.closeBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -81,7 +81,7 @@ export function FeatureAnnouncementBanner() {
 
         <TouchableOpacity style={s.ctaBtn} onPress={handleCTA} activeOpacity={0.8}>
           <Text style={s.ctaText}>Try the AI tutor</Text>
-          <IconSymbol name="chevron.right" size={12} color="#000" />
+          <IconSymbol name="chevron.right" size={12} color="#11181C" />
         </TouchableOpacity>
       </View>
     </Animated.View>
@@ -94,9 +94,9 @@ const s = StyleSheet.create({
     marginBottom: 12,
   },
   card: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     borderRadius: 12,
     padding: 14,
   },
@@ -115,7 +115,7 @@ const s = StyleSheet.create({
     justifyContent: 'center',
   },
   badge: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 9,
     fontWeight: '800',
     letterSpacing: 1.5,
@@ -129,17 +129,17 @@ const s = StyleSheet.create({
     marginLeft: 'auto',
   },
   closeBtnText: {
-    color: '#4b5563',
+    color: '#4B5563',
     fontSize: 14,
   },
   title: {
-    color: '#f9fafb',
+    color: '#11181C',
     fontSize: 15,
     fontWeight: '700',
     marginBottom: 4,
   },
   body: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 12,
     lineHeight: 18,
     marginBottom: 12,
@@ -155,7 +155,7 @@ const s = StyleSheet.create({
     gap: 6,
   },
   ctaText: {
-    color: '#000',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
   },

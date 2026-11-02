@@ -28,7 +28,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#1a1a2e',
+    backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: '80%',
@@ -40,12 +40,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#16213e',
+    borderBottomColor: '#E5E7EB',
   },
   modalTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: '#11181C',
     fontFamily: 'Georgia',
   },
   closeButton: {
@@ -61,12 +61,12 @@ const styles = StyleSheet.create({
   timelineTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#11181C',
     marginBottom: 8,
   },
   timelineSubtitle: {
     fontSize: 14,
-    color: '#a0a0a0',
+    color: '#4B5563',
   },
   timelineItem: {
     marginBottom: 24,
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     top: 40,
     bottom: -24,
     width: 2,
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
   },
   timelineDot: {
     position: 'absolute',
@@ -89,7 +89,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     backgroundColor: '#e94560',
     borderWidth: 2,
-    borderColor: '#1a1a2e',
+    borderColor: '#E5E7EB',
   },
   timelineDotCurrent: {
     backgroundColor: '#10b981',
@@ -102,20 +102,20 @@ const styles = StyleSheet.create({
     backgroundColor: '#6b7280',
   },
   semesterCard: {
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     padding: 16,
     marginLeft: 40,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#E5E7EB',
   },
   semesterCardCurrent: {
     borderColor: '#10b981',
     backgroundColor: '#10b98120',
   },
   semesterCardArchived: {
-    borderColor: '#4b5563',
-    backgroundColor: '#374151',
+    borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF',
   },
   semesterHeader: {
     flexDirection: 'row',
@@ -126,14 +126,14 @@ const styles = StyleSheet.create({
   semesterName: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#11181C',
   },
   semesterNameArchived: {
-    color: '#9ca3af',
+    color: '#4B5563',
   },
   semesterYear: {
     fontSize: 12,
-    color: '#a0a0a0',
+    color: '#4B5563',
   },
   semesterMeta: {
     flexDirection: 'row',
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   },
   semesterDate: {
     fontSize: 12,
-    color: '#6b7280',
+    color: '#4B5563',
   },
   semesterProgress: {
     flexDirection: 'row',
@@ -152,12 +152,12 @@ const styles = StyleSheet.create({
   },
   progressText: {
     fontSize: 12,
-    color: '#a0a0a0',
+    color: '#4B5563',
   },
   progressBar: {
     width: 60,
     height: 4,
-    backgroundColor: '#0a0a0f',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
     overflow: 'hidden',
   },
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
   highlightsTitle: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#a0a0a0',
+    color: '#4B5563',
     marginBottom: 6,
     textTransform: 'uppercase',
   },
@@ -196,11 +196,11 @@ const styles = StyleSheet.create({
   },
   highlightText: {
     fontSize: 12,
-    color: '#a0a0a0',
+    color: '#4B5563',
     flex: 1,
   },
   highlightTextArchived: {
-    color: '#9ca3af',
+    color: '#4B5563',
   },
   actionButton: {
     backgroundColor: '#e94560',
@@ -211,27 +211,27 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   actionButtonArchived: {
-    backgroundColor: '#4b5563',
+    backgroundColor: '#FFFFFF',
   },
   actionButtonText: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 12,
     fontWeight: '600',
   },
   actionButtonTextArchived: {
-    color: '#9ca3af',
+    color: '#4B5563',
   },
   archivedIndicator: {
     position: 'absolute',
     top: 12,
     right: 12,
-    backgroundColor: '#374151',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
   archivedIndicatorText: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 10,
     fontWeight: 'bold',
     textTransform: 'uppercase',
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   currentIndicatorText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 10,
     fontWeight: 'bold',
     textTransform: 'uppercase',
@@ -353,7 +353,7 @@ export function TimeTravelNavigator({
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>Time Travel Navigator</Text>
             <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-              <IconSymbol name="xmark" size={20} color="#a0a0a0" />
+              <IconSymbol name="xmark" size={20} color="#4B5563" />
             </TouchableOpacity>
           </View>
 

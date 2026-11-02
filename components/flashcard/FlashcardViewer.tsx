@@ -229,20 +229,20 @@ Focus on making the explanation practical and relatable for someone learning thi
           {/* Header */}
           <View style={fcStyles.pickerHeader}>
             <View style={fcStyles.pickerIconWrap}>
-              <IconSymbol name="rectangle.stack.fill" size={18} color="#10b981" />
+              <IconSymbol name="rectangle.stack.fill" size={18} color="#059669" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={fcStyles.pickerTitle}>Flashcard Session</Text>
               <Text style={fcStyles.pickerSub} numberOfLines={1}>{session.sourceFileName}</Text>
             </View>
             <TouchableOpacity onPress={onClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
+              <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
             </TouchableOpacity>
           </View>
 
           {/* Card count total */}
           <View style={fcStyles.totalBadge}>
-            <IconSymbol name="doc.text.fill" size={12} color="#10b981" />
+            <IconSymbol name="doc.text.fill" size={12} color="#059669" />
             <Text style={fcStyles.totalBadgeText}>{session.cards.length} flashcards generated</Text>
           </View>
 
@@ -273,7 +273,7 @@ Focus on making the explanation practical and relatable for someone learning thi
           {/* Start button */}
           <TouchableOpacity style={fcStyles.startBtn} onPress={startSession} activeOpacity={0.85}>
             <LinearGradient colors={["#10b981", "#059669"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={fcStyles.startBtnGrad}>
-              <IconSymbol name="play.fill" size={14} color="#000000" />
+              <IconSymbol name="play.fill" size={14} color="#11181C" />
               <Text style={fcStyles.startBtnText}>Start Session</Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -290,8 +290,8 @@ Focus on making the explanation practical and relatable for someone learning thi
     const resultIcon = isGreat
       ? { name: "star" as const, color: "#fbbf24" }
       : isGood
-      ? { name: "arrow.up" as const, color: "#10b981" }
-      : { name: "clock" as const, color: "#6b7280" };
+      ? { name: "arrow.up" as const, color: "#059669" }
+      : { name: "clock" as const, color: "#4B5563" };
     const headline = isGreat
       ? "You absolutely crushed it!"
       : isGood
@@ -351,7 +351,7 @@ Focus on making the explanation practical and relatable for someone learning thi
 
             {/* Score ring */}
             <View style={fcStyles.scoreRow}>
-              <View style={[fcStyles.scoreCard, { borderColor: "rgba(16,185,129,0.3)" }]}>
+              <View style={[fcStyles.scoreCard, { borderColor: "#D1FAE5" }]}>
                 <Text style={fcStyles.scoreNum}>{correctCount}</Text>
                 <Text style={fcStyles.scoreLabel}>Good</Text>
               </View>
@@ -375,7 +375,7 @@ Focus on making the explanation practical and relatable for someone learning thi
               celebAnim.setValue(0);
             }} activeOpacity={0.85}>
               <LinearGradient colors={["#10b981", "#059669"]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={fcStyles.startBtnGrad}>
-                <IconSymbol name="arrow.clockwise" size={14} color="#000000" />
+                <IconSymbol name="arrow.clockwise" size={14} color="#11181C" />
                 <Text style={fcStyles.startBtnText}>Study Again</Text>
               </LinearGradient>
             </TouchableOpacity>
@@ -423,7 +423,7 @@ Focus on making the explanation practical and relatable for someone learning thi
           </TouchableOpacity>
 
           <Text style={fcStyles.sessionCounter}>
-            {currentIndex + 1} <Text style={{ color: "#374151" }}>/ {totalCards}</Text>
+            {currentIndex + 1} <Text style={{ color: "#4B5563" }}>/ {totalCards}</Text>
           </Text>
 
           <View style={fcStyles.sessionScorePill}>
@@ -460,7 +460,7 @@ Focus on making the explanation practical and relatable for someone learning thi
 
             {/* Cloze card — show text with blanks or filled in */}
             {current.cardType === 'cloze' && current.clozeText ? (
-              <Text style={{ fontSize: 15, color: '#ffffff', lineHeight: 22, fontWeight: '600' }}>
+              <Text style={{ fontSize: 15, color: '#11181C', lineHeight: 22, fontWeight: '600' }}>
                 {revealed
                   ? renderLatex(current.clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '**$1**'))
                   : renderLatex(current.clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '_____'))}
@@ -469,7 +469,7 @@ Focus on making the explanation practical and relatable for someone learning thi
               <MarkdownText
                 text={renderLatex(current.question)}
                 fontSize={15}
-                color="#ffffff"
+                color="#11181C"
                 lineHeight={22}
                 style={fcStyles.cardQuestionText}
               />
@@ -500,8 +500,8 @@ Focus on making the explanation practical and relatable for someone learning thi
                     }}
                   >
                     <Text style={[
-                      { color: '#d1d5db', fontSize: 13 },
-                      mcqLocked && isCorrect && { color: '#10b981' },
+                      { color: '#4B5563', fontSize: 13 },
+                      mcqLocked && isCorrect && { color: '#059669' },
                       mcqLocked && isSelected && !isCorrect && { color: '#ef4444' },
                     ]}>
                       {String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}
@@ -518,7 +518,7 @@ Focus on making the explanation practical and relatable for someone learning thi
               <TextInput
                 style={fcStyles.typeInput}
                 placeholder="Type your answer..."
-                placeholderTextColor="#4a4a4a"
+                placeholderTextColor="#4B5563"
                 value={typedAnswer}
                 onChangeText={setTypedAnswer}
                 autoCapitalize="none"
@@ -560,7 +560,7 @@ Focus on making the explanation practical and relatable for someone learning thi
             >
               <View style={fcStyles.cardAnswerDivider} />
               <View style={fcStyles.cardAnswerBadge}>
-                <IconSymbol name="checkmark.circle.fill" size={11} color="#10b981" />
+                <IconSymbol name="checkmark.circle.fill" size={11} color="#059669" />
                 <Text style={fcStyles.cardAnswerBadgeText}>ANSWER</Text>
               </View>
               <MarkdownText
@@ -600,7 +600,7 @@ Focus on making the explanation practical and relatable for someone learning thi
                   <MarkdownText
                     text={renderLatex(explanation)}
                     fontSize={12}
-                    color="#e0e0e0"
+                    color="#11181C"
                     lineHeight={18}
                     style={fcStyles.explanationText}
                   />
@@ -619,7 +619,7 @@ Focus on making the explanation practical and relatable for someone learning thi
               end={{ x: 1, y: 1 }}
               style={fcStyles.revealBtnGrad}
             >
-              <IconSymbol name="eye.fill" size={15} color="#000000" />
+              <IconSymbol name="eye.fill" size={15} color="#11181C" />
               <Text style={fcStyles.revealBtnText}>Reveal Answer</Text>
             </LinearGradient>
           </TouchableOpacity>
@@ -650,7 +650,7 @@ Focus on making the explanation practical and relatable for someone learning thi
           }}
           activeOpacity={0.8}
         >
-          <IconSymbol name="stop.fill" size={12} color="#9ca3af" />
+          <IconSymbol name="stop.fill" size={12} color="#4B5563" />
           <Text style={fcStyles.endSessionBtnText}>End Session</Text>
         </TouchableOpacity>
       </View>
@@ -668,18 +668,18 @@ const fcStyles = StyleSheet.create({
   },
   handle: {
     width: 36, height: 4, borderRadius: 2,
-    backgroundColor: "#1f2937",
+    backgroundColor: "#FFFFFF",
     alignSelf: "center", marginBottom: 18,
   },
 
   // ── Picker ───────────────────────────────────────────────────────────────
   sheet: {
-    backgroundColor: "#060606",
+    backgroundColor: "#FFFFFF",
     borderRadius: 26,
     paddingHorizontal: 20,
     paddingTop: 14,
     borderWidth: 1,
-    borderColor: "#141414",
+    borderColor: "#E5E7EB",
     width: '92%',
     maxWidth: 520,
     maxHeight: '88%',
@@ -690,46 +690,46 @@ const fcStyles = StyleSheet.create({
   pickerIconWrap: {
     width: 40, height: 40, borderRadius: 13,
     backgroundColor: "rgba(16,185,129,0.1)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)", alignItems: "center", justifyContent: "center",
+    borderColor: "#D1FAE5", alignItems: "center", justifyContent: "center",
   },
-  pickerTitle: { fontSize: 17, fontWeight: "700", color: "#f9fafb", letterSpacing: -0.3 },
-  pickerSub: { fontSize: 11, color: "#4b5563", fontWeight: "500", marginTop: 1 },
+  pickerTitle: { fontSize: 17, fontWeight: "700", color: "#11181C", letterSpacing: -0.3 },
+  pickerSub: { fontSize: 11, color: "#4B5563", fontWeight: "500", marginTop: 1 },
   totalBadge: {
     flexDirection: "row", alignItems: "center", gap: 6,
     backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 12,
+    borderColor: "#D1FAE5", paddingHorizontal: 12,
     paddingVertical: 7, borderRadius: 10, alignSelf: "flex-start", marginBottom: 20,
   },
-  totalBadgeText: { fontSize: 12, color: "#10b981", fontWeight: "600" },
-  pickLabel: { fontSize: 11, color: "#4b5563", fontWeight: "700", letterSpacing: 1.2, marginBottom: 12 },
+  totalBadgeText: { fontSize: 12, color: "#059669", fontWeight: "600" },
+  pickLabel: { fontSize: 11, color: "#4B5563", fontWeight: "700", letterSpacing: 1.2, marginBottom: 12 },
   countGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 16 },
   countBtn: {
-    width: (width - 40 - 24) / 3, backgroundColor: "#0c0c0c", borderRadius: 12,
-    borderWidth: 1, borderColor: "#1c1c1c",
+    width: (width - 40 - 24) / 3, backgroundColor: "#FFFFFF", borderRadius: 12,
+    borderWidth: 1, borderColor: "#E5E7EB",
     paddingVertical: 12, alignItems: "center", gap: 2,
   },
   countBtnActive: {
     backgroundColor: "rgba(16,185,129,0.08)",
     borderColor: "#10b981",
   },
-  countBtnNum: { fontSize: 22, fontWeight: "800", color: "#374151", letterSpacing: -1 },
-  countBtnNumActive: { color: "#10b981" },
-  countBtnLabel: { fontSize: 10, color: "#2d3748", fontWeight: "600" },
-  countBtnLabelActive: { color: "#10b981" },
-  pickerHint: { fontSize: 10, color: "#1f2937", fontWeight: "500", textAlign: "center", marginBottom: 18 },
+  countBtnNum: { fontSize: 22, fontWeight: "800", color: "#4B5563", letterSpacing: -1 },
+  countBtnNumActive: { color: "#059669" },
+  countBtnLabel: { fontSize: 10, color: "#4B5563", fontWeight: "600" },
+  countBtnLabelActive: { color: "#059669" },
+  pickerHint: { fontSize: 10, color: "#4B5563", fontWeight: "500", textAlign: "center", marginBottom: 18 },
   startBtn: { borderRadius: 14, overflow: "hidden" },
   startBtnGrad: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 8, paddingVertical: 16,
   },
-  startBtnText: { fontSize: 15, fontWeight: "800", color: "#000", letterSpacing: -0.2 },
+  startBtnText: { fontSize: 15, fontWeight: "800", color: "#11181C", letterSpacing: -0.2 },
 
   // ── Session ──────────────────────────────────────────────────────────────
   sessionSheet: {
-    backgroundColor: "#060606",
+    backgroundColor: "#FFFFFF",
     borderRadius: 26,
     paddingHorizontal: 20, paddingTop: 14,
-    borderWidth: 1, borderColor: "#141414",
+    borderWidth: 1, borderColor: "#E5E7EB",
     width: '92%',
     maxWidth: 520,
     maxHeight: '88%',
@@ -745,24 +745,24 @@ const fcStyles = StyleSheet.create({
     borderColor: "rgba(248,113,113,0.2)",
     alignItems: "center", justifyContent: "center",
   },
-  sessionCounter: { fontSize: 15, fontWeight: "800", color: "#f9fafb", letterSpacing: -0.3 },
+  sessionCounter: { fontSize: 15, fontWeight: "800", color: "#11181C", letterSpacing: -0.3 },
   sessionScorePill: {
     flexDirection: "row", alignItems: "center", gap: 5,
     backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 9,
+    borderColor: "#D1FAE5", paddingHorizontal: 9,
     paddingVertical: 4, borderRadius: 7,
   },
   sessionScoreDot: { width: 5, height: 5, borderRadius: 2.5, backgroundColor: "#10b981" },
-  sessionScoreText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
+  sessionScoreText: { fontSize: 11, color: "#059669", fontWeight: "600" },
   progressTrack: {
-    height: 3, backgroundColor: "#111", borderRadius: 2, marginBottom: 20, overflow: "hidden",
+    height: 3, backgroundColor: "#FFFFFF", borderRadius: 2, marginBottom: 20, overflow: "hidden",
   },
   progressFill: { height: 3, backgroundColor: "#10b981", borderRadius: 2 },
 
   // Card
   card: {
-    backgroundColor: "#0a0a0a", borderRadius: 18,
-    borderWidth: 1, borderColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF", borderRadius: 18,
+    borderWidth: 1, borderColor: "#E5E7EB",
     padding: 20, marginBottom: 18, minHeight: 180,
   },
   cardQuestion: {
@@ -770,19 +770,19 @@ const fcStyles = StyleSheet.create({
   },
   cardBadge: {
     backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 9,
+    borderColor: "#D1FAE5", paddingHorizontal: 9,
     paddingVertical: 3, borderRadius: 6, alignSelf: "flex-start", marginBottom: 14,
   },
-  cardBadgeText: { fontSize: 9, color: "#10b981", fontWeight: "700", letterSpacing: 1.5 },
-  cardQuestionText: { fontSize: 16, color: "#f9fafb", fontWeight: "600", lineHeight: 24, letterSpacing: -0.2 },
-  cardAnswerDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "#1f2937", marginVertical: 14 },
+  cardBadgeText: { fontSize: 9, color: "#059669", fontWeight: "700", letterSpacing: 1.5 },
+  cardQuestionText: { fontSize: 16, color: "#11181C", fontWeight: "600", lineHeight: 24, letterSpacing: -0.2 },
+  cardAnswerDivider: { height: StyleSheet.hairlineWidth, backgroundColor: "#FFFFFF", marginVertical: 14 },
   cardAnswerBadge: {
     flexDirection: "row", alignItems: "center", gap: 5,
     backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 9,
+    borderColor: "#D1FAE5", paddingHorizontal: 9,
     paddingVertical: 3, borderRadius: 6, alignSelf: "flex-start", marginBottom: 10,
   },
-  cardAnswerBadgeText: { fontSize: 9, color: "#10b981", fontWeight: "700", letterSpacing: 1.5 },
+  cardAnswerBadgeText: { fontSize: 9, color: "#059669", fontWeight: "700", letterSpacing: 1.5 },
   cardAnswerText: { fontSize: 14, color: "#d1fae5", lineHeight: 22 },
   cardAnswer: {},
 
@@ -810,7 +810,7 @@ const fcStyles = StyleSheet.create({
     marginBottom: 8,
   },
   explanationHeaderText: { fontSize: 11, color: "#3b82f6", fontWeight: "700", letterSpacing: 0.5 },
-  explanationText: { fontSize: 12, color: "#d1d5db", lineHeight: 18, fontWeight: "400" },
+  explanationText: { fontSize: 12, color: "#4B5563", lineHeight: 18, fontWeight: "400" },
 
   // Reveal
   revealBtn: { borderRadius: 14, overflow: "hidden" },
@@ -818,19 +818,19 @@ const fcStyles = StyleSheet.create({
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 8, paddingVertical: 16,
   },
-  revealBtnText: { fontSize: 15, fontWeight: "800", color: "#000" },
+  revealBtnText: { fontSize: 15, fontWeight: "800", color: "#11181C" },
 
   // MCQ option
   mcqOption: {
     paddingVertical: 12, paddingHorizontal: 14, borderRadius: 10,
-    borderWidth: 1, borderColor: "#1c1c1c", backgroundColor: "#0c0c0c",
+    borderWidth: 1, borderColor: "#E5E7EB", backgroundColor: "#FFFFFF",
   },
 
   // Type answer input
   typeInput: {
-    backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f',
+    backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB',
     borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12,
-    color: '#ffffff', fontSize: 14,
+    color: '#11181C', fontSize: 14,
   },
 
   // SM-2 Graded Review Buttons (Anki-style)
@@ -850,39 +850,39 @@ const fcStyles = StyleSheet.create({
   goodBtn: {
     flex: 1, alignItems: "center", gap: 2,
     backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)", borderRadius: 14, paddingVertical: 14,
+    borderColor: "#D1FAE5", borderRadius: 14, paddingVertical: 14,
   },
-  goodBtnText: { fontSize: 13, fontWeight: "700", color: "#10b981" },
+  goodBtnText: { fontSize: 13, fontWeight: "700", color: "#059669" },
   easyBtn: {
     flex: 1, alignItems: "center", gap: 2,
     backgroundColor: "rgba(59,130,246,0.08)", borderWidth: 1,
     borderColor: "rgba(59,130,246,0.2)", borderRadius: 14, paddingVertical: 14,
   },
   easyBtnText: { fontSize: 13, fontWeight: "700", color: "#3b82f6" },
-  gradeSubText: { fontSize: 9, color: "#4b5563", fontWeight: "500" },
+  gradeSubText: { fontSize: 9, color: "#4B5563", fontWeight: "500" },
   endSessionBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 6, marginTop: 14, paddingVertical: 10,
-    borderRadius: 10, borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
-    backgroundColor: "rgba(255,255,255,0.03)",
+    borderRadius: 10, borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#F9FAFB",
   },
-  endSessionBtnText: { fontSize: 12, color: "#9ca3af", fontWeight: "600" },
+  endSessionBtnText: { fontSize: 12, color: "#4B5563", fontWeight: "600" },
 
   // ── Complete ─────────────────────────────────────────────────────────────
   completeContent: { alignItems: "center", paddingTop: 10, paddingBottom: 8 },
   completeEmojiWrap: {
     width: 80, height: 80, borderRadius: 24,
     backgroundColor: "rgba(16,185,129,0.07)", borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.15)", alignItems: "center",
+    borderColor: "#D1FAE5", alignItems: "center",
     justifyContent: "center", marginBottom: 18,
   },
   completeEmoji: { fontSize: 40 },
   completeHeadline: {
-    fontSize: 22, fontWeight: "800", color: "#f9fafb",
+    fontSize: 22, fontWeight: "800", color: "#11181C",
     textAlign: "center", letterSpacing: -0.5, marginBottom: 8,
   },
   completeSubline: {
-    fontSize: 13, color: "#4b5563", textAlign: "center",
+    fontSize: 13, color: "#4B5563", textAlign: "center",
     lineHeight: 20, marginBottom: 24,
   },
   completeGamified: { alignSelf: "stretch", marginBottom: 20, alignItems: "center" },
@@ -897,25 +897,25 @@ const fcStyles = StyleSheet.create({
   },
   levelUpText: { color: "#fbbf24", fontWeight: "900", fontSize: 13 },
   levelRow: { flexDirection: "row", alignItems: "center", gap: 10, alignSelf: "stretch" },
-  levelLabel: { color: "#9ca3af", fontSize: 10, fontWeight: "700", width: 62 },
+  levelLabel: { color: "#4B5563", fontSize: 10, fontWeight: "700", width: 62 },
   levelTrack: {
-    flex: 1, height: 8, borderRadius: 4, backgroundColor: "#1f2937",
+    flex: 1, height: 8, borderRadius: 4, backgroundColor: "#FFFFFF",
     overflow: "hidden",
   },
   levelFill: { height: "100%", borderRadius: 4, backgroundColor: "#10b981" },
   scoreRow: {
     flexDirection: "row", alignItems: "center",
-    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
     borderRadius: 16, padding: 18, gap: 0, marginBottom: 24, alignSelf: "stretch",
   },
   scoreCard: { flex: 1, alignItems: "center", gap: 4 },
-  scoreNum: { fontSize: 26, fontWeight: "800", color: "#10b981", letterSpacing: -1 },
-  scoreLabel: { fontSize: 10, color: "#4b5563", fontWeight: "600", letterSpacing: 0.5 },
-  scoreDivider: { width: 1, height: 36, backgroundColor: "#1f2937" },
+  scoreNum: { fontSize: 26, fontWeight: "800", color: "#059669", letterSpacing: -1 },
+  scoreLabel: { fontSize: 10, color: "#4B5563", fontWeight: "600", letterSpacing: 0.5 },
+  scoreDivider: { width: 1, height: 36, backgroundColor: "#FFFFFF" },
   doneBtn: {
     marginTop: 12, paddingVertical: 15, alignSelf: "stretch",
-    borderRadius: 14, borderWidth: 1.5, borderColor: "rgba(16,185,129,0.4)",
+    borderRadius: 14, borderWidth: 1.5, borderColor: "#D1FAE5",
     alignItems: "center", backgroundColor: "rgba(16,185,129,0.08)",
   },
-  doneBtnText: { fontSize: 15, color: "#10b981", fontWeight: "700" },
+  doneBtnText: { fontSize: 15, color: "#059669", fontWeight: "700" },
 });

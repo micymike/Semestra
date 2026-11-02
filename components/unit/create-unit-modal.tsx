@@ -286,7 +286,7 @@ export function CreateUnitModal({
                     <TextInput
                       style={styles.input}
                       placeholder="e.g., CSC 111"
-                      placeholderTextColor="#6a6a6a"
+                      placeholderTextColor="#4B5563"
                       value={newUnitCode}
                       onChangeText={setNewUnitCode}
                       autoCapitalize="characters"
@@ -303,7 +303,7 @@ export function CreateUnitModal({
                     <TextInput
                       style={styles.input}
                       placeholder="e.g., Introduction to Programming"
-                      placeholderTextColor="#6a6a6a"
+                      placeholderTextColor="#4B5563"
                       value={newUnitName}
                       onChangeText={setNewUnitName}
                     />
@@ -329,7 +329,7 @@ export function CreateUnitModal({
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? (
-                    <ActivityIndicator size="small" color="#000000" />
+                    <ActivityIndicator size="small" color="#11181C" />
                   ) : (
                     <Text style={styles.submitButtonText}>CREATE</Text>
                   )}
@@ -362,7 +362,7 @@ export function CreateUnitModal({
               <TextInput
                 style={styles.input}
                 placeholder="e.g., 2023"
-                placeholderTextColor="#3a3a3a"
+                placeholderTextColor="#4B5563"
                 value={intakeYear.toString()}
                 onChangeText={(text) =>
                   setIntakeYear(parseInt(text) || new Date().getFullYear())
@@ -466,7 +466,7 @@ export function CreateUnitModal({
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? (
-                    <ActivityIndicator size="small" color="#000000" />
+                    <ActivityIndicator size="small" color="#11181C" />
                   ) : (
                     <Text style={styles.submitButtonText}>CREATE PERIOD</Text>
                   )}
@@ -488,7 +488,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.8)",
   },
   modalContent: {
-    backgroundColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF",
     borderRadius: 20,
     width: "90%",
     maxWidth: 420,
@@ -503,7 +503,7 @@ const styles = StyleSheet.create({
     padding: 24,
     alignItems: "center",
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(16,185,129,0.2)",
+    borderBottomColor: "#D1FAE5",
   },
   modalIconContainer: {
     width: 56,
@@ -517,18 +517,18 @@ const styles = StyleSheet.create({
   modalIcon: {
     fontSize: 28,
     fontWeight: "700",
-    color: "#10b981",
+    color: "#059669",
   },
   modalTitle: {
     fontSize: 22,
     fontWeight: "700",
-    color: "#ffffff",
+    color: "#11181C",
     marginBottom: 8,
     textAlign: "center",
   },
   modalSubtitle: {
     fontSize: 14,
-    color: "#888888",
+    color: "#4B5563",
     textAlign: "center",
     lineHeight: 20,
   },
@@ -556,17 +556,17 @@ const styles = StyleSheet.create({
   inputIconText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#10b981",
+    color: "#059669",
   },
   input: {
-    backgroundColor: "#2a2a2a",
+    backgroundColor: "#FFFFFF",
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 14,
     fontSize: 16,
-    color: "#ffffff",
+    color: "#11181C",
     borderWidth: 1,
-    borderColor: "rgba(16,185,129,0.2)",
+    borderColor: "#D1FAE5",
   },
   modalButtons: {
     flexDirection: "row",
@@ -583,12 +583,12 @@ const styles = StyleSheet.create({
   cancelButton: {
     marginRight: 8,
     borderWidth: 1,
-    borderColor: "#444444",
+    borderColor: "#E5E7EB",
   },
   cancelButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#888888",
+    color: "#4B5563",
     textAlign: "center",
   },
   submitButton: {
@@ -598,11 +598,11 @@ const styles = StyleSheet.create({
   submitButtonText: {
     fontSize: 16,
     fontWeight: "600",
-    color: "#ffffff",
+    color: "#FFFFFF",
     textAlign: "center",
   },
   label: {
-    color: "#888",
+    color: "#4B5563",
     fontSize: 12,
     fontWeight: "600",
     marginBottom: 8,
@@ -613,7 +613,7 @@ const styles = StyleSheet.create({
   pickerOption: {
     paddingVertical: 12,
     paddingHorizontal: 16,
-    backgroundColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF",
     borderRadius: 8,
     marginBottom: 8,
   },
@@ -621,26 +621,26 @@ const styles = StyleSheet.create({
     backgroundColor: "#10b981",
   },
   pickerOptionText: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 16,
   },
   pickerOptionTextSelected: {
-    color: "#ffffff",
+    color: "#11181C",
     fontWeight: "600",
   },
   periodPreview: {
-    backgroundColor: "#1a1a1a",
+    backgroundColor: "#FFFFFF",
     padding: 12,
     borderRadius: 8,
     marginTop: 16,
   },
   periodPreviewLabel: {
-    color: "#888",
+    color: "#4B5563",
     fontSize: 12,
     marginBottom: 4,
   },
   periodPreviewName: {
-    color: "#ffffff",
+    color: "#11181C",
     fontSize: 14,
     fontWeight: "600",
   },

@@ -35,7 +35,7 @@ const OPTIONS: {
 }[] = [
   { rating: 0, label: 'Forgot', sub: '<1m', color: '#f87171', bg: 'rgba(239,68,68,0.12)' },
   { rating: 1, label: 'Nearly', sub: '~6m', color: '#fbbf24', bg: 'rgba(251,191,36,0.12)' },
-  { rating: 2, label: 'Got it', sub: '~1d', color: '#10b981', bg: 'rgba(16,185,129,0.12)' },
+  { rating: 2, label: 'Got it', sub: '~1d', color: '#059669', bg: 'rgba(16,185,129,0.12)' },
   { rating: 3, label: 'Nailed it', sub: '~4d', color: '#3b82f6', bg: 'rgba(59,130,246,0.12)' },
 ];
 
@@ -106,7 +106,7 @@ export function GradeButtons({ onGrade, award, showHint, disabled }: GradeButton
 const styles = StyleSheet.create({
   wrap: { width: '100%' },
   hint: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 12,
     lineHeight: 17,
     textAlign: 'center',
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   label: { fontSize: 13, fontWeight: '800' },
-  sub: { fontSize: 10, fontWeight: '600', color: '#6b7280', marginTop: 2 },
+  sub: { fontSize: 10, fontWeight: '600', color: '#4B5563', marginTop: 2 },
   pop: {
     position: 'absolute',
     top: -34,
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
     color: '#fbbf24',
     fontSize: 16,
     fontWeight: '900',
-    textShadowColor: 'rgba(0,0,0,0.6)',
+    textShadowColor: '#11181C',
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },

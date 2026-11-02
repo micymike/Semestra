@@ -62,7 +62,7 @@ export default function InviteSystem() {
       </View>
       <View style={styles.glow} pointerEvents="none" />
 
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
           <View style={styles.header}>
             <View style={styles.badge}>
@@ -121,33 +121,33 @@ export default function InviteSystem() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
   gridLine: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(16,185,129,0.03)' },
   glow: { position: 'absolute', top: -100, right: -60, width: 260, height: 260, borderRadius: 130, backgroundColor: 'rgba(16,185,129,0.06)', zIndex: 0 },
   scroll: { paddingHorizontal: 20, paddingTop: 8 },
   header: { paddingTop: 16, paddingBottom: 32 },
-  badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: 'rgba(16,185,129,0.35)', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
-  badgeText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 2.5 },
-  title: { fontSize: 48, fontWeight: '900', color: '#ffffff', letterSpacing: -1.5, lineHeight: 52, marginBottom: 14 },
+  badge: { alignSelf: 'flex-start', borderWidth: 1, borderColor: '#D1FAE5', paddingHorizontal: 12, paddingVertical: 5, borderRadius: 2, marginBottom: 20 },
+  badgeText: { fontSize: 10, color: '#059669', fontWeight: '700', letterSpacing: 2.5 },
+  title: { fontSize: 48, fontWeight: '900', color: '#11181C', letterSpacing: -1.5, lineHeight: 52, marginBottom: 14 },
   titleLine: { width: 48, height: 2, backgroundColor: '#10b981', marginBottom: 12 },
-  subtitle: { fontSize: 12, color: '#4a4a4a', letterSpacing: 1, textTransform: 'uppercase' },
-  card: { backgroundColor: '#080808', borderRadius: 8, borderWidth: 1, borderColor: '#141414', padding: 16, marginBottom: 16 },
-  cardTitle: { fontSize: 18, fontWeight: '700', color: '#ffffff', marginBottom: 16 },
+  subtitle: { fontSize: 12, color: '#4B5563', letterSpacing: 1, textTransform: 'uppercase' },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 8, borderWidth: 1, borderColor: '#E5E7EB', padding: 16, marginBottom: 16 },
+  cardTitle: { fontSize: 18, fontWeight: '700', color: '#11181C', marginBottom: 16 },
   primaryButton: { backgroundColor: '#10b981', paddingVertical: 12, borderRadius: 8, marginBottom: 16 },
-  primaryButtonText: { color: '#000000', fontWeight: '700', textAlign: 'center', fontSize: 14, letterSpacing: 1 },
-  codeCard: { backgroundColor: '#1e1e1e', borderRadius: 8, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#10b981' },
+  primaryButtonText: { color: '#FFFFFF', fontWeight: '700', textAlign: 'center', fontSize: 14, letterSpacing: 1 },
+  codeCard: { backgroundColor: '#FFFFFF', borderRadius: 8, padding: 12, marginBottom: 8, borderWidth: 1, borderColor: '#10b981' },
   codeRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  codeText: { color: '#ffffff', fontWeight: '700', fontSize: 16 },
-  metaText: { color: '#6b7280', fontSize: 11, marginTop: 4 },
+  codeText: { color: '#11181C', fontWeight: '700', fontSize: 16 },
+  metaText: { color: '#4B5563', fontSize: 11, marginTop: 4 },
   secondaryButton: { backgroundColor: '#f59e0b', paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8 },
-  secondaryButtonText: { color: '#000000', fontWeight: '700', fontSize: 12, letterSpacing: 1 },
-  memberCard: { backgroundColor: '#1e1e1e', borderRadius: 8, padding: 12, marginBottom: 12 },
-  memberName: { color: '#ffffff', fontWeight: '600', fontSize: 16, marginBottom: 4 },
-  memberEmail: { color: '#9ca3af', fontSize: 13, marginBottom: 8 },
+  secondaryButtonText: { color: '#11181C', fontWeight: '700', fontSize: 12, letterSpacing: 1 },
+  memberCard: { backgroundColor: '#FFFFFF', borderRadius: 8, padding: 12, marginBottom: 12 },
+  memberName: { color: '#11181C', fontWeight: '600', fontSize: 16, marginBottom: 4 },
+  memberEmail: { color: '#4B5563', fontSize: 13, marginBottom: 8 },
   actionRow: { flexDirection: 'row', gap: 8 },
   buttonKick: { backgroundColor: '#d97706', flex: 1, paddingVertical: 8, borderRadius: 8 },
   buttonBan: { backgroundColor: '#dc2626', flex: 1, paddingVertical: 8, borderRadius: 8 },
-  actionButtonText: { color: '#ffffff', textAlign: 'center', fontWeight: '600', fontSize: 12 },
+  actionButtonText: { color: '#11181C', textAlign: 'center', fontWeight: '600', fontSize: 12 },
 });

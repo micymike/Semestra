@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-start',
   },
   modalContent: {
-    backgroundColor: '#1a1a2e',
+    backgroundColor: '#FFFFFF',
     borderBottomLeftRadius: 20,
     borderBottomRightRadius: 20,
     maxHeight: '85%',
@@ -45,26 +45,26 @@ const styles = StyleSheet.create({
   searchHeader: {
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#16213e',
+    borderBottomColor: '#E5E7EB',
   },
   searchTitle: {
     fontSize: 20,
     fontWeight: 'bold',
-    color: '#f8fafc',
+    color: '#11181C',
     fontFamily: 'Georgia',
     marginBottom: 16,
   },
   searchInputContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
   searchInput: {
     flex: 1,
-    color: '#e8e8e8',
+    color: '#11181C',
     fontSize: 16,
     marginLeft: 12,
   },
@@ -76,19 +76,19 @@ const styles = StyleSheet.create({
     marginLeft: 8,
   },
   searchButtonText: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 14,
     fontWeight: '600',
   },
   filterSection: {
     padding: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#16213e',
+    borderBottomColor: '#E5E7EB',
   },
   filterTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#11181C',
     marginBottom: 12,
   },
   semesterFilter: {
@@ -98,31 +98,31 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   semesterChip: {
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#E5E7EB',
   },
   semesterChipActive: {
     backgroundColor: '#e94560',
     borderColor: '#e94560',
   },
   semesterChipArchived: {
-    backgroundColor: '#374151',
-    borderColor: '#4b5563',
+    backgroundColor: '#FFFFFF',
+    borderColor: '#E5E7EB',
   },
   semesterChipText: {
-    color: '#a0a0a0',
+    color: '#4B5563',
     fontSize: 12,
     fontWeight: '500',
   },
   semesterChipTextActive: {
-    color: '#ffffff',
+    color: '#11181C',
   },
   semesterChipTextArchived: {
-    color: '#9ca3af',
+    color: '#4B5563',
   },
   typeFilter: {
     flexDirection: 'row',
@@ -130,24 +130,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   typeChip: {
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#16213e',
+    borderColor: '#E5E7EB',
   },
   typeChipActive: {
-    backgroundColor: '#533483',
+    backgroundColor: '#F9FAFB',
     borderColor: '#533483',
   },
   typeChipText: {
-    color: '#a0a0a0',
+    color: '#4B5563',
     fontSize: 12,
     fontWeight: '500',
   },
   typeChipTextActive: {
-    color: '#ffffff',
+    color: '#11181C',
   },
   resultsSection: {
     flex: 1,
@@ -162,14 +162,14 @@ const styles = StyleSheet.create({
   resultsTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#11181C',
   },
   resultsCount: {
-    color: '#a0a0a0',
+    color: '#4B5563',
     fontSize: 14,
   },
   resultCard: {
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     padding: 16,
     marginBottom: 12,
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
     borderLeftColor: '#e94560',
   },
   resultCardArchived: {
-    borderLeftColor: '#6b7280',
+    borderLeftColor: '#E5E7EB',
     opacity: 0.8,
   },
   resultHeader: {
@@ -189,21 +189,21 @@ const styles = StyleSheet.create({
   resultTitle: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#f8fafc',
+    color: '#11181C',
     flex: 1,
     marginRight: 8,
   },
   resultTitleArchived: {
-    color: '#9ca3af',
+    color: '#4B5563',
   },
   archivedBadge: {
-    backgroundColor: '#374151',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
   archivedBadgeText: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 10,
     fontWeight: 'bold',
     textTransform: 'uppercase',
@@ -215,23 +215,23 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   resultType: {
-    backgroundColor: '#533483',
+    backgroundColor: '#F9FAFB',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
   },
   resultTypeText: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 10,
     fontWeight: '500',
     textTransform: 'uppercase',
   },
   resultSemester: {
-    color: '#a0a0a0',
+    color: '#4B5563',
     fontSize: 12,
   },
   resultContent: {
-    color: '#a0a0a0',
+    color: '#4B5563',
     fontSize: 14,
     lineHeight: 20,
     marginBottom: 8,
@@ -242,11 +242,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   resultDate: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 12,
   },
   resultAuthor: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 12,
   },
   relevanceIndicator: {
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
     paddingVertical: 48,
   },
   emptyText: {
-    color: '#a0a0a0',
+    color: '#4B5563',
     textAlign: 'center',
     marginTop: 16,
   },
@@ -284,7 +284,7 @@ const styles = StyleSheet.create({
     top: 20,
     right: 20,
     padding: 8,
-    backgroundColor: '#16213e',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
   },
 });
@@ -448,18 +448,18 @@ export function GlobalSearchModal({ isVisible, onClose }: GlobalSearchModalProps
         <View style={styles.modalContent}>
           {/* Close Button */}
           <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-            <IconSymbol name="xmark" size={20} color="#a0a0a0" />
+            <IconSymbol name="xmark" size={20} color="#4B5563" />
           </TouchableOpacity>
 
           {/* Search Header */}
           <View style={styles.searchHeader}>
             <Text style={styles.searchTitle}>Global Search & Archive</Text>
             <View style={styles.searchInputContainer}>
-              <IconSymbol name="magnifyingglass" size={20} color="#6b7280" />
+              <IconSymbol name="magnifyingglass" size={20} color="#4B5563" />
               <TextInput
                 style={styles.searchInput}
                 placeholder="Search across all semesters..."
-                placeholderTextColor="#6b7280"
+                placeholderTextColor="#4B5563"
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 onSubmitEditing={performSearch}
@@ -546,7 +546,7 @@ export function GlobalSearchModal({ isVisible, onClose }: GlobalSearchModalProps
 
             {isSearching ? (
               <View style={styles.emptyState}>
-                <IconSymbol name="magnifyingglass" size={48} color="#6b7280" />
+                <IconSymbol name="magnifyingglass" size={48} color="#4B5563" />
                 <Text style={styles.emptyText}>Searching across semesters...</Text>
               </View>
             ) : searchResults.length > 0 ? (

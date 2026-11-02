@@ -75,7 +75,7 @@ export function InviteCodesDisplay({ visible, onClose }: InviteCodesDisplayProps
     const percentage = (uses / max) * 100;
     if (percentage > 80) return { color: '#ef4444', label: 'Almost Full' };
     if (percentage > 50) return { color: '#f59e0b', label: 'Half Used' };
-    return { color: '#10b981', label: 'Available' };
+    return { color: '#059669', label: 'Available' };
   };
 
   return (
@@ -88,13 +88,13 @@ export function InviteCodesDisplay({ visible, onClose }: InviteCodesDisplayProps
       <View style={styles.modalOverlay}>
         <View style={styles.modalContent}>
           <LinearGradient
-            colors={['#000000', '#050f05', '#000000']}
+            colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']}
             style={styles.gradient}
           >
             <View style={styles.header}>
               <Text style={styles.title}>Your Invite Codes</Text>
               <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-                <IconSymbol name="xmark" size={20} color="#ffffff" />
+                <IconSymbol name="xmark" size={20} color="#11181C" />
               </TouchableOpacity>
             </View>
 
@@ -105,7 +105,7 @@ export function InviteCodesDisplay({ visible, onClose }: InviteCodesDisplayProps
                 </View>
               ) : inviteCodes.length === 0 ? (
                 <View style={styles.emptyContainer}>
-                  <IconSymbol name="person.2" size={48} color="#3a3a3a" />
+                  <IconSymbol name="person.2" size={48} color="#4B5563" />
                   <Text style={styles.emptyTitle}>No Invite Codes</Text>
                   <Text style={styles.emptyText}>
                     You don't have any active invite codes yet. They are created when you set up your class.
@@ -160,14 +160,14 @@ export function InviteCodesDisplay({ visible, onClose }: InviteCodesDisplayProps
                             style={styles.actionButton}
                             onPress={() => copyToClipboard(inviteCode.code)}
                           >
-                            <IconSymbol name="doc.on.doc" size={16} color="#10b981" />
+                            <IconSymbol name="doc.on.doc" size={16} color="#059669" />
                             <Text style={styles.actionButtonText}>Copy Code</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={styles.actionButton}
                             onPress={() => shareCode(inviteCode.code)}
                           >
-                            <IconSymbol name="square.and.arrow.up" size={16} color="#10b981" />
+                            <IconSymbol name="square.and.arrow.up" size={16} color="#059669" />
                             <Text style={styles.actionButtonText}>Share</Text>
                           </TouchableOpacity>
                         </View>
@@ -199,7 +199,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
   },
   gradient: {
     flex: 1,
@@ -211,17 +211,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(16,185,129,0.1)',
+    borderBottomColor: '#D1FAE5',
   },
   title: {
     fontSize: 20,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#11181C',
   },
   closeButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: '#F9FAFB',
   },
   scrollView: {
     flex: 1,
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   loadingText: {
-    color: '#3a3a3a',
+    color: '#4B5563',
     fontSize: 14,
   },
   emptyContainer: {
@@ -245,13 +245,13 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 18,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     marginTop: 16,
     marginBottom: 8,
   },
   emptyText: {
     fontSize: 14,
-    color: '#3a3a3a',
+    color: '#4B5563',
     textAlign: 'center',
     lineHeight: 20,
   },
@@ -260,10 +260,10 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   codeCard: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#141414',
+    borderColor: '#E5E7EB',
     padding: 16,
     gap: 12,
   },
@@ -275,7 +275,7 @@ const styles = StyleSheet.create({
   codeBadge: {
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     borderRadius: 8,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -283,7 +283,7 @@ const styles = StyleSheet.create({
   codeText: {
     fontSize: 16,
     fontWeight: '700',
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 1,
   },
   statusIndicator: {
@@ -294,7 +294,7 @@ const styles = StyleSheet.create({
   statusText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#ffffff',
+    color: '#11181C',
     textTransform: 'uppercase',
   },
   codeDetails: {
@@ -306,11 +306,11 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontSize: 12,
-    color: '#3a3a3a',
+    color: '#4B5563',
   },
   detailValue: {
     fontSize: 12,
-    color: '#ffffff',
+    color: '#11181C',
     fontWeight: '500',
   },
   progressContainer: {
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
   },
   progressBar: {
     height: 4,
-    backgroundColor: '#1a1a1a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 2,
   },
   progressFill: {
@@ -338,12 +338,12 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     borderRadius: 8,
   },
   actionButtonText: {
     fontSize: 12,
     fontWeight: '600',
-    color: '#10b981',
+    color: '#059669',
   },
 });

@@ -54,7 +54,7 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
             </View>
 
             <LinearGradient
-                colors={["#000000", "#050f05", "#000000"]}
+                colors={["#FFFFFF", "#ECFDF5", "#FFFFFF"]}
                 style={styles.gradient}
             >
                 {/* Header Section */}
@@ -62,7 +62,7 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
                     <FadeIn delay={100}>
                         <TouchableOpacity style={styles.backButton} onPress={onBack} activeOpacity={0.7}>
                             <View style={styles.backIconCircle}>
-                                <IconSymbol name="chevron.left" size={14} color="#10b981" />
+                                <IconSymbol name="chevron.left" size={14} color="#059669" />
                             </View>
                             <Text style={styles.backText}>ACADEMIC ARCHIVE</Text>
                         </TouchableOpacity>
@@ -95,7 +95,7 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
                             tabBarStyle: {
                                 backgroundColor: "rgba(0,0,0,0.5)",
                                 borderBottomWidth: 1,
-                                borderBottomColor: "rgba(255,255,255,0.05)",
+                                borderBottomColor: "#E5E7EB",
                                 elevation: 0,
                                 shadowOpacity: 0,
                                 marginHorizontal: 20,
@@ -141,7 +141,7 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
 const styles = StyleSheet.create({
     container: { 
         flex: 1, 
-        backgroundColor: "#000000" 
+        backgroundColor: "#FFFFFF" 
     },
     gradient: { 
         flex: 1 
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
         paddingTop: 16,
         paddingBottom: 24,
         borderBottomWidth: 1,
-        borderBottomColor: 'rgba(16,185,129,0.1)',
+        borderBottomColor: '#D1FAE5',
     },
     backButton: { 
         flexDirection: "row", 
@@ -185,10 +185,10 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         marginRight: 10,
         borderWidth: 1,
-        borderColor: 'rgba(16,185,129,0.2)',
+        borderColor: '#D1FAE5',
     },
     backText: { 
-        color: "#6b7280", 
+        color: "#4B5563", 
         fontWeight: "700", 
         fontSize: 10,
         letterSpacing: 2,
@@ -205,12 +205,12 @@ const styles = StyleSheet.create({
     },
     unitBadgeText: {
         fontSize: 12,
-        color: "#10b981",
+        color: "#059669",
         fontWeight: "800",
         letterSpacing: 2,
     },
     unitName: { 
-        color: "#ffffff", 
+        color: "#11181C", 
         fontSize: 28, 
         fontWeight: "800",
         lineHeight: 34,
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
         shadowOpacity: 0.5,
     },
     unitSubtitle: { 
-        color: "#4b5563", 
+        color: "#4B5563", 
         fontSize: 12,
         fontWeight: "600",
         letterSpacing: 0.5,

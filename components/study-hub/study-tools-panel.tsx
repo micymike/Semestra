@@ -300,7 +300,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
     const decks = await FlashcardService.getDecks();
     const deck = decks.find(d => d.id === source.id);
     if (!deck) return;
-    Alert.alert('Cram Mode', `Starting ${CramModeService.getModeLabel(mode)} for "${deck.name}". Switch to the Flashcards tab to begin.`);
+    router.push('/flashcards');
   };
 
   const modeLabel = () => {
@@ -320,13 +320,31 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
           <Text style={styles.sectionTitle}>Study Tools</Text>
           <Text style={styles.sectionSub}>Choose a source to start studying</Text>
 
+          <TouchableOpacity style={styles.optionCard} onPress={() => router.push('/flashcards')} disabled={loading}>
+            <IconSymbol name="rectangle.stack.fill" size={24} color="#059669" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.optionTitle}>Flashcards</Text>
+              <Text style={styles.optionSub}>Review due cards and study your decks</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={styles.optionCard} onPress={() => router.push('/flashcards?create=1')} disabled={loading}>
+            <IconSymbol name="plus.circle.fill" size={24} color="#10b981" />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.optionTitle}>Create new flashcard set</Text>
+              <Text style={styles.optionSub}>Generate from a PDF, notes, or text</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+          </TouchableOpacity>
+
           <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
-            <IconSymbol name="doc.text.fill" size={24} color="#10b981" />
+            <IconSymbol name="doc.text.fill" size={24} color="#059669" />
             <View style={{ flex: 1 }}>
               <Text style={styles.optionTitle}>Import from My Notes</Text>
               <Text style={styles.optionSub}>Use notes saved in your Study Hub</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.optionCard} onPress={loadSemestraNotes} disabled={loading}>
@@ -335,7 +353,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
               <Text style={styles.optionTitle}>From Semestra</Text>
               <Text style={styles.optionSub}>Browse community notes and past papers</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.optionCard} onPress={handleUpload} disabled={loading}>
@@ -344,7 +362,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
               <Text style={styles.optionTitle}>Upload from Computer</Text>
               <Text style={styles.optionSub}>Pick a PDF, DOCX, or text file</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
           </TouchableOpacity>
 
           <TouchableOpacity style={styles.optionCard} onPress={loadDecks} disabled={loading}>
@@ -353,26 +371,26 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
               <Text style={styles.optionTitle}>My Flashcard Decks</Text>
               <Text style={styles.optionSub}>Cram and study existing flashcards</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
           </TouchableOpacity>
         </ScrollView>
       ) : (
         <View style={styles.listContainer}>
           <View style={styles.listHeader}>
             <TouchableOpacity style={styles.backBtn} onPress={() => { setMode('home'); setSources([]); }}>
-              <IconSymbol name="chevron.left" size={18} color="#10b981" />
+              <IconSymbol name="chevron.left" size={18} color="#059669" />
             </TouchableOpacity>
             <Text style={styles.listTitle}>{modeLabel()}</Text>
           </View>
 
           {loading ? (
             <View style={styles.loadingState}>
-              <ActivityIndicator size="large" color="#10b981" />
+              <ActivityIndicator size="large" color="#059669" />
               <Text style={styles.loadingText}>Loading...</Text>
             </View>
           ) : sources.length === 0 ? (
             <View style={styles.emptyState}>
-              <IconSymbol name="doc.text.fill" size={36} color="#262626" />
+              <IconSymbol name="doc.text.fill" size={36} color="#4B5563" />
               <Text style={styles.emptyTitle}>No sources found</Text>
               <Text style={styles.emptySub}>Try a different import option</Text>
             </View>
@@ -391,19 +409,19 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
                   </View>
                   <View style={styles.actionRow}>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleSummary(source)}>
-                      <IconSymbol name="doc.text.fill" size={16} color="#10b981" style={{ marginBottom: 4 }} />
+                      <IconSymbol name="doc.text.fill" size={16} color="#059669" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Summary</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleNotesSummary(source)}>
-                      <IconSymbol name="doc.fill" size={16} color="#10b981" style={{ marginBottom: 4 }} />
+                      <IconSymbol name="doc.fill" size={16} color="#059669" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Notes</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleExam(source)}>
-                      <IconSymbol name="graduationcap.fill" size={16} color="#10b981" style={{ marginBottom: 4 }} />
+                      <IconSymbol name="graduationcap.fill" size={16} color="#059669" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Exam</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handlePractice(source)}>
-                      <IconSymbol name="book.fill" size={16} color="#10b981" style={{ marginBottom: 4 }} />
+                      <IconSymbol name="book.fill" size={16} color="#059669" style={{ marginBottom: 4 }} />
                       <Text style={styles.actionLabel}>Practice</Text>
                     </TouchableOpacity>
                     {source.type === 'deck' && (
@@ -461,21 +479,21 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#ffffff', marginBottom: 4 },
-  sectionSub: { fontSize: 12, color: '#6b7280', marginBottom: 16 },
+  sectionTitle: { fontSize: 16, fontWeight: '800', color: '#11181C', marginBottom: 4 },
+  sectionSub: { fontSize: 12, color: '#4B5563', marginBottom: 16 },
   optionCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 14,
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#161616',
+    borderColor: '#E5E7EB',
     padding: 16,
     marginBottom: 10,
   },
-  optionTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700', marginBottom: 2 },
-  optionSub: { color: '#6b7280', fontSize: 12 },
+  optionTitle: { color: '#11181C', fontSize: 15, fontWeight: '700', marginBottom: 2 },
+  optionSub: { color: '#4B5563', fontSize: 12 },
   listContainer: { flex: 1 },
   listHeader: {
     flexDirection: 'row',
@@ -488,23 +506,23 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  listTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
+  listTitle: { fontSize: 18, fontWeight: '800', color: '#11181C' },
   loadingState: { alignItems: 'center', paddingVertical: 48, gap: 12 },
-  loadingText: { color: '#6b7280', fontSize: 13 },
+  loadingText: { color: '#4B5563', fontSize: 13 },
   emptyState: { alignItems: 'center', paddingVertical: 48, gap: 8 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#ffffff' },
-  emptySub: { fontSize: 12, color: '#4a4a4a', textAlign: 'center' },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#11181C' },
+  emptySub: { fontSize: 12, color: '#4B5563', textAlign: 'center' },
   sourceList: { flex: 1 },
   sourceCard: {
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     borderWidth: 1,
-    borderColor: '#161616',
+    borderColor: '#E5E7EB',
     padding: 14,
     marginBottom: 10,
   },
@@ -514,8 +532,8 @@ const styles = StyleSheet.create({
     gap: 8,
     marginBottom: 10,
   },
-  sourceTitle: { flex: 1, color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  sourceMeta: { color: '#4a4a4a', fontSize: 11, fontWeight: '600' },
+  sourceTitle: { flex: 1, color: '#11181C', fontSize: 14, fontWeight: '700' },
+  sourceMeta: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
   actionRow: { flexDirection: 'row', gap: 6 },
   actionBtn: {
     flex: 1,
@@ -524,12 +542,12 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: 'rgba(16,185,129,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.15)',
+    borderColor: '#D1FAE5',
   },
   cramBtn: {
     backgroundColor: 'rgba(245,158,11,0.06)',
     borderColor: 'rgba(245,158,11,0.15)',
   },
   actionEmoji: { fontSize: 16, marginBottom: 4 },
-  actionLabel: { color: '#9ca3af', fontSize: 10, fontWeight: '700' },
+  actionLabel: { color: '#4B5563', fontSize: 10, fontWeight: '700' },
 });

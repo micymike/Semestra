@@ -302,7 +302,7 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#000', '#030d03', '#000']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -310,7 +310,7 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
           {/* Header */}
           <View style={s.header}>
             <TouchableOpacity onPress={onClose} style={s.backBtn}>
-              <Ionicons name="close" size={20} color="#fff" />
+              <Ionicons name="close" size={20} color="#11181C" />
             </TouchableOpacity>
 
             <View style={s.headerCenter}>
@@ -440,7 +440,7 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
                       ? 'Your answer...'
                       : 'Type your response...'
               }
-              placeholderTextColor="#555"
+              placeholderTextColor="#4B5563"
               multiline
               maxLength={2000}
               editable={!sending}
@@ -459,9 +459,9 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
               activeOpacity={0.7}
             >
               {sending ? (
-                <ActivityIndicator size="small" color="#000" />
+                <ActivityIndicator size="small" color="#11181C" />
               ) : (
-                <Ionicons name="arrow-up" size={20} color="#000" />
+                <Ionicons name="arrow-up" size={20} color="#11181C" />
               )}
             </TouchableOpacity>
           </View>
@@ -538,7 +538,7 @@ function SessionSummaryView({
 
   return (
     <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#000', '#050f05', '#000']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
         <ScrollView contentContainerStyle={s.summaryContent}>
           <Text style={s.summaryEmoji}>🎓</Text>
           <Text style={s.summaryTitle}>Session Complete!</Text>
@@ -675,7 +675,7 @@ function getPhaseTransitionMessage(phase: SessionPhase): string {
 // ─── Styles ──────────────────────────────────────────────────────────────────────
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
 
   // Header
@@ -685,21 +685,21 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.05)',
+    borderBottomColor: '#E5E7EB',
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F9FAFB',
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerCenter: { flex: 1, alignItems: 'center', marginHorizontal: 8 },
-  headerTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
+  headerTitle: { color: '#11181C', fontSize: 15, fontWeight: '700' },
   phaseRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4, gap: 6 },
   phaseDot: { width: 6, height: 6, borderRadius: 3 },
-  phaseText: { color: '#9ca3af', fontSize: 11, fontWeight: '600' },
+  phaseText: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
   masteryText: { color: EM, fontSize: 11, fontWeight: '700' },
   endBtn: {
     paddingHorizontal: 12,
@@ -723,13 +723,13 @@ const s = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    backgroundColor: '#F9FAFB',
   },
   phaseBarDotActive: { backgroundColor: EM, width: 10, height: 10, borderRadius: 5 },
   phaseBarDotPast: { backgroundColor: 'rgba(16,185,129,0.4)' },
-  phaseBarLabel: { color: '#4b5563', fontSize: 9, fontWeight: '600', letterSpacing: 0.3 },
+  phaseBarLabel: { color: '#4B5563', fontSize: 9, fontWeight: '600', letterSpacing: 0.3 },
   phaseBarLabelActive: { color: EM },
-  phaseBarLabelPast: { color: '#6b7280' },
+  phaseBarLabelPast: { color: '#4B5563' },
 
   // Messages
   messagesScroll: { flex: 1 },
@@ -742,7 +742,7 @@ const s = StyleSheet.create({
     borderRadius: 14,
     backgroundColor: 'rgba(16,185,129,0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
@@ -751,9 +751,9 @@ const s = StyleSheet.create({
   msgAvatarText: { color: EM, fontSize: 12, fontWeight: '800' },
   msgBubble: {
     maxWidth: width * 0.78,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 16,
     borderTopLeftRadius: 4,
     paddingHorizontal: 14,
@@ -762,7 +762,7 @@ const s = StyleSheet.create({
   msgBubbleTutor: {},
   msgBubbleStudent: {
     backgroundColor: 'rgba(16,185,129,0.1)',
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 4,
   },
@@ -770,8 +770,8 @@ const s = StyleSheet.create({
     backgroundColor: 'rgba(245,158,11,0.08)',
     borderColor: 'rgba(245,158,11,0.2)',
   },
-  msgText: { color: '#d1d5db', fontSize: 14, lineHeight: 20 },
-  msgTextStudent: { color: '#fff' },
+  msgText: { color: '#4B5563', fontSize: 14, lineHeight: 20 },
+  msgTextStudent: { color: '#11181C' },
   msgTextHint: { color: '#fbbf24' },
 
   // Typing indicator
@@ -780,7 +780,7 @@ const s = StyleSheet.create({
     gap: 4,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderRadius: 16,
     borderTopLeftRadius: 4,
     alignSelf: 'flex-start',
@@ -825,9 +825,9 @@ const s = StyleSheet.create({
   planTopicBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#E5E7EB',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -840,12 +840,12 @@ const s = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: 'rgba(16,185,129,0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.3)',
+    borderColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
   },
   planTopicNumText: { color: EM, fontSize: 11, fontWeight: '800' },
-  planTopicText: { color: '#d1d5db', fontSize: 13, flex: 1 },
+  planTopicText: { color: '#4B5563', fontSize: 13, flex: 1 },
 
   // Input Bar
   inputBar: {
@@ -854,7 +854,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.05)',
+    borderTopColor: '#E5E7EB',
     gap: 8,
   },
   hintBtn: {
@@ -863,19 +863,19 @@ const s = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
   },
   textInput: {
     flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    color: '#fff',
+    color: '#11181C',
     fontSize: 14,
     maxHeight: 100,
   },
@@ -897,8 +897,8 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   summaryEmoji: { fontSize: 48, marginBottom: 12 },
-  summaryTitle: { color: '#fff', fontSize: 24, fontWeight: '800', marginBottom: 4 },
-  summaryTopic: { color: '#6b7280', fontSize: 14, marginBottom: 24 },
+  summaryTitle: { color: '#11181C', fontSize: 24, fontWeight: '800', marginBottom: 4 },
+  summaryTopic: { color: '#4B5563', fontSize: 14, marginBottom: 24 },
   summaryStatsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -909,28 +909,28 @@ const s = StyleSheet.create({
   summaryStat: {
     flex: 1,
     minWidth: (width - 56) / 2,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     padding: 16,
     alignItems: 'center',
   },
-  summaryStatNumber: { color: '#fff', fontSize: 22, fontWeight: '800' },
-  summaryStatLabel: { color: '#6b7280', fontSize: 11, fontWeight: '600', marginTop: 4 },
+  summaryStatNumber: { color: '#11181C', fontSize: 22, fontWeight: '800' },
+  summaryStatLabel: { color: '#4B5563', fontSize: 11, fontWeight: '600', marginTop: 4 },
   summaryCard: {
     width: '100%',
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: '#F9FAFB',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.06)',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     padding: 16,
     marginBottom: 12,
   },
-  summaryCardTitle: { color: '#9ca3af', fontSize: 12, fontWeight: '600', letterSpacing: 0.5, marginBottom: 10 },
+  summaryCardTitle: { color: '#4B5563', fontSize: 12, fontWeight: '600', letterSpacing: 0.5, marginBottom: 10 },
   summaryProgressBar: {
     height: 10,
-    backgroundColor: 'rgba(255,255,255,0.06)',
+    backgroundColor: '#F9FAFB',
     borderRadius: 5,
     overflow: 'hidden',
   },
@@ -940,7 +940,7 @@ const s = StyleSheet.create({
   summaryTag: {
     backgroundColor: 'rgba(16,185,129,0.1)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 4,
@@ -954,5 +954,5 @@ const s = StyleSheet.create({
     paddingHorizontal: 40,
     marginTop: 8,
   },
-  summaryDoneText: { color: '#000', fontSize: 15, fontWeight: '700' },
+  summaryDoneText: { color: '#11181C', fontSize: 15, fontWeight: '700' },
 });

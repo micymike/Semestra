@@ -65,7 +65,7 @@ export default function SplashScreen() {
   return (
     <View style={styles.container}>
       <LinearGradient
-        colors={['#000000', '#050f05', '#000000']}
+        colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']}
         style={styles.gradient}
       >
         {/* Background Grid */}
@@ -226,21 +226,21 @@ const styles = StyleSheet.create({
   logo: {
     fontSize: 80,
     fontWeight: '300',
-    color: '#10b981',
+    color: '#059669',
     textAlign: 'center',
     lineHeight: 80,
   },
   appName: {
     fontSize: 42,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: 8,
     marginBottom: 12,
     textAlign: 'center',
   },
   tagline: {
     fontSize: 14,
-    color: '#6b7280',
+    color: '#4B5563',
     letterSpacing: 2,
     textAlign: 'center',
     marginBottom: 48,
@@ -266,12 +266,12 @@ const styles = StyleSheet.create({
   },
   version: {
     fontSize: 12,
-    color: '#4a4a4a',
+    color: '#4B5563',
     marginBottom: 4,
   },
   copyright: {
     fontSize: 10,
-    color: '#3a3a3a',
+    color: '#4B5563',
     letterSpacing: 1,
   },
 });

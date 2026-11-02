@@ -30,7 +30,7 @@ const EMERALD = '#10b981';
 const RED = '#ef4444';
 const AMBER = '#f59e0b';
 const INK = '#111827';
-const MUTED = '#9ca3af';
+const MUTED = '#4B5563';
 const SURFACE = '#0b1220';
 const CARD = '#111a2e';
 
@@ -308,7 +308,7 @@ export function ManageSemestersModal({
                 <Text style={s.btnGhostText}>Cancel</Text>
               </Pressable>
               <Pressable style={[s.btn, s.btnPrimary, busy && s.btnDisabled]} onPress={() => void saveEdit(period)} disabled={busy}>
-                {busy ? <ActivityIndicator size="small" color="#04140f" /> : <Text style={s.btnPrimaryText}>Save changes</Text>}
+                {busy ? <ActivityIndicator size="small" color="#059669" /> : <Text style={s.btnPrimaryText}>Save changes</Text>}
               </Pressable>
             </View>
           </View>
@@ -415,7 +415,7 @@ const s = StyleSheet.create({
     marginBottom: 8,
   },
   sheetTitle: {
-    color: '#f9fafb',
+    color: '#11181C',
     fontSize: 18,
     fontWeight: '700',
   },
@@ -440,7 +440,7 @@ const s = StyleSheet.create({
   listContent: { paddingBottom: 24 },
   center: { paddingVertical: 40, alignItems: 'center' },
   loadingText: { color: MUTED, marginTop: 10, fontSize: 13 },
-  emptyText: { color: '#e5e7eb', textAlign: 'center', fontSize: 14, fontWeight: '600' },
+  emptyText: { color: '#11181C', textAlign: 'center', fontSize: 14, fontWeight: '600' },
   emptySub: { color: MUTED, textAlign: 'center', fontSize: 12.5, marginTop: 6 },
   errorCard: {
     backgroundColor: 'rgba(239,68,68,0.08)',
@@ -451,7 +451,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
   },
   errorTitle: { color: '#fca5a5', fontSize: 15, fontWeight: '700', marginBottom: 6 },
-  errorText: { color: '#d1d5db', fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 14 },
+  errorText: { color: '#4B5563', fontSize: 13, textAlign: 'center', lineHeight: 19, marginBottom: 14 },
   errorBtns: { flexDirection: 'row', gap: 10 },
 
   periodRow: {
@@ -462,7 +462,7 @@ const s = StyleSheet.create({
   },
   periodHeader: { flexDirection: 'row', alignItems: 'center' },
   periodInfo: { flex: 1, marginRight: 8 },
-  periodName: { color: '#f3f4f6', fontSize: 15, fontWeight: '600' },
+  periodName: { color: '#11181C', fontSize: 15, fontWeight: '600' },
   periodMeta: { color: MUTED, fontSize: 12, marginTop: 3 },
   badge: {
     alignSelf: 'flex-start',
@@ -473,16 +473,16 @@ const s = StyleSheet.create({
   badgeActive: { backgroundColor: 'rgba(16,185,129,0.16)' },
   badgeArchived: { backgroundColor: 'rgba(148,163,184,0.16)' },
   badgeIdle: { backgroundColor: 'rgba(245,158,11,0.18)' },
-  badgeText: { color: '#e5e7eb', fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6 },
+  badgeText: { color: '#11181C', fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6 },
 
   editPanel: { marginTop: 10 },
   inputLabel: { color: MUTED, fontSize: 11.5, marginBottom: 4, marginTop: 6 },
   input: {
-    backgroundColor: '#0a0f1c',
-    color: '#f3f4f6',
+    backgroundColor: '#FFFFFF',
+    color: '#11181C',
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#1f2a44',
+    borderColor: '#E5E7EB',
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 14,
@@ -505,14 +505,14 @@ const s = StyleSheet.create({
   },
   btnSmall: {
     borderWidth: 1,
-    borderColor: '#27324f',
+    borderColor: '#E5E7EB',
   },
   btnPrimary: { backgroundColor: EMERALD, flex: 1 },
   btnGhost: { flex: 1 },
   btnDisabled: { opacity: 0.5 },
-  btnPrimaryText: { color: '#04140f', fontWeight: '700', fontSize: 13.5 },
+  btnPrimaryText: { color: '#059669', fontWeight: '700', fontSize: 13.5 },
   btnGhostText: { color: '#9fb0cc', fontWeight: '600', fontSize: 13.5 },
-  btnSmallText: { color: '#cbd5e1', fontWeight: '600', fontSize: 12.5 },
+  btnSmallText: { color: '#4B5563', fontWeight: '600', fontSize: 12.5 },
   btnDanger: { borderColor: 'rgba(239,68,68,0.45)' },
   btnDangerText: { color: RED },
   btnWarn: { borderColor: 'rgba(245,158,11,0.45)' },

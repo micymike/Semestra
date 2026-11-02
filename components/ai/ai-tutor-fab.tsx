@@ -114,7 +114,7 @@ export function AITutorFab({ onPress, isVisible, bottom = 96, left, right = 20 }
         activeOpacity={0.85}
       >
         <View style={styles.iconCircle}>
-          <IconSymbol name="sparkles" size={22} color="#ffffff" />
+          <IconSymbol name="sparkles" size={22} color="#11181C" />
         </View>
         <Text style={styles.label}>Ask AI Tutor</Text>
       </TouchableOpacity>
@@ -163,12 +163,12 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: '#F9FAFB',
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 16,
     fontWeight: '700',
     letterSpacing: 0.3,

@@ -237,19 +237,19 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
                 <Text style={styles.subtitle}>Choose a source to summarize</Text>
               </View>
               <TouchableOpacity onPress={handleClose} hitSlop={10}>
-                <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
+                <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
               </TouchableOpacity>
             </View>
 
             {step === 'options' && (
               <ScrollView showsVerticalScrollIndicator={false}>
                 <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
-                  <IconSymbol name="doc.text.fill" size={24} color="#10b981" />
+                  <IconSymbol name="doc.text.fill" size={24} color="#059669" />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.optionTitle}>Import from My Notes</Text>
                     <Text style={styles.optionSub}>Use notes saved in your Study Hub</Text>
                   </View>
-                  <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.optionCard} onPress={loadSemestraNotes} disabled={loading}>
@@ -258,7 +258,7 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
                     <Text style={styles.optionTitle}>From Semestra</Text>
                     <Text style={styles.optionSub}>Browse community notes and past papers</Text>
                   </View>
-                  <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
                 <TouchableOpacity style={styles.optionCard} onPress={handleUpload} disabled={loading}>
@@ -267,7 +267,7 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
                     <Text style={styles.optionTitle}>Upload from Computer</Text>
                     <Text style={styles.optionSub}>Pick a PDF, DOCX, or text file</Text>
                   </View>
-                  <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
               </ScrollView>
             )}
@@ -276,19 +276,19 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
               <View>
                 <View style={styles.listHeader}>
                   <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); }}>
-                    <IconSymbol name="chevron.left" size={18} color="#10b981" />
+                    <IconSymbol name="chevron.left" size={18} color="#059669" />
                   </TouchableOpacity>
                   <Text style={styles.listTitle}>Select Source</Text>
                 </View>
 
                 {loading ? (
                   <View style={styles.loadingState}>
-                    <ActivityIndicator size="large" color="#10b981" />
+                    <ActivityIndicator size="large" color="#059669" />
                     <Text style={styles.loadingText}>Loading...</Text>
                   </View>
                 ) : sources.length === 0 ? (
                   <View style={styles.emptyState}>
-                    <IconSymbol name="doc.text.fill" size={36} color="#262626" />
+                    <IconSymbol name="doc.text.fill" size={36} color="#4B5563" />
                     <Text style={styles.emptyTitle}>No sources found</Text>
                   </View>
                 ) : (
@@ -296,7 +296,7 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
                     {sources.map((source) => (
                       <TouchableOpacity key={source.id} style={styles.sourceCard} onPress={() => handleSelectSource(source)}>
                         <View style={styles.sourceHeader}>
-                          <IconSymbol name="doc.text.fill" size={16} color="#10b981" />
+                          <IconSymbol name="doc.text.fill" size={16} color="#059669" />
                           <Text style={styles.sourceTitle} numberOfLines={1}>{source.title}</Text>
                           <Text style={styles.sourceMeta}>{source.meta}</Text>
                         </View>
@@ -329,37 +329,37 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
   sheet: {
-    backgroundColor: '#0a0a0a', borderRadius: 20,
-    borderWidth: 1, borderColor: '#1b1b1b',
+    backgroundColor: '#FFFFFF', borderRadius: 20,
+    borderWidth: 1, borderColor: '#E5E7EB',
     padding: 20, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%',
   },
-  handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  handle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
-  title: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
-  subtitle: { fontSize: 11, color: '#4b5563', marginTop: 2 },
+  title: { fontSize: 18, fontWeight: '800', color: '#11181C' },
+  subtitle: { fontSize: 11, color: '#4B5563', marginTop: 2 },
   optionCard: {
     flexDirection: 'row', alignItems: 'center', gap: 14,
-    backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#161616',
+    backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB',
     padding: 16, marginBottom: 10,
   },
-  optionTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700', marginBottom: 2 },
-  optionSub: { color: '#6b7280', fontSize: 12 },
+  optionTitle: { color: '#11181C', fontSize: 15, fontWeight: '700', marginBottom: 2 },
+  optionSub: { color: '#4B5563', fontSize: 12 },
   listHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   backBtn: {
-    width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)',
+    width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)', alignItems: 'center', justifyContent: 'center',
   },
-  listTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
+  listTitle: { fontSize: 18, fontWeight: '800', color: '#11181C' },
   loadingState: { alignItems: 'center', paddingVertical: 48, gap: 12 },
-  loadingText: { color: '#6b7280', fontSize: 13 },
+  loadingText: { color: '#4B5563', fontSize: 13 },
   emptyState: { alignItems: 'center', paddingVertical: 48, gap: 8 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#ffffff' },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#11181C' },
   sourceCard: {
-    backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#161616',
+    backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB',
     padding: 14, marginBottom: 10,
   },
   sourceHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  sourceTitle: { flex: 1, color: '#ffffff', fontSize: 14, fontWeight: '700' },
-  sourceMeta: { color: '#4a4a4a', fontSize: 11, fontWeight: '600' },
-  sourcePreview: { color: '#6b7280', fontSize: 11, lineHeight: 16 },
+  sourceTitle: { flex: 1, color: '#11181C', fontSize: 14, fontWeight: '700' },
+  sourceMeta: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
+  sourcePreview: { color: '#4B5563', fontSize: 11, lineHeight: 16 },
 });

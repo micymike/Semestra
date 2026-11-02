@@ -208,7 +208,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
               <View style={styles.header}>
                 <Text style={styles.title}>Exam Simulator</Text>
                 <TouchableOpacity onPress={handleClose}>
-                  <IconSymbol name="xmark.circle.fill" size={22} color="#374151" />
+                  <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
                 </TouchableOpacity>
               </View>
               <Text style={styles.subtitle} numberOfLines={1}>{sourceTitle}</Text>
@@ -284,7 +284,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
 
           {phase === 'generating' && (
             <View style={styles.centerContent}>
-              <ActivityIndicator size="large" color="#10b981" />
+              <ActivityIndicator size="large" color="#059669" />
               <Text style={styles.loadingText}>Generating exam questions...</Text>
             </View>
           )}
@@ -517,7 +517,7 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
     <>
       <View style={styles.examTopBar}>
         <TouchableOpacity onPress={onExit} style={styles.exitBtn}>
-          <IconSymbol name="xmark" size={12} color="#9ca3af" />
+          <IconSymbol name="xmark" size={12} color="#4B5563" />
           <Text style={styles.exitBtnText}>Exit</Text>
         </TouchableOpacity>
         <Text style={[styles.timerText, isLow && { color: '#ef4444' }, isCritical && { color: '#fbbf24' }]}>
@@ -563,7 +563,7 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
             </View>
             <Text style={styles.marksText}>[{q.marks} marks]</Text>
           </View>
-          <MarkdownText text={renderLatex(q.question)} fontSize={15} color="#ffffff" lineHeight={22} />
+          <MarkdownText text={renderLatex(q.question)} fontSize={15} color="#11181C" lineHeight={22} />
 
           {hasSubParts ? (
             <View style={styles.subPartsContainer}>
@@ -572,14 +572,14 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
                   <View style={styles.subPartRow}>
                     <Text style={styles.subPartLabel}>{sp.label}</Text>
                     <View style={styles.subPartContent}>
-                      <MarkdownText text={renderLatex(sp.question)} fontSize={13} color="#d1d5db" lineHeight={19} />
+                      <MarkdownText text={renderLatex(sp.question)} fontSize={13} color="#4B5563" lineHeight={19} />
                     </View>
                     <Text style={styles.subPartMarks}>[{sp.marks}]</Text>
                   </View>
                   <TextInput
                     style={styles.subPartInput}
                     placeholder={`Answer for ${sp.label}...`}
-                    placeholderTextColor="#4a4a4a"
+                    placeholderTextColor="#4B5563"
                     value={subAnswers[i] || ''}
                     onChangeText={(text) => setSubAnswers(prev => ({ ...prev, [i]: text }))}
                     multiline
@@ -643,7 +643,7 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
 
                       {loadingIdx === i && loadingAction === 'grading' && !subFeedback[i] && (
                         <View style={styles.aiLoadingBox}>
-                          <ActivityIndicator size="small" color="#10b981" />
+                          <ActivityIndicator size="small" color="#059669" />
                           <Text style={styles.aiLoadingText}>Grading your answer...</Text>
                         </View>
                       )}
@@ -659,13 +659,13 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
                           {subFeedback[i].feedback ? (
                             <View style={styles.feedbackSection}>
                               <Text style={styles.feedbackSectionLabel}>Feedback</Text>
-                              <MarkdownText text={renderLatex(subFeedback[i].feedback)} fontSize={12} color="#d1d5db" lineHeight={17} />
+                              <MarkdownText text={renderLatex(subFeedback[i].feedback)} fontSize={12} color="#4B5563" lineHeight={17} />
                             </View>
                           ) : null}
                           {subFeedback[i].correctWording ? (
                             <View style={styles.feedbackSection}>
                               <Text style={styles.feedbackSectionLabel}>Correct Wording</Text>
-                              <MarkdownText text={renderLatex(subFeedback[i].correctWording)} fontSize={12} color="#10b981" lineHeight={17} />
+                              <MarkdownText text={renderLatex(subFeedback[i].correctWording)} fontSize={12} color="#059669" lineHeight={17} />
                             </View>
                           ) : null}
                         </View>
@@ -680,7 +680,7 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
               <TextInput
                 style={[styles.textInput, { minHeight: 120, marginBottom: 0 }]}
                 placeholder="Write your answer here..."
-                placeholderTextColor="#4a4a4a"
+                placeholderTextColor="#4B5563"
                 value={currentAnswer as string}
                 onChangeText={setCurrentAnswer}
                 multiline
@@ -753,13 +753,13 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
               {showModelAnswer && (
                 <View style={styles.modelAnswerBox}>
                   <Text style={styles.modelAnswerLabel}>✓ MODEL ANSWER</Text>
-                  <MarkdownText text={renderLatex(q.correctAnswer)} fontSize={12} color="#10b981" lineHeight={17} />
+                  <MarkdownText text={renderLatex(q.correctAnswer)} fontSize={12} color="#059669" lineHeight={17} />
                 </View>
               )}
 
               {loadingIdx === -1 && loadingAction === 'grading' && !questionFeedback && (
                 <View style={styles.aiLoadingBox}>
-                  <ActivityIndicator size="small" color="#10b981" />
+                  <ActivityIndicator size="small" color="#059669" />
                   <Text style={styles.aiLoadingText}>Grading your answer...</Text>
                 </View>
               )}
@@ -776,13 +776,13 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
                   {questionFeedback.feedback ? (
                     <View style={styles.feedbackSection}>
                       <Text style={styles.feedbackSectionLabel}>Feedback</Text>
-                      <MarkdownText text={renderLatex(questionFeedback.feedback)} fontSize={12} color="#d1d5db" lineHeight={17} />
+                      <MarkdownText text={renderLatex(questionFeedback.feedback)} fontSize={12} color="#4B5563" lineHeight={17} />
                     </View>
                   ) : null}
                   {questionFeedback.correctWording ? (
                     <View style={styles.feedbackSection}>
                       <Text style={styles.feedbackSectionLabel}>Correct Wording</Text>
-                      <MarkdownText text={renderLatex(questionFeedback.correctWording)} fontSize={12} color="#10b981" lineHeight={17} />
+                      <MarkdownText text={renderLatex(questionFeedback.correctWording)} fontSize={12} color="#059669" lineHeight={17} />
                     </View>
                   ) : null}
                 </View>
@@ -804,7 +804,7 @@ function ExamView({ state, instructions, currentAnswer, setCurrentAnswer, markin
               {showModelAnswer && (
                 <View style={styles.modelAnswerBox}>
                   <Text style={styles.modelAnswerLabel}>✓ MODEL ANSWER</Text>
-                  <MarkdownText text={renderLatex(q.correctAnswer)} fontSize={12} color="#10b981" lineHeight={17} />
+                  <MarkdownText text={renderLatex(q.correctAnswer)} fontSize={12} color="#059669" lineHeight={17} />
                 </View>
               )}
             </>
@@ -887,7 +887,7 @@ function ExamResults({ result, questions, isPage, onRetake, onClose }: {
 
       <View style={styles.resultActions}>
         <TouchableOpacity style={styles.retakeBtn} onPress={onRetake}>
-          <IconSymbol name="arrow.clockwise" size={14} color="#10b981" />
+          <IconSymbol name="arrow.clockwise" size={14} color="#059669" />
           <Text style={styles.retakeBtnText}>Retake</Text>
         </TouchableOpacity>
         <TouchableOpacity style={styles.doneBtn} onPress={onClose}>
@@ -900,47 +900,47 @@ function ExamResults({ result, questions, isPage, onRetake, onClose }: {
 
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.92)', justifyContent: 'center', alignItems: 'center' },
-  pageRoot: { flex: 1, backgroundColor: '#0a0a0a', paddingTop: 24, paddingHorizontal: 18, paddingBottom: 20 },
+  pageRoot: { flex: 1, backgroundColor: '#FFFFFF', paddingTop: 24, paddingHorizontal: 18, paddingBottom: 20 },
   pageInner: { flex: 1 },
   pageScroll: { paddingBottom: 40 },
   sheet: {
-    backgroundColor: '#0a0a0a', borderRadius: 20,
-    borderWidth: 1, borderColor: '#1b1b1b',
+    backgroundColor: '#FFFFFF', borderRadius: 20,
+    borderWidth: 1, borderColor: '#E5E7EB',
     padding: 20, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '90%',
   },
-  handle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  handle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 },
-  title: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
-  subtitle: { fontSize: 12, color: '#4b5563', marginBottom: 20 },
-  label: { fontSize: 11, color: '#4b5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 10, marginTop: 8 },
+  title: { fontSize: 18, fontWeight: '800', color: '#11181C' },
+  subtitle: { fontSize: 12, color: '#4B5563', marginBottom: 20 },
+  label: { fontSize: 11, color: '#4B5563', fontWeight: '700', letterSpacing: 1.2, marginBottom: 10, marginTop: 8 },
   errorText: { color: '#ef4444', fontSize: 13, marginBottom: 12 },
-  resumeBox: { backgroundColor: 'rgba(16,185,129,0.06)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)', padding: 14, marginBottom: 16 },
-  resumeTitle: { color: '#10b981', fontSize: 14, fontWeight: '800', marginBottom: 4 },
-  resumeSub: { color: '#9ca3af', fontSize: 12, marginBottom: 10, lineHeight: 17 },
+  resumeBox: { backgroundColor: 'rgba(16,185,129,0.06)', borderRadius: 12, borderWidth: 1, borderColor: '#D1FAE5', padding: 14, marginBottom: 16 },
+  resumeTitle: { color: '#059669', fontSize: 14, fontWeight: '800', marginBottom: 4 },
+  resumeSub: { color: '#4B5563', fontSize: 12, marginBottom: 10, lineHeight: 17 },
   resumeActions: { flexDirection: 'row', gap: 8 },
   resumeBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: '#10b981', alignItems: 'center' },
-  resumeBtnText: { color: '#04130d', fontSize: 13, fontWeight: '800' },
+  resumeBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
   discardBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, backgroundColor: 'rgba(239,68,68,0.08)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.2)', alignItems: 'center' },
   discardBtnText: { color: '#ef4444', fontSize: 13, fontWeight: '700' },
-  formatInfoBox: { backgroundColor: '#0c0c0c', borderRadius: 12, borderWidth: 1, borderColor: '#1c1c1c', padding: 14, marginBottom: 16 },
-  formatInfoTitle: { fontSize: 12, color: '#10b981', fontWeight: '800', letterSpacing: 0.5, marginBottom: 8 },
-  formatInfoText: { fontSize: 12, color: '#9ca3af', lineHeight: 18, marginBottom: 2 },
+  formatInfoBox: { backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', padding: 14, marginBottom: 16 },
+  formatInfoTitle: { fontSize: 12, color: '#059669', fontWeight: '800', letterSpacing: 0.5, marginBottom: 8 },
+  formatInfoText: { fontSize: 12, color: '#4B5563', lineHeight: 18, marginBottom: 2 },
   countRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  countBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: '#0c0c0c', borderWidth: 1, borderColor: '#1c1c1c' },
+  countBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
   countBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#10b981' },
-  countBtnText: { fontSize: 14, color: '#6b7280', fontWeight: '700' },
-  countBtnTextActive: { color: '#10b981' },
+  countBtnText: { fontSize: 14, color: '#4B5563', fontWeight: '700' },
+  countBtnTextActive: { color: '#059669' },
   startBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center', marginTop: 12 },
-  startBtnText: { color: '#04130d', fontSize: 15, fontWeight: '900' },
+  startBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
   centerContent: { alignItems: 'center', paddingVertical: 40, gap: 12 },
-  loadingText: { color: '#6b7280', fontSize: 13 },
-  loadingSubtext: { color: '#4b5563', fontSize: 11, marginTop: 4 },
+  loadingText: { color: '#4B5563', fontSize: 13 },
+  loadingSubtext: { color: '#4B5563', fontSize: 11, marginTop: 4 },
   examTopBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 8 },
-  exitBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: 'rgba(255,255,255,0.05)', borderWidth: 1, borderColor: 'rgba(255,255,255,0.08)' },
-  exitBtnText: { color: '#9ca3af', fontSize: 11, fontWeight: '600' },
-  timerText: { fontSize: 18, fontWeight: '900', color: '#10b981' },
-  counterText: { fontSize: 14, fontWeight: '700', color: '#9ca3af' },
-  progressTrack: { height: 3, backgroundColor: '#111', borderRadius: 2, marginBottom: 16, overflow: 'hidden' },
+  exitBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#E5E7EB' },
+  exitBtnText: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
+  timerText: { fontSize: 18, fontWeight: '900', color: '#059669' },
+  counterText: { fontSize: 14, fontWeight: '700', color: '#4B5563' },
+  progressTrack: { height: 3, backgroundColor: '#FFFFFF', borderRadius: 2, marginBottom: 16, overflow: 'hidden' },
   progressFill: { height: 3, backgroundColor: '#10b981', borderRadius: 2 },
   instructionsBox: { backgroundColor: 'rgba(251,191,36,0.06)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(251,191,36,0.2)', padding: 12, marginBottom: 14 },
   instructionsLabel: { fontSize: 9, color: '#fbbf24', fontWeight: '800', letterSpacing: 1.5, marginBottom: 4 },
@@ -948,84 +948,84 @@ const styles = StyleSheet.create({
   examScroll: { maxHeight: 400 },
   examScrollPage: { flex: 1 },
   sectionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, paddingHorizontal: 4 },
-  sectionTitle: { fontSize: 14, fontWeight: '900', color: '#10b981', letterSpacing: 1 },
-  sectionSub: { fontSize: 11, color: '#6b7280', fontWeight: '600' },
-  questionBox: { backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#1a1a1a', padding: 18, marginBottom: 16 },
+  sectionTitle: { fontSize: 14, fontWeight: '900', color: '#059669', letterSpacing: 1 },
+  sectionSub: { fontSize: 11, color: '#4B5563', fontWeight: '600' },
+  questionBox: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', padding: 18, marginBottom: 16 },
   questionHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   questionBadge: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 6, alignSelf: 'flex-start' },
   compulsoryBadge: { backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
-  sectionBadge: { backgroundColor: 'rgba(16,185,129,0.07)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)' },
+  sectionBadge: { backgroundColor: 'rgba(16,185,129,0.07)', borderWidth: 1, borderColor: '#D1FAE5' },
   questionBadgeText: { fontSize: 9, fontWeight: '700', letterSpacing: 1.5 },
   compulsoryBadgeText: { color: '#ef4444' },
-  sectionBadgeText: { color: '#10b981' },
+  sectionBadgeText: { color: '#059669' },
   marksText: { fontSize: 12, color: '#fbbf24', fontWeight: '700' },
   subPartsContainer: { marginTop: 14, gap: 14 },
   subPartBlock: { gap: 6 },
   subPartRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  subPartLabel: { fontSize: 13, color: '#10b981', fontWeight: '800', minWidth: 24 },
+  subPartLabel: { fontSize: 13, color: '#059669', fontWeight: '800', minWidth: 24 },
   subPartContent: { flex: 1 },
-  subPartMarks: { fontSize: 11, color: '#6b7280', fontWeight: '600', marginTop: 2 },
-  subPartInput: { backgroundColor: '#111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, color: '#fff', fontSize: 13, minHeight: 60 },
-  textInput: { backgroundColor: '#111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, color: '#fff', fontSize: 14, marginBottom: 16 },
+  subPartMarks: { fontSize: 11, color: '#4B5563', fontWeight: '600', marginTop: 2 },
+  subPartInput: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, color: '#11181C', fontSize: 13, minHeight: 60 },
+  textInput: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 12, color: '#11181C', fontSize: 14, marginBottom: 16 },
   examActions: { marginTop: 8 },
   nextBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
-  nextBtnText: { color: '#04130d', fontSize: 15, fontWeight: '900' },
+  nextBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
   submitBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#fbbf24', alignItems: 'center' },
-  submitBtnText: { color: '#1a1300', fontSize: 15, fontWeight: '900' },
+  submitBtnText: { color: '#4B5563', fontSize: 15, fontWeight: '900' },
   resultScroll: { maxHeight: 500 },
   resultScrollPage: { flex: 1 },
   resultHeader: { alignItems: 'center', marginBottom: 20 },
-  resultTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 8 },
-  resultScore: { fontSize: 48, fontWeight: '900', color: '#10b981' },
-  resultSub: { fontSize: 13, color: '#6b7280', marginTop: 4 },
-  sectionResultBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#0c0c0c', borderRadius: 10, borderWidth: 1, borderColor: '#1c1c1c', padding: 12, marginBottom: 8 },
-  sectionResultTitle: { fontSize: 13, color: '#d1d5db', fontWeight: '700' },
-  sectionResultMarks: { fontSize: 14, color: '#10b981', fontWeight: '800' },
+  resultTitle: { fontSize: 20, fontWeight: '800', color: '#11181C', marginBottom: 8 },
+  resultScore: { fontSize: 48, fontWeight: '900', color: '#059669' },
+  resultSub: { fontSize: 13, color: '#4B5563', marginTop: 4 },
+  sectionResultBox: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB', padding: 12, marginBottom: 8 },
+  sectionResultTitle: { fontSize: 13, color: '#4B5563', fontWeight: '700' },
+  sectionResultMarks: { fontSize: 14, color: '#059669', fontWeight: '800' },
   resultBreakdown: { marginBottom: 20, marginTop: 8 },
-  breakdownTitle: { fontSize: 12, color: '#4b5563', fontWeight: '700', letterSpacing: 1, marginBottom: 12 },
-  breakdownRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#111' },
+  breakdownTitle: { fontSize: 12, color: '#4B5563', fontWeight: '700', letterSpacing: 1, marginBottom: 12 },
+  breakdownRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
   breakdownRowWrong: { backgroundColor: 'rgba(239,68,68,0.03)' },
   breakdownIcon: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   breakdownQContainer: { flex: 1 },
-  breakdownQSection: { fontSize: 10, color: '#6b7280', fontWeight: '600', marginBottom: 2 },
-  breakdownQ: { fontSize: 12, color: '#d1d5db' },
-  breakdownAns: { fontSize: 11, color: '#10b981', fontWeight: '600', marginTop: 4 },
-  breakdownFeedback: { fontSize: 11, color: '#9ca3af', marginTop: 4, lineHeight: 16 },
+  breakdownQSection: { fontSize: 10, color: '#4B5563', fontWeight: '600', marginBottom: 2 },
+  breakdownQ: { fontSize: 12, color: '#4B5563' },
+  breakdownAns: { fontSize: 11, color: '#059669', fontWeight: '600', marginTop: 4 },
+  breakdownFeedback: { fontSize: 11, color: '#4B5563', marginTop: 4, lineHeight: 16 },
   resultActions: { flexDirection: 'row', gap: 10 },
-  retakeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)' },
-  retakeBtnText: { color: '#10b981', fontSize: 13, fontWeight: '700' },
-  doneBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#111', borderWidth: 1, borderColor: '#1c1c1c' },
-  doneBtnText: { color: '#9ca3af', fontSize: 13, fontWeight: '600' },
+  retakeBtn: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: '#D1FAE5' },
+  retakeBtnText: { color: '#059669', fontSize: 13, fontWeight: '700' },
+  doneBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: 'center', backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB' },
+  doneBtnText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
   markingModeRow: { flexDirection: 'row', gap: 8, marginBottom: 8 },
-  markingModeBtn: { flex: 1, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#0c0c0c', borderWidth: 1, borderColor: '#1c1c1c', alignItems: 'center' },
+  markingModeBtn: { flex: 1, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', alignItems: 'center' },
   markingModeBtnActive: { backgroundColor: 'rgba(16,185,129,0.08)', borderColor: '#10b981' },
-  markingModeBtnText: { fontSize: 13, color: '#6b7280', fontWeight: '700', marginBottom: 2 },
-  markingModeBtnTextActive: { color: '#10b981' },
-  markingModeSubText: { fontSize: 9, color: '#4b5563', textAlign: 'center' },
+  markingModeBtnText: { fontSize: 13, color: '#4B5563', fontWeight: '700', marginBottom: 2 },
+  markingModeBtnTextActive: { color: '#059669' },
+  markingModeSubText: { fontSize: 9, color: '#4B5563', textAlign: 'center' },
   aiActionRow: { flexDirection: 'row', gap: 5, marginTop: 6, marginBottom: 2 },
   aiActionBtn: { flex: 1, paddingVertical: 7, borderRadius: 6, alignItems: 'center', borderWidth: 1 },
   hintBtn: { backgroundColor: 'rgba(251,191,36,0.06)', borderColor: 'rgba(251,191,36,0.2)' },
   explainBtn: { backgroundColor: 'rgba(59,130,246,0.06)', borderColor: 'rgba(59,130,246,0.2)' },
-  modelAnsWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 9, borderRadius: 8, backgroundColor: 'rgba(16,185,129,0.05)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.18)', marginTop: 8, marginBottom: 2 },
-  modelAnsWideText: { color: '#10b981', fontSize: 11, fontWeight: '700' },
+  modelAnsWide: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingVertical: 9, borderRadius: 8, backgroundColor: 'rgba(16,185,129,0.05)', borderWidth: 1, borderColor: '#D1FAE5', marginTop: 8, marginBottom: 2 },
+  modelAnsWideText: { color: '#059669', fontSize: 11, fontWeight: '700' },
   submitSubBtn: { backgroundColor: 'rgba(251,191,36,0.12)', borderColor: 'rgba(251,191,36,0.4)' },
-  aiActionBtnText: { fontSize: 11, color: '#d1d5db', fontWeight: '600' },
-  aiLoadingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.03)', marginTop: 8 },
-  aiLoadingText: { fontSize: 12, color: '#6b7280' },
+  aiActionBtnText: { fontSize: 11, color: '#4B5563', fontWeight: '600' },
+  aiLoadingBox: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 8, backgroundColor: '#F9FAFB', marginTop: 8 },
+  aiLoadingText: { fontSize: 12, color: '#4B5563' },
   hintBox: { backgroundColor: 'rgba(251,191,36,0.05)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(251,191,36,0.15)', padding: 12, marginTop: 8 },
   hintLabel: { fontSize: 9, color: '#fbbf24', fontWeight: '800', letterSpacing: 1.5, marginBottom: 6 },
   explainBox: { backgroundColor: 'rgba(59,130,246,0.05)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(59,130,246,0.15)', padding: 12, marginTop: 8 },
   explainLabel: { fontSize: 9, color: '#3b82f6', fontWeight: '800', letterSpacing: 1.5, marginBottom: 6 },
-  modelAnswerBox: { backgroundColor: 'rgba(16,185,129,0.05)', borderRadius: 10, borderWidth: 1, borderColor: 'rgba(16,185,129,0.15)', padding: 12, marginTop: 8 },
-  modelAnswerLabel: { fontSize: 9, color: '#10b981', fontWeight: '800', letterSpacing: 1.5, marginBottom: 6 },
+  modelAnswerBox: { backgroundColor: 'rgba(16,185,129,0.05)', borderRadius: 10, borderWidth: 1, borderColor: '#D1FAE5', padding: 12, marginTop: 8 },
+  modelAnswerLabel: { fontSize: 9, color: '#059669', fontWeight: '800', letterSpacing: 1.5, marginBottom: 6 },
   gradeQuestionBtn: { paddingVertical: 12, borderRadius: 10, backgroundColor: '#fbbf24', alignItems: 'center', marginTop: 12 },
-  gradeQuestionBtnText: { color: '#1a1300', fontSize: 13, fontWeight: '800' },
+  gradeQuestionBtnText: { color: '#4B5563', fontSize: 13, fontWeight: '800' },
   gradeLoadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  questionFeedbackBox: { backgroundColor: 'rgba(16,185,129,0.04)', borderRadius: 12, borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)', padding: 14, marginTop: 12 },
+  questionFeedbackBox: { backgroundColor: 'rgba(16,185,129,0.04)', borderRadius: 12, borderWidth: 1, borderColor: '#D1FAE5', padding: 14, marginTop: 12 },
   feedbackHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  feedbackMarks: { fontSize: 18, fontWeight: '900', color: '#10b981' },
-  feedbackPct: { fontSize: 14, fontWeight: '700', color: '#6b7280' },
+  feedbackMarks: { fontSize: 18, fontWeight: '900', color: '#059669' },
+  feedbackPct: { fontSize: 14, fontWeight: '700', color: '#4B5563' },
   feedbackEncouragement: { fontSize: 12, color: '#fbbf24', fontWeight: '600', marginBottom: 10, lineHeight: 17 },
   feedbackSection: { marginTop: 8 },
-  feedbackSectionLabel: { fontSize: 9, color: '#4b5563', fontWeight: '800', letterSpacing: 1.2, marginBottom: 4 },
+  feedbackSectionLabel: { fontSize: 9, color: '#4B5563', fontWeight: '800', letterSpacing: 1.2, marginBottom: 4 },
 });

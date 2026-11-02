@@ -249,7 +249,7 @@ function renderInline(text: string, baseColor: string, baseFontSize: number, fam
       return (
         <Text
           key={i}
-          style={[{ color: "#10b981", textDecorationLine: "underline" }, mdFont(fam, false)]}
+          style={[{ color: "#059669", textDecorationLine: "underline" }, mdFont(fam, false)]}
           onPress={() => Linking.openURL(linkMatch[2]).catch(() => {})}
         >
           {linkMatch[1]}
@@ -277,7 +277,7 @@ function renderTableCell(text: string, color: string, fontSize: number, fam?: Ma
 export function MarkdownText({
   text,
   fontSize = 13.5,
-  color = "#d1fae5",
+  color = "#11181C",
   lineHeight = 21,
   fontWeight = "400",
   style,
@@ -302,13 +302,13 @@ export function MarkdownText({
                 style={{
                   fontSize: headerFontSize,
                   ...mdFont(fam, true),
-                  color: "#ffffff",
+                  color: "#11181C",
                   marginTop: i > 0 ? 10 : 0,
                   marginBottom: 4,
                   lineHeight: headerFontSize * 1.3,
                 }}
               >
-                {renderInline(block.text, "#ffffff", headerFontSize, fam)}
+                {renderInline(block.text, "#11181C", headerFontSize, fam)}
               </Text>
             );
           }
@@ -330,9 +330,9 @@ export function MarkdownText({
               <View
                 key={i}
                 style={{
-                  backgroundColor: "rgba(0,0,0,0.4)",
+                  backgroundColor: "#F9FAFB",
                   borderWidth: 1,
-                  borderColor: "rgba(16,185,129,0.15)",
+                  borderColor: "#D1FAE5",
                   borderRadius: 8,
                   padding: 10,
                   marginVertical: 6,
@@ -344,7 +344,7 @@ export function MarkdownText({
                     style={{
                       fontFamily: Platform.OS === "web" ? "'Courier New', monospace" : "monospace",
                       fontSize: fontSize - 1,
-                      color: "#10b981",
+                      color: "#059669",
                       lineHeight: lineHeight - 2,
                     }}
                   >
@@ -360,14 +360,14 @@ export function MarkdownText({
                 key={i}
                 style={{
                   borderLeftWidth: 3,
-                  borderLeftColor: "rgba(16,185,129,0.4)",
+                  borderLeftColor: "#D1FAE5",
                   paddingLeft: 10,
                   marginVertical: 6,
                 }}
               >
                 {block.lines.map((line, j) => (
-                  <Text key={j} style={[{ fontSize, color: "rgba(209,250,229,0.7)", lineHeight, fontStyle: "italic" }, mdFont(fam, false)]}>
-                    {renderInline(line, "rgba(209,250,229,0.7)", fontSize, fam)}
+                  <Text key={j} style={[{ fontSize, color: "#059669", lineHeight, fontStyle: "italic" }, mdFont(fam, false)]}>
+                    {renderInline(line, "#4B5563", fontSize, fam)}
                   </Text>
                 ))}
               </View>
@@ -378,7 +378,7 @@ export function MarkdownText({
               <View key={i} style={{ marginVertical: 4 }}>
                 {block.items.map((item, j) => (
                   <View key={j} style={{ flexDirection: "row", marginBottom: 3 }}>
-                    <Text style={{ fontSize, color: "#10b981", lineHeight, marginRight: 6, fontWeight: "600" }}>
+                    <Text style={{ fontSize, color: "#059669", lineHeight, marginRight: 6, fontWeight: "600" }}>
                       {block.ordered ? `${j + 1}.` : "•"}
                     </Text>
                     <Text style={[{ fontSize, color, lineHeight, flex: 1 }, mdFont(fam, false)]}>
@@ -420,7 +420,7 @@ export function MarkdownText({
                 <View
                   style={{
                     borderWidth: 1,
-                    borderColor: "rgba(16,185,129,0.2)",
+                    borderColor: "#D1FAE5",
                     borderRadius: 8,
                     overflow: "hidden",
                   }}
@@ -433,11 +433,11 @@ export function MarkdownText({
                         style={{
                           ...colStyle(j),
                           borderRightWidth: j < numCols - 1 ? 1 : 0,
-                          borderRightColor: "rgba(16,185,129,0.15)",
+                          borderRightColor: "#D1FAE5",
                         }}
                       >
-                        <Text style={[{ fontSize: fontSize - 1, color: "#ffffff" }, mdFont(fam, true)]}>
-                          {renderTableCell(cell, "#ffffff", fontSize - 1, fam, true)}
+                        <Text style={[{ fontSize: fontSize - 1, color: "#11181C" }, mdFont(fam, true)]}>
+                          {renderTableCell(cell, "#11181C", fontSize - 1, fam, true)}
                         </Text>
                       </View>
                     ))}
@@ -448,9 +448,9 @@ export function MarkdownText({
                       key={r}
                       style={{
                         flexDirection: "row",
-                        backgroundColor: r % 2 === 0 ? "rgba(255,255,255,0.02)" : "transparent",
+                        backgroundColor: r % 2 === 0 ? "#E5E7EB" : "transparent",
                         borderTopWidth: 1,
-                        borderTopColor: "rgba(16,185,129,0.1)",
+                        borderTopColor: "#D1FAE5",
                       }}
                     >
                       {padRow(row).map((cell, j) => (
@@ -459,7 +459,7 @@ export function MarkdownText({
                           style={{
                             ...colStyle(j),
                             borderRightWidth: j < numCols - 1 ? 1 : 0,
-                            borderRightColor: "rgba(16,185,129,0.1)",
+                            borderRightColor: "#D1FAE5",
                           }}
                         >
                           <Text style={[{ fontSize: fontSize - 1, color, lineHeight: lineHeight - 3 }, mdFont(fam, false)]}>

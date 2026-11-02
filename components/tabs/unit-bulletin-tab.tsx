@@ -416,12 +416,12 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
     <View style={{ flex: 1 }}>
       <ScrollView
         style={styles.container}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#10b981" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#059669" />}
       >
-        <LinearGradient colors={['#000000', '#064e3b', '#000000']} style={styles.gradient}>
+        <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.content}>
             {loading && !refreshing ? (
-              <ActivityIndicator color="#10b981" style={{ marginTop: 40 }} />
+              <ActivityIndicator color="#059669" style={{ marginTop: 40 }} />
             ) : announcements.length === 0 ? (
               <View style={styles.emptyContainer}>
                 <Text style={styles.emptyText}>No announcements yet.</Text>
@@ -469,7 +469,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
                       <Image 
                         source={{ uri: item.imageUrl }} 
                         style={styles.announcementImage}
-                        contentFit="cover"
+                        contentFit="contain"
                       />
                     </TouchableOpacity>
                   )}
@@ -511,7 +511,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
               <TextInput
                 style={styles.input}
                 placeholder="e.g., Assignment 3 Resources"
-                placeholderTextColor="#3a3a3a"
+                placeholderTextColor="#4B5563"
                 value={newTitle}
                 onChangeText={setNewTitle}
               />
@@ -520,7 +520,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
               <TextInput
                 style={[styles.input, styles.textArea]}
                 placeholder="Share notes, news, or updates..."
-                placeholderTextColor="#3a3a3a"
+                placeholderTextColor="#4B5563"
                 multiline
                 numberOfLines={4}
                 value={newContent}
@@ -530,12 +530,12 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
               <Text style={styles.label}>ATTACHMENT</Text>
               {imageUrl ? (
                 <View style={styles.imagePreviewWrap}>
-                  <Image source={{ uri: imageUrl }} style={styles.imagePreview} />
+                  <Image source={{ uri: imageUrl }} style={styles.imagePreview} contentFit="contain" />
                   <TouchableOpacity 
                     style={styles.removeImageBtn} 
                     onPress={() => setImageUrl(undefined)}
                   >
-                    <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>REMOVE</Text>
+                    <Text style={{ color: '#11181C', fontSize: 10, fontWeight: '800' }}>REMOVE</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -575,7 +575,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
                   disabled={isSubmitting}
                 >
                   {isSubmitting && !imageUrl ? (
-                    <ActivityIndicator size="small" color="#000000" />
+                    <ActivityIndicator size="small" color="#11181C" />
                   ) : (
                     <Text style={styles.submitButtonText}>
                       {editingAnnouncement ? 'UPDATE' : 'POST'}
@@ -616,33 +616,33 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   content: { padding: 20 },
   notificationCard: {
-    backgroundColor: '#0a0a0f',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
   },
   notificationHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 8 },
   priorityDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
-  notificationTitle: { fontSize: 14, fontWeight: '600', color: '#ffffff', flex: 1 },
-  authorText: { fontSize: 11, color: '#6b7280', marginBottom: 8 },
-  notificationContent: { fontSize: 13, color: '#8a8a8a', lineHeight: 20, marginBottom: 12 },
+  notificationTitle: { fontSize: 14, fontWeight: '600', color: '#11181C', flex: 1 },
+  authorText: { fontSize: 11, color: '#4B5563', marginBottom: 8 },
+  notificationContent: { fontSize: 13, color: '#4B5563', lineHeight: 20, marginBottom: 12 },
   pinnedCard: { borderColor: '#10b981', borderLeftWidth: 3 },
   pinnedBadge: { backgroundColor: 'rgba(16,185,129,0.1)', alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4, marginBottom: 8 },
-  pinnedText: { color: '#10b981', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+  pinnedText: { color: '#059669', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
   emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingVertical: 60 },
-  emptyText: { color: '#4a4a4a', fontSize: 16, fontWeight: '700', marginBottom: 8 },
-  emptySubtext: { color: '#2a2a2a', fontSize: 13, textAlign: 'center' },
+  emptyText: { color: '#4B5563', fontSize: 16, fontWeight: '700', marginBottom: 8 },
+  emptySubtext: { color: '#4B5563', fontSize: 13, textAlign: 'center' },
   adminActions: { flexDirection: 'row', gap: 8 },
-  actionBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#111', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#222' },
+  actionBtn: { width: 30, height: 30, borderRadius: 15, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: '#E5E7EB' },
   deleteBtn: { borderColor: '#ef444430' },
-  actionIcon: { fontSize: 14, color: '#10b981' },
-  announcementImage: { width: '100%', height: 180, borderRadius: 8, marginTop: 12, marginBottom: 12, backgroundColor: '#050505' },
+  actionIcon: { fontSize: 14, color: '#059669' },
+  announcementImage: { width: '100%', height: 220, borderRadius: 8, marginTop: 12, marginBottom: 12, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E5E7EB' },
   fab: {
     position: 'absolute',
     bottom: 24,
@@ -659,51 +659,51 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 3.84,
   },
-  fabIcon: { fontSize: 24, color: '#000000', fontWeight: 'bold' },
+  fabIcon: { fontSize: 24, color: '#11181C', fontWeight: 'bold' },
   modalOverlay: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.8)',
     justifyContent: 'flex-end',
   },
   modalContent: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 24,
     borderTopWidth: 1,
-    borderTopColor: '#1e1e1e',
+    borderTopColor: '#E5E7EB',
   },
-  modalTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 24, letterSpacing: -0.5 },
-  label: { fontSize: 10, fontWeight: '700', color: '#10b981', marginBottom: 8, letterSpacing: 1.5 },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: '#11181C', marginBottom: 24, letterSpacing: -0.5 },
+  label: { fontSize: 10, fontWeight: '700', color: '#059669', marginBottom: 8, letterSpacing: 1.5 },
   input: {
-    backgroundColor: '#050505',
+    backgroundColor: '#FFFFFF',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1e1e1e',
+    borderColor: '#E5E7EB',
     padding: 12,
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 14,
     marginBottom: 20,
   },
   textArea: { height: 100, textAlignVertical: 'top' },
-  imagePreviewWrap: { marginBottom: 20, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: '#1e1e1e' },
-  imagePreview: { width: '100%', height: 120 },
+  imagePreviewWrap: { marginBottom: 20, borderRadius: 8, overflow: 'hidden', borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#F8FAFC' },
+  imagePreview: { width: '100%', height: 160, backgroundColor: '#F8FAFC' },
   removeImageBtn: { position: 'absolute', top: 10, right: 10, backgroundColor: 'rgba(239, 68, 68, 0.8)', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4 },
   imagePickerBtn: { height: 48, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#10b981', alignItems: 'center', justifyContent: 'center', marginBottom: 20 },
-  imagePickerBtnText: { color: '#10b981', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
+  imagePickerBtnText: { color: '#059669', fontSize: 10, fontWeight: '700', letterSpacing: 1 },
   checkboxContainer: { flexDirection: 'row', alignItems: 'center', marginBottom: 24 },
-  checkbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1, borderColor: '#1e1e1e', marginRight: 12, alignItems: 'center', justifyContent: 'center' },
+  checkbox: { width: 20, height: 20, borderRadius: 4, borderWidth: 1, borderColor: '#E5E7EB', marginRight: 12, alignItems: 'center', justifyContent: 'center' },
   checkboxActive: { backgroundColor: '#10b981', borderColor: '#10b981' },
-  checkboxCheck: { color: '#000000', fontSize: 12, fontWeight: 'bold' },
-  checkboxLabel: { color: '#ffffff', fontSize: 14 },
+  checkboxCheck: { color: '#11181C', fontSize: 12, fontWeight: 'bold' },
+  checkboxLabel: { color: '#11181C', fontSize: 14 },
   modalButtons: { flexDirection: 'row', gap: 12 },
   modalButton: { flex: 1, height: 48, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  cancelButton: { backgroundColor: '#1e1e1e' },
-  cancelButtonText: { color: '#ffffff', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  cancelButton: { backgroundColor: '#FFFFFF' },
+  cancelButtonText: { color: '#11181C', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
   submitButton: { backgroundColor: '#10b981' },
-  submitButtonText: { color: '#000000', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
-  fullscreenModal: { flex: 1, backgroundColor: '#000000', justifyContent: 'center', alignItems: 'center' },
+  submitButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700', letterSpacing: 1 },
+  fullscreenModal: { flex: 1, backgroundColor: '#0B1210', justifyContent: 'center', alignItems: 'center' },
   fullscreenImageOverlay: { width: '100%', height: '100%' },
-  closeFullscreenBtn: { position: 'absolute', top: 40, right: 20, zIndex: 10, backgroundColor: 'rgba(20, 20, 20, 0.8)', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 30, borderWidth: 1, borderColor: '#333' },
-  closeFullscreenText: { color: '#ffffff', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  closeFullscreenBtn: { position: 'absolute', top: 40, right: 20, zIndex: 10, backgroundColor: 'rgba(255,255,255,0.95)', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 30, borderWidth: 1, borderColor: '#E5E7EB' },
+  closeFullscreenText: { color: '#11181C', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
 });

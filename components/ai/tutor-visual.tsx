@@ -214,7 +214,7 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.24)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.045)',
   },
   title: {

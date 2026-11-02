@@ -59,7 +59,7 @@ export default function ForgotPasswordScreen() {
       <View style={s.glowTop} pointerEvents="none" />
       <View style={s.glowBottom} pointerEvents="none" />
 
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={s.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={s.gradient}>
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
           style={{ flex: 1 }}
@@ -115,7 +115,7 @@ export default function ForgotPasswordScreen() {
                       <TextInput
                         style={s.input}
                         placeholder="you@university.ac"
-                        placeholderTextColor="#2a2a2a"
+                        placeholderTextColor="#4B5563"
                         value={email}
                         onChangeText={setEmail}
                         keyboardType="email-address"
@@ -132,7 +132,7 @@ export default function ForgotPasswordScreen() {
                     activeOpacity={0.85}
                   >
                     <LinearGradient
-                      colors={loading ? ['#141414', '#141414'] : ['#10b981', '#059669']}
+                      colors={loading ? ['#E5E7EB', '#E5E7EB'] : ['#10b981', '#059669']}
                       start={{ x: 0, y: 0 }}
                       end={{ x: 1, y: 0 }}
                       style={s.submitGradient}
@@ -162,8 +162,8 @@ export default function ForgotPasswordScreen() {
 }
 
 const s = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000000' },
-  gradient: { flex: 1, backgroundColor: '#000000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  gradient: { flex: 1, backgroundColor: '#FFFFFF' },
   backBtn: {
     position: 'absolute',
     top: 16,
@@ -172,13 +172,13 @@ const s = StyleSheet.create({
     height: 36,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.06)',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
   },
-  backBtnText: { fontSize: 24, color: '#10b981', fontWeight: '300', marginTop: -4 },
+  backBtnText: { fontSize: 24, color: '#059669', fontWeight: '300', marginTop: -4 },
   grid: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0 },
   gridLine: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: 'rgba(16,185,129,0.03)' },
   glowTop: {
@@ -208,39 +208,39 @@ const s = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: 2,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.2)',
+    borderColor: '#D1FAE5',
     backgroundColor: 'rgba(16,185,129,0.04)',
     marginBottom: 20,
   },
-  badgeText: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 1.5 },
-  wordmark: { fontSize: 32, color: '#ffffff', fontWeight: '200', letterSpacing: -1 },
+  badgeText: { fontSize: 10, color: '#059669', fontWeight: '700', letterSpacing: 1.5 },
+  wordmark: { fontSize: 32, color: '#11181C', fontWeight: '200', letterSpacing: -1 },
   wordmarkLine: { width: 40, height: 1, backgroundColor: '#10b981', marginVertical: 12 },
-  tagline: { fontSize: 13, color: '#4a4a4a', letterSpacing: 0.5 },
+  tagline: { fontSize: 13, color: '#4B5563', letterSpacing: 0.5 },
   form: { width: '100%' },
   inputGroup: { marginBottom: 16 },
-  inputLabel: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 1, marginBottom: 6 },
+  inputLabel: { fontSize: 10, color: '#059669', fontWeight: '700', letterSpacing: 1, marginBottom: 6 },
   inputWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#080808',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     borderRadius: 2,
     paddingHorizontal: 14,
   },
-  inputGlyph: { fontSize: 14, color: '#4a4a4a', marginRight: 10 },
-  input: { flex: 1, paddingVertical: 14, color: '#ffffff', fontSize: 14 },
+  inputGlyph: { fontSize: 14, color: '#4B5563', marginRight: 10 },
+  input: { flex: 1, paddingVertical: 14, color: '#11181C', fontSize: 14 },
   submitBtn: { borderRadius: 2, overflow: 'hidden', marginTop: 8 },
   submitBtnDisabled: { opacity: 0.5 },
   submitGradient: { paddingVertical: 16, alignItems: 'center', justifyContent: 'center' },
-  submitText: { color: '#04130d', fontSize: 13, fontWeight: '900', letterSpacing: 1.5 },
-  submitTextDisabled: { color: '#4a4a4a' },
+  submitText: { color: '#059669', fontSize: 13, fontWeight: '900', letterSpacing: 1.5 },
+  submitTextDisabled: { color: '#4B5563' },
   toggleRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', marginTop: 24 },
-  toggleText: { fontSize: 12, color: '#4a4a4a' },
-  toggleLink: { fontSize: 12, color: '#10b981', fontWeight: '700' },
+  toggleText: { fontSize: 12, color: '#4B5563' },
+  toggleLink: { fontSize: 12, color: '#059669', fontWeight: '700' },
   successBox: { alignItems: 'center', paddingVertical: 20 },
-  successIcon: { fontSize: 48, color: '#10b981', marginBottom: 16 },
-  successTitle: { fontSize: 20, color: '#ffffff', fontWeight: '800', marginBottom: 12 },
-  successBody: { fontSize: 13, color: '#9a9a9a', textAlign: 'center', lineHeight: 22, marginBottom: 28 },
-  successEmail: { color: '#10b981', fontWeight: '700' },
+  successIcon: { fontSize: 48, color: '#059669', marginBottom: 16 },
+  successTitle: { fontSize: 20, color: '#11181C', fontWeight: '800', marginBottom: 12 },
+  successBody: { fontSize: 13, color: '#4B5563', textAlign: 'center', lineHeight: 22, marginBottom: 28 },
+  successEmail: { color: '#059669', fontWeight: '700' },
 });

@@ -102,7 +102,7 @@ export function FloatingTimerIndicator() {
       <Pressable
         style={styles.pill}
         onPress={() => router.push('/study-timer')}
-        android_ripple={{ color: 'rgba(255,255,255,0.08)', radius: 200 }}
+        android_ripple={{ color: '#4B5563', radius: 200 }}
       >
         <View style={[styles.iconWrap, { backgroundColor: `${color}22` }]}>
           <Ionicons name={isWork ? 'timer-outline' : 'cafe-outline'} size={18} color={color} />
@@ -126,7 +126,7 @@ export function FloatingTimerIndicator() {
           </View>
         </View>
 
-        <Ionicons name="chevron-forward" size={16} color="#6b7280" />
+        <Ionicons name="chevron-forward" size={16} color="#4B5563" />
       </Pressable>
     </Animated.View>
   );
@@ -150,7 +150,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: 'rgba(18,18,18,0.96)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: '#E5E7EB',
     width: '100%',
     maxWidth: 420,
     ...Platform.select({
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   modeLabel: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.8,
@@ -189,7 +189,7 @@ const styles = StyleSheet.create({
   progressTrack: {
     height: 3,
     borderRadius: 2,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: '#F9FAFB',
     overflow: 'hidden',
   },
   progressFill: {

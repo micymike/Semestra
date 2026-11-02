@@ -52,7 +52,7 @@ export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
         <MathMarkdownText
           text={challenge.question}
           fontSize={14.5}
-          color="#e5e7eb"
+          color="#11181C"
           lineHeight={22}
           fontWeight="500"
         />
@@ -71,7 +71,7 @@ export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
             value={answer}
             onChangeText={setAnswer}
             placeholder={challenge.hint || 'Start here…'}
-            placeholderTextColor="rgba(255,255,255,0.35)"
+            placeholderTextColor="#4B5563"
             editable={!submitted}
           />
 
@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: 'rgba(16,185,129,0.06)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.28)',
+    borderColor: '#D1FAE5',
     borderRadius: 14,
     padding: 14,
     gap: 10,
@@ -113,7 +113,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerTitle: {
-    color: '#e5e7eb',
+    color: '#11181C',
     fontSize: 13,
     fontWeight: '700',
     flexShrink: 1,
@@ -133,7 +133,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   instruction: {
-    color: 'rgba(255,255,255,0.55)',
+    color: '#4B5563',
     fontSize: 12,
     lineHeight: 17,
     fontStyle: 'italic',
@@ -142,9 +142,9 @@ const styles = StyleSheet.create({
     minHeight: 96,
     backgroundColor: 'rgba(0,0,0,0.35)',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: '#E5E7EB',
     borderRadius: 10,
-    color: '#ffffff',
+    color: '#11181C',
     fontSize: 14,
     lineHeight: 20,
     paddingHorizontal: 12,
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   submitText: {
-    color: '#04110c',
+    color: '#059669',
     fontSize: 14,
     fontWeight: '700',
   },
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   submittedAnswer: {
-    color: 'rgba(255,255,255,0.7)',
+    color: '#4B5563',
     fontSize: 13,
     lineHeight: 19,
   },

@@ -61,7 +61,7 @@ export function PaywallModal({
     <Modal visible={visible && purchasing} transparent animationType="fade">
       <View style={styles.overlay}>
         <View style={styles.card}>
-          <ActivityIndicator size="large" color="#10b981" />
+          <ActivityIndicator size="large" color="#059669" />
           <Text style={styles.text}>Loading plans...</Text>
         </View>
       </View>
@@ -79,7 +79,7 @@ export function PaywallScreen({ onDismiss }: PaywallScreenProps) {
   return (
     <View style={styles.container}>
       <TouchableOpacity style={styles.closeBtn} onPress={onDismiss} hitSlop={8}>
-        <IconSymbol name="xmark" size={18} color="#9ca3af" />
+        <IconSymbol name="xmark" size={18} color="#4B5563" />
       </TouchableOpacity>
       <View style={styles.comingSoon}>
         <Text style={styles.comingSoonTitle}>Plans coming soon</Text>
@@ -94,7 +94,7 @@ export function PaywallScreen({ onDismiss }: PaywallScreenProps) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
   },
   overlay: {
     flex: 1,
@@ -103,16 +103,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   card: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 32,
     alignItems: 'center',
     gap: 12,
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
   },
   text: {
-    color: '#9ca3af',
+    color: '#4B5563',
     fontSize: 14,
     fontWeight: '500',
   },
@@ -123,9 +123,9 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1a1a1a',
+    borderColor: '#E5E7EB',
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
@@ -138,12 +138,12 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   comingSoonTitle: {
-    color: '#f9fafb',
+    color: '#11181C',
     fontSize: 20,
     fontWeight: '800',
   },
   comingSoonSub: {
-    color: '#6b7280',
+    color: '#4B5563',
     fontSize: 14,
     textAlign: 'center',
     lineHeight: 20,

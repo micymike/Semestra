@@ -469,12 +469,12 @@ export function CommonsTab() {
               </TouchableOpacity>
               
               <TouchableOpacity style={styles.actionButton}>
-                <IconSymbol name="bubble.left" size={16} color="#6b7280" />
+                <IconSymbol name="bubble.left" size={16} color="#4B5563" />
                 <Text style={styles.actionText}>{discussion.replies}</Text>
               </TouchableOpacity>
               
               <TouchableOpacity style={styles.actionButton}>
-                <IconSymbol name="square.and.arrow.up" size={16} color="#6b7280" />
+                <IconSymbol name="square.and.arrow.up" size={16} color="#4B5563" />
                 <Text style={styles.actionText}>Share</Text>
               </TouchableOpacity>
             </View>

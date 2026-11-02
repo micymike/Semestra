@@ -514,19 +514,27 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
       <View style={styles.headerRow}>
         <View style={styles.headerTextCol}>
           <Text style={styles.headerTitle}>My Notes</Text>
-          {hasNotes && (
-            <Text style={styles.headerSub}>
-              {notes.length} note{notes.length === 1 ? '' : 's'}
-            </Text>
+          {hasNotes ? (
+            <View style={styles.privateRow}>
+              <IconSymbol name="lock.fill" size={10} color="#059669" />
+              <Text style={styles.headerSub}>
+                {notes.length} note{notes.length === 1 ? '' : 's'} • Private to you
+              </Text>
+            </View>
+          ) : (
+            <View style={styles.privateRow}>
+              <IconSymbol name="lock.fill" size={10} color="#059669" />
+              <Text style={styles.headerSub}>Private — only you can see these</Text>
+            </View>
           )}
         </View>
         {hasNotes && (
           <TouchableOpacity style={styles.uploadBtn} onPress={handleUploadFile} disabled={uploading}>
             {uploading ? (
-              <ActivityIndicator size="small" color="#10b981" />
+              <ActivityIndicator size="small" color="#059669" />
             ) : (
               <>
-                <IconSymbol name="arrow.up" size={14} color="#10b981" />
+                <IconSymbol name="arrow.up" size={14} color="#059669" />
                 <Text style={styles.uploadBtnText}>Upload</Text>
               </>
             )}
@@ -537,7 +545,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
       {/* Extraction progress */}
       {uploading && extractionProgress ? (
         <View style={styles.extractionBanner}>
-          <ActivityIndicator size="small" color="#10b981" />
+          <ActivityIndicator size="small" color="#059669" />
           <Text style={styles.extractionText}>{extractionProgress}</Text>
         </View>
       ) : null}
@@ -545,17 +553,17 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
       {/* Search — only when there's something to search */}
       {hasNotes && (
         <View style={styles.searchRow}>
-          <IconSymbol name="magnifyingglass" size={16} color="#4a4a4a" />
+          <IconSymbol name="magnifyingglass" size={16} color="#4B5563" />
           <TextInput
             style={styles.searchInput}
             placeholder="Search notes..."
-            placeholderTextColor="#4a4a4a"
+            placeholderTextColor="#4B5563"
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Text style={{ color: '#6a6a6a', fontSize: 16 }}>✕</Text>
+              <Text style={{ color: '#4B5563', fontSize: 16 }}>✕</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -588,7 +596,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         {filteredNotes.length === 0 ? (
           hasNotes ? (
             <View style={styles.emptyState}>
-              <IconSymbol name="magnifyingglass" size={32} color="#262626" />
+              <IconSymbol name="magnifyingglass" size={32} color="#4B5563" />
               <Text style={styles.emptyTitle}>
                 {searchQuery ? `No matches for “${searchQuery}”` : 'Nothing in this folder yet'}
               </Text>
@@ -607,9 +615,13 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
             </View>
           ) : (
             <View style={styles.emptyState}>
-              <IconSymbol name="doc.text" size={36} color="#262626" />
+              <IconSymbol name="doc.text" size={36} color="#4B5563" />
               <Text style={styles.emptyTitle}>Your study shelf is empty</Text>
-              <Text style={styles.emptySub}>Upload a PDF, DOCX, or photo of your notes — AI will read it so you can chat, summarize, and quiz from it.</Text>
+              <View style={styles.privatePill}>
+                <IconSymbol name="lock.fill" size={11} color="#059669" />
+                <Text style={styles.privatePillText}>Private — only you can see these</Text>
+              </View>
+              <Text style={styles.emptySub}>Upload a PDF, DOCX, or photo of your notes. They stay in your account — never shared system-wide. AI will read them so you can chat, summarize, and quiz from them.</Text>
               <TouchableOpacity style={styles.emptyBtn} onPress={handleUploadFile}>
                 <Text style={styles.emptyBtnText}>Upload your first note</Text>
               </TouchableOpacity>
@@ -625,7 +637,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                     <View style={[styles.sourceDot, { backgroundColor: note.source === 'cloud' ? '#10b981' : '#6b7280' }]} />
                   </View>
                   <TouchableOpacity onPress={() => handleDeleteNote(note.id)}>
-                    <Text style={{ color: '#4a4a4a', fontSize: 14 }}>✕</Text>
+                    <Text style={{ color: '#4B5563', fontSize: 14 }}>✕</Text>
                   </TouchableOpacity>
                 </View>
                 <Text style={styles.noteTitle}>{note.title}</Text>
@@ -715,10 +727,10 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
                     {quizHistory.filter(h => h.noteId === selectedNote.id).length > 0 && (
                       <View style={{ marginBottom: 8 }}>
-                        <Text style={{ color: '#6b7280', fontSize: 10, fontWeight: '700', marginBottom: 4 }}>PAST QUIZ SCORES</Text>
+                        <Text style={{ color: '#4B5563', fontSize: 10, fontWeight: '700', marginBottom: 4 }}>PAST QUIZ SCORES</Text>
                         {quizHistory.filter(h => h.noteId === selectedNote.id).slice(0, 3).map((h, i) => (
                           <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 }}>
-                            <Text style={{ color: '#9ca3af', fontSize: 11 }}>{new Date(h.date).toLocaleDateString()}</Text>
+                            <Text style={{ color: '#4B5563', fontSize: 11 }}>{new Date(h.date).toLocaleDateString()}</Text>
                             <Text style={{ color: h.score / h.total >= 0.7 ? '#10b981' : '#f59e0b', fontSize: 11, fontWeight: '700' }}>{h.score}/{h.total} ({Math.round(h.score / h.total * 100)}%)</Text>
                           </View>
                         ))}
@@ -727,26 +739,26 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowSummary(true)}>
-                        <IconSymbol name="doc.text.fill" size={16} color="#10b981" />
+                        <IconSymbol name="doc.text.fill" size={16} color="#059669" />
                         <Text style={styles.detailActionText}>Summary</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowExam(true)}>
-                        <IconSymbol name="graduationcap.fill" size={16} color="#10b981" />
+                        <IconSymbol name="graduationcap.fill" size={16} color="#059669" />
                         <Text style={styles.detailActionText}>Exam</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => setShowPractice(true)}>
-                        <IconSymbol name="book.fill" size={16} color="#10b981" />
+                        <IconSymbol name="book.fill" size={16} color="#059669" />
                         <Text style={styles.detailActionText}>Practice</Text>
                       </TouchableOpacity>
                     </View>
 
                     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 8 }}>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGenerateStudy('flashcards')}>
-                        <IconSymbol name="rectangle.stack.fill" size={16} color="#10b981" />
+                        <IconSymbol name="rectangle.stack.fill" size={16} color="#059669" />
                         <Text style={styles.detailActionText}>Flashcards</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGenerateStudy('quiz')}>
-                        <IconSymbol name="checklist" size={16} color="#10b981" />
+                        <IconSymbol name="checklist" size={16} color="#059669" />
                         <Text style={styles.detailActionText}>Quiz</Text>
                       </TouchableOpacity>
                     </View>
@@ -764,7 +776,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                             setViewerVisible(true);
                           }}
                         >
-                          <IconSymbol name="doc.fill" size={16} color="#10b981" />
+                          <IconSymbol name="doc.fill" size={16} color="#059669" />
                           <Text style={styles.detailActionText}>Open File</Text>
                         </TouchableOpacity>
                       )}
@@ -784,7 +796,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                           setAiChatVisible(true);
                         }}
                       >
-                        <IconSymbol name="sparkles" size={16} color="#10b981" />
+                        <IconSymbol name="sparkles" size={16} color="#059669" />
                         <Text style={styles.detailActionText}>AI Chat</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
@@ -802,20 +814,20 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                   </>
                 ) : studyLoading ? (
                   <View style={{ alignItems: 'center', paddingVertical: 24, gap: 10 }}>
-                    <ActivityIndicator color="#10b981" size="large" />
-                    <Text style={{ color: '#6b7280', fontSize: 13 }}>Generating {studyMode}...</Text>
+                    <ActivityIndicator color="#059669" size="large" />
+                    <Text style={{ color: '#4B5563', fontSize: 13 }}>Generating {studyMode}...</Text>
                   </View>
                 ) : studyError ? (
                   <View style={{ alignItems: 'center', paddingVertical: 16, gap: 8 }}>
                     <Text style={{ color: '#ef4444', fontSize: 13 }}>{studyError}</Text>
                     <TouchableOpacity onPress={() => setStudyMode(null)}>
-                      <Text style={{ color: '#10b981', fontSize: 13 }}>Go back</Text>
+                      <Text style={{ color: '#059669', fontSize: 13 }}>Go back</Text>
                     </TouchableOpacity>
                   </View>
                 ) : studyMode === 'flashcards' ? (
                   <View>
                     <ScrollView style={{ maxHeight: 200 }}>
-                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.front || '')} fontSize={14} color="#d1d5db" />
+                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.front || '')} fontSize={14} color="#4B5563" />
                     </ScrollView>
 
                     {studyData[studyCurrent]?.cardType === 'mcq' && studyData[studyCurrent]?.options && (
@@ -829,7 +841,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                               style={[styles.quizOption, mcqLocked && isCorrect && { borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.1)' }, mcqLocked && isSelected && !isCorrect && { borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.1)' }]}
                               onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setStudyRevealed(true); } }}
                             >
-                              <Text style={[{ color: '#d1d5db', fontSize: 13 }, mcqLocked && isCorrect && { color: '#10b981' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
+                              <Text style={[{ color: '#4B5563', fontSize: 13 }, mcqLocked && isCorrect && { color: '#059669' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
                             </TouchableOpacity>
                           );
                         })}
@@ -838,7 +850,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
                     {studyData[studyCurrent]?.cardType === 'cloze' && studyData[studyCurrent]?.clozeText && (
                       <View style={{ marginTop: 12 }}>
-                        <Text style={{ color: '#d1d5db', fontSize: 14, lineHeight: 22 }}>
+                        <Text style={{ color: '#4B5563', fontSize: 14, lineHeight: 22 }}>
                           {studyRevealed
                             ? studyData[studyCurrent].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '$1')
                             : studyData[studyCurrent].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '_____')}
@@ -849,9 +861,9 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                     {studyData[studyCurrent]?.cardType === 'type' && !studyRevealed && (
                       <View style={{ marginTop: 12, gap: 8 }}>
                         <TextInput
-                          style={{ backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff' }}
+                          style={{ backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#11181C' }}
                           placeholder="Type your answer..."
-                          placeholderTextColor="#4a4a4a"
+                          placeholderTextColor="#4B5563"
                           value={typedAnswer}
                           onChangeText={setTypedAnswer}
                           autoCapitalize="none"
@@ -869,8 +881,8 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
                     {studyRevealed && (!studyData[studyCurrent]?.cardType || ['basic', 'cloze', 'type'].includes(studyData[studyCurrent]?.cardType)) && (
                       <View style={{ backgroundColor: 'rgba(16,185,129,0.08)', borderRadius: 8, padding: 12, marginTop: 10 }}>
-                        <Text style={{ color: '#10b981', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Answer</Text>
-                        <MarkdownText text={renderLatex(studyData[studyCurrent]?.back || '')} fontSize={13} color="#c0c0c0" />
+                        <Text style={{ color: '#059669', fontSize: 11, fontWeight: '700', marginBottom: 4 }}>Answer</Text>
+                        <MarkdownText text={renderLatex(studyData[studyCurrent]?.back || '')} fontSize={13} color="#4B5563" />
                       </View>
                     )}
 
@@ -885,19 +897,19 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         <View style={{ flexDirection: 'row', gap: 6, marginTop: 12 }}>
                           <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(239,68,68,0.3)', backgroundColor: 'rgba(239,68,68,0.12)' }]} onPress={() => handleGradeCard(0)}>
                             <Text style={[styles.detailActionText, { color: '#ef4444' }]}>Again</Text>
-                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{s0 ? fmt(s0.interval) : ''}</Text>
+                            <Text style={{ color: '#4B5563', fontSize: 9 }}>{s0 ? fmt(s0.interval) : ''}</Text>
                           </TouchableOpacity>
                           <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(245,158,11,0.3)', backgroundColor: 'rgba(245,158,11,0.12)' }]} onPress={() => handleGradeCard(1)}>
                             <Text style={[styles.detailActionText, { color: '#f59e0b' }]}>Hard</Text>
-                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{s1 ? fmt(s1.interval) : ''}</Text>
+                            <Text style={{ color: '#4B5563', fontSize: 9 }}>{s1 ? fmt(s1.interval) : ''}</Text>
                           </TouchableOpacity>
                           <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => handleGradeCard(2)}>
                             <Text style={styles.detailActionText}>Good</Text>
-                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{s2 ? fmt(s2.interval) : ''}</Text>
+                            <Text style={{ color: '#4B5563', fontSize: 9 }}>{s2 ? fmt(s2.interval) : ''}</Text>
                           </TouchableOpacity>
                           <TouchableOpacity style={[styles.detailActionBtn, { flex: 1, borderColor: 'rgba(59,130,246,0.3)', backgroundColor: 'rgba(59,130,246,0.12)' }]} onPress={() => handleGradeCard(3)}>
                             <Text style={[styles.detailActionText, { color: '#3b82f6' }]}>Easy</Text>
-                            <Text style={{ color: '#4a4a4a', fontSize: 9 }}>{s3 ? fmt(s3.interval) : ''}</Text>
+                            <Text style={{ color: '#4B5563', fontSize: 9 }}>{s3 ? fmt(s3.interval) : ''}</Text>
                           </TouchableOpacity>
                         </View>
                       );
@@ -906,13 +918,13 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         <Text style={styles.detailActionText}>Reveal Answer</Text>
                       </TouchableOpacity>
                     )}
-                    <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}</Text>
+                    <Text style={{ color: '#4B5563', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}</Text>
                   </View>
                 ) : (
                   <View>
                     <AnimatedProgressBar progress={(studyCurrent + (quizAnswered ? 1 : 0)) / studyData.length} />
                     <ScrollView style={{ maxHeight: 200 }}>
-                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.q || '')} fontSize={14} color="#d1d5db" />
+                      <MarkdownText text={renderLatex(studyData[studyCurrent]?.q || '')} fontSize={14} color="#4B5563" />
                     </ScrollView>
                     {studyData[studyCurrent]?.options?.map((opt: string, i: number) => (
                       <TouchableOpacity
@@ -920,7 +932,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         style={[styles.quizOption, quizAnswered && i === studyData[studyCurrent].correct && { backgroundColor: 'rgba(16,185,129,0.1)', borderColor: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { backgroundColor: 'rgba(239,68,68,0.1)', borderColor: '#ef4444' }]}
                         onPress={() => { if (!quizAnswered) { setSelectedAnswer(i); setQuizAnswered(true); const correct = i === studyData[studyCurrent].correct; if (correct) setQuizScore(s => s + 1); gamification.handleAnswer(correct); GoalTrackerService.onCardStudied(selectedNote.id, correct ? 3 : 0); } }}
                       >
-                        <Text style={[{ color: '#d1d5db', fontSize: 13, paddingVertical: 8 }, quizAnswered && i === studyData[studyCurrent].correct && { color: '#10b981' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
+                        <Text style={[{ color: '#4B5563', fontSize: 13, paddingVertical: 8 }, quizAnswered && i === studyData[studyCurrent].correct && { color: '#059669' }, quizAnswered && i === selectedAnswer && i !== studyData[studyCurrent].correct && { color: '#ef4444' }]}>{String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}</Text>
                       </TouchableOpacity>
                     ))}
                     <FeedbackToast message={gamification.feedback} correct={gamification.feedbackCorrect} visible={quizAnswered} />
@@ -932,21 +944,21 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                           </TouchableOpacity>
                         ) : (
                           <View style={{ flex: 1, alignItems: 'center' }}>
-                            <Text style={{ color: '#10b981', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
+                            <Text style={{ color: '#059669', fontSize: 16, fontWeight: '800' }}>Score: {quizScore}/{studyData.length}</Text>
                             <Text style={{ color: '#f59e0b', fontSize: 13, fontWeight: '700' }}>{gamification.points} pts • 🔥 {gamification.bestStreak}</Text>
                             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
                               <TouchableOpacity onPress={() => { saveQuizScore(selectedNote.id, quizScore, studyData.length); if (studySessionStart.current) { const m = Math.max(1, Math.round((Date.now() - studySessionStart.current) / 60000)); GoalTrackerService.onMinutesStudied(m, selectedNote.id).catch(() => {}); studySessionStart.current = null; } setStudyMode(null); }}>
-                                <Text style={{ color: '#10b981', fontSize: 13 }}>Save & Close</Text>
+                                <Text style={{ color: '#059669', fontSize: 13 }}>Save & Close</Text>
                               </TouchableOpacity>
                               <TouchableOpacity onPress={() => { setStudyCurrent(0); setQuizScore(0); setQuizAnswered(false); setSelectedAnswer(-1); gamification.reset(); }}>
-                                <Text style={{ color: '#6b7280', fontSize: 13 }}>Retry</Text>
+                                <Text style={{ color: '#4B5563', fontSize: 13 }}>Retry</Text>
                               </TouchableOpacity>
                             </View>
                           </View>
                         )}
                       </View>
                     )}
-                    <Text style={{ color: '#4a4a4a', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}{gamification.streak >= 2 ? ` • 🔥${gamification.streak}` : ''}</Text>
+                    <Text style={{ color: '#4B5563', fontSize: 11, textAlign: 'center', marginTop: 8 }}>{studyCurrent + 1} / {studyData.length}{gamification.streak >= 2 ? ` • 🔥${gamification.streak}` : ''}</Text>
                   </View>
                 )}
               </>
@@ -1005,8 +1017,23 @@ const styles = StyleSheet.create({
   container: { flex: 1 },
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 10 },
   headerTextCol: { flex: 1 },
-  headerTitle: { fontSize: 18, fontWeight: '800', color: '#ffffff' },
-  headerSub: { fontSize: 11, color: '#6b7280', marginTop: 3, lineHeight: 15 },
+  headerTitle: { fontSize: 18, fontWeight: '800', color: '#11181C' },
+  headerSub: { fontSize: 11, color: '#4B5563', lineHeight: 15, fontWeight: '600' },
+  privateRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  privatePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderWidth: 1,
+    borderColor: '#D1FAE5',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    marginTop: 10,
+    marginBottom: 2,
+  },
+  privatePillText: { fontSize: 11.5, color: '#047857', fontWeight: '800' },
   uploadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1017,86 +1044,86 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: 'rgba(16,185,129,0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.4)',
+    borderColor: '#D1FAE5',
   },
-  uploadBtnText: { color: '#10b981', fontSize: 12, fontWeight: '800' },
+  uploadBtnText: { color: '#059669', fontSize: 12, fontWeight: '800' },
   extractionBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#0a1a12',
+    backgroundColor: '#F0FDF4',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#1c2e27',
+    borderColor: '#E5E7EB',
     paddingHorizontal: 12,
     paddingVertical: 8,
     marginBottom: 12,
   },
   extractionText: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 11,
     fontWeight: '600',
     flex: 1,
   },
-  searchRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#0a0a0a', borderRadius: 12, borderWidth: 1, borderColor: '#1e1e1e', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
-  searchInput: { flex: 1, paddingVertical: 11, color: '#ffffff', fontSize: 13 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', paddingHorizontal: 12, marginBottom: 12, gap: 8 },
+  searchInput: { flex: 1, paddingVertical: 11, color: '#11181C', fontSize: 13 },
   folderScroll: { height: 46, maxHeight: 46, marginBottom: 14, marginHorizontal: -20, paddingHorizontal: 20 },
   folderRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
-  folderChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: '#1e1e1e', backgroundColor: '#0a0a0a' },
-  folderChipActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: 'rgba(16,185,129,0.35)' },
-  folderChipText: { color: '#7a7a7a', fontSize: 11, fontWeight: '700' },
-  folderChipTextActive: { color: '#10b981' },
-  folderChipCount: { color: '#4a4a4a', fontSize: 10, fontWeight: '600' },
-  folderChipCountActive: { color: '#10b981' },
+  folderChip: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 40, paddingHorizontal: 12, borderRadius: 999, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' },
+  folderChipActive: { backgroundColor: 'rgba(16,185,129,0.12)', borderColor: '#D1FAE5' },
+  folderChipText: { color: '#4B5563', fontSize: 11, fontWeight: '700' },
+  folderChipTextActive: { color: '#059669' },
+  folderChipCount: { color: '#4B5563', fontSize: 10, fontWeight: '600' },
+  folderChipCountActive: { color: '#059669' },
   notesList: { flex: 1, marginBottom: 8 },
   emptyState: { alignItems: 'center', paddingVertical: 48, gap: 8 },
   emptyIcon: { fontSize: 36 },
-  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#ffffff' },
-  emptySub: { fontSize: 12, color: '#4a4a4a', textAlign: 'center' },
-  emptyBtn: { marginTop: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)' },
-  emptyBtnText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
-  noteCard: { backgroundColor: '#080808', borderRadius: 14, borderWidth: 1, borderColor: '#161616', padding: 14, marginBottom: 10 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', color: '#11181C' },
+  emptySub: { fontSize: 12, color: '#4B5563', textAlign: 'center' },
+  emptyBtn: { marginTop: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.12)', borderWidth: 1, borderColor: '#D1FAE5' },
+  emptyBtnText: { color: '#059669', fontSize: 12, fontWeight: '700' },
+  noteCard: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', padding: 14, marginBottom: 10 },
   noteTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
   noteFolder: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  noteFolderText: { color: '#10b981', fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
+  noteFolderText: { color: '#059669', fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
   sourceDot: { width: 6, height: 6, borderRadius: 3 },
-  noteTitle: { color: '#ffffff', fontSize: 15, fontWeight: '700', marginBottom: 6 },
-  noteBody: { color: '#9ca3af', fontSize: 12, lineHeight: 17, marginBottom: 10 },
+  noteTitle: { color: '#11181C', fontSize: 15, fontWeight: '700', marginBottom: 6 },
+  noteBody: { color: '#4B5563', fontSize: 12, lineHeight: 17, marginBottom: 10 },
   noteTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 8 },
   tag: { backgroundColor: 'rgba(16,185,129,0.1)', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
-  tagText: { color: '#10b981', fontSize: 9, fontWeight: '600' },
-  noteMeta: { color: '#4a4a4a', fontSize: 10 },
+  tagText: { color: '#059669', fontSize: 9, fontWeight: '600' },
+  noteMeta: { color: '#4B5563', fontSize: 10 },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.8)', justifyContent: 'center', alignItems: 'center' },
-  modalCard: { backgroundColor: '#0a0a0a', borderRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
-  modalHandle: { width: 36, height: 4, backgroundColor: '#1e1e1e', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontWeight: '800', color: '#ffffff', marginBottom: 16 },
-  modalInput: { backgroundColor: '#111111', borderWidth: 1, borderColor: '#1f1f1f', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#ffffff', marginBottom: 12 },
+  modalCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
+  modalHandle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
+  modalTitle: { fontSize: 20, fontWeight: '800', color: '#11181C', marginBottom: 16 },
+  modalInput: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 12, fontSize: 14, color: '#11181C', marginBottom: 12 },
   modalBodyInput: { minHeight: 100, textAlignVertical: 'top' },
   modalRow: { marginBottom: 16 },
   modalPicker: { gap: 8 },
-  pickerLabel: { fontSize: 10, color: '#10b981', fontWeight: '700', letterSpacing: 1, marginBottom: 4 },
-  pickerChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#1e1e1e', backgroundColor: '#080808', marginRight: 6 },
-  pickerChipActive: { borderColor: 'rgba(16,185,129,0.4)', backgroundColor: 'rgba(16,185,129,0.1)' },
-  pickerChipText: { color: '#7a7a7a', fontSize: 11, fontWeight: '600' },
-  pickerChipTextActive: { color: '#10b981' },
+  pickerLabel: { fontSize: 10, color: '#059669', fontWeight: '700', letterSpacing: 1, marginBottom: 4 },
+  pickerChip: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF', marginRight: 6 },
+  pickerChipActive: { borderColor: '#D1FAE5', backgroundColor: 'rgba(16,185,129,0.1)' },
+  pickerChipText: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
+  pickerChipTextActive: { color: '#059669' },
   modalActions: { flexDirection: 'row', gap: 10 },
-  cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#111111', alignItems: 'center', borderWidth: 1, borderColor: '#1f1f1f' },
-  cancelBtnText: { color: '#7a7a7a', fontSize: 13, fontWeight: '700' },
+  cancelBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#FFFFFF', alignItems: 'center', borderWidth: 1, borderColor: '#E5E7EB' },
+  cancelBtnText: { color: '#4B5563', fontSize: 13, fontWeight: '700' },
   saveBtn: { flex: 1, paddingVertical: 14, borderRadius: 12, backgroundColor: '#10b981', alignItems: 'center' },
-  saveBtnText: { color: '#04130d', fontSize: 13, fontWeight: '900' },
-  detailCard: { backgroundColor: '#0a0a0a', borderRadius: 20, borderWidth: 1, borderColor: '#1b1b1b', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
+  saveBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  detailCard: { backgroundColor: '#FFFFFF', borderRadius: 20, borderWidth: 1, borderColor: '#E5E7EB', padding: 24, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%' },
   detailHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
   detailFolderRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 },
-  detailMeta: { color: '#4a4a4a', fontSize: 10, fontWeight: '600' },
-  detailTitle: { color: '#ffffff', fontSize: 18, fontWeight: '800' },
-  detailCloseBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#141414', alignItems: 'center', justifyContent: 'center' },
-  detailCloseText: { color: '#6a6a6a', fontSize: 14 },
+  detailMeta: { color: '#4B5563', fontSize: 10, fontWeight: '600' },
+  detailTitle: { color: '#11181C', fontSize: 18, fontWeight: '800' },
+  detailCloseBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
+  detailCloseText: { color: '#4B5563', fontSize: 14 },
   detailScroll: { flex: 1, marginBottom: 16 },
-  detailBody: { color: '#c0c0c0', fontSize: 14, lineHeight: 22 },
-  detailFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#1a1a1a' },
+  detailBody: { color: '#4B5563', fontSize: 14, lineHeight: 22 },
+  detailFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
   detailDeleteBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
   detailDeleteText: { color: '#ef4444', fontSize: 12, fontWeight: '700' },
-  detailActionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: 'rgba(16,185,129,0.2)' },
-  detailActionText: { color: '#10b981', fontSize: 12, fontWeight: '700' },
-  quizOption: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: '#1e1e1e', backgroundColor: '#080808', marginTop: 6 },
+  detailActionBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(16,185,129,0.08)', borderWidth: 1, borderColor: '#D1FAE5' },
+  detailActionText: { color: '#059669', fontSize: 12, fontWeight: '700' },
+  quizOption: { paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF', marginTop: 6 },
 });

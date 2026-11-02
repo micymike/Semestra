@@ -181,7 +181,7 @@ export default function ExploreCoursesScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <LinearGradient colors={['#000000', '#050f05', '#000000']} style={styles.gradient}>
+      <LinearGradient colors={['#FFFFFF', '#ECFDF5', '#FFFFFF']} style={styles.gradient}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} hitSlop={10}>
             <Text style={styles.backBtnText}>← BACK</Text>
@@ -196,7 +196,7 @@ export default function ExploreCoursesScreen() {
           <TextInput
             style={styles.searchInput}
             placeholder="Try 'data science', 'nursing', 'accounting'..."
-            placeholderTextColor="#4a4a4a"
+            placeholderTextColor="#4B5563"
             value={query}
             onChangeText={setQuery}
             returnKeyType="search"
@@ -209,7 +209,7 @@ export default function ExploreCoursesScreen() {
             disabled={searching}
           >
             {searching ? (
-              <ActivityIndicator size="small" color="#052e21" />
+              <ActivityIndicator size="small" color="#059669" />
             ) : (
               <Text style={styles.searchBtnText}>Search</Text>
             )}
@@ -266,7 +266,7 @@ export default function ExploreCoursesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#000' },
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
   gradient: { flex: 1 },
   header: {
     flexDirection: 'row',
@@ -276,13 +276,13 @@ const styles = StyleSheet.create({
     paddingTop: 16,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#111111',
+    borderBottomColor: '#E5E7EB',
   },
   backBtn: { paddingVertical: 4, paddingRight: 4 },
-  backBtnText: { color: '#10b981', fontSize: 13, fontWeight: '800' },
+  backBtnText: { color: '#059669', fontSize: 13, fontWeight: '800' },
   headerText: { flex: 1 },
-  eyebrow: { fontSize: 9, color: '#10b981', letterSpacing: 2, fontWeight: '700' },
-  title: { fontSize: 22, fontWeight: '900', color: '#fff', marginTop: 2 },
+  eyebrow: { fontSize: 9, color: '#059669', letterSpacing: 2, fontWeight: '700' },
+  title: { fontSize: 22, fontWeight: '900', color: '#11181C', marginTop: 2 },
   searchRow: {
     flexDirection: 'row',
     gap: 10,
@@ -291,13 +291,13 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    backgroundColor: '#0d0d0d',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#1f1f1f',
+    borderColor: '#E5E7EB',
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    color: '#fff',
+    color: '#11181C',
     fontSize: 14,
   },
   searchBtn: {
@@ -307,13 +307,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  searchBtnText: { color: '#052e21', fontSize: 13, fontWeight: '900' },
-  hint: { color: '#6b7280', fontSize: 11, lineHeight: 16, paddingHorizontal: 20, paddingTop: 8 },
+  searchBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  hint: { color: '#4B5563', fontSize: 11, lineHeight: 16, paddingHorizontal: 20, paddingTop: 8 },
   list: { flex: 1, marginTop: 6 },
   listContent: { paddingHorizontal: 20, paddingBottom: 40 },
   notice: { color: '#fbbf24', fontSize: 12, marginBottom: 10 },
   sectionLabel: {
-    color: '#4a4a4a',
+    color: '#4B5563',
     fontSize: 10,
     fontWeight: '800',
     letterSpacing: 1.6,
@@ -321,15 +321,15 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   card: {
-    backgroundColor: '#0a0a0a',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#191919',
+    borderColor: '#E5E7EB',
     borderRadius: 14,
     padding: 14,
     marginBottom: 12,
   },
   cardTop: { gap: 6, marginBottom: 6 },
-  cardTitle: { color: '#fff', fontSize: 15, fontWeight: '800', lineHeight: 20 },
+  cardTitle: { color: '#11181C', fontSize: 15, fontWeight: '800', lineHeight: 20 },
   providerBadge: {
     alignSelf: 'flex-start',
     borderRadius: 6,
@@ -338,14 +338,14 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   providerText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.4 },
-  cardDesc: { color: '#9ca3af', fontSize: 12, lineHeight: 17, marginBottom: 10 },
+  cardDesc: { color: '#4B5563', fontSize: 12, lineHeight: 17, marginBottom: 10 },
   cardMeta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginBottom: 12 },
-  cardLevel: { color: '#10b981', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
+  cardLevel: { color: '#059669', fontSize: 10, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.6 },
   tag: {
-    color: '#7a7a7a',
+    color: '#4B5563',
     fontSize: 10,
     fontWeight: '600',
-    backgroundColor: '#131313',
+    backgroundColor: '#FFFFFF',
     borderRadius: 5,
     paddingHorizontal: 7,
     paddingVertical: 2,
@@ -355,20 +355,20 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(16,185,129,0.14)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
     borderRadius: 10,
     paddingVertical: 10,
     alignItems: 'center',
   },
-  openBtnText: { color: '#10b981', fontSize: 12, fontWeight: '800' },
+  openBtnText: { color: '#059669', fontSize: 12, fontWeight: '800' },
   requestBtn: {
     flex: 1,
-    backgroundColor: '#111111',
+    backgroundColor: '#FFFFFF',
     borderWidth: 1,
-    borderColor: '#222222',
+    borderColor: '#E5E7EB',
     borderRadius: 10,
     paddingVertical: 10,
     alignItems: 'center',
   },
-  requestBtnText: { color: '#8b8b8b', fontSize: 12, fontWeight: '700' },
+  requestBtnText: { color: '#4B5563', fontSize: 12, fontWeight: '700' },
 });

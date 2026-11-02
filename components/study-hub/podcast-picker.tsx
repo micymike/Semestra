@@ -372,12 +372,12 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           {phase === 'options' && (
             <ScrollView showsVerticalScrollIndicator={false}>
               <TouchableOpacity style={styles.optionCard} onPress={() => openList('mine')} disabled={loading}>
-                <IconSymbol name="doc.text.fill" size={24} color="#10b981" />
+                <IconSymbol name="doc.text.fill" size={24} color="#059669" />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.optionTitle}>Import from My Notes</Text>
                   <Text style={styles.optionSub}>Episodes from your Study Hub notes</Text>
                 </View>
-                <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                <IconSymbol name="chevron.right" size={16} color="#4B5563" />
               </TouchableOpacity>
               <TouchableOpacity style={styles.optionCard} onPress={() => openList('semestra')} disabled={loading}>
                 <IconSymbol name="globe" size={24} color="#3b82f6" />
@@ -385,7 +385,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                   <Text style={styles.optionTitle}>From Semestra</Text>
                   <Text style={styles.optionSub}>Community notes and past papers</Text>
                 </View>
-                <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                <IconSymbol name="chevron.right" size={16} color="#4B5563" />
               </TouchableOpacity>
               <TouchableOpacity style={styles.optionCard} onPress={handleUpload} disabled={loading}>
                 <IconSymbol name="square.and.arrow.up" size={24} color="#f59e0b" />
@@ -393,20 +393,20 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                   <Text style={styles.optionTitle}>Upload file</Text>
                   <Text style={styles.optionSub}>PDF, DOCX or text from your device</Text>
                 </View>
-                <IconSymbol name="chevron.right" size={16} color="#4a4a4a" />
+                <IconSymbol name="chevron.right" size={16} color="#4B5563" />
               </TouchableOpacity>
-              {loading && <ActivityIndicator size="small" color="#10b981" style={{ marginTop: 12 }} />}
+              {loading && <ActivityIndicator size="small" color="#059669" style={{ marginTop: 12 }} />}
             </ScrollView>
           )}
 
           {phase === 'list' && (
             <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
               <View style={styles.searchRow}>
-                <IconSymbol name="magnifyingglass" size={16} color="#6b7280" />
+                <IconSymbol name="magnifyingglass" size={16} color="#4B5563" />
                 <TextInput
                   style={styles.searchInput}
                   placeholder={listKind === 'semestra' ? 'Search community notes…' : 'Search your notes…'}
-                  placeholderTextColor="#4b5563"
+                  placeholderTextColor="#4B5563"
                   value={query}
                   onChangeText={(t) => {
                     setQuery(t);
@@ -424,11 +424,11 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                     hitSlop={8}
                     onPress={() => listKind && reloadList(listKind, '')}
                   >
-                    <IconSymbol name="xmark.circle.fill" size={16} color="#4b5563" />
+                    <IconSymbol name="xmark.circle.fill" size={16} color="#4B5563" />
                   </TouchableOpacity>
                 )}
               </View>
-              {loading && <ActivityIndicator size="small" color="#10b981" />}
+              {loading && <ActivityIndicator size="small" color="#059669" />}
               {!loading && sources.length === 0 && (
                 <Text style={styles.hint}>
                   {query ? `No matches for “${query}”.` : 'No notes found here yet.'}
@@ -440,7 +440,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                     <Text style={styles.sourceTitle} numberOfLines={1}>{s.title}</Text>
                     <Text style={styles.sourceMeta}>{s.meta}</Text>
                   </View>
-                  <IconSymbol name="mic.fill" size={20} color="#10b981" />
+                  <IconSymbol name="mic.fill" size={20} color="#059669" />
                 </TouchableOpacity>
               ))}
               {!loading && hasMore && (
@@ -451,7 +451,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
                   activeOpacity={0.85}
                 >
                   {loadingMore ? (
-                    <ActivityIndicator size="small" color="#10b981" />
+                    <ActivityIndicator size="small" color="#059669" />
                   ) : (
                     <Text style={styles.moreText}>Show more</Text>
                   )}
@@ -465,7 +465,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 
           {phase === 'cooking' && (
             <View style={styles.center}>
-              <ActivityIndicator size="large" color="#10b981" />
+              <ActivityIndicator size="large" color="#059669" />
               <Text style={styles.cookTitle}>Cooking your episode…</Text>
               <Text style={styles.cookHint}>{statusLine}</Text>
               <Text style={styles.cookHint}>Script → two voices → mix. Keep this open.</Text>
@@ -474,7 +474,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 
           {phase === 'ready' && (
             <View style={styles.center}>
-              <IconSymbol name="mic.fill" size={44} color="#10b981" />
+              <IconSymbol name="mic.fill" size={44} color="#059669" />
               <Text style={styles.cookTitle}>Your episode is ready</Text>
               <Text style={styles.cookHint}>~{mins}:{String(secs).padStart(2, '0')} • Host + Tutor</Text>
               {!!audioUrl && <EpisodePlayer url={audioUrl} />}
@@ -493,54 +493,54 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
 const styles = StyleSheet.create({
   overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
   sheet: {
-    backgroundColor: '#0a0f0d',
+    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.25)',
+    borderColor: '#D1FAE5',
     padding: 20,
     paddingBottom: 30,
     width: '92%',
     maxWidth: 520,
     maxHeight: '88%',
   },
-  handle: { width: 36, height: 4, backgroundColor: '#1e2b25', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  handle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   head: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 },
   eyebrow: { fontSize: 9, color: '#f59e0b', letterSpacing: 1.6, fontWeight: '800' },
-  title: { fontSize: 22, fontWeight: '800', color: '#fff', marginTop: 2 },
+  title: { fontSize: 22, fontWeight: '800', color: '#11181C', marginTop: 2 },
   x: { padding: 8 },
-  xText: { color: '#6b7280', fontSize: 16 },
-  hint: { color: '#9ca3af', fontSize: 13, marginBottom: 10 },
+  xText: { color: '#4B5563', fontSize: 16 },
+  hint: { color: '#4B5563', fontSize: 13, marginBottom: 10 },
   optionCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12,
-    padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25',
-    backgroundColor: '#080b09', marginBottom: 10,
+    padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF', marginBottom: 10,
   },
-  optionTitle: { color: '#fff', fontSize: 15, fontWeight: '700' },
-  optionSub: { color: '#6b7280', fontSize: 12, marginTop: 2 },
+  optionTitle: { color: '#11181C', fontSize: 15, fontWeight: '700' },
+  optionSub: { color: '#4B5563', fontSize: 12, marginTop: 2 },
   sourceCard: {
     flexDirection: 'row', alignItems: 'center', gap: 10,
-    padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#1b2b25',
-    backgroundColor: '#080b09', marginBottom: 8,
+    padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#E5E7EB',
+    backgroundColor: '#FFFFFF', marginBottom: 8,
   },
-  sourceTitle: { color: '#e5e7eb', fontSize: 14, fontWeight: '600' },
-  sourceMeta: { color: '#4b5563', fontSize: 11, marginTop: 2 },
+  sourceTitle: { color: '#11181C', fontSize: 14, fontWeight: '600' },
+  sourceMeta: { color: '#4B5563', fontSize: 11, marginTop: 2 },
   searchRow: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10,
-    borderWidth: 1, borderColor: '#1b2b25', backgroundColor: '#080b09',
+    borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF',
     marginBottom: 10,
   },
-  searchInput: { flex: 1, color: '#e5e7eb', fontSize: 14, padding: 0 },
+  searchInput: { flex: 1, color: '#11181C', fontSize: 14, padding: 0 },
   moreBtn: {
-    borderWidth: 1, borderColor: 'rgba(16,185,129,0.3)', borderRadius: 10,
+    borderWidth: 1, borderColor: '#D1FAE5', borderRadius: 10,
     padding: 12, alignItems: 'center', marginTop: 4, marginBottom: 4,
   },
-  moreText: { color: '#10b981', fontWeight: '800', fontSize: 14 },
+  moreText: { color: '#059669', fontWeight: '800', fontSize: 14 },
   go: { backgroundColor: '#10b981', borderRadius: 10, padding: 14, alignItems: 'center', marginTop: 12, minWidth: 200 },
-  goText: { color: '#04110b', fontWeight: '800', fontSize: 15 },
+  goText: { color: '#FFFFFF', fontWeight: '800', fontSize: 15 },
   center: { alignItems: 'center', paddingVertical: 24 },
-  cookTitle: { color: '#fff', fontSize: 17, fontWeight: '800', marginTop: 12 },
-  cookHint: { color: '#6b7280', fontSize: 12, marginTop: 6, textAlign: 'center' },
+  cookTitle: { color: '#11181C', fontSize: 17, fontWeight: '800', marginTop: 12 },
+  cookHint: { color: '#4B5563', fontSize: 12, marginTop: 6, textAlign: 'center' },
   ghost: { marginTop: 12, padding: 10, alignItems: 'center' },
-  ghostText: { color: '#10b981', fontWeight: '700', fontSize: 14 },
+  ghostText: { color: '#059669', fontWeight: '700', fontSize: 14 },
 });

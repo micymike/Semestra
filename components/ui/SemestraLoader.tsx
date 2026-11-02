@@ -354,7 +354,7 @@ export default SemestraLoader;
 const s = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#000000',
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -403,7 +403,7 @@ const s = StyleSheet.create({
   orbitGlyph: {
     position: 'absolute',
     fontSize: 13,
-    color: '#10b981',
+    color: '#059669',
     fontWeight: '700',
   },
 
@@ -413,7 +413,7 @@ const s = StyleSheet.create({
     borderRadius: 2,
     backgroundColor: 'rgba(16,185,129,0.08)',
     borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.35)',
+    borderColor: '#D1FAE5',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 28,
@@ -424,7 +424,7 @@ const s = StyleSheet.create({
   },
   coreGlyph: {
     fontSize: 28,
-    color: '#10b981',
+    color: '#059669',
   },
 
   // Wordmark
@@ -436,14 +436,14 @@ const s = StyleSheet.create({
   letter: {
     fontSize: 36,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#11181C',
     letterSpacing: 2,
   },
 
   // Tagline
   tagline: {
     fontSize: 10,
-    color: '#3a3a3a',
+    color: '#4B5563',
     letterSpacing: 3,
     textTransform: 'uppercase',
   },
@@ -452,7 +452,7 @@ const s = StyleSheet.create({
   corner: {
     position: 'absolute',
     width: 10, height: 10,
-    borderColor: 'rgba(16,185,129,0.5)',
+    borderColor: '#D1FAE5',
   },
 
   // HUD
@@ -465,13 +465,13 @@ const s = StyleSheet.create({
   },
   statusText: {
     fontSize: 9,
-    color: '#10b981',
+    color: '#059669',
     letterSpacing: 2.5,
     fontWeight: '700',
     marginBottom: 4,
   },
   cursor: {
-    color: '#10b981',
+    color: '#059669',
     fontSize: 9,
   },
 
@@ -479,7 +479,7 @@ const s = StyleSheet.create({
   progressTrack: {
     width: '100%',
     height: 2,
-    backgroundColor: '#0f0f0f',
+    backgroundColor: '#FFFFFF',
     borderRadius: 1,
     overflow: 'hidden',
     position: 'relative',
@@ -494,7 +494,7 @@ const s = StyleSheet.create({
     position: 'absolute',
     top: 0, bottom: 0, right: 0,
     width: 40,
-    backgroundColor: 'rgba(255,255,255,0.4)',
+    backgroundColor: '#F9FAFB',
   },
 
   // HUD footer
@@ -504,7 +504,7 @@ const s = StyleSheet.create({
     alignItems: 'center',
     marginTop: 4,
   },
-  hudVersion: { fontSize: 9, color: '#1e1e1e', letterSpacing: 1, fontWeight: '700' },
-  hudDivider: { fontSize: 9, color: '#1e1e1e' },
-  hudCopy:    { fontSize: 9, color: '#1e1e1e', letterSpacing: 2, fontWeight: '700' },
+  hudVersion: { fontSize: 9, color: '#4B5563', letterSpacing: 1, fontWeight: '700' },
+  hudDivider: { fontSize: 9, color: '#4B5563' },
+  hudCopy:    { fontSize: 9, color: '#4B5563', letterSpacing: 2, fontWeight: '700' },
 });
