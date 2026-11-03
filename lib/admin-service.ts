@@ -76,6 +76,15 @@ export class AdminService {
       const user = await SupabaseHelper.getCurrentUser();
       if (!user) return false;
 
+      const { data: userData } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+      if ((userData as any)?.role === 'super_admin' || (userData as any)?.role === 'admin') {
+        return true;
+      }
+
       const { data } = await supabase
         .from('unit_enrollments')
         .select('role')

@@ -7,6 +7,7 @@ import BaasService from "@/lib/baas-service";
 import { GUEST_LEARNING_FEATURES } from "@/lib/guest-learning-features";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
 import { r2FileUploadService } from "@/lib/r2-file-upload";
+import { formatFileName } from "@/lib/format-file-name";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
 import { createClient } from "@supabase/supabase-js";
@@ -1120,7 +1121,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
         const mapped: ResourceItem[] = files.map((f: any) => ({
           id: f.id,
-          title: f.title,
+          title: formatFileName(f.title),
           description: f.description || '',
           category: f.category as ResourceItem['category'],
           size: f.file_size

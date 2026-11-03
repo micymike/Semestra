@@ -49,7 +49,8 @@ export class BaasService {
 
       const isClassRep = await SupabaseHelper.hasRole("class_rep");
       const isLecturer = await SupabaseHelper.hasRole("lecturer");
-      if (!isClassRep && !isLecturer) {
+      const isPrivileged = await SupabaseHelper.hasAnyRole(["admin", "super_admin"]);
+      if (!isClassRep && !isLecturer && !isPrivileged) {
         throw new Error(
           "Only class representatives or lecturers can upload files",
         );

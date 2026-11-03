@@ -40,6 +40,16 @@ export class ChannelService {
      */
     static async isClassRep(userId: string, classId: string): Promise<boolean> {
         try {
+            // Super admins can test/manage every class without an enrollment row.
+            const { data: userData } = await supabase
+                .from('users')
+                .select('role')
+                .eq('id', userId)
+                .maybeSingle();
+            if ((userData as any)?.role === 'super_admin' || (userData as any)?.role === 'admin') {
+                return true;
+            }
+
             const { data, error } = await supabase
                 .from('class_enrollments')
                 .select('role')

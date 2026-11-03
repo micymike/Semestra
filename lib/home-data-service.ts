@@ -134,7 +134,7 @@ export class HomeDataService {
         .eq("id", userId)
         .maybeSingle();
 
-      const isClassRep = userData?.role === "class_rep";
+      const isClassRep = userData?.role === "class_rep" || userData?.role === "super_admin" || (userData as any)?.role === "admin";
       const archiveMode = await ArchiveModeService.get();
       let unitIds: string[] = [];
 
@@ -285,7 +285,7 @@ export class HomeDataService {
         .eq("id", userId)
         .maybeSingle();
 
-      const isClassRep = userData?.role === "class_rep";
+      const isClassRep = userData?.role === "class_rep" || userData?.role === "super_admin" || (userData as any)?.role === "admin";
       const archiveMode = await ArchiveModeService.get();
       let unitIds: string[] = [];
 
@@ -483,7 +483,7 @@ export class HomeDataService {
         .eq("id", userId)
         .maybeSingle();
 
-      const isClassRep = userData?.role === "class_rep";
+      const isClassRep = userData?.role === "class_rep" || userData?.role === "super_admin" || (userData as any)?.role === "admin";
       const archiveMode = await ArchiveModeService.get();
       let allVisibleUnits: any[] = [];
 
@@ -636,7 +636,7 @@ export class HomeDataService {
         .eq("id", userId)
         .maybeSingle();
 
-      const isClassRep = userData?.role === "class_rep";
+      const isClassRep = userData?.role === "class_rep" || userData?.role === "super_admin" || (userData as any)?.role === "admin";
       let unitIds: string[] = [];
 
       if (isClassRep) {

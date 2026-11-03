@@ -180,21 +180,24 @@ export class SemesterArchiveService {
         .maybeSingle();
 
       if (userError) throw userError;
-      if (userData?.role !== "class_rep") {
+      if (userData?.role !== "class_rep" && userData?.role !== "super_admin" && (userData as any)?.role !== "admin") {
         return { success: false, error: "Only class representatives can end a semester." };
       }
 
-      const { data: enrollment, error: enrollmentError } = await supabase
-        .from("class_enrollments")
-        .select("role")
-        .eq("user_id", userId)
-        .eq("class_id", classId)
-        .eq("is_active", true)
-        .maybeSingle();
+      const isStaffBypass = userData?.role === "super_admin" || (userData as any)?.role === "admin";
+      if (!isStaffBypass) {
+        const { data: enrollment, error: enrollmentError } = await supabase
+          .from("class_enrollments")
+          .select("role")
+          .eq("user_id", userId)
+          .eq("class_id", classId)
+          .eq("is_active", true)
+          .maybeSingle();
 
-      if (enrollmentError) throw enrollmentError;
-      if (!enrollment) {
-        return { success: false, error: "You are not the class representative for this class." };
+        if (enrollmentError) throw enrollmentError;
+        if (!enrollment) {
+          return { success: false, error: "You are not the class representative for this class." };
+        }
       }
 
       const { activePeriod } = await this.getSemesterStatus(classId);
@@ -282,21 +285,24 @@ export class SemesterArchiveService {
         .maybeSingle();
 
       if (userError) throw userError;
-      if (userData?.role !== "class_rep") {
+      if (userData?.role !== "class_rep" && userData?.role !== "super_admin" && (userData as any)?.role !== "admin") {
         return { success: false, error: "Only class representatives can create a new semester." };
       }
 
-      const { data: enrollment, error: enrollmentError } = await supabase
-        .from("class_enrollments")
-        .select("id")
-        .eq("user_id", userId)
-        .eq("class_id", classId)
-        .eq("is_active", true)
-        .maybeSingle();
+      const isStaffBypassCreate = userData?.role === "super_admin" || (userData as any)?.role === "admin";
+      if (!isStaffBypassCreate) {
+        const { data: enrollment, error: enrollmentError } = await supabase
+          .from("class_enrollments")
+          .select("id")
+          .eq("user_id", userId)
+          .eq("class_id", classId)
+          .eq("is_active", true)
+          .maybeSingle();
 
-      if (enrollmentError) throw enrollmentError;
-      if (!enrollment) {
-        return { success: false, error: "You are not enrolled as a class representative for this class." };
+        if (enrollmentError) throw enrollmentError;
+        if (!enrollment) {
+          return { success: false, error: "You are not enrolled as a class representative for this class." };
+        }
       }
 
       const { activePeriod } = await this.getSemesterStatus(classId);
@@ -536,8 +542,13 @@ export class SemesterArchiveService {
         .maybeSingle();
 
       if (userError) throw this.toStepError("Checking your role", userError);
-      if (userData?.role !== "class_rep" && userData?.role !== "super_admin") {
+      if (userData?.role !== "class_rep" && userData?.role !== "super_admin" && (userData as any)?.role !== "admin") {
         return `Only class representatives can ${action}.`;
+      }
+
+      // Super admins test every class — skip the per-class enrollment requirement.
+      if (userData?.role === "super_admin" || (userData as any)?.role === "admin") {
+        return null;
       }
 
       const { data: enrollment, error: enrollmentError } = await supabase

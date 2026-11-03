@@ -54,7 +54,7 @@ export class SupabaseHelper {
    * Check if user has specific role
    */
   static async hasRole(
-    role: "student" | "class_rep" | "lecturer" | "admin",
+    role: "student" | "class_rep" | "lecturer" | "admin" | "super_admin",
   ): Promise<boolean> {
     try {
       const user = await this.getCurrentUser();
@@ -67,6 +67,30 @@ export class SupabaseHelper {
         .single();
 
       return data?.role === role;
+    } catch (error) {
+      console.error("Role check error:", error);
+      return false;
+    }
+  }
+
+  /**
+   * Check if user has ANY of the given roles.
+   * Use this for privileged actions (e.g. upload = rep OR lecturer OR admin).
+   */
+  static async hasAnyRole(
+    roles: Array<"student" | "class_rep" | "lecturer" | "admin" | "super_admin">,
+  ): Promise<boolean> {
+    try {
+      const user = await this.getCurrentUser();
+      if (!user) return false;
+
+      const { data } = await supabase
+        .from("users")
+        .select("role")
+        .eq("id", user.id)
+        .single();
+
+      return !!data?.role && (roles as string[]).includes(data.role);
     } catch (error) {
       console.error("Role check error:", error);
       return false;

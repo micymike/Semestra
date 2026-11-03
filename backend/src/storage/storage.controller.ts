@@ -20,6 +20,26 @@ import { R2Service, R2UploadOptions, R2UploadResult } from './r2.service';
 import { SupabaseService, FileRecord } from '../supabase/supabase.service';
 import { safePublicMessage } from '../common/safe-error';
 
+/**
+ * Titles sometimes arrive URL-encoded (%20 for spaces) when the client took
+ * the name from an encoded URL/picker URI. Decode defensively so encoded
+ * titles never reach the database again. Falls back to the original.
+ */
+function decodeFileTitle(name: string): string {
+  if (!name || !name.includes('%')) return name;
+  let cur = name;
+  try {
+    for (let i = 0; i < 5; i++) {
+      const next = decodeURIComponent(cur);
+      if (next === cur) break;
+      cur = next;
+    }
+  } catch {
+    return name;
+  }
+  return cur;
+}
+
 export interface UploadFileDto {
   unitId: string;
   fileName: string;
@@ -91,7 +111,7 @@ export class StorageController {
         id: result.fileId,
         unitId: body.unitId,
         uploaderId: user.id,
-        title: body.fileName,
+        title: decodeFileTitle(body.fileName),
         description: body.description,
         fileUrl: result.publicUrl,
         fileType: this.getFileTypeFromContentType(body.contentType),
@@ -175,7 +195,7 @@ export class StorageController {
         id: result.fileId,
         unitId: body.unitId,
         uploaderId: user.id,
-        title: body.fileName,
+        title: decodeFileTitle(body.fileName),
         description: body.description,
         fileUrl: result.publicUrl,
         fileType: this.getFileTypeFromContentType(body.contentType),
