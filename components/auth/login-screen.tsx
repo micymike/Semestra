@@ -119,6 +119,7 @@ interface LoginScreenProps {
 }
 
 export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP, initialMode = 'signin' }: LoginScreenProps) {
+  const [method, setMethod] = useState<'choice' | 'email'>('choice');
   const [email, setEmail] = useState('');
   const [confirmEmail, setConfirmEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -268,16 +269,70 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
             {/* ── Wordmark ── */}
             <FadeIn delay={0} style={s.header}>
               <View style={s.badge}>
-                <Text style={s.badgeText}>◧ {isSignUp ? 'CREATE ACCOUNT' : 'SIGN IN'}</Text>
+                <Text style={s.badgeText}>◧ {method === 'choice' ? 'WELCOME' : isSignUp ? 'CREATE ACCOUNT' : 'SIGN IN'}</Text>
               </View>
 
               <Text style={s.wordmark}>Semestra.</Text>
               <View style={s.wordmarkLine} />
               <Text style={s.tagline}>
-                {isSignUp ? 'Start your academic journey' : 'Welcome back'}
+                {method === 'choice'
+                  ? 'Choose how to continue'
+                  : isSignUp
+                    ? 'Start your academic journey'
+                    : 'Welcome back'}
               </Text>
             </FadeIn>
 
+            {method === 'choice' ? (
+              <>
+                {/* ── Choice: email vs google first ── */}
+                <FadeIn delay={140} style={s.form}>
+                  <TouchableOpacity
+                    style={s.submitBtn}
+                    onPress={() => setMethod('email')}
+                    activeOpacity={0.85}
+                  >
+                    <LinearGradient
+                      colors={['#14B8A6', '#0F766E']}
+                      start={{ x: 0, y: 0 }}
+                      end={{ x: 1, y: 0 }}
+                      style={s.submitGradient}
+                    >
+                      <Text style={s.submitText}>CONTINUE WITH EMAIL →</Text>
+                    </LinearGradient>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[s.googleBtn, googleLoading && s.googleBtnDisabled, { marginTop: 12 }]}
+                    onPress={handleGoogleSignIn}
+                    disabled={loading || googleLoading}
+                    activeOpacity={0.85}
+                  >
+                    <View style={s.googleBtnContent}>
+                      <View style={s.googleIconContainer}>
+                        <Text style={s.googleIconSymbol}>G</Text>
+                      </View>
+                      <Text style={[s.googleText, (loading || googleLoading) && s.googleTextDisabled]}>
+                        {googleLoading ? 'CONNECTING...' : 'CONTINUE WITH GOOGLE'}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                </FadeIn>
+
+                {/* ── Toggle sign in / sign up ── */}
+                <FadeIn delay={260} style={s.toggleRow}>
+                  <Text style={s.toggleText}>
+                    {isSignUp ? 'Already have an account?' : "Don't have an account?"}
+                  </Text>
+                  <TouchableOpacity onPress={() => setIsSignUp(v => !v)} activeOpacity={0.7}>
+                    <Text style={s.toggleLink}>
+                      {isSignUp ? 'Sign In' : 'Sign Up'}
+                    </Text>
+                  </TouchableOpacity>
+                </FadeIn>
+              </>
+            ) : (
+              <>
             {/* ── Form ── */}
             <FadeIn delay={140} style={s.form}>
               {isSignUp && (
@@ -296,9 +351,10 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
                 glyph="@"
                 value={email}
                 onChangeText={setEmail}
-                placeholder="you@university.ac"
+                placeholder="you@example.com"
                 keyboardType="email-address"
               />
+              <Text style={s.emailHint}>You can use any email — university email not required.</Text>
 
               {isSignUp && (
                 <InputField
@@ -400,6 +456,15 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
                 </Text>
               </TouchableOpacity>
             </FadeIn>
+
+            {/* ── Back to choices ── */}
+            <FadeIn delay={280} style={[s.toggleRow, { marginTop: -16 }]}>
+              <TouchableOpacity onPress={() => setMethod('choice')} activeOpacity={0.7}>
+                <Text style={s.toggleLink}>← Other options</Text>
+              </TouchableOpacity>
+            </FadeIn>
+              </>
+            )}
 
             {/* ── Footnote ── */}
             <FadeIn delay={340}>
@@ -657,5 +722,11 @@ const s = StyleSheet.create({
     fontSize: 12,
     color: '#0F766E',
     fontWeight: '600',
+  },
+  emailHint: {
+    fontSize: 11,
+    color: '#4B5563',
+    marginTop: -12,
+    marginBottom: 20,
   },
 });
