@@ -9,7 +9,7 @@ import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Dimensions, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Dimensions, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -92,6 +92,21 @@ export default function AccountScreen() {
   );
 
   const handleLogout = () => {
+    // RN's Alert.alert with multiple buttons doesn't fire onPress reliably on
+    // Expo web (react-native-web) — the confirm dialog never calls back, so
+    // the tap looks dead. Use the browser confirm on web instead.
+    if (Platform.OS === 'web') {
+      const confirmed =
+        typeof window !== 'undefined' && typeof window.confirm === 'function'
+          ? window.confirm('Are you sure you want to logout?')
+          : true;
+      if (!confirmed) return;
+      (async () => {
+        await signOut();
+        router.replace('/auth');
+      })();
+      return;
+    }
     Alert.alert('Logout', 'Are you sure you want to logout?', [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -99,7 +114,7 @@ export default function AccountScreen() {
         style: 'destructive',
         onPress: async () => {
           await signOut();
-          Alert.alert('Logged Out', 'You have been logged out successfully.');
+          router.replace('/auth');
         },
       },
     ]);

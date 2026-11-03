@@ -1602,6 +1602,12 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
   const { palette: _pal2, isDark: _dark2 } = useTheme();
   const [showAITutor, setShowAITutor] = useState(false);
+  const isWeb = Platform.OS === "web";
+  // Web: keep header in the same centered column as the vault content
+  // so it doesn't stretch edge-to-edge on desktop.
+  const webShell = isWeb
+    ? { width: "100%" as const, maxWidth: 1024, alignSelf: "center" as const }
+    : undefined;
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: _pal2.bg }]}>
@@ -1612,6 +1618,7 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
       </View>
 
       <LinearGradient colors={_dark2 ? ["#060D0C", "#0B1A17", "#060D0C"] : ["#FFFFFF", "#F0FDFA", "#FFFFFF"]} style={styles.gradient}>
+        <View style={webShell}>
         <FadeIn delay={0} style={styles.dashHeaderWrap}>
           {/* Back button */}
           <TouchableOpacity style={styles.backButton} onPress={onBack}>
@@ -1627,14 +1634,15 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
 
         <Text style={styles.dashUnitName}>{unit.name}</Text>
         <TouchableOpacity
-          style={[styles.aiTutorHeaderBtn, styles.dashTutorBtn]}
+          style={[styles.aiTutorHeaderBtn, styles.dashTutorBtn, isWeb && { alignSelf: "flex-start", marginLeft: 24 }]}
           onPress={() => setShowAITutor(true)}
           activeOpacity={0.8}
         >
           <Text style={styles.aiTutorHeaderText}>AI TUTOR</Text>
         </TouchableOpacity>
-        <View style={styles.dashDivider} />
+        <View style={[styles.dashDivider, isWeb && { marginHorizontal: 16 }]} />
         <Text style={styles.dashSubLabel}>Unit Channel</Text>
+        </View>
 
         <Tab.Navigator
           id="unit-tabs"
@@ -1921,6 +1929,7 @@ const styles = StyleSheet.create({
     color: "#11181C",
     paddingHorizontal: 24,
     letterSpacing: -0.3,
+    textTransform: "capitalize",
   },
   dashDivider: {
     height: 0.5,

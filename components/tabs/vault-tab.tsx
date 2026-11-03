@@ -14,7 +14,7 @@ import { createClient } from "@supabase/supabase-js";
 import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Animated, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Animated, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { Alert } from '@/lib/alert';
 import { Share } from '@/lib/share';
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -78,6 +78,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingBottom: 100,
     paddingTop: 8,
+    // Web: stop the mobile layout stretching edge-to-edge on desktop.
+    // Centers content in a readable column like Notion/Drive.
+    width: "100%",
+    maxWidth: 1024,
+    alignSelf: "center",
   },
 
   // ── Search & Filter ─────────────────────────────────────────────────────────
@@ -486,8 +491,12 @@ const styles = StyleSheet.create({
 
   // ── FAB ──────────────────────────────────────────────────────────────────────
   fab: {
+    position: "absolute",
+    bottom: 24,
+    right: 20,
     flexDirection: "row",
     alignItems: "center",
+    alignSelf: "flex-end",
     gap: 8,
     paddingHorizontal: 20,
     paddingVertical: 14,
@@ -498,6 +507,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
+    zIndex: 10,
   },
   fabContainer: {
     position: "absolute",
@@ -970,6 +980,9 @@ const styles = StyleSheet.create({
 export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const { user, role } = useAuth();
   const isGuest = !user;
+  // Web desktop: 2-column card grid. Mobile stays single column.
+  const { width: winWidth } = useWindowDimensions();
+  const isWide = Platform.OS === "web" && winWidth >= 900;
   const [resources, setResources] = useState<ResourceItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -1453,7 +1466,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   };
 
   const selfContainedFastUpload = async (
-    fileUri: string,
+    fileUri: string | File | Blob,
     options: {
       unitId: string;
       fileName: string;
@@ -1514,32 +1527,12 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         console.warn('[VaultTab] AI enhancement failed:', error);
       });
 
-      // Legacy embedding trigger (keeping as fallback)
-      fetch(
-        `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/process-embeddings`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY}`,
-            "apikey": process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-          },
-          body: JSON.stringify({
-            fileId: uploadResult.fileId,
-            fileName: options.fileName,
-            fileUrl: downloadUrl, // Use fresh presigned URL
-            unitId: options.unitId,
-            text: newDescription || "",
-          }),
-        },
-      ).then((response) => {
-        console.log("[VaultTab] Legacy embedding response status:", response.status);
-        return response.json();
-      }).then((data) => {
-        console.log("[VaultTab] Legacy embedding response data:", data);
-      }).catch((embedError) => {
-        console.error("[VaultTab] Legacy embedding trigger failed:", embedError);
-      });
+      // NOTE: legacy Supabase process-embeddings trigger REMOVED (Nov 2026).
+      // It always 500'd on fresh uploads: it was sent text=newDescription
+      // (usually empty, needs >=200 chars) and fell back to files.extracted_text
+      // which the backend hasn't populated yet at this point. The real path is
+      // enhanceUploadWithAI above (NestJS /file-extraction/process). Keeping the
+      // legacy call only produced console 500 noise.
 
       // Get course_id from unit for the files table
       const { data: unitCourseData } = await supabase
@@ -1685,8 +1678,16 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     setUploadProgress(0);
     try {
       const fileAsset = selectedFile.assets[0];
+      // Web: expo-document-picker gives a real JS File at asset.file.
+      // Passing asset.uri (a blob: URL string) sends "[object Object]" bytes
+      // and the backend rejects it — that was the "Upload failed" on web.
+      // Native keeps the { uri } path which FormData handles fine.
+      const fileForUpload =
+        Platform.OS === "web"
+          ? ((fileAsset as any).file ?? fileAsset.uri)
+          : fileAsset.uri;
       const uploadResult = await selfContainedFastUpload(
-        fileAsset.uri,
+        fileForUpload,
         {
           unitId,
           fileName: newTitle.trim() || fileAsset.name,
@@ -1715,9 +1716,13 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         const fileAsset = selectedFile.assets[0];
         
         // Fallback through the backend storage API.
-        // Pass the asset URI directly — Expo's FormData on native can't append a
-        // web File object (getter-only `name`), but handles { uri, name, type } fine.
-        await r2FileUploadService.uploadFile(fileAsset.uri, {
+        // Web must send the real File object; native sends the uri which
+        // Expo's FormData turns into { uri, name, type }.
+        const fallbackFile =
+          Platform.OS === "web"
+            ? ((fileAsset as any).file ?? fileAsset.uri)
+            : fileAsset.uri;
+        await r2FileUploadService.uploadFile(fallbackFile as any, {
           unitId,
           fileName: newTitle.trim() || fileAsset.name,
           contentType: fileAsset.mimeType || "application/pdf",
@@ -2141,7 +2146,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       resource.processingStatus && resource.processingStatus !== "completed";
 
     return (
-      <View style={styles.resourceCard}>
+      <View style={[styles.resourceCard, isWide && { flex: 1 }]}>
         <TouchableOpacity
           style={styles.messageBubble}
           activeOpacity={0.75}
@@ -2477,6 +2482,9 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           >
         <FlatList
           data={filteredResources}
+          key={isWide ? "wide-2col" : "narrow-1col"}
+          numColumns={isWide ? 2 : 1}
+          columnWrapperStyle={isWide ? { gap: 12 } : undefined}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.content}
           refreshControl={
@@ -2567,13 +2575,15 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <Text style={styles.modalTitle}>Upload Resource</Text>
             </View>
 
-            {/* File picker */}
-            <View
+            {/* File picker — must be pressable (onPress), not View+onTouchEnd:
+                onTouchEnd never fires for mouse clicks so the picker was dead on web. */}
+            <TouchableOpacity
               style={[
                 styles.filePicker,
                 selectedFile && styles.filePickerActive,
               ]}
-              onTouchEnd={pickDocument}
+              onPress={pickDocument}
+              activeOpacity={0.7}
             >
               <IconSymbol
                 name={selectedFile ? "checkmark.circle.fill" : "doc.badge.plus"}
@@ -2593,7 +2603,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <Text style={styles.filePickerHint}>
                 PDF, Word, PowerPoint, Text files
               </Text>
-            </View>
+            </TouchableOpacity>
 
             {/* Title input */}
             <View style={styles.inputWrapper}>
