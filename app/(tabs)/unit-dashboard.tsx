@@ -426,7 +426,7 @@ function useUserUnits(viewingPeriodId: string | null = null) {
 
       const { data: allUnits, error: unitErr } = await supabase
         .from("units")
-        .select("id, name, code, class_id, course_id, period_id, is_active")
+        .select("id, name, code, class_id, course_id, period_id, is_active, created_at")
         .or(`class_id.eq.${newInfo.courseId},course_id.eq.${newInfo.courseId}`)
         .order("code");
 
@@ -439,6 +439,28 @@ function useUserUnits(viewingPeriodId: string | null = null) {
           // In normal mode: show ONLY units from the active period
           // In archive mode: show only units from the target archived period
           fetchedUnits = displayUnits.filter((u) => u.period_id === activePeriodId);
+        } else if (!targetPeriodId) {
+          // No period metadata (class never got a managed semester): dumping
+          // everything mixes semesters (e.g. 2024SE11). Scope to the most
+          // recent period by newest unit instead. Period-less units count as
+          // current only if newer than that period — old orphans stay hidden.
+          const dated = displayUnits.filter((u) => u.period_id);
+          if (dated.length > 0) {
+            let latestPid = dated[0].period_id as string;
+            let latestTs = '';
+            for (const u of dated) {
+              const ts = (u as any).created_at ?? '';
+              if (ts >= latestTs) {
+                latestTs = ts;
+                latestPid = u.period_id as string;
+              }
+            }
+            fetchedUnits = displayUnits.filter(
+              (u) => u.period_id === latestPid || (!u.period_id && ((u as any).created_at ?? '') >= latestTs),
+            );
+          } else {
+            fetchedUnits = displayUnits;
+          }
         } else {
           fetchedUnits = displayUnits;
         }
