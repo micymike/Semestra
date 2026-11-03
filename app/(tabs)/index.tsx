@@ -24,6 +24,7 @@ import { renderLatex } from '@/lib/latex-renderer';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useTheme } from '@/contexts/theme-context';
+import { useActiveCourse } from '@/contexts/active-course-context';
 
 
 const { width } = Dimensions.get('window');
@@ -1074,6 +1075,7 @@ function FadeInView({ delay = 0, children, style }: { delay?: number; children: 
 export default function HomeScreen() {
   const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const { palette, isDark } = useTheme();
+  const { activeClassId, setActiveClass } = useActiveCourse();
   const router = useRouter();
   const isGuest = !user;
 
@@ -1241,34 +1243,25 @@ export default function HomeScreen() {
     try {
       if (!user?.id) return;
 
-      // Get user's enrollment/course info using the same reliable method as settings
-      const { data: userData } = await supabase
-        .from('users')
-        .select('role')
-        .eq('id', user.id)
-        .maybeSingle();
+      // Single enrollment query for every role — reps and students alike.
+      // The switcher (and the whole app) follows activeClassId from context.
+      const { data: enrollmentData, error: enrollmentError } = await supabase
+        .from('class_enrollments')
+        .select('class_id')
+        .eq('user_id', user.id)
+        .eq('is_active', true);
 
-      const isClassRep = userData?.role === 'class_rep';
-      
       let courseInfo = null;
-      
-      if (isClassRep) {
-        // For class reps, get all classes they're enrolled/assigned to through class_enrollments
-        const { data: enrollmentData, error: enrollmentError } = await supabase
-          .from('class_enrollments')
-          .select('class_id')
-          .eq('user_id', user.id)
-          .eq('is_active', true);
-        
-        if (enrollmentError) {
-          console.error('[Index] Class rep enrollment query failed:', enrollmentError);
-        } else if (enrollmentData && enrollmentData.length > 0) {
-          // Get all class details for the enrolled classes
-          const classIds = enrollmentData.map(e => e.class_id);
-          const { data: classesData, error: classesError } = await supabase
-            .from('classes')
-            .select('id, course_name, name, code, faculty')
-            .in('id', classIds);
+
+      if (enrollmentError) {
+        console.error('[Index] Enrollment query failed:', enrollmentError);
+      } else if (enrollmentData && enrollmentData.length > 0) {
+        // Get all class details for the enrolled classes
+        const classIds = enrollmentData.map(e => e.class_id);
+        const { data: classesData, error: classesError } = await supabase
+          .from('classes')
+          .select('id, course_name, name, code, faculty')
+          .in('id', classIds);
           
           if (classesError) {
             console.error('[Index] Classes data query failed:', classesError);
@@ -1313,41 +1306,27 @@ export default function HomeScreen() {
             
             // Set available courses for switcher
             setAvailableCourses(allCourses);
-            
-            // Use first course as default (or maintain previously selected if it exists)
-            const defaultCourse = selectedCourse && allCourses.find(c => c.id === selectedCourse.id) 
-              ? selectedCourse 
-              : allCourses[0];
-            
+
+            // Active course wins (context, persisted); otherwise keep the
+            // previous selection if still enrolled, else first class.
+            const defaultCourse =
+              allCourses.find((c) => c.id === activeClassId) ??
+              (selectedCourse && allCourses.find(c => c.id === selectedCourse.id)
+                ? selectedCourse
+                : allCourses[0]);
+
             courseInfo = defaultCourse;
-            
-            console.log('[Index] Class rep enrolled in multiple classes:', {
+
+            console.log('[Index] Enrolled classes:', {
               totalEnrollments: enrollmentData.length,
               availableCourses: allCourses.length,
               selectedCourse: defaultCourse.name
             });
           }
         } else {
-          console.warn('[Index] Class rep not enrolled in any class:', user.id);
+          console.warn('[Index] Not enrolled in any class:', user.id);
           setAvailableCourses([]);
         }
-      } else {
-        // For students, use same reliable method as settings.tsx
-        try {
-          const { InviteCodeService } = await import('@/lib/invite-code-service');
-          const enrolledClass = await InviteCodeService.getUserClassEnrollments(user.id);
-          if (enrolledClass) {
-            courseInfo = {
-              id: enrolledClass.id,
-              name: enrolledClass.course_name,
-              faculty: enrolledClass.course_name || 'General Studies',
-              department: enrolledClass.course_name || 'General Studies'
-            };
-          }
-        } catch (error) {
-          console.error('[Home] Error loading course enrollment:', error);
-        }
-      }
 
       if (courseInfo) {
         setSelectedCourse(courseInfo);
@@ -1362,6 +1341,7 @@ export default function HomeScreen() {
 
   const switchCourse = (course: any) => {
     setSelectedCourse(course);
+    setActiveClass(course.id);
     setShowCourseSwitcher(false);
   };
   const filteredGuestNotes = guestNotes
@@ -1430,6 +1410,14 @@ export default function HomeScreen() {
       refreshCourse();
     }
   }, [user]);
+
+  // Follow the global active course (e.g. switched from Settings)
+  useEffect(() => {
+    if (user && activeClassId && (!selectedCourse || selectedCourse.id !== activeClassId)) {
+      refreshCourse();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeClassId]);
 
   useEffect(() => {
     // Set up real-time subscriptions after initial data loads
@@ -1874,15 +1862,16 @@ Separate each question with a blank line.`;
         onRequestClose={() => setShowCourseSwitcher(false)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>Switch Course</Text>
+          <View style={[styles.modalContent, { backgroundColor: palette.card, borderColor: palette.border }]}>
+            <Text style={[styles.modalTitle, { color: palette.text }]}>Switch Course</Text>
             <View style={styles.courseList}>
               {availableCourses.map((course) => (
                 <TouchableOpacity
                   key={course.id}
                   style={[
                     styles.courseOption,
-                    selectedCourse?.id === course.id && styles.selectedCourseOption
+                    { backgroundColor: palette.card, borderColor: palette.border },
+                    selectedCourse?.id === course.id && { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }
                   ]}
                   onPress={() => {
                     switchCourse(course);
@@ -1890,24 +1879,24 @@ Separate each question with a blank line.`;
                   }}
                 >
                   <View style={styles.courseOptionHeader}>
-                    <Text style={styles.courseOptionText}>{course.displayName || course.name}</Text>
+                    <Text style={[styles.courseOptionText, { color: palette.text }]}>{course.displayName || course.name}</Text>
                     {selectedCourse?.id === course.id && (
-                      <View style={styles.selectedIndicator}>
+                      <View style={[styles.selectedIndicator, { backgroundColor: palette.primary }]}>
                         <Text style={styles.selectedIndicatorText}>✓</Text>
                       </View>
                     )}
                   </View>
-                  <Text style={styles.courseOptionSubtext}>
+                  <Text style={[styles.courseOptionSubtext, { color: palette.muted }]}>
                     {course.code} • {course.faculty}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
             <TouchableOpacity
-              style={styles.modalCancelButton}
+              style={[styles.modalCancelButton, { borderColor: palette.border }]}
               onPress={() => setShowCourseSwitcher(false)}
             >
-              <Text style={styles.modalCancelButtonText}>Cancel</Text>
+              <Text style={[styles.modalCancelButtonText, { color: palette.muted }]}>Cancel</Text>
             </TouchableOpacity>
           </View>
         </View>

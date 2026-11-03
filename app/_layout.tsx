@@ -9,6 +9,7 @@ import { initRevenueCat, identifyUser, logoutUser } from '@/lib/revenuecat-servi
 
 import { ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
 import { ThemeProvider as AppThemeProvider, useTheme } from '@/contexts/theme-context';
+import { ActiveCourseProvider } from '@/contexts/active-course-context';
 import { Stack } from 'expo-router';
 import * as ExpoSplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
@@ -148,10 +149,17 @@ export default function RootLayout() {
   return (
     <AppThemeProvider>
       <AuthProvider>
-        <NetworkProvider>
-          <AppContent />
-        </NetworkProvider>
+        <ActiveCourseHost>
+          <NetworkProvider>
+            <AppContent />
+          </NetworkProvider>
+        </ActiveCourseHost>
       </AuthProvider>
     </AppThemeProvider>
   );
+}
+
+function ActiveCourseHost({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <ActiveCourseProvider userId={user?.id ?? null}>{children}</ActiveCourseProvider>;
 }

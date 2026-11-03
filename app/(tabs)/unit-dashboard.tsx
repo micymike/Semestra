@@ -3,6 +3,7 @@ import { VaultTab } from "@/components/tabs/vault-tab";
 import { AITutorModal } from "@/components/ai/ai-tutor-modal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
+import { useActiveCourse } from "@/contexts/active-course-context";
 import { useTheme } from "@/contexts/theme-context";
 import { ArchiveMode, ArchiveModeService } from "@/lib/archive-mode-service";
 import { BACKEND_URL } from "@/lib/api-config";
@@ -96,6 +97,7 @@ function useIsClassRep(courseId?: string | null) {
 
 function useUserUnits(viewingPeriodId: string | null = null) {
   const { user } = useAuth();
+  const { activeClassId } = useActiveCourse();
   const [units, setUnits] = useState<Unit[]>([]);
   const [academicInfo, setAcademicInfo] = useState<AcademicInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,7 +121,7 @@ function useUserUnits(viewingPeriodId: string | null = null) {
     loadFromCache().then(() => {
       loadData(user.id, viewingPeriodId);
     });
-  }, [user, viewingPeriodId]);
+  }, [user, viewingPeriodId, activeClassId]);
 
   const loadData = async (userId: string, targetPeriodId: string | null) => {
     let timeout: ReturnType<typeof setTimeout> | null = null;
@@ -174,8 +176,11 @@ function useUserUnits(viewingPeriodId: string | null = null) {
           console.error("[UnitDashboard] Class rep enrollment query failed:", enrollmentError);
           infoError = enrollmentError;
         } else if (enrollmentData && enrollmentData.length > 0) {
-          // Get the first class details (for now, we'll use the first enrollment)
-          const firstClassId = enrollmentData[0].class_id;
+          // Active course wins; fall back to first enrollment (legacy behavior)
+          const wantedId = activeClassId && enrollmentData.some((e) => e.class_id === activeClassId)
+            ? activeClassId
+            : enrollmentData[0].class_id;
+          const firstClassId = wantedId;
           const { data: classData, error: classError } = await supabase
             .from("classes")
             .select("id, course_name, name, code, faculty")
@@ -197,11 +202,24 @@ function useUserUnits(viewingPeriodId: string | null = null) {
         }
       } else {
         console.log("[UnitDashboard] Fetching enrollment data for student...");
-        // For students, use the same reliable method as settings page
+        // For students: same active-course rule; getUserClassEnrollments only
+        // returns the latest enrollment, so re-resolve when another class is active.
         try {
           console.log("[UnitDashboard] Using InviteCodeService...");
           const { InviteCodeService } = await import('@/lib/invite-code-service');
           info = await InviteCodeService.getUserClassEnrollments(userId);
+
+          if (activeClassId && (!info || info.id !== activeClassId)) {
+            const { data: activeRow } = await supabase
+              .from("classes")
+              .select("id, code, name, course_name")
+              .eq("id", activeClassId)
+              .maybeSingle();
+            if (activeRow) {
+              console.log("[UnitDashboard] Using active class instead of latest enrollment:", activeRow);
+              info = activeRow;
+            }
+          }
           
           console.log("[UnitDashboard] InviteCodeService result:", { info });
           

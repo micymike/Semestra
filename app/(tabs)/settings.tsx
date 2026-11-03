@@ -25,6 +25,7 @@ import { Image } from 'expo-image';
 import { useFocusEffect } from '@react-navigation/native';
 import { useEntitlements } from '@/hooks/use-entitlements';
 import { useTheme, type Theme } from '@/contexts/theme-context';
+import { useActiveCourse } from '@/contexts/active-course-context';
 import { presentCustomerCenter, restorePurchases } from '@/lib/revenuecat-service';
 
 const { width } = Dimensions.get('window');
@@ -132,6 +133,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 export default function SettingsScreen() {
   const { signOut, user, role: userRole } = useAuth();
   const { palette, isDark } = useTheme();
+  const { activeClassId, setActiveClass, refresh: refreshActiveCourses } = useActiveCourse();
   const router = useRouter();
   const isGuest = !user;
   const entitlements = useEntitlements(user?.id);
@@ -805,23 +807,40 @@ export default function SettingsScreen() {
                 <SectionLabel text="🎫 INVITE CLASS MEMBERS" />
                 <View style={s.classCodesContainer}>
                   {enrolledClass.allClasses.map((classItem: any, index: number) => (
-                    <View key={classItem.id} style={[s.classCodeCard, { backgroundColor: palette.card, borderColor: palette.border }, index === enrolledClass.allClasses.length - 1 && s.classCodeCardLast]}>
+                    <View key={classItem.id} style={[s.classCodeCard, { backgroundColor: palette.card, borderColor: activeClassId === classItem.id ? palette.tintBorder : palette.border }, index === enrolledClass.allClasses.length - 1 && s.classCodeCardLast]}>
                       <View style={s.classCodeHeader}>
                         <Text style={[s.classCodeLabel, { color: isDark ? palette.primary : '#0F766E' }]}>INVITE CODE</Text>
-                        <TouchableOpacity
-                          style={s.copyButton}
-                          onPress={async () => {
-                            try {
-                              await Clipboard.setStringAsync(classItem.code);
-                              Alert.alert('Copied!', `Invite code "${classItem.code}" copied to clipboard`);
-                            } catch (error) {
-                              error('Failed to copy to clipboard:', error);
-                              Alert.alert('Error', 'Failed to copy code to clipboard');
-                            }
-                          }}
-                        >
-                          <Text style={s.copyButtonText}>📋</Text>
-                        </TouchableOpacity>
+                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                          {activeClassId === classItem.id ? (
+                            <View style={[s.permanentPill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft, marginBottom: 0 }]}>
+                              <Text style={[s.permanentPillText, { color: isDark ? palette.primary : '#0F766E' }]}>ACTIVE</Text>
+                            </View>
+                          ) : (
+                            <TouchableOpacity
+                              style={[s.copyButton, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
+                              onPress={() => {
+                                setActiveClass(classItem.id);
+                                Alert.alert('Switched', `Now showing ${classItem.name} across the app.`);
+                              }}
+                            >
+                              <Text style={[s.copyButtonText, { color: palette.primary }]}>⇄</Text>
+                            </TouchableOpacity>
+                          )}
+                          <TouchableOpacity
+                            style={[s.copyButton, { borderColor: palette.border, backgroundColor: palette.card }]}
+                            onPress={async () => {
+                              try {
+                                await Clipboard.setStringAsync(classItem.code);
+                                Alert.alert('Copied!', `Invite code "${classItem.code}" copied to clipboard`);
+                              } catch (error) {
+                                error('Failed to copy to clipboard:', error);
+                                Alert.alert('Error', 'Failed to copy code to clipboard');
+                              }
+                            }}
+                          >
+                            <Text style={s.copyButtonText}>📋</Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
                       <Text style={[s.classCodeValue, { color: palette.text }]}>{classItem.code}</Text>
                       <View style={[s.permanentPill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
@@ -1204,7 +1223,7 @@ export default function SettingsScreen() {
       <StudentJoinModal
         visible={showStudentJoin}
         onClose={() => setShowStudentJoin(false)}
-        onRefresh={loadClassEnrollment}
+        onRefresh={() => { loadClassEnrollment(); refreshActiveCourses(); }}
       />
 
       
