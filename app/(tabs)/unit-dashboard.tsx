@@ -553,6 +553,11 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     refresh();
   };
 
+  // ── TEMPORARILY DISABLED (Nov 2026) ──────────────────────────────
+  // Smart Bulk Upload is parked until we re-implement it properly.
+  // To bring it back: set SMART_BULK_ENABLED = true. The routing logic
+  // (handleSmartUpload / confirmSmartUpload + modal below) is untouched.
+  const SMART_BULK_ENABLED = false;
   const { isClassRep } = useIsClassRep(academicInfo?.courseId);
 
   // Smart Upload state
@@ -1308,7 +1313,9 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 : `${units.length} UNIT${units.length !== 1 ? "S" : ""} THIS PERIOD`}
             </Text>
 
-            {isClassRep && !viewingPeriodId && units.length > 0 && (
+            {/* Parked: Smart Bulk Upload disabled until re-implementation.
+                Gate: SMART_BULK_ENABLED above. */}
+            {SMART_BULK_ENABLED && isClassRep && !viewingPeriodId && units.length > 0 && (
               <TouchableOpacity
                 style={{
                   flexDirection: "row",
@@ -1523,7 +1530,9 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         </TouchableOpacity>
       )}
 
-      {/* ── Smart Bulk Upload Modal ─────────────────────────────────────────── */}
+      {/* Parked: Smart Bulk Upload modal disabled with the feature.
+          Gate: SMART_BULK_ENABLED above — flip it to restore. */}
+      {SMART_BULK_ENABLED && (
       <Modal visible={showSmartUploadModal} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
           <View style={{ backgroundColor: palette.card, borderRadius: 16, borderWidth: 1, borderColor: palette.tintBorder, maxHeight: "85%", padding: 20 }}>
@@ -1643,6 +1652,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           </View>
         </View>
       </Modal>
+      )}
     </SafeAreaView>
   );
 }
