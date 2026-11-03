@@ -573,6 +573,10 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const [smartUploadStage, setSmartUploadStage] = useState("");
   const [isSmartUploading, setIsSmartUploading] = useState(false);
   const [smartRoutingStage, setSmartRoutingStage] = useState("Analyzing files and routing to units...");
+  // Set when the user taps Cancel mid-routing; checked between files.
+  const smartCancelledRef = useRef(false);
+  // Holds the in-flight routing request so Cancel can abort it immediately.
+  const smartAbortRef = useRef<AbortController | null>(null);
 
   const handleSmartUpload = async () => {
     try {
@@ -632,40 +636,46 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         return;
       }
 
-      // Route in small batches: one giant multipart (N files × tens of MB)
-      // blocks the JS thread while building/sending and keeps the server
-      // extracting serially for minutes with zero UI feedback. Batches of 3
-      // keep memory flat, each request fast, and progress visible. A single
-      // bad file kills only its own batch, not the whole selection.
-      const BATCH_SIZE = 3;
-      const BATCH_TIMEOUT_MS = 180_000;
+      // Route ONE file per request: a single giant multipart (N files × tens
+      // of MB) stalls the native bridge while building/sending and keeps the
+      // server extracting serially for minutes with zero UI feedback — the
+      // black screen → ANR. One file per request keeps every hop small, gives
+      // per-file progress, and a single bad file can't kill the whole batch.
+      // (Web could batch, but per-file keeps both platforms on one code path.)
+      const FILE_TIMEOUT_MS = 180_000;
       const SMART_ROUTE_URL = `${BACKEND_URL}/file-extraction/smart-route`;
       const unitsPayload = JSON.stringify(units.map(u => ({ id: u.id, name: u.name, code: u.code })));
       const collectedRoutes: any[] = [];
       const collectedErrors: Array<{ fileName: string; error: string }> = [];
+      smartCancelledRef.current = false;
+      console.log(`[SmartUpload] Routing ${result.assets.length} file(s) one-by-one...`);
 
-      for (let b = 0; b < result.assets.length; b += BATCH_SIZE) {
-        const batch = result.assets.slice(b, b + BATCH_SIZE);
+      for (let i = 0; i < result.assets.length; i++) {
+        if (smartCancelledRef.current) {
+          console.log("[SmartUpload] Cancelled by user.");
+          break;
+        }
+        const asset = result.assets[i];
         setSmartRoutingStage(
-          result.assets.length > BATCH_SIZE
-            ? `Analyzing files ${b + 1}–${Math.min(b + BATCH_SIZE, result.assets.length)} of ${result.assets.length}...`
+          result.assets.length > 1
+            ? `Analyzing file ${i + 1} of ${result.assets.length}: ${asset.name}`
             : "Analyzing files and routing to units...",
         );
         // Yield so the stage label paints before the next blocking upload.
         await new Promise((r) => setTimeout(r, 0));
+        console.log(`[SmartUpload] (${i + 1}/${result.assets.length}) uploading ${asset.name} (${asset.size ?? "?"} bytes)`);
 
         const formData = new FormData();
-        for (const asset of batch) {
-          const fileObj = Platform.OS === "web"
-            ? asset.file
-            : { uri: asset.uri, name: asset.name, type: asset.mimeType || "application/octet-stream" };
-          formData.append("files", fileObj as any);
-        }
+        const fileObj = Platform.OS === "web"
+          ? asset.file
+          : { uri: asset.uri, name: asset.name, type: asset.mimeType || "application/octet-stream" };
+        formData.append("files", fileObj as any);
         formData.append("units", unitsPayload);
         formData.append("userId", user?.id || "");
 
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), BATCH_TIMEOUT_MS);
+        smartAbortRef.current = controller;
+        const timeout = setTimeout(() => controller.abort(), FILE_TIMEOUT_MS);
         try {
           const response = await fetch(SMART_ROUTE_URL, {
             method: "POST",
@@ -673,25 +683,44 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             body: formData,
             signal: controller.signal,
           });
-          const data = await response.json();
-          if (!data.success) {
-            throw new Error(data.error || "Routing failed");
+          // A 413 (too large) or proxy error comes back as HTML, not JSON —
+          // parse defensively so the user gets words, not "Unexpected token".
+          const rawBody = await response.text();
+          let data: any = null;
+          try {
+            data = JSON.parse(rawBody);
+          } catch {
+            throw new Error(
+              response.status === 413
+                ? "Server refused the file (too large). Try a smaller file."
+                : `Server error (${response.status}). Please try again.`,
+            );
           }
+          if (!response.ok || !data.success) {
+            throw new Error(data.error || data.message || `Routing failed (${response.status})`);
+          }
+          console.log(`[SmartUpload] (${i + 1}/${result.assets.length}) routed:`, JSON.stringify(data.routes || []));
           collectedRoutes.push(...(data.routes || []));
           if (Array.isArray(data.errors)) collectedErrors.push(...data.errors);
-        } catch (batchErr: any) {
-          console.error(`Smart route batch ${b / BATCH_SIZE + 1} failed:`, batchErr);
-          for (const asset of batch) {
-            collectedErrors.push({
-              fileName: asset.name,
-              error: batchErr?.name === "AbortError"
-                ? "Routing timed out (file too large or server busy)"
-                : batchErr?.message || "Routing failed",
-            });
-          }
+        } catch (fileErr: any) {
+          console.error(`[SmartUpload] file ${i + 1} (${asset.name}) failed:`, fileErr);
+          collectedErrors.push({
+            fileName: asset.name,
+            error: fileErr?.name === "AbortError"
+              ? "Routing timed out (file too large or server busy)"
+              : fileErr?.message || "Routing failed",
+          });
         } finally {
           clearTimeout(timeout);
+          if (smartAbortRef.current === controller) smartAbortRef.current = null;
         }
+      }
+
+      if (smartCancelledRef.current) {
+        setIsSmartRouting(false);
+        setShowSmartUploadModal(false);
+        setSmartRoutes([]);
+        return;
       }
 
       const data = { success: true, routes: collectedRoutes, errors: collectedErrors };
@@ -1587,6 +1616,16 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 <Text style={{ color: palette.muted, marginTop: 12, fontSize: 13 }}>
                   {smartRoutingStage}
                 </Text>
+                <TouchableOpacity
+                  style={{ marginTop: 16, paddingVertical: 10, paddingHorizontal: 24, borderRadius: 10, borderWidth: 1, borderColor: palette.border, backgroundColor: palette.card }}
+                  onPress={() => {
+                    smartCancelledRef.current = true;
+                    smartAbortRef.current?.abort();
+                  }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ color: palette.muted, fontSize: 13, fontWeight: "600" }}>Cancel</Text>
+                </TouchableOpacity>
               </View>
             )}
 
