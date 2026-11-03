@@ -18,7 +18,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import * as Notifications from "expo-notifications";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Animated, Dimensions, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Animated, Dimensions, InteractionManager, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -572,6 +572,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   const [smartUploadProgress, setSmartUploadProgress] = useState(0);
   const [smartUploadStage, setSmartUploadStage] = useState("");
   const [isSmartUploading, setIsSmartUploading] = useState(false);
+  const [smartRoutingStage, setSmartRoutingStage] = useState("Analyzing files and routing to units...");
 
   const handleSmartUpload = async () => {
     try {
@@ -587,6 +588,27 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       });
       if (result.canceled || !result.assets || result.assets.length === 0) return;
 
+      // Guard: one giant multipart + serial server-side extraction blocks the
+      // JS thread on native (black screen → ANR). Fail fast with a clear message.
+      // 100 MB matches the backend (FilesInterceptor) + nginx (client_max_body_size).
+      const MAX_SMART_FILES = 10;
+      const MAX_SMART_FILE_BYTES = 100 * 1024 * 1024;
+      if (result.assets.length > MAX_SMART_FILES) {
+        Alert.alert(
+          "Too many files",
+          `Smart Bulk Upload handles up to ${MAX_SMART_FILES} files at once. You selected ${result.assets.length} — split them into smaller batches.`,
+        );
+        return;
+      }
+      const oversized = result.assets.filter((a: any) => (a.size ?? 0) > MAX_SMART_FILE_BYTES);
+      if (oversized.length > 0) {
+        Alert.alert(
+          "Files too large",
+          `These files are over 100 MB and the server can't accept them:\n• ${oversized.map((a: any) => a.name).join("\n• ")}\n\nUpload a smaller file instead.`,
+        );
+        return;
+      }
+
       if (units.length === 0) {
         Alert.alert("No units", "No units found for routing");
         return;
@@ -594,6 +616,12 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 
       setIsSmartRouting(true);
       setShowSmartUploadModal(true);
+      setSmartRoutingStage("Analyzing files and routing to units...");
+      // Let the modal paint (backdrop + spinner compose) before the heavy
+      // FormData build + upload starts. Without this yield the dark backdrop
+      // freezes mid-compose: black screen → Android ANR.
+      await InteractionManager.runAfterInteractions();
+      await new Promise((r) => setTimeout(r, 100));
 
       const { data: { session } } = await supabase.auth.getSession();
       const accessToken = session?.access_token;
@@ -604,26 +632,75 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         return;
       }
 
-      const formData = new FormData();
-      for (const asset of result.assets) {
-        const fileObj = Platform.OS === "web"
-          ? asset.file
-          : { uri: asset.uri, name: asset.name, type: asset.mimeType || "application/octet-stream" };
-        formData.append("files", fileObj as any);
-      }
-      formData.append("units", JSON.stringify(units.map(u => ({ id: u.id, name: u.name, code: u.code }))));
-      formData.append("userId", user?.id || "");
-
+      // Route in small batches: one giant multipart (N files × tens of MB)
+      // blocks the JS thread while building/sending and keeps the server
+      // extracting serially for minutes with zero UI feedback. Batches of 3
+      // keep memory flat, each request fast, and progress visible. A single
+      // bad file kills only its own batch, not the whole selection.
+      const BATCH_SIZE = 3;
+      const BATCH_TIMEOUT_MS = 180_000;
       const SMART_ROUTE_URL = `${BACKEND_URL}/file-extraction/smart-route`;
-      const response = await fetch(SMART_ROUTE_URL, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
-        body: formData,
-      });
+      const unitsPayload = JSON.stringify(units.map(u => ({ id: u.id, name: u.name, code: u.code })));
+      const collectedRoutes: any[] = [];
+      const collectedErrors: Array<{ fileName: string; error: string }> = [];
 
-      const data = await response.json();
-      if (!data.success) {
-        throw new Error(data.error || "Routing failed");
+      for (let b = 0; b < result.assets.length; b += BATCH_SIZE) {
+        const batch = result.assets.slice(b, b + BATCH_SIZE);
+        setSmartRoutingStage(
+          result.assets.length > BATCH_SIZE
+            ? `Analyzing files ${b + 1}–${Math.min(b + BATCH_SIZE, result.assets.length)} of ${result.assets.length}...`
+            : "Analyzing files and routing to units...",
+        );
+        // Yield so the stage label paints before the next blocking upload.
+        await new Promise((r) => setTimeout(r, 0));
+
+        const formData = new FormData();
+        for (const asset of batch) {
+          const fileObj = Platform.OS === "web"
+            ? asset.file
+            : { uri: asset.uri, name: asset.name, type: asset.mimeType || "application/octet-stream" };
+          formData.append("files", fileObj as any);
+        }
+        formData.append("units", unitsPayload);
+        formData.append("userId", user?.id || "");
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), BATCH_TIMEOUT_MS);
+        try {
+          const response = await fetch(SMART_ROUTE_URL, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${accessToken}` },
+            body: formData,
+            signal: controller.signal,
+          });
+          const data = await response.json();
+          if (!data.success) {
+            throw new Error(data.error || "Routing failed");
+          }
+          collectedRoutes.push(...(data.routes || []));
+          if (Array.isArray(data.errors)) collectedErrors.push(...data.errors);
+        } catch (batchErr: any) {
+          console.error(`Smart route batch ${b / BATCH_SIZE + 1} failed:`, batchErr);
+          for (const asset of batch) {
+            collectedErrors.push({
+              fileName: asset.name,
+              error: batchErr?.name === "AbortError"
+                ? "Routing timed out (file too large or server busy)"
+                : batchErr?.message || "Routing failed",
+            });
+          }
+        } finally {
+          clearTimeout(timeout);
+        }
+      }
+
+      const data = { success: true, routes: collectedRoutes, errors: collectedErrors };
+      if (collectedRoutes.length === 0) {
+        throw new Error(
+          collectedErrors.length > 0
+            ? collectedErrors.map((e) => `• ${e.fileName}: ${e.error}`).join("\n")
+            : "Routing failed",
+        );
       }
       if (Array.isArray(data.errors) && data.errors.length > 0) {
         const detail = data.errors
@@ -632,12 +709,17 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         Alert.alert("Some files were rejected", detail);
       }
 
-      const routesWithFiles = (data.routes || []).map((r: any, i: number) => ({
-        ...r,
-        fileUri: Platform.OS === "web" ? result.assets[i]?.file : result.assets[i]?.uri,
-        fileType: result.assets[i]?.mimeType,
-        fileSize: result.assets[i]?.size,
-      }));
+      const routesWithFiles = (data.routes || []).map((r: any) => {
+        // Match by fileName — the backend skips unprocessable files, so
+        // routes[] can be shorter than assets[] and index-matching misaligns.
+        const asset = result.assets.find((a: any) => a.name === r.fileName) ?? result.assets[0];
+        return {
+          ...r,
+          fileUri: Platform.OS === "web" ? (asset as any)?.file : asset?.uri,
+          fileType: asset?.mimeType,
+          fileSize: asset?.size,
+        };
+      });
 
       setSmartRoutes(routesWithFiles);
       setIsSmartRouting(false);
@@ -700,6 +782,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     for (let i = 0; i < routesToUpload.length; i++) {
       const route = routesToUpload[i];
       setSmartUploadStage(`Uploading ${i + 1}/${routesToUpload.length}: ${route.fileName}`);
+      // Yield so the progress label paints between blocking native uploads.
+      await new Promise((r) => setTimeout(r, 0));
 
       try {
         await r2FileUploadService.uploadFile(route.fileUri as any, {
@@ -1238,7 +1322,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                   </View>
                 ) : null}
 
-                <Text style={styles.title}>
+                <Text style={[styles.title, { color: palette.text }]}>
                   {academicInfo?.courseName ?? "My Units"}
                 </Text>
               </View>
@@ -1257,7 +1341,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             {/* Gradient divider */}
             <View style={styles.gradientDivider} />
 
-            <Text style={styles.subtitle}>
+            <Text style={[styles.subtitle, { color: palette.muted }]}>
               {loading
                 ? "Loading units..."
                 : error
@@ -1336,7 +1420,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                       : 'This class has no students and is past the 10-day mark'}
                   </Text>
                   <Text style={{
-                    color: '#4B5563',
+                    color: palette.muted,
                     fontSize: 12,
                     lineHeight: 17,
                   }}>
@@ -1351,7 +1435,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                       marginTop: 6,
                       alignItems: 'center',
                     }}>
-                      <Text style={{ color: '#4B5563', fontSize: 11 }}>Class code:</Text>
+                      <Text style={{ color: palette.muted, fontSize: 11 }}>Class code:</Text>
                       <Text style={{
                         color: '#0F766E',
                         fontSize: 13,
@@ -1376,8 +1460,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             <FadeIn delay={100} style={styles.classAccessWrap}>
               <View style={styles.classAccessCard}>
                 <Text style={styles.classAccessKicker}>OPTIONAL CLASS SETUP</Text>
-                <Text style={styles.classAccessTitle}>Connect your class when you need it</Text>
-                <Text style={styles.classAccessText}>
+                <Text style={[styles.classAccessTitle, { color: palette.text }]}>Connect your class when you need it</Text>
+                <Text style={[styles.classAccessText, { color: palette.muted }]}>
                   You can keep using Study Hub and Account without a class. If your lecturer or class rep gave you a code, connect it here to unlock class units, announcements, and shared materials.
                 </Text>
                 <View style={styles.classAccessActions}>
@@ -1393,14 +1477,14 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                     onPress={() => router.push("/class-management/class-creation-screen")}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.classAccessSecondaryText}>Create a class</Text>
+                    <Text style={[styles.classAccessSecondaryText, { color: palette.muted }]}>Create a class</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.classAccessSecondary}
                     onPress={refresh}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.classAccessSecondaryText}>Refresh status</Text>
+                    <Text style={[styles.classAccessSecondaryText, { color: palette.muted }]}>Refresh status</Text>
                   </TouchableOpacity>
                 </View>
               </View>
@@ -1414,9 +1498,9 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             </View>
           ) : units.length === 0 ? (
             <View style={styles.centered}>
-              <Text style={styles.emptyIcon}>◫</Text>
-              <Text style={styles.emptyTitle}>{viewingPeriodId ? "Archive Empty" : academicInfo ? "Semester Ended" : "No Units Yet"}</Text>
-              <Text style={styles.emptyText}>
+              <Text style={[styles.emptyIcon, { color: palette.muted }]}>◫</Text>
+              <Text style={[styles.emptyTitle, { color: palette.text }]}>{viewingPeriodId ? "Archive Empty" : academicInfo ? "Semester Ended" : "No Units Yet"}</Text>
+              <Text style={[styles.emptyText, { color: palette.muted }]}>
                 {viewingPeriodId
                   ? "No units were found for this archived semester."
                   : academicInfo
@@ -1427,7 +1511,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
           ) : (
             /* ── Unit list ── */
             <FadeIn delay={100} style={styles.unitList}>
-              <Text style={styles.sectionLabel}>ENROLLED UNITS</Text>
+              <Text style={[styles.sectionLabel, { color: palette.muted }]}>ENROLLED UNITS</Text>
               {units.map((unit) => {
                 const isSelected = selectedUnit === unit.id;
                 return (
@@ -1445,20 +1529,20 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 
                     {/* Code block */}
                     <View style={[styles.codeBlock, isSelected && styles.codeBlockSelected]}>
-                      <Text style={styles.codeLabel}>UNIT</Text>
-                      <Text style={styles.codeValue}>{unit.code}</Text>
+                      <Text style={[styles.codeLabel, { color: palette.muted }]}>UNIT</Text>
+                      <Text style={[styles.codeValue, { color: palette.primary }]}>{unit.code}</Text>
                     </View>
 
                     {/* Unit info */}
                     <View style={styles.unitInfo}>
-                      <Text style={styles.unitName} numberOfLines={1}>
+                      <Text style={[styles.unitName, { color: palette.text }]} numberOfLines={1}>
                         {unit.name}
                       </Text>
-                      <Text style={styles.unitMeta}>{viewingPeriodId ? "Read-only archive" : "Core · Current Period"}</Text>
+                      <Text style={[styles.unitMeta, { color: palette.muted }]}>{viewingPeriodId ? "Read-only archive" : "Core · Current Period"}</Text>
                     </View>
 
                     {/* Select status */}
-                    <Text style={[styles.selectLabel, isSelected && styles.selectLabelActive]}>
+                    <Text style={[styles.selectLabel, { color: palette.muted }, isSelected && styles.selectLabelActive]}>
                       {isSelected ? "SELECTED" : "SELECT"}
                     </Text>
                   </TouchableOpacity>
@@ -1491,8 +1575,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 <IconSymbol name="sparkles" size={18} color="#0F766E" />
               </View>
               <View style={{ flexDirection: "column" }}>
-                <Text style={{ color: "#11181C", fontSize: 17, fontWeight: "700" }}>Smart Bulk Upload</Text>
-                <Text style={{ color: "#4B5563", fontSize: 11, marginTop: 1 }}>AI analyzes your notes and routes each file to the matching unit</Text>
+                <Text style={{ color: palette.text, fontSize: 17, fontWeight: "700" }}>Smart Bulk Upload</Text>
+                <Text style={{ color: palette.muted, fontSize: 11, marginTop: 1 }}>AI analyzes your notes and routes each file to the matching unit</Text>
               </View>
             </View>
             <View style={{ height: 1, backgroundColor: palette.border, marginVertical: 12 }} />
@@ -1500,8 +1584,8 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             {isSmartRouting && (
               <View style={{ padding: 30, alignItems: "center" }}>
                 <ActivityIndicator size="large" color="#0F766E" />
-                <Text style={{ color: "#4B5563", marginTop: 12, fontSize: 13 }}>
-                  Analyzing files and routing to units...
+                <Text style={{ color: palette.muted, marginTop: 12, fontSize: 13 }}>
+                  {smartRoutingStage}
                 </Text>
               </View>
             )}
@@ -1509,7 +1593,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
             {!isSmartRouting && isSmartUploading && (
               <View style={{ padding: 30, alignItems: "center" }}>
                 <ActivityIndicator size="large" color="#0F766E" />
-                <Text style={{ color: "#4B5563", marginTop: 12, fontSize: 13 }}>
+                <Text style={{ color: palette.muted, marginTop: 12, fontSize: 13 }}>
                   {smartUploadStage}
                 </Text>
                 <View style={{ width: "100%", height: 4, backgroundColor: "#FFFFFF", borderRadius: 2, marginTop: 16 }}>
@@ -1538,7 +1622,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                       borderColor: route.needsReview ? "rgba(245,158,11,0.15)" : "rgba(20,184,166,0.15)",
                     }}>
                       <View style={{ flex: 1, marginRight: 8 }}>
-                        <Text style={{ color: "#11181C", fontSize: 13, fontWeight: "600" }} numberOfLines={1}>
+                        <Text style={{ color: palette.text, fontSize: 13, fontWeight: "600" }} numberOfLines={1}>
                           {route.fileName}
                         </Text>
                         <Text style={{ color: route.unitId ? "#14B8A6" : "#f59e0b", fontSize: 11, marginTop: 2 }}>
@@ -1546,7 +1630,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                           {"  "}({Math.round(route.confidence * 100)}% match)
                         </Text>
                         {route.reason && (
-                          <Text style={{ color: "#4B5563", fontSize: 10, marginTop: 1 }} numberOfLines={1}>
+                          <Text style={{ color: palette.muted, fontSize: 10, marginTop: 1 }} numberOfLines={1}>
                             {route.reason}
                           </Text>
                         )}
@@ -1565,13 +1649,13 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                     style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border, alignItems: "center" }}
                     onPress={() => { setShowSmartUploadModal(false); setSmartRoutes([]); }}
                   >
-                    <Text style={{ color: "#4B5563", fontSize: 13, fontWeight: "600" }}>Cancel</Text>
+                    <Text style={{ color: palette.muted, fontSize: 13, fontWeight: "600" }}>Cancel</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#14B8A6", alignItems: "center" }}
                     onPress={confirmSmartUpload}
                   >
-                    <Text style={{ color: "#11181C", fontSize: 13, fontWeight: "700" }}>
+                    <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "700" }}>
                       Upload {smartRoutes.filter(r => r.unitId).length} files
                     </Text>
                   </TouchableOpacity>
@@ -1581,7 +1665,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 
             {!isSmartRouting && !isSmartUploading && smartRoutes.length === 0 && (
               <View style={{ padding: 30, alignItems: "center" }}>
-                <Text style={{ color: "#4B5563", fontSize: 13 }}>No files could be routed</Text>
+                <Text style={{ color: palette.muted, fontSize: 13 }}>No files could be routed</Text>
                 <TouchableOpacity
                   style={{ marginTop: 16, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border }}
                   onPress={() => { setShowSmartUploadModal(false); }}
@@ -1623,7 +1707,7 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
           {/* Back button */}
           <TouchableOpacity style={styles.backButton} onPress={onBack}>
             <Text style={styles.backArrow}>←</Text>
-            <Text style={styles.backText}>BACK TO UNITS</Text>
+            <Text style={[styles.backText, { color: _pal2.muted }]}>BACK TO UNITS</Text>
           </TouchableOpacity>
 
           {/* Unit code chip */}
@@ -1632,7 +1716,7 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
           </View>
         </FadeIn>
 
-        <Text style={styles.dashUnitName}>{unit.name}</Text>
+        <Text style={[styles.dashUnitName, { color: _pal2.text }]}>{unit.name}</Text>
         <TouchableOpacity
           style={[styles.aiTutorHeaderBtn, styles.dashTutorBtn, isWeb && { alignSelf: "flex-start", marginLeft: 24 }]}
           onPress={() => setShowAITutor(true)}
@@ -1641,7 +1725,7 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
           <Text style={styles.aiTutorHeaderText}>AI TUTOR</Text>
         </TouchableOpacity>
         <View style={[styles.dashDivider, isWeb && { marginHorizontal: 16 }]} />
-        <Text style={styles.dashSubLabel}>Unit Channel</Text>
+        <Text style={[styles.dashSubLabel, { color: _pal2.muted }]}>Unit Channel</Text>
         </View>
 
         <Tab.Navigator

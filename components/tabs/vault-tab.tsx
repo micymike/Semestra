@@ -1294,8 +1294,31 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       });
       if (result.canceled || !result.assets || result.assets.length === 0) return;
 
+      // Guard: one giant multipart + serial server-side extraction blocks the
+      // JS thread on native (black screen → ANR). Fail fast with a clear message.
+      // 100 MB matches the backend (FilesInterceptor) + nginx (client_max_body_size).
+      const MAX_SMART_FILES = 10;
+      const MAX_SMART_FILE_BYTES = 100 * 1024 * 1024;
+      if (result.assets.length > MAX_SMART_FILES) {
+        Alert.alert(
+          "Too many files",
+          `Smart Bulk Upload handles up to ${MAX_SMART_FILES} files at once. You selected ${result.assets.length} — split them into smaller batches.`,
+        );
+        return;
+      }
+      const oversized = result.assets.filter((a: any) => (a.size ?? 0) > MAX_SMART_FILE_BYTES);
+      if (oversized.length > 0) {
+        Alert.alert(
+          "Files too large",
+          `These files are over 100 MB and the server can't accept them:\n• ${oversized.map((a: any) => a.name).join("\n• ")}\n\nUpload a smaller file instead.`,
+        );
+        return;
+      }
+
       setIsSmartRouting(true);
       setShowSmartUploadModal(true);
+      // Let the modal paint before the heavy FormData build + upload blocks JS.
+      await new Promise((r) => setTimeout(r, 100));
 
       const { data: { session } } = await supabase.auth.getSession();
       const accessToken = session?.access_token;
@@ -1340,11 +1363,24 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       formData.append("userId", user?.id || "");
 
       const SMART_ROUTE_URL = `${BACKEND_URL}/file-extraction/smart-route`;
-      const response = await fetch(SMART_ROUTE_URL, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${accessToken}` },
-        body: formData,
-      });
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 180_000);
+      let response: Response;
+      try {
+        response = await fetch(SMART_ROUTE_URL, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${accessToken}` },
+          body: formData,
+          signal: controller.signal,
+        });
+      } catch (fetchErr: any) {
+        if (fetchErr?.name === "AbortError") {
+          throw new Error("Routing timed out after 3 minutes. Try fewer or smaller files.");
+        }
+        throw fetchErr;
+      } finally {
+        clearTimeout(timeout);
+      }
 
       const data = await response.json();
       if (!data.success) {
@@ -1357,12 +1393,17 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         Alert.alert("Some files were rejected", detail);
       }
 
-      const routesWithFiles = (data.routes || []).map((r: any, i: number) => ({
-        ...r,
-        fileUri: Platform.OS === "web" ? result.assets[i]?.file : result.assets[i]?.uri,
-        fileType: result.assets[i]?.mimeType,
-        fileSize: result.assets[i]?.size,
-      }));
+      const routesWithFiles = (data.routes || []).map((r: any) => {
+        // Match by fileName — the backend skips unprocessable files, so
+        // routes[] can be shorter than assets[] and index-matching misaligns.
+        const asset = result.assets.find((a: any) => a.name === r.fileName) ?? result.assets[0];
+        return {
+          ...r,
+          fileUri: Platform.OS === "web" ? (asset as any)?.file : asset?.uri,
+          fileType: asset?.mimeType,
+          fileSize: asset?.size,
+        };
+      });
 
       setSmartRoutes(routesWithFiles);
       setIsSmartRouting(false);
@@ -1433,6 +1474,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     for (let i = 0; i < routesToUpload.length; i++) {
       const route = routesToUpload[i];
       setSmartUploadStage(`Uploading ${i + 1}/${routesToUpload.length}: ${route.fileName}`);
+      // Yield so the progress label paints between blocking native uploads.
+      await new Promise((r) => setTimeout(r, 0));
 
       try {
         await r2FileUploadService.uploadFile(route.fileUri as any, {
@@ -1678,6 +1721,18 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     setUploadProgress(0);
     try {
       const fileAsset = selectedFile.assets[0];
+      // Fail fast: backend + nginx cap files at 100 MB. Anything bigger
+      // gets a 413 and surfaces as a confusing generic error otherwise.
+      const MAX_SINGLE_FILE_BYTES = 100 * 1024 * 1024;
+      if ((fileAsset.size ?? 0) > MAX_SINGLE_FILE_BYTES) {
+        Alert.alert(
+          "File too large",
+          `"${fileAsset.name}" is over 100 MB, which the server can't accept. Try a smaller file.`,
+        );
+        setIsUploading(false);
+        setUploadProgress(0);
+        return;
+      }
       // Web: expo-document-picker gives a real JS File at asset.file.
       // Passing asset.uri (a blob: URL string) sends "[object Object]" bytes
       // and the backend rejects it — that was the "Upload failed" on web.
