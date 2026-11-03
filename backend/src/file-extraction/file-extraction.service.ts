@@ -543,7 +543,12 @@ export class FileExtractionService {
     return results;
   }
 
-  async extractTextOnly(fileBuffer: Buffer, fileName: string, mimeType: string): Promise<string> {
+  async extractTextOnly(
+    fileBuffer: Buffer,
+    fileName: string,
+    mimeType: string,
+    opts?: { preview?: boolean },
+  ): Promise<string> {
     const tempDir = TEMP_UPLOAD_ROOT;
     if (!fs.existsSync(tempDir)) {
       fs.mkdirSync(tempDir, { recursive: true });
@@ -552,7 +557,7 @@ export class FileExtractionService {
     fs.writeFileSync(filePath, fileBuffer);
     
     try {
-      const extractedText = await this.textExtractionService.extractTextFromFile(filePath, mimeType);
+      const extractedText = await this.textExtractionService.extractTextFromFile(filePath, mimeType, opts);
       const cleanedText = this.textExtractionService.cleanText(extractedText);
       return cleanedText;
     } finally {

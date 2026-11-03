@@ -66,16 +66,23 @@ export class TextExtractionService {
   // Public entry points
   // ---------------------------------------------------------------------
 
-  async extractTextFromFile(filePath: string, mimeType: string): Promise<string> {
+  async extractTextFromFile(
+    filePath: string,
+    mimeType: string,
+    opts?: { preview?: boolean },
+  ): Promise<string> {
     this.assertSafePath(filePath);
     this.assertFileSizeWithinLimit(filePath);
 
     try {
       const normalizedMime = (mimeType || '').toLowerCase();
       const ext = path.extname(filePath).toLowerCase();
+      // Preview mode (smart-route): only ~800 chars are ever used, so cap
+      // slow per-page work. Full mode (default) keeps existing behavior.
+      const preview = opts?.preview === true;
 
       if (normalizedMime.includes('pdf') || ext === '.pdf') {
-        return await this.extractFromPDF(filePath);
+        return await this.extractFromPDF(filePath, preview);
       }
       if (normalizedMime.includes('presentation') || normalizedMime.includes('pptx') || ext === '.pptx') {
         return await this.extractFromPptx(filePath);
@@ -93,7 +100,7 @@ export class TextExtractionService {
         return await this.extractFromTxt(filePath);
       }
 
-      const detected = await this.detectAndExtract(filePath);
+      const detected = await this.detectAndExtract(filePath, preview);
       if (detected !== null) return detected;
 
       throw new BadRequestException(`Unsupported file type: ${mimeType || ext}`);
@@ -105,7 +112,7 @@ export class TextExtractionService {
     }
   }
 
-  private async detectAndExtract(filePath: string): Promise<string | null> {
+  private async detectAndExtract(filePath: string, preview = false): Promise<string | null> {
     try {
       const header = Buffer.alloc(8);
       const fd = fs.openSync(filePath, 'r');
@@ -113,7 +120,7 @@ export class TextExtractionService {
       fs.closeSync(fd);
 
       if (header.subarray(0, 4).toString('ascii') === '%PDF') {
-        return await this.extractFromPDF(filePath);
+        return await this.extractFromPDF(filePath, preview);
       }
       if (header[0] === 0x50 && header[1] === 0x4b) {
         const ext = path.extname(filePath).toLowerCase();
@@ -239,7 +246,7 @@ export class TextExtractionService {
     }
   }
 
-  private async extractFromPDF(filePath: string): Promise<string> {
+  private async extractFromPDF(filePath: string, preview = false): Promise<string> {
     const dataBuffer = fs.readFileSync(filePath);
 
     // Tier 1: pdf-parse (fastest)
@@ -282,10 +289,14 @@ export class TextExtractionService {
       loadingTask = pdfjsLib.getDocument(opts);
       pdfjsDoc = await loadingTask.promise;
       let text2 = '';
-      for (let i = 1; i <= pdfjsDoc.numPages; i++) {
+      // Preview mode only feeds an 800-char snippet to the router, so stop
+      // after the first pages / 2500 chars instead of walking a 200-page doc.
+      const maxPdfjsPages = preview ? Math.min(pdfjsDoc.numPages, 5) : pdfjsDoc.numPages;
+      for (let i = 1; i <= maxPdfjsPages; i++) {
         const page = await pdfjsDoc.getPage(i);
         const content = await page.getTextContent();
         text2 += content.items.map((item: any) => item.str).join(' ') + '\n';
+        if (preview && text2.length >= 2500) break;
       }
       if (text2.trim().length >= 100) {
         await safeDestroy();
@@ -303,7 +314,7 @@ export class TextExtractionService {
     // runs when there is genuinely little/no text layer, i.e. likely a scan.
     if (this.isVisionConfigured() && pdfjsDoc) {
       try {
-        const ocrText = await this.ocrPdfPagesWithVision(pdfjsDoc);
+        const ocrText = await this.ocrPdfPagesWithVision(pdfjsDoc, preview);
         if (ocrText.trim().length > 0) {
           await safeDestroy();
           return ocrText;
@@ -317,11 +328,14 @@ export class TextExtractionService {
     return text1;
   }
 
-  private async ocrPdfPagesWithVision(pdfjsDoc: any): Promise<string> {
-    const pageCount = Math.min(pdfjsDoc.numPages, MAX_OCR_FALLBACK_PAGES);
-    if (pdfjsDoc.numPages > MAX_OCR_FALLBACK_PAGES) {
+  private async ocrPdfPagesWithVision(pdfjsDoc: any, preview = false): Promise<string> {
+    // Preview mode (routing) only needs a snippet: 2 pages max. Full mode
+    // keeps the 10-page bound for real document ingestion.
+    const ocrCap = preview ? 2 : MAX_OCR_FALLBACK_PAGES;
+    const pageCount = Math.min(pdfjsDoc.numPages, ocrCap);
+    if (pdfjsDoc.numPages > ocrCap) {
       this.logger.warn(
-        `PDF has ${pdfjsDoc.numPages} pages; only OCR-ing the first ${MAX_OCR_FALLBACK_PAGES} to bound cost/latency.`,
+        `PDF has ${pdfjsDoc.numPages} pages; only OCR-ing the first ${ocrCap} to bound cost/latency.`,
       );
     }
 

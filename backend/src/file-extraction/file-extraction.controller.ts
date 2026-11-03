@@ -314,6 +314,9 @@ export class FileExtractionController {
             file.buffer,
             fileName,
             detectedMimeType,
+            // Routing only uses an 800-char preview: cap slow per-page work
+            // (pdfjs walk + vision OCR) instead of processing the whole doc.
+            { preview: true },
           );
 
           const preview = (extractedText || '').trim().slice(0, 800);
