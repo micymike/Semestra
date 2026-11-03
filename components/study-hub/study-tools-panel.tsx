@@ -9,6 +9,7 @@ import { NotesSummaryGenerator } from '@/components/summary/notes-summary-genera
 import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { useTheme } from '@/contexts/theme-context';
 import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase-client';
@@ -37,6 +38,7 @@ interface StudySource {
 const MIN_READABLE_DOCUMENT_CHARS = 80;
 
 export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
+  const { palette, isDark } = useTheme();
   const [mode, setMode] = useState<SourceMode>('home');
   const [sources, setSources] = useState<StudySource[]>([]);
   const [loading, setLoading] = useState(false);
@@ -314,64 +316,64 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: 'transparent' }]}>
       {mode === 'home' ? (
         <ScrollView showsVerticalScrollIndicator={false}>
-          <Text style={styles.sectionTitle}>Study Tools</Text>
-          <Text style={styles.sectionSub}>Choose a source to start studying</Text>
+          <Text style={[styles.sectionTitle, { color: palette.text }]}>Study Tools</Text>
+          <Text style={[styles.sectionSub, { color: palette.muted }]}>Choose a source to start studying</Text>
 
-          <TouchableOpacity style={styles.optionCard} onPress={() => router.push('/flashcards')} disabled={loading}>
-            <IconSymbol name="rectangle.stack.fill" size={24} color="#0F766E" />
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/flashcards')} disabled={loading}>
+            <IconSymbol name="rectangle.stack.fill" size={24} color={palette.primary} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.optionTitle}>Flashcards</Text>
-              <Text style={styles.optionSub}>Review due cards and study your decks</Text>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Flashcards</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Review due cards and study your decks</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.optionCard} onPress={() => router.push('/flashcards?create=1')} disabled={loading}>
-            <IconSymbol name="plus.circle.fill" size={24} color="#14B8A6" />
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/flashcards?create=1')} disabled={loading}>
+            <IconSymbol name="plus.circle.fill" size={24} color={palette.primary} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.optionTitle}>Create new flashcard set</Text>
-              <Text style={styles.optionSub}>Generate from a PDF, notes, or text</Text>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Create new flashcard set</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Generate from a PDF, notes, or text</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
-            <IconSymbol name="doc.text.fill" size={24} color="#0F766E" />
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={loadMyNotes} disabled={loading}>
+            <IconSymbol name="doc.text.fill" size={24} color={palette.primary} />
             <View style={{ flex: 1 }}>
-              <Text style={styles.optionTitle}>Import from My Notes</Text>
-              <Text style={styles.optionSub}>Use notes saved in your Study Hub</Text>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Import from My Notes</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Use notes saved in your Study Hub</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.optionCard} onPress={loadSemestraNotes} disabled={loading}>
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={loadSemestraNotes} disabled={loading}>
             <IconSymbol name="globe" size={24} color="#3b82f6" />
             <View style={{ flex: 1 }}>
-              <Text style={styles.optionTitle}>From Semestra</Text>
-              <Text style={styles.optionSub}>Browse community notes and past papers</Text>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>From Semestra</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Browse community notes and past papers</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.optionCard} onPress={handleUpload} disabled={loading}>
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={handleUpload} disabled={loading}>
             <IconSymbol name="arrow.up.doc.fill" size={24} color="#f59e0b" />
             <View style={{ flex: 1 }}>
-              <Text style={styles.optionTitle}>Upload from Computer</Text>
-              <Text style={styles.optionSub}>Pick a PDF, DOCX, or text file</Text>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Upload from Computer</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Pick a PDF, DOCX, or text file</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={styles.optionCard} onPress={loadDecks} disabled={loading}>
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={loadDecks} disabled={loading}>
             <IconSymbol name="rectangle.stack.fill" size={24} color="#8b5cf6" />
             <View style={{ flex: 1 }}>
-              <Text style={styles.optionTitle}>My Flashcard Decks</Text>
-              <Text style={styles.optionSub}>Cram and study existing flashcards</Text>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>My Flashcard Decks</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Cram and study existing flashcards</Text>
             </View>
-            <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
         </ScrollView>
       ) : (

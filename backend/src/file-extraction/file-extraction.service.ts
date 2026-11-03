@@ -294,6 +294,12 @@ export class FileExtractionService {
       console.log(
         `[ReindexEmbeddings] processEmbeddings file=${fileId} total_chunks=${chunks.length} already_done=${done.size} batch_size=${BATCH_SIZE}`,
       );
+      if (chunks.length > 500) {
+        const estBatches = Math.ceil(chunks.length / BATCH_SIZE);
+        console.log(
+          `[ReindexEmbeddings] large document: ~${estBatches} batches at ~2-3s each — progress resumes across runs via the done-set + cron, no restart from 0`,
+        );
+      }
 
       for (let i = 0; i < chunks.length; i += BATCH_SIZE) {
         const startIndex = i;

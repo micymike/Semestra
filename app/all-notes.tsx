@@ -12,6 +12,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { useTheme } from '@/contexts/theme-context';
 import { supabase } from '@/lib/supabase-client';
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import { getMemoryContext } from '@/lib/ai-memory-import';
@@ -46,6 +47,7 @@ const CATEGORY_COLORS: Record<string, string> = {
 const CATEGORY_TABS = ['All', 'Notes', 'CATs', 'Past Papers', 'Assignments'];
 
 export default function AllNotesScreen() {
+  const { palette, isDark } = useTheme();
   const router = useRouter();
   const [notes, setNotes] = useState<any[]>([]);
   const [page, setPage] = useState(1);
@@ -374,16 +376,16 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
     return (
       <TouchableOpacity
         key={`${note.id}_${index}`}
-        style={[styles.gridCard, { width: CARD_WIDTH, marginLeft: isLeft ? 0 : CARD_GAP }]}
+        style={[styles.gridCard, { width: CARD_WIDTH, marginLeft: isLeft ? 0 : CARD_GAP, backgroundColor: palette.card, borderColor: palette.border }]}
         activeOpacity={0.7}
         onPress={() => { setSelectedNote(note); setShowDetail(true); }}
       >
         <View style={[styles.gridAccent, { backgroundColor: CATEGORY_COLORS[note.category] || '#14B8A6' }]} />
         <View style={styles.gridCardBody}>
-          <Text style={styles.gridUnitCode}>{note.unitCode || note.unitName}</Text>
-          <Text style={styles.gridTitle} numberOfLines={3}>{note.title}</Text>
+          <Text style={[styles.gridUnitCode, { color: palette.primary }]}>{note.unitCode || note.unitName}</Text>
+          <Text style={[styles.gridTitle, { color: palette.text }]} numberOfLines={3}>{note.title}</Text>
           {note.description ? (
-            <Text style={styles.gridDesc} numberOfLines={2}>{note.description}</Text>
+            <Text style={[styles.gridDesc, { color: palette.muted }]} numberOfLines={2}>{note.description}</Text>
           ) : null}
           <View style={styles.gridFooter}>
             <View style={[styles.gridBadge, { backgroundColor: (CATEGORY_COLORS[note.category] || '#14B8A6') + '18' }]}>
@@ -401,22 +403,22 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: palette.bg }]}>
       {/* Header */}
       <View style={styles.header}>
         <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={styles.backBtn}>
-          <Text style={styles.backText}>← Back</Text>
+          <Text style={[styles.backText, { color: palette.primary }]}>← Back</Text>
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>All Notes</Text>
+        <Text style={[styles.headerTitle, { color: palette.text }]}>All Notes</Text>
         <View style={{ width: 60 }} />
       </View>
 
       {/* Search */}
       <View style={styles.searchRow}>
         <TextInput
-          style={styles.searchInput}
+          style={[styles.searchInput, { backgroundColor: palette.card, borderColor: palette.border, color: palette.text }]}
           placeholder="Search notes..."
-          placeholderTextColor="#4B5563"
+          placeholderTextColor={palette.muted}
           value={searchQuery}
           onChangeText={setSearchQuery}
           autoCapitalize="none"
@@ -430,8 +432,8 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
           const key = tab === 'All' ? 'all' : tab.toUpperCase().replace(' ', '_');
           const active = categoryFilter === key;
           return (
-            <TouchableOpacity key={tab} style={[styles.tab, active && styles.tabActive]} onPress={() => setCategoryFilter(key)}>
-              <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab}</Text>
+            <TouchableOpacity key={tab} style={[styles.tab, { backgroundColor: palette.card, borderColor: palette.border }, active && { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]} onPress={() => setCategoryFilter(key)}>
+              <Text style={[styles.tabText, { color: palette.muted }, active && { color: palette.primary }]}>{tab}</Text>
             </TouchableOpacity>
           );
         })}
@@ -442,7 +444,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         style={styles.scrollView}
         contentContainerStyle={styles.gridContainer}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#0F766E" colors={["#14B8A6"]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={palette.primary} colors={[palette.primary]} />}
         onScrollEndDrag={() => {
           if (hasMore && !loading) handleLoadMore();
         }}
@@ -450,14 +452,14 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         <View style={styles.grid}>
           {filteredNotes.map((note, idx) => renderCard(note, idx))}
         </View>
-        {loading && <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 20 }} />}
+        {loading && <ActivityIndicator size="small" color={palette.primary} style={{ marginVertical: 20 }} />}
         {!hasMore && filteredNotes.length > 0 && (
-          <Text style={styles.endText}>All caught up</Text>
+          <Text style={[styles.endText, { color: palette.muted }]}>All caught up</Text>
         )}
         {filteredNotes.length === 0 && !loading && (
           <View style={styles.emptyState}>
-            <Text style={styles.emptyTitle}>No notes found</Text>
-            <Text style={styles.emptyMeta}>
+            <Text style={[styles.emptyTitle, { color: palette.text }]}>No notes found</Text>
+            <Text style={[styles.emptyMeta, { color: palette.muted }]}>
               {searchQuery.trim() ? 'Try different keywords.' : 'No public notes available yet.'}
             </Text>
           </View>
@@ -468,13 +470,13 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
       {/* Note Detail Modal */}
       <Modal visible={showDetail} transparent animationType="slide" onRequestClose={() => { setShowDetail(false); setSelectedNote(null); setStudyMode(null); }}>
         <TouchableOpacity style={styles.detailOverlay} activeOpacity={1} onPress={() => { setShowDetail(false); setSelectedNote(null); setStudyMode(null); }}>
-          <TouchableOpacity activeOpacity={1} onPress={() => {}} style={styles.detailCard}>
-            <View style={styles.detailHandle} />
+          <TouchableOpacity activeOpacity={1} onPress={() => {}} style={[styles.detailCard, { backgroundColor: palette.card }]}>
+            <View style={[styles.detailHandle, { backgroundColor: palette.border }]} />
             {selectedNote && (
               <>
-                <Text style={styles.detailCourse}>{selectedNote.courseName}</Text>
-                <Text style={styles.detailTitle}>{selectedNote.title}</Text>
-                <Text style={styles.detailMeta}>{selectedNote.unitName} • {selectedNote.year} • {selectedNote.period}</Text>
+                <Text style={[styles.detailCourse, { color: palette.primary }]}>{selectedNote.courseName}</Text>
+                <Text style={[styles.detailTitle, { color: palette.text }]}>{selectedNote.title}</Text>
+                <Text style={[styles.detailMeta, { color: palette.muted }]}>{selectedNote.unitName} • {selectedNote.year} • {selectedNote.period}</Text>
                 {selectedNote.tags?.length > 0 && (
                   <View style={styles.detailTags}>
                     {selectedNote.tags.map((tag: string) => (

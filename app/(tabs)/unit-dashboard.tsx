@@ -3,6 +3,7 @@ import { VaultTab } from "@/components/tabs/vault-tab";
 import { AITutorModal } from "@/components/ai/ai-tutor-modal";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { useAuth } from "@/contexts/auth-context";
+import { useTheme } from "@/contexts/theme-context";
 import { ArchiveMode, ArchiveModeService } from "@/lib/archive-mode-service";
 import { BACKEND_URL } from "@/lib/api-config";
 import { r2FileUploadService } from "@/lib/r2-file-upload";
@@ -484,6 +485,7 @@ function FadeIn({
 // ─── Unit list screen ─────────────────────────────────────────────────────────
 
 function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void }) {
+  const { palette, isDark } = useTheme();
   const router = useRouter();
   const { user, role, isEnrolled, loading: authLoading } = useAuth();
   const [selectedUnit, setSelectedUnit] = useState<string | null>(null);
@@ -1173,7 +1175,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]}>
       {/* Grid overlay */}
       <View style={styles.grid} pointerEvents="none">
         {Array.from({ length: 8 }).map((_, i) => (
@@ -1181,7 +1183,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
         ))}
       </View>
 
-      <LinearGradient colors={["#FFFFFF", "#F0FDFA", "#FFFFFF"]} style={styles.gradient}>
+      <LinearGradient colors={isDark ? ["#060D0C", "#0B1A17", "#060D0C"] : ["#FFFFFF", "#F0FDFA", "#FFFFFF"]} style={styles.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scroll}>
 
           {/* ── Header ── */}
@@ -1391,7 +1393,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 return (
                   <TouchableOpacity
                     key={unit.id}
-                    style={[styles.unitCard, isSelected && styles.unitCardSelected]}
+                    style={[styles.unitCard, { backgroundColor: palette.card, borderColor: palette.border }, isSelected && { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
                     onPress={() => {
                       setSelectedUnit(unit.id);
                       onSelectUnit({ ...unit, isArchived: !!viewingPeriodId });
@@ -1443,7 +1445,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
       {/* ── Smart Bulk Upload Modal ─────────────────────────────────────────── */}
       <Modal visible={showSmartUploadModal} transparent animationType="slide">
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", padding: 20 }}>
-          <View style={{ backgroundColor: "#FFFFFF", borderRadius: 16, borderWidth: 1, borderColor: "#99F6E4", maxHeight: "85%", padding: 20 }}>
+          <View style={{ backgroundColor: palette.card, borderRadius: 16, borderWidth: 1, borderColor: palette.tintBorder, maxHeight: "85%", padding: 20 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 }}>
               <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: "rgba(20,184,166,0.12)", alignItems: "center", justifyContent: "center" }}>
                 <IconSymbol name="sparkles" size={18} color="#0F766E" />
@@ -1453,7 +1455,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 <Text style={{ color: "#4B5563", fontSize: 11, marginTop: 1 }}>AI analyzes your notes and routes each file to the matching unit</Text>
               </View>
             </View>
-            <View style={{ height: 1, backgroundColor: "#F9FAFB", marginVertical: 12 }} />
+            <View style={{ height: 1, backgroundColor: palette.border, marginVertical: 12 }} />
 
             {isSmartRouting && (
               <View style={{ padding: 30, alignItems: "center" }}>
@@ -1520,7 +1522,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                 </ScrollView>
                 <View style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
                   <TouchableOpacity
-                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: "#FFFFFF", alignItems: "center" }}
+                    style={{ flex: 1, paddingVertical: 12, borderRadius: 10, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border, alignItems: "center" }}
                     onPress={() => { setShowSmartUploadModal(false); setSmartRoutes([]); }}
                   >
                     <Text style={{ color: "#4B5563", fontSize: 13, fontWeight: "600" }}>Cancel</Text>
@@ -1541,7 +1543,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
               <View style={{ padding: 30, alignItems: "center" }}>
                 <Text style={{ color: "#4B5563", fontSize: 13 }}>No files could be routed</Text>
                 <TouchableOpacity
-                  style={{ marginTop: 16, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8, backgroundColor: "#FFFFFF" }}
+                  style={{ marginTop: 16, paddingVertical: 10, paddingHorizontal: 20, borderRadius: 8, backgroundColor: palette.card, borderWidth: 1, borderColor: palette.border }}
                   onPress={() => { setShowSmartUploadModal(false); }}
                 >
                   <Text style={{ color: "#0F766E", fontSize: 13 }}>Close</Text>
@@ -1558,17 +1560,18 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
 // ─── Unit detail screen ────────────────────────────────────────────────────────
 
 function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
+  const { palette: _pal2, isDark: _dark2 } = useTheme();
   const [showAITutor, setShowAITutor] = useState(false);
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: _pal2.bg }]}>
       <View style={styles.grid} pointerEvents="none">
         {Array.from({ length: 8 }).map((_, i) => (
           <View key={i} style={[styles.gridLine, { left: (width / 8) * i }]} />
         ))}
       </View>
 
-      <LinearGradient colors={["#FFFFFF", "#F0FDFA", "#FFFFFF"]} style={styles.gradient}>
+      <LinearGradient colors={_dark2 ? ["#060D0C", "#0B1A17", "#060D0C"] : ["#FFFFFF", "#F0FDFA", "#FFFFFF"]} style={styles.gradient}>
         <FadeIn delay={0} style={styles.dashHeaderWrap}>
           {/* Back button */}
           <TouchableOpacity style={styles.backButton} onPress={onBack}>

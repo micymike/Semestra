@@ -3,12 +3,14 @@ import { useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import { Animated, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { useTheme } from '@/contexts/theme-context';
 
 const DISMISS_KEY = 'feature_banner_gpt6_luna';
 const EXPIRY_DAYS = 14;
 
 export function FeatureAnnouncementBanner() {
   const [visible, setVisible] = useState(false);
+  const { palette, isDark } = useTheme();
   const opacity = React.useRef(new Animated.Value(0)).current;
   const router = useRouter();
 
@@ -63,25 +65,25 @@ export function FeatureAnnouncementBanner() {
 
   return (
     <Animated.View style={[s.container, { opacity }]}>
-      <View style={s.card}>
+      <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
         <View style={s.iconRow}>
-          <View style={s.iconBox}>
-            <IconSymbol name="sparkles" size={16} color="#0F766E" />
+          <View style={[s.iconBox, { backgroundColor: palette.primarySoft }]}>
+            <IconSymbol name="sparkles" size={16} color={palette.primary} />
           </View>
-          <Text style={s.badge}>AI TUTOR UPGRADE</Text>
+          <Text style={[s.badge, { color: isDark ? palette.primary : '#0F766E', backgroundColor: palette.primarySoft }]}>AI TUTOR UPGRADE</Text>
           <TouchableOpacity onPress={handleDismiss} style={s.closeBtn} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-            <Text style={s.closeBtnText}>✕</Text>
+            <Text style={[s.closeBtnText, { color: palette.muted }]}>✕</Text>
           </TouchableOpacity>
         </View>
 
-        <Text style={s.title}>Your AI tutor just got an upgrade</Text>
-        <Text style={s.body}>
+        <Text style={[s.title, { color: palette.text }]}>Your AI tutor just got an upgrade</Text>
+        <Text style={[s.body, { color: palette.muted }]}>
           The tutor is now powered by GPT-6 Luna, with live reasoning summaries as it works through your questions.
         </Text>
 
         <TouchableOpacity style={s.ctaBtn} onPress={handleCTA} activeOpacity={0.8}>
           <Text style={s.ctaText}>Try the AI tutor</Text>
-          <IconSymbol name="chevron.right" size={12} color="#11181C" />
+          <IconSymbol name="chevron.right" size={12} color="#FFFFFF" />
         </TouchableOpacity>
       </View>
     </Animated.View>

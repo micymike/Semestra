@@ -13,6 +13,7 @@ import { NoteOrganizerService } from '@/lib/note-organizer-service';
 import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
 import { PracticeSession } from '@/components/practice/practice-session';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { useTheme } from '@/contexts/theme-context';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
 
@@ -39,6 +40,7 @@ const DEFAULT_COUNT_OPTIONS = [5, 10, 20, 40];
 const DEFAULT_MAX = 40;
 
 export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
+  const { palette, isDark } = useTheme();
   const countConfig = { max: DEFAULT_MAX, options: DEFAULT_COUNT_OPTIONS, label: 'Max: 40' };
   const [decks, setDecks] = useState<FlashcardDeck[]>([]);
   const [selectedDeck, setSelectedDeck] = useState<FlashcardDeck | null>(null);
@@ -703,43 +705,43 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
     : 0;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: 'transparent' }]}>
       {/* ONE entry point — total due + big review button. Stats collapse into
           a single meta line so there's one clear next action. Parent already
           renders <StreakDisplay />, so don't duplicate it here. */}
       {decks.length > 0 && totalDue > 0 && (
-        <View style={styles.heroCard}>
+        <View style={[styles.heroCard, { backgroundColor: isDark ? palette.tintCard : '#0F766E', borderColor: palette.tintBorder }]}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroNum}>{totalDue} due</Text>
-            <Text style={styles.heroSub}>
+            <Text style={[styles.heroNum, { color: isDark ? palette.primary : '#FFFFFF' }]}>{totalDue} due</Text>
+            <Text style={[styles.heroSub, { color: isDark ? palette.muted : 'rgba(255,255,255,0.85)' }]}>
               {decks.length} deck{decks.length === 1 ? '' : 's'} • {totalReviews} reviews • {avgScore}% avg
             </Text>
           </View>
           <View style={styles.heroBtns}>
-            <TouchableOpacity style={styles.heroGo} onPress={handleReviewAllDue} activeOpacity={0.85}>
-              <Text style={styles.heroGoText}>Review</Text>
+            <TouchableOpacity style={[styles.heroGo, { backgroundColor: isDark ? palette.primary : '#FFFFFF' }]} onPress={handleReviewAllDue} activeOpacity={0.85}>
+              <Text style={[styles.heroGoText, { color: isDark ? '#060D0C' : '#0F766E' }]}>Review</Text>
             </TouchableOpacity>
           </View>
         </View>
       )}
       {decks.length > 0 && totalDue === 0 && (
-        <View style={styles.heroClear}>
-          <IconSymbol name="checkmark.circle.fill" size={22} color="#0F766E" />
+        <View style={[styles.heroClear, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <IconSymbol name="checkmark.circle.fill" size={22} color={palette.primary} />
           <View style={{ flex: 1 }}>
-            <Text style={styles.heroClearTitle}>All clear</Text>
-            <Text style={styles.heroClearSub}>Nothing due — come back tomorrow or cram ahead.</Text>
+            <Text style={[styles.heroClearTitle, { color: palette.text }]}>All clear</Text>
+            <Text style={[styles.heroClearSub, { color: palette.muted }]}>Nothing due — come back tomorrow or cram ahead.</Text>
           </View>
         </View>
       )}
 
       {/* Header — deck count lives here, single create action */}
       <View style={styles.headerRow}>
-        <Text style={styles.headerTitle}>
+        <Text style={[styles.headerTitle, { color: palette.text }]}>
           Flashcard Decks{decks.length > 0 ? ` (${decks.length})` : ''}
         </Text>
         {decks.length > 0 && (
-          <TouchableOpacity style={styles.createBtn} onPress={handleOpenCreateModal} hitSlop={8}>
-            <IconSymbol name="plus" size={16} color="#0F766E" />
+          <TouchableOpacity style={[styles.createBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]} onPress={handleOpenCreateModal} hitSlop={8}>
+            <IconSymbol name="plus" size={16} color={palette.primary} />
           </TouchableOpacity>
         )}
       </View>
@@ -762,16 +764,16 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
             ).length;
             return (
               <FadeIn key={deck.id}>
-                <View style={styles.deckCard}>
+                <View style={[styles.deckCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                   <View style={styles.deckTop}>
-                    <Text style={styles.deckName} numberOfLines={2}>{deck.name}</Text>
+                    <Text style={[styles.deckName, { color: palette.text }]} numberOfLines={2}>{deck.name}</Text>
                     <TouchableOpacity onPress={() => handleDeleteDeck(deck.id)} hitSlop={8}>
-                      <Text style={{ color: '#9CA3AF', fontSize: 14 }}>✕</Text>
+                      <Text style={{ color: palette.muted, fontSize: 14 }}>✕</Text>
                     </TouchableOpacity>
                   </View>
-                  <Text style={styles.deckMeta} numberOfLines={1}>
+                  <Text style={[styles.deckMeta, { color: palette.muted }]} numberOfLines={1}>
                     {deck.cards.length} cards{'\u00A0'}•{'\u00A0'}
-                    <Text style={dueCount > 0 ? styles.deckMetaDue : styles.deckMeta}>
+                    <Text style={dueCount > 0 ? [styles.deckMetaDue, { color: palette.primary }] : [styles.deckMeta, { color: palette.muted }]}>
                       {dueCount} due
                     </Text>
                     {'\u00A0'}•{'\u00A0'}{Math.round(deck.averageScore * 100)}%
@@ -791,19 +793,19 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
       {/* Study Modal */}
       <Modal transparent visible={studyMode} animationType="fade" onRequestClose={handleEndSession}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHandle} />
+          <View style={[styles.modalCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
+            <View style={[styles.modalHandle, { backgroundColor: palette.border }]} />
             {sessionCards.length > 0 ? (
               <>
-                <Text style={styles.studyProgress}>
+                <Text style={[styles.studyProgress, { color: palette.primary }]}>
                   {activeCram ? 'CRAM • ' : ''}{currentCard + 1} / {sessionCards.length} • {Math.round((sessionCorrect / Math.max(1, currentCard)) * 100) || 0}%
                   {sessionXp > 0 ? ` • ⚡${sessionXp} XP` : ''}{combo >= 2 ? ` • 🔥×${combo}` : ''}
                 </Text>
-                <View style={styles.cardArea}>
+                <View style={[styles.cardArea, { backgroundColor: palette.card, borderColor: palette.border }]}>
                   <MarkdownText
                     text={renderLatex(sessionCards[currentCard]?.front || '')}
                     fontSize={15}
-                    color="#11181C"
+                    color={palette.text}
                     lineHeight={22}
                     style={styles.cardQuestion}
                   />
@@ -824,7 +826,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                             ]}
                             onPress={() => { if (!mcqLocked) { setMcqSelected(i); setMcqLocked(true); setRevealed(true); } }}
                           >
-                            <Text style={[{ color: '#4B5563', fontSize: 13 }, mcqLocked && isCorrect && { color: '#0F766E' }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>
+                            <Text style={[{ color: palette.muted, fontSize: 13 }, mcqLocked && isCorrect && { color: palette.primary }, mcqLocked && isSelected && !isCorrect && { color: '#ef4444' }]}>
                               {String.fromCharCode(65 + i)}) {renderLatex(opt.replace(/^[A-Za-z][).]\s*/, ''))}
                             </Text>
                           </TouchableOpacity>
@@ -836,7 +838,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   {/* Cloze Card */}
                   {sessionCards[currentCard]?.cardType === 'cloze' && sessionCards[currentCard]?.clozeText && (
                     <View style={{ marginTop: 12 }}>
-                      <Text style={{ color: '#4B5563', fontSize: 14, lineHeight: 22 }}>
+                      <Text style={{ color: palette.muted, fontSize: 14, lineHeight: 22 }}>
                         {revealed
                           ? renderLatex(sessionCards[currentCard].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '**$1**'))
                           : renderLatex(sessionCards[currentCard].clozeText.replace(/\{\{c\d+::(.*?)\}\}/g, '_____'))}
@@ -848,9 +850,9 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   {sessionCards[currentCard]?.cardType === 'type' && !revealed && (
                     <View style={{ marginTop: 12, gap: 8 }}>
                       <TextInput
-                        style={styles.typeInput}
+                        style={[styles.typeInput, { backgroundColor: palette.input, borderColor: palette.border, color: palette.text }]}
                         placeholder="Type your answer..."
-                        placeholderTextColor="#4B5563"
+                        placeholderTextColor={palette.muted}
                         value={typedAnswer}
                         onChangeText={setTypedAnswer}
                         autoCapitalize="none"
@@ -932,17 +934,17 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
       {/* Create Deck Modal - Upload File Directly */}
       <Modal transparent visible={createModal} animationType="fade" onRequestClose={() => setCreateModal(false)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHandle} />
-            <Text style={styles.modalTitle}>Generate Flashcards</Text>
-            <Text style={styles.modalSub}>From a file or pasted notes — AI builds the deck</Text>
+          <View style={[styles.modalCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
+            <View style={[styles.modalHandle, { backgroundColor: palette.border }]} />
+            <Text style={[styles.modalTitle, { color: palette.text }]}>Generate Flashcards</Text>
+            <Text style={[styles.modalSub, { color: palette.muted }]}>From a file or pasted notes — AI builds the deck</Text>
 
             {/* Source tabs */}
             <View style={styles.srcTabs}>
               {(['file', 'text', 'notes'] as const).map((t) => (
                 <TouchableOpacity
                   key={t}
-                  style={[styles.srcTab, createTab === t && styles.srcTabActive]}
+                  style={[styles.srcTab, { backgroundColor: palette.card, borderColor: palette.border }, createTab === t && { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
                   onPress={() => {
                     setCreateTab(t);
                     if (t === 'notes' && noteSources.length === 0 && !noteLoading) {
@@ -950,7 +952,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                     }
                   }}
                 >
-                  <Text style={[styles.srcTabText, createTab === t && styles.srcTabTextActive]}>
+                  <Text style={[styles.srcTabText, { color: palette.muted }, createTab === t && { color: palette.primary }]}>
                     {t === 'file' ? 'PDF / DOCX' : t === 'text' ? 'Paste' : 'Notes'}
                   </Text>
                 </TouchableOpacity>
@@ -958,10 +960,10 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
             </View>
 
             {/* Card Count Selector */}
-            <View style={styles.cardCountSection}>
+            <View style={[styles.cardCountSection, { backgroundColor: palette.card, borderColor: palette.border }]}>
               <View style={styles.cardCountHeader}>
-                <Text style={styles.cardCountLabel}>Number of questions</Text>
-                <Text style={styles.cardCountValue}>{cardCount}</Text>
+                <Text style={[styles.cardCountLabel, { color: palette.muted }]}>Number of questions</Text>
+                <Text style={[styles.cardCountValue, { color: palette.primary }]}>{cardCount}</Text>
               </View>
               <View style={styles.cardCountRow}>
                 {countConfig.options.map((n) => (

@@ -5,6 +5,7 @@ import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
+import { useTheme } from '@/contexts/theme-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
@@ -128,6 +129,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [fullscreenImage, setFullscreenImage] = useState<string | null>(null);
+  const { palette, isDark } = useTheme();
 
   const fetchAnnouncements = useCallback(async () => {
     console.log('[UnitBulletin] fetchAnnouncements called for unitId:', unitId);
@@ -413,35 +415,35 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
   };
 
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: palette.bg }}>
       <ScrollView
-        style={styles.container}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#0F766E" />}
+        style={[styles.container, { backgroundColor: palette.bg }]}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={palette.primary} />}
       >
-        <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
+        <LinearGradient colors={isDark ? ['#060D0C', '#0B1A17', '#060D0C'] : ['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={styles.gradient}>
           <View style={styles.content}>
             {loading && !refreshing ? (
-              <ActivityIndicator color="#0F766E" style={{ marginTop: 40 }} />
+              <ActivityIndicator color={palette.primary} style={{ marginTop: 40 }} />
             ) : announcements.length === 0 ? (
               <View style={styles.emptyContainer}>
-                <Text style={styles.emptyText}>No announcements yet.</Text>
+                <Text style={[styles.emptyText, { color: palette.muted }]}>No announcements yet.</Text>
                 {isClassRep && !readOnly && (
-                  <Text style={styles.emptySubtext}>Tap the + button to share notes or news!</Text>
+                  <Text style={[styles.emptySubtext, { color: palette.muted }]}>Tap the + button to share notes or news!</Text>
                 )}
               </View>
             ) : (
               announcements.map((item) => (
-                <View key={item.id} style={[styles.notificationCard, item.isPinned && styles.pinnedCard]}>
+                <View key={item.id} style={[styles.notificationCard, { backgroundColor: palette.card, borderColor: palette.border }, item.isPinned && styles.pinnedCard]}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
                     <View style={{ flex: 1 }}>
                       {item.isPinned && (
-                        <View style={styles.pinnedBadge}>
-                          <Text style={styles.pinnedText}>PINNED</Text>
+                        <View style={[styles.pinnedBadge, { backgroundColor: palette.primarySoft }]}>
+                          <Text style={[styles.pinnedText, { color: palette.primary }]}>PINNED</Text>
                         </View>
                       )}
                       <View style={styles.notificationHeader}>
                         <View style={[styles.priorityDot, { backgroundColor: getPriorityColor(item.priority) }]} />
-                        <Text style={styles.notificationTitle}>{item.title}</Text>
+                        <Text style={[styles.notificationTitle, { color: palette.text }]}>{item.title}</Text>
                       </View>
                     </View>
 
@@ -457,7 +459,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
                     )}
                   </View>
 
-                  <Text style={styles.authorText}>
+                  <Text style={[styles.authorText, { color: palette.muted }]}>
                     By {item.authorName} • {formatTimestamp(item.createdAt)}
                   </Text>
                   
@@ -474,7 +476,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
                     </TouchableOpacity>
                   )}
 
-                  <Text style={styles.notificationContent}>{item.content}</Text>
+                  <Text style={[styles.notificationContent, { color: palette.muted }]}>{item.content}</Text>
                 </View>
               ))
             )}

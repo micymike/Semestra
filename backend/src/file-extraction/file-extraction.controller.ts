@@ -182,7 +182,7 @@ export class FileExtractionController {
   @Post('extract-text')
   @ApiOperation({ summary: 'Extract text from PDF or DOCX (temporary, no DB storage)' })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 100 * 1024 * 1024 } }))
   @ApiResponse({ status: 200, description: 'Text extracted successfully' })
   @ApiResponse({ status: 400, description: 'Invalid file or extraction failed' })
   async extractText(@UploadedFile() file: Express.Multer.File) {
@@ -191,11 +191,11 @@ export class FileExtractionController {
         throw new BadRequestException('No file provided');
       }
 
-      // Validate file size (50MB max — matches nginx client_max_body_size,
+      // Validate file size (100MB max — matches nginx client_max_body_size,
       // text-extraction MAX_FILE_SIZE_BYTES, and the client-side picker gate)
-      const maxSize = 50 * 1024 * 1024;
+      const maxSize = 100 * 1024 * 1024;
       if (file.size > maxSize) {
-        throw new BadRequestException('File too large. Maximum size is 50MB');
+        throw new BadRequestException('File too large. Maximum size is 100MB');
       }
 
       // Validate file type
@@ -262,7 +262,7 @@ export class FileExtractionController {
   @Post('smart-route')
   @ApiOperation({ summary: 'Extract text from multiple files and route each to the best matching unit via LLM' })
   @ApiConsumes('multipart/form-data')
-  @UseInterceptors(FilesInterceptor('files', 20, { limits: { fileSize: 50 * 1024 * 1024 } }))
+  @UseInterceptors(FilesInterceptor('files', 20, { limits: { fileSize: 100 * 1024 * 1024 } }))
   @ApiResponse({ status: 200, description: 'Routing suggestions returned' })
   async smartRoute(
     @UploadedFiles() files: Express.Multer.File[],

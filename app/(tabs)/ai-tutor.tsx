@@ -12,6 +12,7 @@ import { supabase } from "@/lib/supabase-client";
 import { storage } from "@/lib/storage";
 import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
 import { useAuth } from "@/contexts/auth-context";
+import { useTheme } from "@/contexts/theme-context";
 import { useTabBarVisibility } from "@/contexts/tab-bar-visibility-context";
 import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
@@ -199,6 +200,8 @@ async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AITutorScreen(props: AITutorScreenProps) {
   const { user } = useAuth();
+  const { palette, isDark } = useTheme();
+  const aiTextColor = palette.text;
   const entitlements = useEntitlements(user?.id);
   const router = useRouter();
   const params = useLocalSearchParams();
@@ -829,10 +832,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const extractDocumentText = async (file: any) => {
     setIsExtracting(true);
     try {
-      // Server (multer + text extractor) allows 50MB — big unit PDFs are the
+      // Server (multer + text extractor) allows 100MB — big unit PDFs are the
       // whole point of raising this from 5MB.
-      if (file.size > 50 * 1024 * 1024) {
-        Alert.alert("File Too Large", "Please use a file under 50MB.");
+      if (file.size > 100 * 1024 * 1024) {
+        Alert.alert("File Too Large", "Please use a file under 100MB.");
         return;
       }
 
@@ -1696,7 +1699,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const answerStreaming = isLoading && lastRenderMessage?.role === "ai" && !!lastRenderMessage?.content;
 
   return (
-      <View style={styles.root}>
+      <View style={[styles.root, { backgroundColor: palette.bg }]}>
       {/* Flashcard Modal */}
       {flashcardSession && (
         <Modal transparent animationType="slide" visible statusBarTranslucent>
@@ -1903,7 +1906,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
       </Modal>
 
-      <LinearGradient colors={["#FFFFFF", "#F0FDFA"]} style={styles.gradient}>
+      <LinearGradient colors={isDark ? ["#060D0C", "#0B1A17"] : ["#FFFFFF", "#F0FDFA"]} style={styles.gradient}>
         {/* ── Web split: Notes + AI side-by-side ────────────────────────── */}
         <View style={isWeb && showNotesPanel ? styles.webSplitContainer : {flex: 1}}>
           {isWeb && showNotesPanel && (
@@ -2021,7 +2024,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           <>
         <View style={[styles.header, { paddingTop: 12 }]}>
           <TouchableOpacity
-            style={styles.backBtn}
+            style={[styles.backBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
             onPress={() => {
               if (isFocusedMode) {
                 setIsFocusedMode(false);
@@ -2032,23 +2035,23 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <IconSymbol name="chevron.left" size={16} color="#0F766E" />
+            <IconSymbol name="chevron.left" size={16} color={palette.primary} />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
             <View style={styles.brandRow}>
               <View style={styles.brandDot} />
-              <Text style={styles.brandLabel}>AI TUTOR</Text>
+              <Text style={[styles.brandLabel, { color: palette.primary }]}>AI CHAT</Text>
             </View>
             {activeConversationTitle ? (
-              <Text style={styles.headerContext} numberOfLines={1}>
+              <Text style={[styles.headerContext, { color: palette.muted }]} numberOfLines={1}>
                 Chat: {activeConversationTitle}
               </Text>
             ) : null}
             {unitName ? (
-              <Text style={styles.headerContext}>{unitName}</Text>
+              <Text style={[styles.headerContext, { color: palette.muted }]}>{unitName}</Text>
             ) : !activeConversationTitle ? (
-              <Text style={styles.headerTitle}>How can I help?</Text>
+              <Text style={[styles.headerTitle, { color: palette.text }]}>How can I help?</Text>
             ) : null}
           </View>
 
@@ -2057,16 +2060,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 unlabeled header icons confused users (where am I supposed to
                 click to attach?). */}
             <TouchableOpacity
-              style={styles.attachBtn}
+              style={[styles.attachBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
               onPress={() => setShowAISettings(true)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityLabel="Open AI settings menu"
             >
-              <IconSymbol name="line.3.horizontal" size={16} color="#4B5563" />
-              {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
+              <IconSymbol name="line.3.horizontal" size={16} color={palette.muted} />
+              {isWeb && <Text style={[styles.iconTooltip, { color: palette.muted }]}>AI</Text>}
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.attachBtn, isFocusedMode && styles.focusModeBtnActive]}
+              style={[styles.attachBtn, { backgroundColor: palette.card, borderColor: palette.border }, isFocusedMode && styles.focusModeBtnActive]}
               onPress={toggleFocusedMode}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityRole="button"
@@ -2076,12 +2079,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <IconSymbol
                 name={isFocusedMode ? 'close_fullscreen' : 'open_in_full'}
                 size={15}
-                color={isFocusedMode ? '#14B8A6' : '#9ca3af'}
+                color={isFocusedMode ? palette.primary : palette.muted}
               />
-              {isWeb && <Text style={styles.iconTooltip}>{isFocusedMode ? 'Exit focus' : 'Focus'}</Text>}
+              {isWeb && <Text style={[styles.iconTooltip, { color: palette.muted }]}>{isFocusedMode ? 'Exit focus' : 'Focus'}</Text>}
             </TouchableOpacity>
             <TouchableOpacity
-              style={styles.clearBtn}
+              style={[styles.clearBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
               onPress={() =>
                 Alert.alert(
                   "Clear this chat?",
@@ -2095,13 +2098,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityLabel="Clear chat history"
             >
-              <IconSymbol name="trash" size={13} color="#4B5563" />
-              {isWeb && <Text style={styles.iconTooltip}>Clear</Text>}
+              <IconSymbol name="trash" size={13} color={palette.muted} />
+              {isWeb && <Text style={[styles.iconTooltip, { color: palette.muted }]}>Clear</Text>}
             </TouchableOpacity>
           </View>
         </View>
 
-        <View style={styles.headerDivider} />
+        <View style={[styles.headerDivider, { backgroundColor: palette.border }]} />
           </>
         )}
 
@@ -2227,7 +2230,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                     <MathMarkdownText
                                       text={seg.question}
                                       fontSize={15.5}
-                                      color="#11181C"
+                                      color={aiTextColor}
                                       lineHeight={27}
                                       fontWeight="400"
                                       fontFamily={aiFontFamily}
@@ -2249,7 +2252,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                       <MathMarkdownText
                                         text={preText}
                                         fontSize={15.5}
-                                        color="#11181C"
+                                        color={aiTextColor}
                                         lineHeight={27}
                                         fontWeight="400"
                                         fontFamily={aiFontFamily}
@@ -2269,7 +2272,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                   key={i}
                                   text={seg.text}
                                   fontSize={15.5}
-                                  color="#11181C"
+                                  color={aiTextColor}
                                   lineHeight={27}
                                   fontWeight="400"
                                   fontFamily={aiFontFamily}
@@ -2328,7 +2331,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         ))}
                       </View>
                     )}
-                    <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
+                    <Text style={[styles.msgTime, { color: palette.muted }, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
                       {formatTime(msg.timestamp)}
                     </Text>
                     {msg.role === "user" && editingIndex !== i && !isLoading && (
@@ -2350,16 +2353,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           onPress={() => setRetryMenuIndex(retryMenuIndex === i ? null : i)}
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
-                          <IconSymbol name="arrow.clockwise" size={11} color="#4B5563" />
-                          <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Retry</Text>
+                          <IconSymbol name="arrow.clockwise" size={11} color={palette.muted} />
+                          <Text style={[styles.msgActionText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Retry</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.msgActionBtn}
                           onPress={() => copyAIMessage(msg.content)}
                           hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                         >
-                          <IconSymbol name="doc.on.doc" size={11} color="#4B5563" />
-                          <Text style={[styles.msgActionText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
+                          <IconSymbol name="doc.on.doc" size={11} color={palette.muted} />
+                          <Text style={[styles.msgActionText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.msgActionBtn}
@@ -2370,7 +2373,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           <IconSymbol
                             name={msg.feedback === 'up' ? "hand.thumbsup.fill" : "hand.thumbsup"}
                             size={11}
-                            color={msg.feedback === 'up' ? "#14B8A6" : "#6b7280"}
+                            color={msg.feedback === 'up' ? palette.primary : palette.muted}
                           />
                         </TouchableOpacity>
                         <TouchableOpacity
@@ -2382,7 +2385,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           <IconSymbol
                             name={msg.feedback === 'down' ? "hand.thumbsdown.fill" : "hand.thumbsdown"}
                             size={11}
-                            color={msg.feedback === 'down' ? "#f59e0b" : "#6b7280"}
+                            color={msg.feedback === 'down' ? "#f59e0b" : palette.muted}
                           />
                         </TouchableOpacity>
                       </View>
@@ -2631,6 +2634,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           <View
             style={[
               styles.inputBar,
+              { backgroundColor: palette.bg, borderTopColor: palette.border },
               {
                 paddingBottom: isKeyboardVisible
                   ? 8
@@ -2641,16 +2645,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             ]}
           >
             <TouchableOpacity
-              style={modelPickerStyles.composerBtn}
+              style={[modelPickerStyles.composerBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
               onPress={() => setShowModelPicker(true)}
               hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               accessibilityLabel="Choose AI model"
             >
-              <Text style={modelPickerStyles.composerText} numberOfLines={1}>
+              <Text style={[modelPickerStyles.composerText, { color: palette.muted }]} numberOfLines={1}>
                 {getTutorModelLabel(selectedModel)} ▾
               </Text>
             </TouchableOpacity>
-            <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
+            <View style={[styles.inputShell, { backgroundColor: palette.card, borderColor: palette.border }, inputFocused && { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
               {/* Paperclip attach button — opens the menu; when an
                   attachment is pending it becomes "×" to remove it fast. */}
               <TouchableOpacity
@@ -2679,7 +2683,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </TouchableOpacity>
               <TextInput
                 ref={inputRef}
-                style={[styles.textInput, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}
+                style={[styles.textInput, { color: palette.text }, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}
                 placeholder={
                   pendingImage ? "Ask about this image…"
                   : extractedPDFText
@@ -2687,7 +2691,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   : unitName ? `Ask about ${unitName}…`
                   : "Ask anything…"
                 }
-                placeholderTextColor="#4B5563"
+                placeholderTextColor={palette.muted}
                 value={input}
                 onChangeText={text => { setInput(text); updateSuggestions(text); }}
                 onFocus={() => {
@@ -2733,7 +2737,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               />
               {input.length > 0 && (
                 <TouchableOpacity onPress={() => setInput("")} style={styles.inputClear}>
-                  <IconSymbol name="xmark.circle" size={16} color="#4B5563" />
+                  <IconSymbol name="xmark.circle" size={16} color={palette.muted} />
                 </TouchableOpacity>
               )}
               {isLoading ? (
@@ -2764,11 +2768,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             </View>
 
             <View style={styles.inputFooter}>
-              <Text style={styles.inputHint}>@ to mention · 📎 to attach</Text>
+              <Text style={[styles.inputHint, { color: palette.muted }]}>@ to mention · 📎 to attach</Text>
               {!isFocusedMode && (
                 <TouchableOpacity
                   onPress={() => setShowModePicker(!showModePicker)}
-                  style={styles.modeBtn}
+                  style={[styles.modeBtn, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}
                   hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 >
                   <IconSymbol
@@ -2779,10 +2783,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       'sparkles'
                     }
                     size={12}
-                    color={currentAIMode !== 'normal' ? '#ffffff' : '#14B8A6'}
+                    color={currentAIMode !== 'normal' ? palette.text : palette.primary}
                   />
                   <Text style={[
                     styles.modeBtnText,
+                    { color: currentAIMode !== 'normal' ? palette.text : palette.primary },
                     currentAIMode !== 'normal' && styles.modeBtnTextActive
                   ]}>
                     {currentAIMode === 'normal' ? 'Mode' :
@@ -2808,7 +2813,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   activeOpacity={1}
                   onPress={() => setShowModePicker(false)}
                 />
-                <View style={[modePickerStyles.picker, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
+                <View style={[modePickerStyles.picker, { backgroundColor: palette.card, borderColor: palette.border }, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' + (entitlements.isFree ? ' (3/day preview)' : '') },
@@ -2823,7 +2828,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       key={mode.key}
                       style={[
                         modePickerStyles.option,
-                        currentAIMode === mode.key && modePickerStyles.optionActive,
+                        currentAIMode === mode.key && { backgroundColor: palette.primarySoft },
                       ]}
                       onPress={() => {
                         if (isLocked) {
@@ -2839,17 +2844,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     >
                       <View style={[
                         modePickerStyles.optionRadio,
-                        currentAIMode === mode.key && modePickerStyles.optionRadioActive,
+                        { borderColor: palette.border },
+                        currentAIMode === mode.key && { borderColor: palette.primary },
                       ]}>
-                        {currentAIMode === mode.key && <View style={modePickerStyles.optionRadioDot} />}
+                        {currentAIMode === mode.key && <View style={[modePickerStyles.optionRadioDot, { backgroundColor: palette.primary }]} />}
                       </View>
                       <View style={modePickerStyles.optionTextWrap}>
                         <Text style={[
                           modePickerStyles.optionLabel,
-                          currentAIMode === mode.key && modePickerStyles.optionLabelActive,
-                          isLocked && { color: '#4B5563' },
+                          { color: palette.text },
+                          currentAIMode === mode.key && { color: palette.primary },
+                          isLocked && { color: palette.muted },
                         ]}>{mode.label}{isLocked ? ' 🔒' : ''}</Text>
-                        <Text style={modePickerStyles.optionDesc}>{mode.desc}</Text>
+                        <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>{mode.desc}</Text>
                       </View>
                     </TouchableOpacity>
                     );
@@ -2872,16 +2879,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   activeOpacity={1}
                   onPress={() => setShowAttachMenu(false)}
                 />
-                <View style={[modePickerStyles.picker, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
+                <View style={[modePickerStyles.picker, { backgroundColor: palette.card, borderColor: palette.border }, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
                   <View style={sheetModalStyles.headerRow}>
-                    <Text style={[attachSheetStyles.title, { paddingHorizontal: 0, paddingTop: 0 }]}>ADD TO YOUR MESSAGE</Text>
+                    <Text style={[attachSheetStyles.title, { color: palette.muted, paddingHorizontal: 0, paddingTop: 0 }]}>ADD TO YOUR MESSAGE</Text>
                     <TouchableOpacity
-                      style={sheetModalStyles.closeBtn}
+                      style={[sheetModalStyles.closeBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
                       onPress={() => setShowAttachMenu(false)}
                       hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                       accessibilityLabel="Close attach menu"
                     >
-                      <IconSymbol name="xmark" size={13} color="#4B5563" />
+                      <IconSymbol name="xmark" size={13} color={palette.muted} />
                     </TouchableOpacity>
                   </View>
                   <TouchableOpacity
@@ -2889,12 +2896,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     activeOpacity={0.7}
                     onPress={() => { setShowAttachMenu(false); takePhoto(); }}
                   >
-                    <View style={attachSheetStyles.rowIcon}>
-                      <IconSymbol name="camera" size={15} color="#4B5563" />
+                    <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                      <IconSymbol name="camera" size={15} color={palette.muted} />
                     </View>
                     <View style={modePickerStyles.optionTextWrap}>
-                      <Text style={modePickerStyles.optionLabel}>Take Photo</Text>
-                      <Text style={modePickerStyles.optionDesc}>
+                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>Take Photo</Text>
+                      <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
                         Snap a picture right now with your camera
                       </Text>
                     </View>
@@ -2904,12 +2911,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     activeOpacity={0.7}
                     onPress={() => { setShowAttachMenu(false); pickImage(); }}
                   >
-                    <View style={attachSheetStyles.rowIcon}>
-                      <IconSymbol name="photo" size={15} color="#4B5563" />
+                    <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                      <IconSymbol name="photo" size={15} color={palette.muted} />
                     </View>
                     <View style={modePickerStyles.optionTextWrap}>
-                      <Text style={modePickerStyles.optionLabel}>Photo</Text>
-                      <Text style={modePickerStyles.optionDesc}>
+                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>Photo</Text>
+                      <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
                         Attach an image or screenshot
                       </Text>
                     </View>
@@ -2919,31 +2926,32 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     activeOpacity={0.7}
                     onPress={() => { setShowAttachMenu(false); pickDocument(); }}
                   >
-                    <View style={attachSheetStyles.rowIcon}>
-                      <IconSymbol name="doc" size={15} color="#4B5563" />
+                    <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                      <IconSymbol name="doc" size={15} color={palette.muted} />
                     </View>
                     <View style={modePickerStyles.optionTextWrap}>
-                      <Text style={modePickerStyles.optionLabel}>File</Text>
-                      <Text style={modePickerStyles.optionDesc}>
+                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>File</Text>
+                      <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
                         Upload a PDF or DOCX note
                       </Text>
                     </View>
                   </TouchableOpacity>
                   {isWeb && (
                     <TouchableOpacity
-                      style={[modePickerStyles.option, showNotesPanel && modePickerStyles.optionActive]}
+                      style={[modePickerStyles.option, showNotesPanel && { backgroundColor: palette.primarySoft }]}
                       activeOpacity={0.7}
                       onPress={() => { setShowAttachMenu(false); setShowNotesPanel(!showNotesPanel); }}
                     >
-                      <View style={attachSheetStyles.rowIcon}>
-                        <IconSymbol name="doc.text" size={15} color={showNotesPanel ? "#14B8A6" : "#9ca3af"} />
+                      <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                        <IconSymbol name="doc.text" size={15} color={showNotesPanel ? palette.primary : palette.muted} />
                       </View>
                       <View style={modePickerStyles.optionTextWrap}>
                         <Text style={[
                           modePickerStyles.optionLabel,
-                          showNotesPanel && { color: '#0F766E' },
+                          { color: palette.text },
+                          showNotesPanel && { color: palette.primary },
                         ]}>Notes</Text>
-                        <Text style={modePickerStyles.optionDesc}>
+                        <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
                           {showNotesPanel ? "Close the saved-notes panel" : "Open your saved notes beside the chat"}
                         </Text>
                       </View>
@@ -2954,7 +2962,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             </Modal>
 
             <View style={styles.disclaimerWrap}>
-              <Text style={styles.disclaimerText}>
+              <Text style={[styles.disclaimerText, { color: palette.muted }]}>
                 AI-generated content may be inaccurate
               </Text>
             </View>

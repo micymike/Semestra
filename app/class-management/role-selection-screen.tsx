@@ -91,7 +91,7 @@ export default function RoleSelectionScreen() {
       const classDetails = await InviteCodeService.getClassDetailsByInviteCode(processedCode);
 
       if (!classDetails) {
-        throw new Error('Invalid or expired student invite code');
+        throw new Error('Invalid code — ask your class rep for the current class code');
       }
 
       await InviteCodeService.joinWithCode(processedCode, user.id);

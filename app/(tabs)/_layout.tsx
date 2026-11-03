@@ -3,6 +3,7 @@ import { AdBanner } from '@/components/ads/ad-banner';
 import { FloatingTimerIndicator } from '@/components/timer/floating-timer-indicator';
 
 import { useAuth } from '@/contexts/auth-context';
+import { useTheme } from '@/contexts/theme-context';
 import { TabBarVisibilityContext, useTabBarVisibility, type TabBarMode } from '@/contexts/tab-bar-visibility-context';
 import { checkConnectivity, useNetwork } from '@/contexts/network-context';
 import { useRouter, Tabs } from 'expo-router';
@@ -69,9 +70,10 @@ function TabItem({
     }).start();
 
   // Non-native interpolations (color, transform driven by JS-thread anim)
-  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: ['#F3F4F6', 'rgba(20,184,166,0.13)'] });
-  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: ['#E5E7EB', 'rgba(20,184,166,0.38)'] });
-  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: ['#4B5563', EM] });
+  const { palette: _itemPalette, isDark: _itemDark } = useTheme();
+  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: [_itemDark ? '#16211F' : '#F3F4F6', 'rgba(20,184,166,0.13)'] });
+  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: [_itemPalette.border, 'rgba(20,184,166,0.38)'] });
+  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: [_itemPalette.muted, EM] });
   const itemOpacity= anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
   const iconScale  = anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.12] });
   const iconTransY = anim.interpolate({ inputRange: [0, 1], outputRange: [2, -1] });
@@ -114,7 +116,7 @@ function TabItem({
               <Ionicons
                 name={tab.icon}
                 size={18}
-                color={isActive ? EM : '#4B5563'}
+                color={isActive ? EM : _itemPalette.muted}
               />
             </View>
           </Animated.View>
@@ -141,6 +143,7 @@ function TabItem({
 
 function TabBar({ state, navigation, visible, setVisible }: any) {
   const insets = useSafeAreaInsets();
+  const { palette } = useTheme();
   const { user } = useAuth();
   const isGuest = !user;
   const activeRouteName = state.routes[state.index]?.name;
@@ -204,6 +207,7 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
     <Animated.View
       style={[
         styles.wrapper,
+        { backgroundColor: palette.bg },
         {
           height: visibility.interpolate({
             inputRange: [0, 1],
@@ -218,7 +222,7 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
         style={{ opacity: visibility }}
       >
         <View style={styles.topAccent} />
-        <View style={styles.barOuter}>
+        <View style={[styles.barOuter, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
           {visibleTabs.map((tab) => (
             <TabItem
               key={tab.name}
@@ -261,6 +265,7 @@ function OfflineBanner() {
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
+  const { palette, isDark } = useTheme();
   const { isConnected } = useNetwork();
   const { mode: tabBarMode } = useTabBarVisibility();
   const router = useRouter();
@@ -285,7 +290,7 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
 
   if (!user && !isConnected) {
     return (
-      <View style={{ flex: 1, backgroundColor: "#FFFFFF" }}>
+      <View style={{ flex: 1, backgroundColor: palette.bg }}>
         <OfflineModal
           visible={showOffline}
           onRetry={handleRetry}
@@ -296,12 +301,12 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#FFFFFF" }} edges={["top"]}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: palette.bg }} edges={["top"]}>
       {!user && (
         <View style={{
-          backgroundColor: "rgba(20,184,166,0.08)",
+          backgroundColor: palette.tintCard,
           borderBottomWidth: 1,
-          borderBottomColor: "#99F6E4",
+          borderBottomColor: palette.tintBorder,
           paddingVertical: 8,
           paddingHorizontal: 16,
           flexDirection: "row",
@@ -310,10 +315,10 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
           gap: 12,
         }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 11, color: "#0F766E", fontWeight: "700", letterSpacing: 1.2 }}>
+            <Text style={{ fontSize: 11, color: isDark ? palette.primary : "#0F766E", fontWeight: "700", letterSpacing: 1.2 }}>
               GUEST MODE
             </Text>
-            <Text style={{ fontSize: 12, color: "#4B5563", marginTop: 2 }}>
+            <Text style={{ fontSize: 12, color: palette.muted, marginTop: 2 }}>
               Browse and preview the app. Sign in to download, upload, and sync your work.
             </Text>
           </View>
@@ -323,12 +328,12 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
               paddingHorizontal: 12,
               paddingVertical: 8,
               borderRadius: 999,
-              backgroundColor: "rgba(20,184,166,0.18)",
+              backgroundColor: palette.primarySoft,
               borderWidth: 1,
-              borderColor: "#99F6E4",
+              borderColor: palette.tintBorder,
             }}
           >
-            <Text style={{ color: "#0F766E", fontSize: 11, fontWeight: "700" }}>
+            <Text style={{ color: isDark ? palette.primary : "#0F766E", fontSize: 11, fontWeight: "700" }}>
               Sign in
             </Text>
           </Pressable>

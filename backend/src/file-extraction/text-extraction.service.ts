@@ -9,7 +9,7 @@ import { createCanvas } from '@napi-rs/canvas'; // npm install canvas (needs nat
 import { estimateCostKes } from '../ai/model-pricing';
 import { SupabaseService } from '../supabase/supabase.service';
 
-const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50MB — tune to your real ceiling
+const MAX_FILE_SIZE_BYTES = 100 * 1024 * 1024; // 100MB — tune to your real ceiling
 const MAX_OCR_FALLBACK_PAGES = 10; // cap how many PDF pages get rasterized + sent to vision
 const ALLOWED_UPLOAD_ROOT = path.resolve(process.env.UPLOAD_ROOT || '/tmp/uploads');
 

@@ -2,6 +2,7 @@ import { BACKEND_URL } from '@/lib/api-config';
 import { apiErrorMessage } from '@/lib/api-error';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { useAuth } from '@/contexts/auth-context';
+import { useTheme } from '@/contexts/theme-context';
 import { useEntitlements } from '@/hooks/use-entitlements';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
@@ -47,6 +48,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 
 export function NotesOrganizer({ isGuest }: SectionProps) {
   const { user } = useAuth();
+  const { palette, isDark } = useTheme();
   const entitlements = useEntitlements(user?.id);
   const studySessionStart = useRef<number | null>(null);
   const [notes, setNotes] = useState<OrganizedNote[]>([]);
@@ -509,22 +511,22 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
   const hasNotes = notes.length > 0;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: 'transparent' }]}>
       {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.headerTextCol}>
-          <Text style={styles.headerTitle}>My Notes</Text>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>My Notes</Text>
           {hasNotes ? (
             <View style={styles.privateRow}>
-              <IconSymbol name="lock.fill" size={10} color="#0F766E" />
-              <Text style={styles.headerSub}>
+              <IconSymbol name="lock.fill" size={10} color={palette.primary} />
+              <Text style={[styles.headerSub, { color: palette.muted }]}>
                 {notes.length} note{notes.length === 1 ? '' : 's'} • Private to you
               </Text>
             </View>
           ) : (
             <View style={styles.privateRow}>
-              <IconSymbol name="lock.fill" size={10} color="#0F766E" />
-              <Text style={styles.headerSub}>Private — only you can see these</Text>
+              <IconSymbol name="lock.fill" size={10} color={palette.primary} />
+              <Text style={[styles.headerSub, { color: palette.muted }]}>Private — only you can see these</Text>
             </View>
           )}
         </View>
@@ -552,18 +554,18 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
       {/* Search — only when there's something to search */}
       {hasNotes && (
-        <View style={styles.searchRow}>
-          <IconSymbol name="magnifyingglass" size={16} color="#4B5563" />
+        <View style={[styles.searchRow, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <IconSymbol name="magnifyingglass" size={16} color={palette.muted} />
           <TextInput
-            style={styles.searchInput}
+            style={[styles.searchInput, { color: palette.text }]}
             placeholder="Search notes..."
-            placeholderTextColor="#4B5563"
+            placeholderTextColor={palette.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
           />
           {searchQuery ? (
             <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Text style={{ color: '#4B5563', fontSize: 16 }}>✕</Text>
+              <Text style={{ color: palette.muted, fontSize: 16 }}>✕</Text>
             </TouchableOpacity>
           ) : null}
         </View>
@@ -615,13 +617,13 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
             </View>
           ) : (
             <View style={styles.emptyState}>
-              <IconSymbol name="doc.text" size={36} color="#4B5563" />
-              <Text style={styles.emptyTitle}>Your study shelf is empty</Text>
-              <View style={styles.privatePill}>
-                <IconSymbol name="lock.fill" size={11} color="#0F766E" />
-                <Text style={styles.privatePillText}>Private — only you can see these</Text>
+              <IconSymbol name="doc.text" size={36} color={palette.muted} />
+              <Text style={[styles.emptyTitle, { color: palette.text }]}>Your study shelf is empty</Text>
+              <View style={[styles.privatePill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                <IconSymbol name="lock.fill" size={11} color={palette.primary} />
+                <Text style={[styles.privatePillText, { color: isDark ? palette.primary : '#0F766E' }]}>Private — only you can see these</Text>
               </View>
-              <Text style={styles.emptySub}>Upload a PDF, DOCX, or photo of your notes. They stay in your account — never shared system-wide. AI will read them so you can chat, summarize, and quiz from them.</Text>
+              <Text style={[styles.emptySub, { color: palette.muted }]}>Upload a PDF, DOCX, or photo of your notes. They stay in your account — never shared system-wide. AI will read them so you can chat, summarize, and quiz from them.</Text>
               <TouchableOpacity style={styles.emptyBtn} onPress={handleUploadFile}>
                 <Text style={styles.emptyBtnText}>Upload your first note</Text>
               </TouchableOpacity>
@@ -630,7 +632,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
           ) : (
             filteredNotes.map((note) => (
               <FadeIn key={note.id}>
-                <TouchableOpacity style={styles.noteCard} activeOpacity={0.7} onPress={() => setSelectedNote(note)}>
+                <TouchableOpacity style={[styles.noteCard, { backgroundColor: palette.card, borderColor: palette.border }]} activeOpacity={0.7} onPress={() => setSelectedNote(note)}>
                 <View style={styles.noteTop}>
                   <View style={styles.noteFolder}>
                     <Text style={styles.noteFolderText}>{note.folder}</Text>
@@ -640,8 +642,8 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                     <Text style={{ color: '#4B5563', fontSize: 14 }}>✕</Text>
                   </TouchableOpacity>
                 </View>
-                <Text style={styles.noteTitle}>{note.title}</Text>
-                <Text style={styles.noteBody} numberOfLines={3}>
+                <Text style={[styles.noteTitle, { color: palette.text }]}>{note.title}</Text>
+                <Text style={[styles.noteBody, { color: palette.muted }]} numberOfLines={3}>
                   {note.body}
                 </Text>
                 {note.tags.length > 0 && (

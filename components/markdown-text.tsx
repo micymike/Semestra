@@ -290,6 +290,27 @@ export function MarkdownText({
   const processed = text.replace(/<br\s*\/?>/gi, "\n");
   const blocks = parseBlocks(processed);
 
+  // Running numbers for ordered lists: the model often writes "1." for every
+  // item and puts a description paragraph between items, which splits one
+  // logical list into several single-item blocks. Without this, every item
+  // renders as "1.". Text paragraphs don't break the chain; headers, rules,
+  // code, tables and quotes do.
+  const listStarts: number[] = new Array(blocks.length).fill(0);
+  {
+    let n = 0;
+    for (let b = 0; b < blocks.length; b++) {
+      const t = blocks[b].type;
+      if (t === "list" && (blocks[b] as { ordered: boolean }).ordered) {
+        listStarts[b] = n + 1;
+        n += (blocks[b] as { items: string[] }).items.length;
+      } else if (t === "text") {
+        // description paragraph between items — keep counting
+      } else {
+        n = 0;
+      }
+    }
+  }
+
   return (
     <View style={style}>
       {blocks.map((block, i) => {
@@ -379,7 +400,7 @@ export function MarkdownText({
                 {block.items.map((item, j) => (
                   <View key={j} style={{ flexDirection: "row", marginBottom: 3 }}>
                     <Text style={{ fontSize, color: "#0F766E", lineHeight, marginRight: 6, fontWeight: "600" }}>
-                      {block.ordered ? `${j + 1}.` : "•"}
+                      {block.ordered ? `${listStarts[i] + j}.` : "•"}
                     </Text>
                     <Text style={[{ fontSize, color, lineHeight, flex: 1 }, mdFont(fam, false)]}>
                       {renderInline(item, color, fontSize, fam)}

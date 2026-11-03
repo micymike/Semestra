@@ -1,4 +1,5 @@
 import { NotesOrganizer } from '@/components/notes/notes-organizer';
+import { useTheme } from '@/contexts/theme-context';
 import { StudyToolsPanel } from '@/components/study-hub/study-tools-panel';
 import { StreakDisplay } from '@/components/gamification/streak-display';
 import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
@@ -36,6 +37,7 @@ export default function StudyHubScreen() {
   const [showExamPicker, setShowExamPicker] = useState(false);
   const [showNotesSummaryPicker, setShowNotesSummaryPicker] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
+  const { palette, isDark } = useTheme();
 
   const requireAuthForStudyTool = (section: SectionKey) => {
     if (!isGuest || section === 'organizer' || section === 'tools') {
@@ -64,14 +66,14 @@ export default function StudyHubScreen() {
   };
 
   return (
-    <ScrollView ref={scrollRef} style={[styles.root, { paddingTop: insets.top }]} contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={10}>
-          <ChevronLeft size={16} color="#0F766E" />
+    <ScrollView ref={scrollRef} style={[styles.root, { paddingTop: insets.top, backgroundColor: palette.bg }]} contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false}>
+      <View style={[styles.header, { borderBottomColor: palette.border }]}>
+        <TouchableOpacity style={[styles.backBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]} onPress={() => router.back()} hitSlop={10}>
+          <ChevronLeft size={16} color={isDark ? palette.primary : "#0F766E"} />
         </TouchableOpacity>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>STUDY HUB</Text>
-          <Text style={styles.headerTitle}>{SECTIONS.find(s => s.key === activeSection)?.label ?? 'Study Hub'}</Text>
+          <Text style={[styles.eyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>STUDY HUB</Text>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>{SECTIONS.find(s => s.key === activeSection)?.label ?? 'Study Hub'}</Text>
         </View>
       </View>
 
@@ -86,12 +88,12 @@ export default function StudyHubScreen() {
           return (
             <TouchableOpacity
               key={section.key}
-              style={[styles.tab, active && styles.tabActive]}
+              style={[styles.tab, { backgroundColor: palette.card, borderColor: active ? palette.tintBorder : palette.border }, active && { backgroundColor: palette.primarySoft }]}
               onPress={() => requireAuthForStudyTool(section.key)}
               activeOpacity={0.8}
             >
-              <IconSymbol name={section.icon} size={16} color={active ? '#14B8A6' : '#7a7a7a'} />
-              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{section.label}</Text>
+              <IconSymbol name={section.icon} size={16} color={active ? palette.primary : palette.muted} />
+              <Text style={[styles.tabLabel, { color: active ? (isDark ? palette.primary : "#0F766E") : palette.muted }]}>{section.label}</Text>
             </TouchableOpacity>
           );
         })}
@@ -103,34 +105,34 @@ export default function StudyHubScreen() {
 
       {/* Quick-access tools — demoted below the active section so My Notes
           is what users land on instead of a wall of cards */}
-      <View style={styles.toolsSection}>
-        <Text style={styles.toolsEyebrow}>QUICK ACCESS</Text>
-        <Text style={styles.toolsTitle}>More tools to keep your study loop moving</Text>
+      <View style={[styles.toolsSection, { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
+        <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>QUICK ACCESS</Text>
+        <Text style={[styles.toolsTitle, { color: palette.text }]}>More tools to keep your study loop moving</Text>
         <View style={styles.toolsGrid}>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/progress')} activeOpacity={0.8}>
-            <IconSymbol name="chart.line.uptrend.xyaxis" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>MY PROGRESS</Text>
-            <Text style={styles.toolHint}>See your momentum</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/progress')} activeOpacity={0.8}>
+            <IconSymbol name="chart.line.uptrend.xyaxis" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>MY PROGRESS</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>See your momentum</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/study-timer')} activeOpacity={0.8}>
-            <IconSymbol name="timer" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>STUDY TIMER</Text>
-            <Text style={styles.toolHint}>Start a focused session</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/study-timer')} activeOpacity={0.8}>
+            <IconSymbol name="timer" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>STUDY TIMER</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Start a focused session</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/planner')} activeOpacity={0.8}>
-            <IconSymbol name="calendar" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>WEEK PLAN</Text>
-            <Text style={styles.toolHint}>Class + personal, one view</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/planner')} activeOpacity={0.8}>
+            <IconSymbol name="calendar" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>WEEK PLAN</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Class + personal, one view</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/ai-tutor')} activeOpacity={0.8}>
-            <IconSymbol name="sparkles" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>AI TUTOR</Text>
-            <Text style={styles.toolHint}>Ask, revise, understand</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/ai-tutor')} activeOpacity={0.8}>
+            <IconSymbol name="sparkles" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>AI TUTOR</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Ask, revise, understand</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/flashcards')} activeOpacity={0.8}>
-            <IconSymbol name="rectangle.stack.fill" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>FLASHCARDS</Text>
-            <Text style={styles.toolHint}>Review due cards</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/flashcards')} activeOpacity={0.8}>
+            <IconSymbol name="rectangle.stack.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>FLASHCARDS</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Review due cards</Text>
           </TouchableOpacity>
           {/* MathGPT — disabled until video mode is production-ready
           <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: 'mathgpt' } })} activeOpacity={0.8}>
@@ -139,33 +141,33 @@ export default function StudyHubScreen() {
             <Text style={styles.toolHint}>Step-by-step math solver with video</Text>
           </TouchableOpacity>
           */}
-          <TouchableOpacity style={styles.toolCard} onPress={() => setShowExamPicker(true)} activeOpacity={0.8}>
-            <IconSymbol name="graduationcap.fill" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>MOCK EXAM{entitlements.isFree ? ' • 1/MO' : ''}</Text>
-            <Text style={styles.toolHint}>Timed practice exams</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setShowExamPicker(true)} activeOpacity={0.8}>
+            <IconSymbol name="graduationcap.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>MOCK EXAM{entitlements.isFree ? ' • 1/MO' : ''}</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Timed practice exams</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => setShowNotesSummaryPicker(true)} activeOpacity={0.8}>
-            <IconSymbol name="doc.text.fill" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>NOTES SUMMARY</Text>
-            <Text style={styles.toolHint}>Summarize to any length</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setShowNotesSummaryPicker(true)} activeOpacity={0.8}>
+            <IconSymbol name="doc.text.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>NOTES SUMMARY</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Summarize to any length</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => {
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => {
             if (entitlements.isFree) { entitlements.showPaywall(); return; }
             router.push('/podcast');
           }} activeOpacity={0.8}>
-            <IconSymbol name="mic.fill" size={22} color={entitlements.isFree ? '#6b7280' : '#14B8A6'} style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>PODCAST{entitlements.isFree ? ' 🔒' : ' • BETA'}</Text>
-            <Text style={styles.toolHint}>Notes → 15-min episode</Text>
+            <IconSymbol name="mic.fill" size={22} color={entitlements.isFree ? palette.muted : palette.primary} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>PODCAST{entitlements.isFree ? ' 🔒' : ' • BETA'}</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Notes → 15-min episode</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
-            <IconSymbol name="book.fill" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>GUIDED LEARNING</Text>
-            <Text style={styles.toolHint}>Socratic study sessions</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push({ pathname: '/ai-tutor', params: { selectedTool: '/guided' } })} activeOpacity={0.8}>
+            <IconSymbol name="book.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>GUIDED LEARNING</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Socratic study sessions</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.toolCard} onPress={() => router.push('/progress')} activeOpacity={0.8}>
-            <IconSymbol name="flame.fill" size={22} color="#0F766E" style={styles.toolGlyph} />
-            <Text style={styles.toolLabel}>STREAKS</Text>
-            <Text style={styles.toolHint}>Daily goal momentum</Text>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/progress')} activeOpacity={0.8}>
+            <IconSymbol name="flame.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>STREAKS</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Daily goal momentum</Text>
           </TouchableOpacity>
         </View>
       </View>

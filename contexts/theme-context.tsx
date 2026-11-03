@@ -1,37 +1,71 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 import { DarkTheme, DefaultTheme } from '@react-navigation/native';
+import { storage } from '@/lib/storage';
+import { AppColors, type AppThemeName } from '@/lib/app-theme';
 
-type Theme = 'light' | 'dark' | 'system';
+export type Theme = 'light' | 'dark' | 'system';
 
 interface ThemeContextType {
   theme: Theme;
   isDark: boolean;
+  palette: (typeof AppColors)[AppThemeName];
   navigationTheme: typeof DarkTheme | typeof DefaultTheme;
   setTheme: (theme: Theme) => void;
 }
+
+const THEME_STORAGE_KEY = '@semestra_theme_choice_v1';
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const systemTheme = useColorScheme();
-  const [theme, setTheme] = useState<Theme>('light'); // Default to the light theme
-  
-  const isDark = theme === 'system' ? systemTheme === 'dark' : theme === 'dark';
-  const navigationTheme = isDark ? DarkTheme : DefaultTheme;
+  // White is the default (Mkuu's call) — black+turquoise is opt-in.
+  const [theme, setThemeState] = useState<Theme>('light');
 
-  // Load saved theme preference
   useEffect(() => {
-    // You can add AsyncStorage here to persist theme choice
-    // For now, default to dark to maintain current experience
+    storage.getRawData<Theme>(THEME_STORAGE_KEY).then((saved) => {
+      if (saved === 'light' || saved === 'dark' || saved === 'system') {
+        setThemeState(saved);
+      }
+    }).catch(() => {});
   }, []);
 
-  const value = {
+  const setTheme = (t: Theme) => {
+    setThemeState(t);
+    storage.saveRawData(THEME_STORAGE_KEY, t).catch(() => {});
+  };
+
+  const isDark = theme === 'system' ? systemTheme === 'dark' : theme === 'dark';
+
+  const navigationTheme = useMemo(() => {
+    if (!isDark) {
+      return {
+        ...DefaultTheme,
+        colors: {
+          ...DefaultTheme.colors,
+          background: AppColors.light.bg,
+          primary: AppColors.light.primaryDark,
+        },
+      };
+    }
+    return {
+      ...DarkTheme,
+      colors: {
+        ...DarkTheme.colors,
+        background: AppColors.dark.bg,
+        primary: AppColors.dark.primary,
+      },
+    };
+  }, [isDark]);
+
+  const value = useMemo(() => ({
     theme,
     isDark,
+    palette: isDark ? AppColors.dark : AppColors.light,
     navigationTheme,
     setTheme,
-  };
+  }), [theme, isDark, navigationTheme]);
 
   return (
     <ThemeContext.Provider value={value}>

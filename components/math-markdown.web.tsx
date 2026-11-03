@@ -322,7 +322,7 @@ function renderInline(text: string, displayBlocks: string[]): string {
 
 // ─── Block rendering ─────────────────────────────────────────────────
 
-function blockToHtml(block: Block, displayBlocks: string[]): string {
+function blockToHtml(block: Block, displayBlocks: string[], listStart = 1): string {
   switch (block.type) {
     case 'header': {
       const level = Math.min(Math.max(block.level, 1), 6);
@@ -341,7 +341,8 @@ function blockToHtml(block: Block, displayBlocks: string[]): string {
       const items = block.items
         .map((item) => `<li>${renderInline(item, displayBlocks)}</li>`)
         .join('');
-      return `<${tag}>${items}</${tag}>`;
+      const startAttr = block.ordered && listStart > 1 ? ` start="${listStart}"` : '';
+      return `<${tag}${startAttr}>${items}</${tag}>`;
     }
     case 'table': {
       const header = block.rows[0] ?? [];
@@ -404,7 +405,19 @@ export function MathMarkdownText({
   const protectedText = renderLatex(mathNormalise(text), { preserveDelimited: true });
   const { text: cleaned, blocks } = extractDisplayMath(protectedText);
   const mdBlocks = parseBlocks(cleaned);
-  const html = mdBlocks.map((b) => blockToHtml(b, blocks)).join('');
+  // Same running-number fix as native (see markdown-text.tsx): consecutive
+  // ordered-list blocks interrupted only by paragraphs share one counter.
+  let listN = 0;
+  const html = mdBlocks.map((b) => {
+    let start = 1;
+    if (b.type === 'list' && b.ordered) {
+      start = listN + 1;
+      listN += b.items.length;
+    } else if (b.type !== 'text') {
+      listN = 0;
+    }
+    return blockToHtml(b, blocks, start);
+  }).join('');
 
   const extraStyle =
     style && typeof style === 'object' && !Array.isArray(style) ? style : undefined;

@@ -1,26 +1,28 @@
 import { FlashcardStudio } from '@/components/flashcard/flashcard-studio';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
+import { useTheme } from '@/contexts/theme-context';
 import { router, useLocalSearchParams } from 'expo-router';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function FlashcardsScreen() {
   const { user } = useAuth();
+  const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
   const params = useLocalSearchParams();
   const openCreate = params.create === '1';
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={10}>
-          <IconSymbol name="chevron.left" size={18} color="#0F766E" />
+    <View style={[styles.root, { paddingTop: insets.top, backgroundColor: palette.bg }]}>
+      <View style={[styles.header, { borderBottomColor: palette.border }]}>
+        <TouchableOpacity style={[styles.backBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]} onPress={() => router.back()} hitSlop={10}>
+          <IconSymbol name="chevron.left" size={18} color={palette.primary} />
         </TouchableOpacity>
         <View style={styles.headerText}>
-          <Text style={styles.eyebrow}>STUDY HUB</Text>
-          <Text style={styles.headerTitle}>Flashcards</Text>
+          <Text style={[styles.eyebrow, { color: palette.primary }]}>STUDY HUB</Text>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>Flashcards</Text>
         </View>
         <TouchableOpacity
           style={styles.createBtn}

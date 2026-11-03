@@ -15,37 +15,10 @@ export interface InviteCode {
 
 export class InviteCodeService {
 
-  static getInviteCodeByCode = async (code: string): Promise<InviteCode | null> => {
-    try {
-      console.log('Fetching invite code:', code.toUpperCase());
-      
-      const { data, error } = await supabase
-        .from('invite_codes')
-        .select('*')
-        .eq('code', code.toUpperCase())
-        .maybeSingle();
-
-      console.log('Supabase result:', { data, error });
-      
-      if (error) {
-        console.error('Supabase error fetching code:', error);
-        return null;
-      }
-      
-      console.log('Returning invite code:', data);
-      
-      // Manual check for is_active since we removed the filter
-      if (data && !data.is_active) {
-        console.log('Code found but is not active:', data);
-        return null;
-      }
-      
-      return data;
-    } catch (error) {
-      console.error('Error fetching invite code:', error);
-      return null;
-    }
-  }
+  // NOTE (single-code rule): students join with the permanent classes.code
+  // directly — never expires. getClassDetailsByInviteCode + joinWithCode below
+  // are the ONE live join path. The old per-row invite_codes lookups were
+  // dead code and are removed so no second, expiring code path exists.
 
   static getClassDetailsByInviteCode = async (code: string): Promise<{
     classData: any;
@@ -77,35 +50,11 @@ export class InviteCodeService {
     }
   }
 
-  static useInviteCode = async (code: string, userId: string): Promise<boolean> => {
-    try {
-      const inviteCode = await this.getInviteCodeByCode(code);
-      if (!inviteCode) throw new Error('Invalid invite code');
-
-      // Only check expiry if expires_at is actually set
-      if (inviteCode.expires_at && new Date(inviteCode.expires_at) < new Date()) {
-        throw new Error('Invite code has expired');
-      }
-
-      // Only check max uses if max_uses is set
-      if (inviteCode.max_uses && inviteCode.uses_count >= inviteCode.max_uses) {
-        throw new Error('Invite code has reached maximum uses');
-      }
-
-      await supabase
-        .from('invite_codes')
-        .update({ uses_count: inviteCode.uses_count + 1 })
-        .eq('id', inviteCode.id);
-
-      return true;
-    } catch (error) {
-      console.error('Error using invite code:', error);
-      throw error;
-    }
-  }
-
   static joinWithCode = async (code: string, userId: string): Promise<boolean> => {
     try {
+      // Single-code rule: the join key is ALWAYS classes.code (permanent).
+      // No invite_codes lookup here on purpose — expiring rows must never
+      // decide whether a student can join.
       // First check if this is a class rep code (starts with CR)
       if (code.toUpperCase().startsWith('CR')) {
         // For class rep codes, assign class_rep role
@@ -167,24 +116,6 @@ export class InviteCodeService {
     }
   }
 
-  static getInviteCodesByCreator = async (userId: string): Promise<InviteCode[]> => {
-    try {
-      const { data, error } = await supabase
-        .from('invite_codes')
-        .select('*')
-        .eq('created_by', userId)
-        .eq('is_active', true)
-        .order('created_at', { ascending: false });
-
-      if (error) throw error;
-      return data || [];
-    } catch (error) {
-      console.error('Error fetching invite codes:', error);
-      return [];
-    }
-  }
-
-  
   static async getUserClassEnrollments(userId: string): Promise<{
     id: string;
     code: string;

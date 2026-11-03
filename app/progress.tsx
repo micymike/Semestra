@@ -1,4 +1,5 @@
 import { useAuth } from '@/contexts/auth-context';
+import { useTheme } from '@/contexts/theme-context';
 import { supabase } from '@/lib/supabase-client';
 import { FlashcardService, FlashcardDeck, StudySession } from '@/lib/flashcard-service';
 import { GoalTrackerService, StreakState, DailyStudyRecord, DailyGoalConfig, Badge } from '@/lib/goal-tracker-service';
@@ -75,6 +76,7 @@ function getLocalDateString(offsetDays: number = 0): string {
 }
 
 export default function ProgressScreen() {
+  const { palette, isDark } = useTheme();
   const { user } = useAuth();
   const router = useRouter();
 
@@ -336,7 +338,7 @@ export default function ProgressScreen() {
 
   if (loading) {
     return (
-      <SafeAreaView style={s.container}>
+      <SafeAreaView style={[s.container, { backgroundColor: palette.bg }]}>
         <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
           <View style={s.center}>
             <ActivityIndicator size="large" color={EM} />
@@ -356,14 +358,14 @@ export default function ProgressScreen() {
     : 0;
 
   return (
-    <SafeAreaView style={s.container}>
+    <SafeAreaView style={[s.container, { backgroundColor: palette.bg }]}>
       <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
-          <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={s.backBtn}>
+          <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={[s.backBtn, { backgroundColor: palette.card, borderColor: palette.border, borderWidth: 1 }]}>
             <Ionicons name="chevron-back" size={22} color="#11181C" />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>My Progress</Text>
+          <Text style={[s.headerTitle, { color: palette.text }]}>My Progress</Text>
           <View style={{ width: 40 }} />
         </View>
 
@@ -376,7 +378,7 @@ export default function ProgressScreen() {
             {/* Today's nudge — the "continue with algebra?" card */}
             {nudge && (
               <View style={s.section}>
-                <Text style={s.sectionTitle}>TODAY&apos;S NUDGE</Text>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>TODAY&apos;S NUDGE</Text>
                 <View style={s.nudgeCard}>
                   <Text style={s.nudgeHeadline}>{nudge.headline}</Text>
                   <Text style={s.nudgeBody}>{nudge.body}</Text>
@@ -401,11 +403,11 @@ export default function ProgressScreen() {
             {/* Academic Overview */}
             {academicInfo && (
               <View style={s.section}>
-                <Text style={s.sectionTitle}>ACADEMIC INFO</Text>
-                <View style={s.card}>
-                  <Text style={s.cardTitle}>{academicInfo.courseName}</Text>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>ACADEMIC INFO</Text>
+                <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                  <Text style={[s.cardTitle, { color: palette.text }]}>{academicInfo.courseName}</Text>
                   {academicInfo.courseCode ? (
-                    <Text style={s.cardSub}>{academicInfo.courseCode}</Text>
+                    <Text style={[s.cardSub, { color: palette.muted }]}>{academicInfo.courseCode}</Text>
                   ) : null}
                   <View style={s.tagRow}>
                     <View style={s.tag}>
@@ -427,10 +429,10 @@ export default function ProgressScreen() {
             {/* Daily Goal Progress */}
             {goalConfig && goalConfig.enabled && todayRecord && (
               <View style={s.section}>
-                <Text style={s.sectionTitle}>DAILY GOAL</Text>
-                <View style={s.card}>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>DAILY GOAL</Text>
+                <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
                   <View style={s.goalHeader}>
-                    <Text style={s.cardTitle}>Daily Target</Text>
+                    <Text style={[s.cardTitle, { color: palette.text }]}>Daily Target</Text>
                     {todayRecord.goalMet ? (
                       <View style={s.goalMetBadge}>
                         <Text style={s.goalMetText}>✓ MET</Text>
@@ -464,7 +466,7 @@ export default function ProgressScreen() {
 
             {/* Study Streak & Weekly Activity */}
             <View style={s.section}>
-              <Text style={s.sectionTitle}>STUDY ACTIVITY</Text>
+              <Text style={[s.sectionTitle, { color: palette.muted }]}>STUDY ACTIVITY</Text>
               {streakState && (
                 <View style={s.streakCard}>
                   <View style={s.streakLeft}>
@@ -497,16 +499,16 @@ export default function ProgressScreen() {
               {/* Streak stats row */}
               {streakState && (
                 <View style={s.statsGrid}>
-                  <View style={s.statCard}>
+                  <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                     <Text style={s.statNumber}>{streakState.longestStreak}</Text>
                     <Text style={s.statLabel}>Best Streak</Text>
                   </View>
-                  <View style={s.statCard}>
+                  <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                     <Text style={s.statNumber}>{streakState.totalDaysStudied}</Text>
                     <Text style={s.statLabel}>Total Days</Text>
                   </View>
                   {totalStudyTime && (
-                    <View style={s.statCard}>
+                    <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                       <Text style={s.statNumber}>{totalStudyTime.totalMinutes >= 60 ? `${Math.floor(totalStudyTime.totalMinutes / 60)}h ${totalStudyTime.totalMinutes % 60}m` : `${totalStudyTime.totalMinutes}m`}</Text>
                       <Text style={s.statLabel}>Total Time</Text>
                     </View>
@@ -532,15 +534,15 @@ export default function ProgressScreen() {
               {/* Weekly recap */}
               {weeklyRecap && (
                 <View style={s.statsGrid}>
-                  <View style={s.statCard}>
+                  <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                     <Text style={s.statNumber}>{weeklyRecap.totalCards}</Text>
                     <Text style={s.statLabel}>Cards This Week</Text>
                   </View>
-                  <View style={s.statCard}>
+                  <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                     <Text style={s.statNumber}>{weeklyRecap.totalMinutes >= 60 ? `${Math.floor(weeklyRecap.totalMinutes / 60)}h ${weeklyRecap.totalMinutes % 60}m` : `${weeklyRecap.totalMinutes}m`}</Text>
                     <Text style={s.statLabel}>Time This Week</Text>
                   </View>
-                  <View style={s.statCard}>
+                  <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                     <Text style={s.statNumber}>{weeklyRecap.daysStudied}/7</Text>
                     <Text style={s.statLabel}>Goals Met</Text>
                   </View>
@@ -551,7 +553,7 @@ export default function ProgressScreen() {
             {/* Badges */}
             {badges.length > 0 && (
               <View style={s.section}>
-                <Text style={s.sectionTitle}>ACHIEVEMENTS</Text>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>ACHIEVEMENTS</Text>
                 {earnedBadges.length > 0 && (
                   <View style={s.badgeGrid}>
                     {earnedBadges.map((badge) => (
@@ -578,7 +580,7 @@ export default function ProgressScreen() {
                   </View>
                 )}
                 {earnedBadges.length === 0 && (
-                  <View style={s.card}>
+                  <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
                     <Text style={s.emptyText}>No badges earned yet</Text>
                     <Text style={s.emptyHint}>Maintain a daily study streak to unlock achievements</Text>
                   </View>
@@ -588,9 +590,9 @@ export default function ProgressScreen() {
 
             {/* Units */}
             <View style={s.section}>
-              <Text style={s.sectionTitle}>UNITS THIS PERIOD</Text>
+              <Text style={[s.sectionTitle, { color: palette.muted }]}>UNITS THIS PERIOD</Text>
               {units.length === 0 ? (
-                <View style={s.card}>
+                <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
                   <Text style={s.emptyText}>No units enrolled this period</Text>
                 </View>
               ) : (
@@ -600,7 +602,7 @@ export default function ProgressScreen() {
                       <View style={s.unitDot} />
                       <View style={{ flex: 1 }}>
                         <Text style={s.unitCode}>{u.unit_code}</Text>
-                        <Text style={s.unitName}>{u.unit_name}</Text>
+                        <Text style={[s.unitName, { color: palette.muted }]}>{u.unit_name}</Text>
                       </View>
                     </View>
                   </View>
@@ -610,44 +612,44 @@ export default function ProgressScreen() {
 
             {/* Flashcard Stats */}
             <View style={s.section}>
-              <Text style={s.sectionTitle}>FLASHCARD STUDY STATS</Text>
+              <Text style={[s.sectionTitle, { color: palette.muted }]}>FLASHCARD STUDY STATS</Text>
               {flashcardStats && flashcardStats.totalCards > 0 ? (
                 <>
                   <View style={s.statsGrid}>
-                    <View style={s.statCard}>
+                    <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                       <Text style={s.statNumber}>{flashcardStats.totalCards}</Text>
                       <Text style={s.statLabel}>Cards Created</Text>
                     </View>
-                    <View style={s.statCard}>
+                    <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                       <Text style={s.statNumber}>{flashcardStats.totalScores}</Text>
                       <Text style={s.statLabel}>Games Played</Text>
                     </View>
                   </View>
                   <View style={s.statsGrid}>
-                    <View style={s.statCard}>
+                    <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                       <Text style={s.statNumber}>{flashcardStats.avgAccuracy}%</Text>
                       <Text style={s.statLabel}>Avg Accuracy</Text>
                     </View>
-                    <View style={s.statCard}>
+                    <View style={[s.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                       <Text style={s.statNumber}>{flashcardStats.bestScore}</Text>
                       <Text style={s.statLabel}>Best Score</Text>
                     </View>
                   </View>
                   {/* Accuracy bar */}
-                  <View style={s.card}>
-                    <Text style={s.cardTitle}>Overall Accuracy</Text>
+                  <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                    <Text style={[s.cardTitle, { color: palette.text }]}>Overall Accuracy</Text>
                     <View style={s.progressBar}>
                       <View
                         style={[s.progressFill, { width: `${Math.min(flashcardStats.avgAccuracy, 100)}%` }]}
                       />
                     </View>
-                    <Text style={s.cardSub}>
+                    <Text style={[s.cardSub, { color: palette.muted }]}>
                       {flashcardStats.totalCorrect} correct out of {flashcardStats.totalQuestions} questions
                     </Text>
                   </View>
                 </>
               ) : (
-                <View style={s.card}>
+                <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
                   <Text style={s.emptyText}>No flashcard data yet</Text>
                   <Text style={s.emptyHint}>Create flashcards in the AI Tutor to start tracking your study progress</Text>
                 </View>
@@ -657,7 +659,7 @@ export default function ProgressScreen() {
             {/* Per-Deck Mastery */}
             {decks.length > 0 && (
               <View style={s.section}>
-                <Text style={s.sectionTitle}>DECK MASTERY</Text>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>DECK MASTERY</Text>
                 {decks.map((deck, i) => {
                   const masteryPct = Math.round(deck.averageScore * 100);
                   const { level, color } = getMasteryLevel(deck.averageScore);
@@ -665,7 +667,7 @@ export default function ProgressScreen() {
                     <View key={deck.id} style={[s.card, i < decks.length - 1 && { marginBottom: 8 }]}>
                       <View style={s.deckRow}>
                         <View style={{ flex: 1 }}>
-                          <Text style={s.cardTitle} numberOfLines={1}>{deck.name}</Text>
+                          <Text style={[s.cardTitle, { color: palette.text }]} numberOfLines={1}>{deck.name}</Text>
                           <Text style={s.deckMeta}>
                             {deck.cards.length} cards • {deck.totalReviews} reviews
                           </Text>
@@ -687,7 +689,7 @@ export default function ProgressScreen() {
             {/* Tutor Mastery — guided-learning topics from the AI tutor */}
             {tutorMastery.length > 0 && (
               <View style={s.section}>
-                <Text style={s.sectionTitle}>TUTOR MASTERY</Text>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>TUTOR MASTERY</Text>
                 {tutorMastery.slice(0, 8).map((t, i) => {
                   const pct = Math.round(t.mastery * 100);
                   const { level, color } = getMasteryLevel(t.mastery);
@@ -695,7 +697,7 @@ export default function ProgressScreen() {
                     <View key={t.topicId} style={[s.card, i < Math.min(tutorMastery.length, 8) - 1 && { marginBottom: 8 }]}>
                       <View style={s.deckRow}>
                         <View style={{ flex: 1 }}>
-                          <Text style={s.cardTitle} numberOfLines={1}>{t.topicName}</Text>
+                          <Text style={[s.cardTitle, { color: palette.text }]} numberOfLines={1}>{t.topicName}</Text>
                           <Text style={s.deckMeta}>
                             {t.attempts} attempts • {t.correctAttempts} correct{t.hintsUsed > 0 ? ` • ${t.hintsUsed} hints` : ''}
                           </Text>
@@ -730,7 +732,7 @@ export default function ProgressScreen() {
             {/* Exam History */}
             {examHistory.length > 0 && (
               <View style={s.section}>
-                <Text style={s.sectionTitle}>EXAM SIMULATOR HISTORY</Text>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>EXAM SIMULATOR HISTORY</Text>
                 {examHistory.slice(0, 5).map((exam, i) => {
 
                   return (
@@ -757,7 +759,7 @@ export default function ProgressScreen() {
             {/* Recent Study Sessions */}
             {sessions.length > 0 && (
               <View style={s.section}>
-                <Text style={s.sectionTitle}>RECENT SESSIONS</Text>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>RECENT SESSIONS</Text>
                 {sessions.slice(0, 5).map((sess, i) => {
                   const date = new Date(sess.startTime);
                   const accuracy = sess.cardsStudied > 0
@@ -787,10 +789,10 @@ export default function ProgressScreen() {
 
             {/* Grades placeholder */}
             <View style={s.section}>
-              <Text style={s.sectionTitle}>GRADES & ATTENDANCE</Text>
-              <View style={s.card}>
-                <Text style={s.cardTitle}>Coming Soon</Text>
-                <Text style={s.cardSub}>Grades and attendance tracking will be available when your institution enables this feature</Text>
+              <Text style={[s.sectionTitle, { color: palette.muted }]}>GRADES & ATTENDANCE</Text>
+              <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                <Text style={[s.cardTitle, { color: palette.text }]}>Coming Soon</Text>
+                <Text style={[s.cardSub, { color: palette.muted }]}>Grades and attendance tracking will be available when your institution enables this feature</Text>
               </View>
             </View>
           </Animated.View>

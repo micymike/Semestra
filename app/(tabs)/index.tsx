@@ -23,6 +23,7 @@ import { MarkdownText } from '@/components/markdown-text';
 import { renderLatex } from '@/lib/latex-renderer';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { useTheme } from '@/contexts/theme-context';
 
 
 const { width } = Dimensions.get('window');
@@ -1072,6 +1073,7 @@ function FadeInView({ delay = 0, children, style }: { delay?: number; children: 
 
 export default function HomeScreen() {
   const { user, role, isEnrolled, loading: authLoading } = useAuth();
+  const { palette, isDark } = useTheme();
   const router = useRouter();
   const isGuest = !user;
 
@@ -1599,7 +1601,7 @@ Separate each question with a blank line.`;
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: palette.bg }]}>
       {/* Ambient background grid */}
       <View style={styles.gridOverlay} pointerEvents="none">
         {Array.from({ length: 8 }).map((_, i) => (
@@ -1611,7 +1613,7 @@ Separate each question with a blank line.`;
       <View style={styles.glowOrb} pointerEvents="none" />
 
       <LinearGradient
-        colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']}
+        colors={isDark ? ['#060D0C', '#0B1A17', '#060D0C'] : ['#FFFFFF', '#F0FDFA', '#FFFFFF']}
         style={styles.gradient}
       >
         <ScrollView
@@ -1650,11 +1652,11 @@ Separate each question with a blank line.`;
           <FadeInView delay={120}>
             <View style={styles.featureGrid}>
               {tierFeatures.map((feature) => (
-                <TouchableOpacity key={feature.key} style={styles.featureCard} onPress={feature.onPress}>
-                  <Text style={styles.featureTitle}>{feature.title}</Text>
-                  <Text style={styles.featureDesc}>{feature.desc}</Text>
-                  <View style={styles.featureCtaPill}>
-                    <Text style={styles.featureCTAText}>{feature.cta}</Text>
+                <TouchableOpacity key={feature.key} style={[styles.featureCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={feature.onPress}>
+                  <Text style={[styles.featureTitle, { color: palette.text }]}>{feature.title}</Text>
+                  <Text style={[styles.featureDesc, { color: palette.muted }]}>{feature.desc}</Text>
+                  <View style={[styles.featureCtaPill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                    <Text style={[styles.featureCTAText, { color: palette.primary }]}>{feature.cta}</Text>
                   </View>
                 </TouchableOpacity>
               ))}
@@ -1663,41 +1665,41 @@ Separate each question with a blank line.`;
 
           <FadeInView delay={180}>
             {selectedCourse ? (
-              <View style={styles.courseCard}>
+              <View style={[styles.courseCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                 <LinearGradient
                   colors={['rgba(20,184,166,0.08)', 'rgba(20,184,166,0.02)']}
                   style={styles.courseGradient}
                 >
                   <View style={styles.courseTopRow}>
-                    <View style={styles.courseBadge}>
-                      <Text style={styles.courseBadgeText}>◈ ENROLLED</Text>
+                    <View style={[styles.courseBadge, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                      <Text style={[styles.courseBadgeText, { color: palette.primary }]}>◈ ENROLLED</Text>
                     </View>
                     {availableCourses.length > 1 && (
-                      <TouchableOpacity style={styles.changeButton} onPress={() => setShowCourseSwitcher(true)}>
-                        <Text style={styles.changeButtonText}>SWITCH →</Text>
+                      <TouchableOpacity style={[styles.changeButton, { borderColor: palette.tintBorder }]} onPress={() => setShowCourseSwitcher(true)}>
+                        <Text style={[styles.changeButtonText, { color: palette.primary }]}>SWITCH →</Text>
                       </TouchableOpacity>
                     )}
                   </View>
-                  <Text style={styles.courseName}>
+                  <Text style={[styles.courseName, { color: palette.text }]}>
                     {selectedCourse?.name || 'No Course Selected'}
                   </Text>
-                  <View style={styles.courseDivider} />
-                  <Text style={styles.courseFaculty}>
+                  <View style={[styles.courseDivider, { backgroundColor: palette.border }]} />
+                  <Text style={[styles.courseFaculty, { color: palette.text }]}>
                     {selectedCourse?.faculty || 'Faculty'}
                   </Text>
-                  <Text style={styles.courseDepartment}>
+                  <Text style={[styles.courseDepartment, { color: palette.muted }]}>
                     {selectedCourse?.department || 'Department'}
                   </Text>
                   {homeData?.enrolledUnits && homeData.enrolledUnits.length > 0 && (
                     <View style={styles.unitsInfo}>
-                      <Text style={styles.unitsCount}>
+                      <Text style={[styles.unitsCount, { color: palette.primary }]}>
                         {homeData.enrolledUnits.length} units enrolled
                       </Text>
                     </View>
                   )}
                   {role === 'class_rep' && enrollmentCounts[selectedCourse?.id] !== undefined && (
                     <View style={styles.enrollmentInfo}>
-                      <Text style={styles.enrollmentCount}>
+                      <Text style={[styles.enrollmentCount, { color: palette.primary }]}>
                         {enrollmentCounts[selectedCourse.id]} member{enrollmentCounts[selectedCourse.id] !== 1 ? 's' : ''} enrolled
                       </Text>
                     </View>
@@ -1705,7 +1707,7 @@ Separate each question with a blank line.`;
                   {role === 'class_rep' && (
                     <View style={styles.playStoreInfo}>
                       <TouchableOpacity
-                        style={styles.playStoreShareBtn}
+                        style={[styles.playStoreShareBtn, { borderColor: palette.tintBorder }]}
                         activeOpacity={0.8}
                         onPress={async () => {
                           const link =
@@ -1717,32 +1719,32 @@ Separate each question with a blank line.`;
                           }
                         }}
                       >
-                        <Text style={styles.playStoreShareText}>Share Semestra with classmates ↗</Text>
+                        <Text style={[styles.playStoreShareText, { color: palette.primary }]}>Share Semestra with classmates ↗</Text>
                       </TouchableOpacity>
                     </View>
                   )}
                 </LinearGradient>
               </View>
             ) : (
-              <View style={styles.noCourseCard}>
-                <Text style={styles.noCourseGlyph}>◎</Text>
-                <Text style={styles.noCourseTitle}>
+              <View style={[styles.noCourseCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                <Text style={[styles.noCourseGlyph, { color: palette.primary }]}>◎</Text>
+                <Text style={[styles.noCourseTitle, { color: palette.text }]}>
                   {isGuest ? 'Connect your class to begin' : 'No Course Linked'}
                 </Text>
-                <Text style={styles.noCourseSubtitle}>
+                <Text style={[styles.noCourseSubtitle, { color: palette.muted }]}>
                   {isGuest
                     ? 'Log in to connect your class and unlock class filters, notes, and updates.'
                     : 'Join your class with the class code from your class rep to unlock units, notes, and updates.'}
                 </Text>
                 <TouchableOpacity
-                  style={styles.changeButton}
+                  style={[styles.changeButton, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
                   onPress={() =>
                     isGuest
                       ? router.push('/auth')
                       : router.push('/class-management/role-selection-screen')
                   }
                 >
-                  <Text style={styles.changeButtonText}>{isGuest ? 'Log in / Connect class' : 'Join your class'}</Text>
+                  <Text style={[styles.changeButtonText, { color: palette.primary }]}>{isGuest ? 'Log in / Connect class' : 'Join your class'}</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -1751,7 +1753,7 @@ Separate each question with a blank line.`;
           {/* Community Notes card */}
           <FadeInView delay={150}>
             <TouchableOpacity
-              style={styles.communityNotesCard}
+              style={[styles.communityNotesCard, { backgroundColor: palette.card, borderColor: palette.border }]}
               activeOpacity={0.7}
               onPress={() => router.push('/all-notes')}
             >
@@ -1759,24 +1761,24 @@ Separate each question with a blank line.`;
                 <Text style={styles.communityNotesIcon}>📚</Text>
               </View>
               <View style={styles.communityNotesBody}>
-                <Text style={styles.communityNotesTitle}>Community Notes</Text>
-                <Text style={styles.communityNotesSubtitle}>
+                <Text style={[styles.communityNotesTitle, { color: palette.text }]}>Community Notes</Text>
+                <Text style={[styles.communityNotesSubtitle, { color: palette.muted }]}>
                   Browse class-tagged notes, CATs, past papers, and assignments shared by other students.
                 </Text>
               </View>
-              <Text style={styles.communityNotesArrow}>→</Text>
+              <Text style={[styles.communityNotesArrow, { color: palette.primary }]}>→</Text>
             </TouchableOpacity>
           </FadeInView>
 
           {archiveMode && (
             <FadeInView delay={170}>
-              <View style={styles.archiveModeCard}>
+              <View style={[styles.archiveModeCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                 <View style={styles.archiveModeTextWrap}>
-                  <Text style={styles.archiveModeLabel}>ARCHIVE MODE</Text>
-                  <Text style={styles.archiveModeTitle}>{archiveMode.periodName}</Text>
+                  <Text style={[styles.archiveModeLabel, { color: palette.primary }]}>ARCHIVE MODE</Text>
+                  <Text style={[styles.archiveModeTitle, { color: palette.text }]}>{archiveMode.periodName}</Text>
                 </View>
-                <TouchableOpacity style={styles.archiveExitButton} onPress={exitArchiveMode}>
-                  <Text style={styles.archiveExitText}>EXIT</Text>
+                <TouchableOpacity style={[styles.archiveExitButton, { borderColor: palette.tintBorder }]} onPress={exitArchiveMode}>
+                  <Text style={[styles.archiveExitText, { color: palette.primary }]}>EXIT</Text>
                 </TouchableOpacity>
               </View>
             </FadeInView>
@@ -1784,10 +1786,10 @@ Separate each question with a blank line.`;
 
           {isHolidayState && (
             <FadeInView delay={180}>
-              <View style={styles.holidayCard}>
-                <Text style={styles.holidayEyebrow}>SEMESTER ENDED</Text>
-                <Text style={styles.holidayTitle}>Long holiday mode</Text>
-                <Text style={styles.holidayText}>
+              <View style={[styles.holidayCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                <Text style={[styles.holidayEyebrow, { color: palette.primary }]}>SEMESTER ENDED</Text>
+                <Text style={[styles.holidayTitle, { color: palette.text }]}>Long holiday mode</Text>
+                <Text style={[styles.holidayText, { color: palette.muted }]}>
                   Your class is between semesters right now. Current units are paused until your class representative opens the next semester.
                 </Text>
               </View>
@@ -1797,15 +1799,15 @@ Separate each question with a blank line.`;
           {/* Stats */}
           <FadeInView delay={220} style={styles.statsSection}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionLabel}>◈ PROGRESS</Text>
-              <View style={styles.sectionLine} />
+              <Text style={[styles.sectionLabel, { color: palette.primary }]}>◈ PROGRESS</Text>
+              <View style={[styles.sectionLine, { backgroundColor: palette.border }]} />
             </View>
             <View style={styles.statsGrid}>
               {stats.map((stat, i) => (
-                <View key={i} style={styles.statCard}>
+                <View key={i} style={[styles.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                   <Text style={styles.statIcon}>{stat.icon}</Text>
-                  <Text style={styles.statNumber}>{stat.number}</Text>
-                  <Text style={styles.statLabel}>{stat.label}</Text>
+                  <Text style={[styles.statNumber, { color: palette.text }]}>{stat.number}</Text>
+                  <Text style={[styles.statLabel, { color: palette.muted }]}>{stat.label}</Text>
                 </View>
               ))}
             </View>
@@ -1923,7 +1925,7 @@ Separate each question with a blank line.`;
           activeOpacity={1}
           onPress={() => { setShowGuestNoteDetail(false); setSelectedGuestNote(null); }}
         >
-          <TouchableOpacity style={styles.noteDetailCard} activeOpacity={1}>
+          <TouchableOpacity style={[styles.noteDetailCard, { backgroundColor: palette.card }]} activeOpacity={1}>
             <View style={styles.noteDetailHandle} />
             {selectedGuestNote && (
               <>
@@ -2082,7 +2084,7 @@ Separate each question with a blank line.`;
                   <>
                     <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length} • {guestFlashcardScore} correct</Text>
                     <ScrollView style={{ maxHeight: 280 }}>
-                      <View style={styles.studyCard}>
+                      <View style={[styles.studyCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                         <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#11181C" />
                         {guestStudyRevealed && (
                           <View style={{ paddingTop: 14, borderTopWidth: 1, borderTopColor: '#E5E7EB' }}>
@@ -2124,7 +2126,7 @@ Separate each question with a blank line.`;
                     <Text style={styles.studyScore}>Score: {guestQuizScore} / {guestStudyData.length}</Text>
                     <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length}</Text>
                     <ScrollView style={{ maxHeight: 300 }}>
-                      <View style={styles.studyCard}>
+                      <View style={[styles.studyCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                         <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#11181C" />
                         {guestStudyData[guestStudyCurrent]?.options.map((opt: string, oi: number) => {
                           const correct = guestStudyData[guestStudyCurrent]?.correct;

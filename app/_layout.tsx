@@ -7,7 +7,8 @@ import { scheduleDailyStudyReminder, scheduleTestReminder } from '@/lib/study-re
 import { useAppSession } from '@/lib/use-app-session';
 import { initRevenueCat, identifyUser, logoutUser } from '@/lib/revenuecat-service';
 
-import { DefaultTheme, ThemeProvider } from '@react-navigation/native';
+import { ThemeProvider as NavigationThemeProvider } from '@react-navigation/native';
+import { ThemeProvider as AppThemeProvider, useTheme } from '@/contexts/theme-context';
 import { Stack } from 'expo-router';
 import * as ExpoSplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
@@ -29,17 +30,10 @@ ExpoSplashScreen.preventAutoHideAsync();
 
 function AppContent() {
   const { loading, user } = useAuth();
+  const { navigationTheme, isDark } = useTheme();
   const [appReady, setAppReady] = useState(false);
   const [showCustomSplash, setShowCustomSplash] = useState(true);
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(!__DEV__); // Skip check in dev mode
-  const lightNavigationTheme = {
-    ...DefaultTheme,
-    colors: {
-      ...DefaultTheme.colors,
-      background: '#FFFFFF',
-      primary: '#0F766E',
-    },
-  };
 
   // Load icon fonts in background — fire-and-forget so the app is never
   // blocked.  On web the fonts may arrive a tick late; the tab bar icons
@@ -126,7 +120,7 @@ function AppContent() {
 
   return (
     <>
-      <ThemeProvider value={lightNavigationTheme}>
+      <NavigationThemeProvider value={navigationTheme}>
         <Stack>
           <Stack.Screen name="auth" options={{ headerShown: false }} />
           <Stack.Screen name="class-management/class-creation-screen" options={{ headerShown: false }} />
@@ -143,8 +137,8 @@ function AppContent() {
           <Stack.Screen name="flashcards" options={{ headerShown: false }} />
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         </Stack>
-        <StatusBar style="dark" />
-      </ThemeProvider>
+        <StatusBar style={isDark ? 'light' : 'dark'} />
+      </NavigationThemeProvider>
 
     </>
   );
@@ -152,10 +146,12 @@ function AppContent() {
 
 export default function RootLayout() {
   return (
-    <AuthProvider>
-      <NetworkProvider>
-        <AppContent />
-      </NetworkProvider>
-    </AuthProvider>
+    <AppThemeProvider>
+      <AuthProvider>
+        <NetworkProvider>
+          <AppContent />
+        </NetworkProvider>
+      </AuthProvider>
+    </AppThemeProvider>
   );
 }

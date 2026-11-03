@@ -3,7 +3,6 @@ import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
 import { ManageSemestersModal } from '@/components/settings/manage-semesters-modal';
 import { ClassMembersModal } from '@/components/class-members-modal';
-import { InviteCodesDisplay } from '@/components/admin/InviteCodesDisplay';
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { useAuth } from '@/contexts/auth-context';
 import { ArchiveModeService } from '@/lib/archive-mode-service';
@@ -25,6 +24,7 @@ import { log, warn, error } from '@/lib/logger';
 import { Image } from 'expo-image';
 import { useFocusEffect } from '@react-navigation/native';
 import { useEntitlements } from '@/hooks/use-entitlements';
+import { useTheme, type Theme } from '@/contexts/theme-context';
 import { presentCustomerCenter, restorePurchases } from '@/lib/revenuecat-service';
 
 const { width } = Dimensions.get('window');
@@ -32,10 +32,11 @@ const { width } = Dimensions.get('window');
 // ─── Reusable row components ───────────────────────────────────────────────────
 
 function SectionLabel({ text }: { text: string }) {
+  const { palette } = useTheme();
   return (
     <View style={s.sectionLabelRow}>
-      <Text style={s.sectionLabel}>{text}</Text>
-      <View style={s.sectionLabelLine} />
+      <Text style={[s.sectionLabel, { color: palette.primary }]}>{text}</Text>
+      <View style={[s.sectionLabelLine, { backgroundColor: palette.border }]} />
     </View>
   );
 }
@@ -58,18 +59,19 @@ function SettingRow({
   last?: boolean;
 }) {
   const Wrapper: any = onPress ? TouchableOpacity : View;
+  const { palette } = useTheme();
   return (
     <Wrapper
-      style={[s.row, !last && s.rowBorder]}
+      style={[s.row, !last && [s.rowBorder, { borderBottomColor: palette.border }]]}
       onPress={onPress}
       activeOpacity={0.65}
     >
-      <View style={[s.rowGlyph, danger && s.rowGlyphDanger]}>
-        <Text style={[s.rowGlyphText, danger && s.rowGlyphTextDanger]}>{glyph}</Text>
+      <View style={[s.rowGlyph, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }, danger && s.rowGlyphDanger]}>
+        <Text style={[s.rowGlyphText, { color: palette.primary }, danger && s.rowGlyphTextDanger]}>{glyph}</Text>
       </View>
       <View style={s.rowContent}>
-        <Text style={[s.rowLabel, danger && s.rowLabelDanger]}>{label}</Text>
-        {sub && <Text style={s.rowSub}>{sub}</Text>}
+        <Text style={[s.rowLabel, { color: palette.text }, danger && s.rowLabelDanger]}>{label}</Text>
+        {sub && <Text style={[s.rowSub, { color: palette.muted }]}>{sub}</Text>}
       </View>
       {right && <View style={s.rowRight}>{right}</View>}
     </Wrapper>
@@ -77,7 +79,36 @@ function SettingRow({
 }
 
 function Card({ children }: { children: React.ReactNode }) {
-  return <View style={s.card}>{children}</View>;
+  const { palette } = useTheme();
+  return <View style={[s.card, { backgroundColor: palette.card, borderColor: palette.border }]}>{children}</View>;
+}
+
+function AppearancePicker() {
+  const { theme, setTheme, palette, isDark } = useTheme();
+  const options: { key: Theme; label: string }[] = [
+    { key: 'light', label: 'White' },
+    { key: 'dark', label: 'Black' },
+    { key: 'system', label: 'Auto' },
+  ];
+  return (
+    <View style={s.appearanceRow}>
+      {options.map((o) => {
+        const active = theme === o.key;
+        return (
+          <TouchableOpacity
+            key={o.key}
+            onPress={() => setTheme(o.key)}
+            activeOpacity={0.7}
+            style={[s.appearanceChip, { backgroundColor: palette.card, borderColor: active ? palette.tintBorder : palette.border }, active && { backgroundColor: palette.primarySoft }]}
+          >
+            <Text style={[s.appearanceChipText, { color: palette.muted }, active && { color: isDark ? palette.primary : '#0F766E' }]}>
+              {o.label}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
 }
 
 function FadeIn({ delay = 0, children }: { delay?: number; children: React.ReactNode }) {
@@ -100,6 +131,7 @@ function FadeIn({ delay = 0, children }: { delay?: number; children: React.React
 
 export default function SettingsScreen() {
   const { signOut, user, role: userRole } = useAuth();
+  const { palette, isDark } = useTheme();
   const router = useRouter();
   const isGuest = !user;
   const entitlements = useEntitlements(user?.id);
@@ -353,7 +385,6 @@ export default function SettingsScreen() {
   const [showStudentJoin, setShowStudentJoin] = useState(false);
   const [showClassRepManagement, setShowClassRepManagement] = useState(false);
   const [showClassRepInvite, setShowClassRepInvite] = useState(false);
-  const [showInviteCodes, setShowInviteCodes] = useState(false);
   const [showClassMembers, setShowClassMembers] = useState(false);
   const [selectedUnitId, setSelectedUnitId] = useState<string>('');
   const [selectedUnitName, setSelectedUnitName] = useState<string>('');
@@ -406,10 +437,6 @@ export default function SettingsScreen() {
 
   const handleOpenClassRepInvite = () => {
     setShowClassRepInvite(true);
-  };
-
-  const handleShowInviteCodes = () => {
-    setShowInviteCodes(true);
   };
 
   const handleOpenClassMembers = () => {
@@ -516,7 +543,7 @@ export default function SettingsScreen() {
   };
 
   return (
-    <SafeAreaView style={s.container}>
+    <SafeAreaView style={[s.container, { backgroundColor: palette.bg }]}>
       <View style={s.grid} pointerEvents="none">
         {Array.from({ length: 8 }).map((_, i) => (
           <View key={i} style={[s.gridLine, { left: (width / 8) * i }]} />
@@ -524,19 +551,19 @@ export default function SettingsScreen() {
       </View>
       <View style={s.glowOrb} pointerEvents="none" />
 
-      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
+      <LinearGradient colors={isDark ? ['#060D0C', '#0B1A17', '#060D0C'] : ['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={s.scroll}
         >
           <FadeIn delay={0}>
             <View style={s.header}>
-              <View style={s.badge}>
-                <Text style={s.badgeText}>◧ CONFIG</Text>
+              <View style={[s.badge, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                <Text style={[s.badgeText, { color: palette.primary }]}>◧ CONFIG</Text>
               </View>
-              <Text style={s.title}>{isGuest ? 'Explore.' : 'Settings.'}</Text>
-              <View style={s.titleLine} />
-              <Text style={s.subtitle}>
+              <Text style={[s.title, { color: palette.text }]}>{isGuest ? 'Explore.' : 'Settings.'}</Text>
+              <View style={[s.titleLine, { backgroundColor: palette.primary }]} />
+              <Text style={[s.subtitle, { color: palette.muted }]}>
                 {isGuest ? 'Browse the app and sign in when you need personal tools' : 'Manage your academic profile'}
               </Text>
             </View>
@@ -546,8 +573,8 @@ export default function SettingsScreen() {
             <FadeIn delay={80}>
               <Card>
                 <View style={s.guestCard}>
-                  <Text style={s.guestTitle}>Guest mode is open</Text>
-                  <Text style={s.guestSub}>
+                  <Text style={[s.guestTitle, { color: palette.text }]}>Guest mode is open</Text>
+                  <Text style={[s.guestSub, { color: palette.muted }]}>
                     You can explore the app freely. Sign in to download notes, upload files, sync progress, and use personalized study tools.
                   </Text>
                   <TouchableOpacity
@@ -778,9 +805,9 @@ export default function SettingsScreen() {
                 <SectionLabel text="🎫 INVITE CLASS MEMBERS" />
                 <View style={s.classCodesContainer}>
                   {enrolledClass.allClasses.map((classItem: any, index: number) => (
-                    <View key={classItem.id} style={[s.classCodeCard, index === enrolledClass.allClasses.length - 1 && s.classCodeCardLast]}>
+                    <View key={classItem.id} style={[s.classCodeCard, { backgroundColor: palette.card, borderColor: palette.border }, index === enrolledClass.allClasses.length - 1 && s.classCodeCardLast]}>
                       <View style={s.classCodeHeader}>
-                        <Text style={s.classCodeLabel}>INVITE CODE</Text>
+                        <Text style={[s.classCodeLabel, { color: isDark ? palette.primary : '#0F766E' }]}>INVITE CODE</Text>
                         <TouchableOpacity
                           style={s.copyButton}
                           onPress={async () => {
@@ -796,16 +823,19 @@ export default function SettingsScreen() {
                           <Text style={s.copyButtonText}>📋</Text>
                         </TouchableOpacity>
                       </View>
-                      <Text style={s.classCodeValue}>{classItem.code}</Text>
-                      <Text style={s.className}>{classItem.name}</Text>
-                      <Text style={s.classCourse}>{classItem.course_name}</Text>
+                      <Text style={[s.classCodeValue, { color: palette.text }]}>{classItem.code}</Text>
+                      <View style={[s.permanentPill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                        <Text style={[s.permanentPillText, { color: isDark ? palette.primary : '#0F766E' }]}>PERMANENT — NEVER EXPIRES</Text>
+                      </View>
+                      <Text style={[s.className, { color: palette.text }]}>{classItem.name}</Text>
+                      <Text style={[s.classCourse, { color: palette.muted }]}>{classItem.course_name}</Text>
                       {enrollmentCounts[classItem.id] !== undefined && (
-                        <Text style={s.enrollmentCount}>
+                        <Text style={[s.enrollmentCount, { color: palette.primary }]}>
                           {enrollmentCounts[classItem.id]} member{enrollmentCounts[classItem.id] !== 1 ? 's' : ''} enrolled
                         </Text>
                       )}
-                      <Text style={s.classCodeHint}>
-                        Share this code with your class members to join.{'\n'}
+                      <Text style={[s.classCodeHint, { color: palette.muted }]}>
+                        This is the ONLY code — share it with your class members to join.{'\n'}
                         Download the app: https://play.google.com/store/apps/details?id=com.semestra.app&pcampaignid=web_share
                       </Text>
                     </View>
@@ -972,6 +1002,15 @@ export default function SettingsScreen() {
             <View style={s.section}>
               <SectionLabel text="◇ PREFERENCES" />
               <Card>
+                <SettingRow
+                  glyph="◐"
+                  label="Appearance"
+                  sub="White is default — switch to black anytime"
+                  last
+                  right={
+                    <AppearancePicker />
+                  }
+                />
                 <SettingRow
                   glyph="◉"
                   label="Push Notifications"
@@ -1173,11 +1212,6 @@ export default function SettingsScreen() {
         visible={showClassRepManagement}
         onClose={() => setShowClassRepManagement(false)}
         onOpenInviteModal={handleOpenClassRepInvite}
-      />
-
-      <InviteCodesDisplay
-        visible={showInviteCodes}
-        onClose={() => setShowInviteCodes(false)}
       />
 
       <ClassRepInviteModal
@@ -1383,6 +1417,16 @@ const s = StyleSheet.create({
     textTransform: 'uppercase', letterSpacing: 0.4,
   },
   rowRight: { flexShrink: 0 },
+  appearanceRow: { flexDirection: 'row', gap: 6 },
+  appearanceChip: {
+    paddingHorizontal: 12, paddingVertical: 7, borderRadius: 20,
+    borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF',
+  },
+  appearanceChipActive: {
+    borderColor: '#99F6E4', backgroundColor: 'rgba(20,184,166,0.12)',
+  },
+  appearanceChipText: { fontSize: 11.5, color: '#4B5563', fontWeight: '700' },
+  appearanceChipTextActive: { color: '#0F766E' },
   arrow: {
     fontSize: 22, color: '#4B5563', fontWeight: '300',
   },
@@ -1595,6 +1639,19 @@ const s = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
     fontWeight: '600',
+  },
+  permanentPill: {
+    alignSelf: 'center',
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    marginBottom: 8,
+  },
+  permanentPillText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 1,
   },
   classCodeHint: {
     fontSize: 11,

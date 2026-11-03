@@ -9,7 +9,6 @@ import { useEffect, useState } from 'react';
 
 // Constants for better maintainability
 const MAX_GENERATION_ATTEMPTS = 10;
-const INVITE_CODE_EXPIRY_HOURS = 720;
 const DATABASE_UNIQUE_VIOLATION_CODE = '23505';
 const RETRY_DELAY_MS = 100;
 //const CLASS_CODE_LENGTH = 6;
@@ -536,55 +535,10 @@ export default function ClassCreationScreen() {
         }, { onConflict: 'user_id,class_id' })
       ]);
 
-      // 4. Generate Invite Code for the general unit
-      // We do this manually here to have better control over errors and RLS
-      const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-      let code = '';
-      for (let i = 0; i < 4; i++) {
-        code += chars.charAt(Math.floor(Math.random() * chars.length));
-      }
-      const expiresAt = new Date(Date.now() + INVITE_CODE_EXPIRY_HOURS * 60 * 60 * 1000).toISOString();
-
-      console.log('[DEBUG] Attempting manual invite code creation:', { unit_id: unit.id, code, user_id: user?.id });
-
-      try {
-        const { data: inviteData, error: inviteError } = await supabase
-          .from('invite_codes')
-          .insert({
-            unit_id: unit.id,
-            code,
-            created_by: user?.id,
-            max_uses: 100,
-            expires_at: expiresAt,
-          })
-          .select()
-          .single();
-
-        if (inviteError) {
-          console.warn('[DEBUG] invite_codes insert failed, trying invitation_links fallback:', inviteError.message);
-          
-          // Fallback to invitation_links (used in some schema versions)
-          const { error: altError } = await supabase
-            .from('invitation_links')
-            .insert({
-              unit_id: unit.id,
-              token: code,
-              class_rep_id: user?.id,
-              expires_at: expiresAt,
-              max_uses: 100,
-              is_active: true
-            } as any);
-            
-          if (altError) {
-            console.warn('[DEBUG] All invitation DB inserts failed. Proceeding with UI-only code.', altError.message);
-          }
-        }
-        
-        // Invite code is stored in invite_codes table separately
-        // Class code is already set above from generateClassCode()
-      } catch (err) {
-        console.warn('[DEBUG] Unexpected error during invite generation:', err);
-      }
+      // 4. Join code = the permanent class code (set above from
+      // generateClassCode()). No expiring per-unit invite_codes row: the old
+      // 30-day rows were never consumed by any join path and only confused
+      // reps into sharing dead codes. One code per class, never expires.
 
       // 5. Update student academic info
       await supabase.from('student_academic_info').upsert({
