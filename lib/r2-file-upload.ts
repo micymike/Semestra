@@ -4,6 +4,7 @@
 import { BACKEND_URL } from './api-config';
 import { supabase, SupabaseHelper } from './supabase-client';
 import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system';
 
 // Common category types for both services
 export type FileCategory = 
@@ -55,6 +56,12 @@ export interface R2FileInfo {
     name: string;
   };
 }
+
+// expo-file-system v19 re-exports uploadAsync at the package root but NOT the
+// FileSystemUploadType enum (legacy). MULTIPART = 1 is a stable native
+// contract (BINARY_CONTENT = 0); passing undefined would send BINARY and the
+// server would see no file at all.
+const UPLOAD_TYPE_MULTIPART = 1;
 
 class R2FileUploadService {
   // Helper method to get authentication headers
@@ -175,6 +182,13 @@ class R2FileUploadService {
     if (isWebUpload && typeof XMLHttpRequest !== 'undefined') {
       return this.uploadFileWithProgress(file as File | Blob, options, onProgress);
     }
+    // Native file URIs bypass the JS bridge via expo-file-system: fetch +
+    // FormData loads the whole file into JS memory, which freezes the app
+    // (black screen → ANR) on files of tens of MB.
+    const nativeUri = typeof file === 'string' ? file : (file as any)?.uri;
+    if (Platform.OS !== 'web' && typeof nativeUri === 'string' && nativeUri) {
+      return this.uploadFileNative(nativeUri, options);
+    }
     try {
       // Create FormData manually to avoid React Native issues
       const formData = new FormData();
@@ -231,8 +245,45 @@ class R2FileUploadService {
       return await response.json();
     } catch (error) {
       console.error('R2 file upload failed:', error);
-      throw new Error('Failed to upload file');
+      throw error instanceof Error ? error : new Error('Failed to upload file');
     }
+  }
+
+  // Native-side multipart upload (no JS-bridge file read). Mirrors the
+  // fetchWithAuth 401 → refresh → retry-once behavior.
+  private async uploadFileNative(uri: string, options: R2UploadOptions): Promise<R2UploadResult> {
+    const parameters: Record<string, string> = {
+      unitId: options.unitId,
+      fileName: options.fileName,
+      contentType: options.contentType || 'application/octet-stream',
+    };
+    if (options.description) parameters.description = options.description;
+    if (options.category) parameters.category = options.category;
+    if (options.tags && options.tags.length > 0) parameters.tags = options.tags.join(',');
+
+    const attempt = async (token: string | null) =>
+      FileSystem.uploadAsync(`${BACKEND_URL}/storage/upload`, uri, {
+        httpMethod: 'POST',
+        uploadType: UPLOAD_TYPE_MULTIPART as any,
+        fieldName: 'file',
+        parameters,
+        headers: { Authorization: token ? `Bearer ${token}` : '' },
+      });
+
+    let res = await attempt(await this.getAuthToken());
+    if (res.status === 401) {
+      res = await attempt(await this.refreshSession());
+    }
+    if (res.status < 200 || res.status >= 300) {
+      let message = 'Failed to upload file';
+      try {
+        message = JSON.parse(res.body)?.message || message;
+      } catch {
+        // Non-JSON error body (proxy/413 HTML) — keep the generic message.
+      }
+      throw new Error(message);
+    }
+    return JSON.parse(res.body);
   }
 
   // Web-only upload with real byte progress + stall detection.
