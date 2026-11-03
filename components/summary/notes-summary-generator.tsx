@@ -5,6 +5,8 @@ import { MarkdownText } from '@/components/markdown-text';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
+import { NoteOrganizerService } from '@/lib/note-organizer-service';
+import { supabase } from '@/lib/supabase-client';
 
 interface NotesSummaryGeneratorProps {
   visible: boolean;
@@ -29,11 +31,14 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
   const [style, setStyle] = useState<SummaryStyle>('paragraph');
   const [targetPages, setTargetPages] = useState(2);
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [savedId, setSavedId] = useState<string | null>(null);
 
   const handleGenerate = async () => {
     setLoading(true);
     setError('');
     setResult(null);
+    setSavedId(null);
     try {
       const summary = await SummaryService.generate(sourceId, sourceContent, sourceTitle, style, targetPages);
       setResult(summary);
@@ -47,11 +52,56 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
   const handleClose = () => {
     setResult(null);
     setError('');
+    setSavedId(null);
     onClose();
   };
 
+  const handleSave = async () => {
+    if (!result || saving) return;
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      const keyPoints = result.keyPoints.filter(
+        p => p.trim() && !(result.detailedSummary && p.trim().toLowerCase() === 'see detailed summary below'),
+      );
+      const note = {
+        id: savedId ?? result.summaryId ?? `summary-${sourceId}-${Date.now()}`,
+        title: `Summary: ${sourceTitle}`,
+        body: SummaryService.formatSummary(result),
+        folder: 'Summaries',
+        tags: Object.keys(result.definitions || {}).slice(0, 8),
+        label: 'Summary',
+        uploadedAt: now,
+        source: 'device' as const,
+        uploadType: 'text' as const,
+      };
+      const noteWithMeta = {
+        ...note,
+        // provenance so a future "view source" can jump back
+        fileId: null,
+        fileUrl: null,
+      };
+      await NoteOrganizerService.saveLocalNote(noteWithMeta as any);
+      // best-effort cloud sync — local save is the source of truth
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (session?.user?.id) {
+          await NoteOrganizerService.syncNoteToCloud(noteWithMeta as any, session.user.id);
+        }
+      } catch {
+        // offline — stays local, merges on next pull
+      }
+      setSavedId(note.id);
+      Alert.alert('Saved', 'Summary saved — find it in My Notes under Summaries.');
+    } catch (e: any) {
+      Alert.alert('Save failed', e?.message || 'Could not save the summary. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   return (
-    <Modal transparent visible={visible} animationType="fade" onRequestClose={handleClose}>
+    <Modal visible={visible} animationType="slide" onRequestClose={handleClose}>
       <View style={styles.overlay}>
         <View style={styles.sheet}>
           <View style={styles.handle} />
@@ -195,7 +245,17 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
                   <IconSymbol name="doc.on.doc" size={14} color="#0F766E" />
                   <Text style={styles.actionBtnText}>Copy</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={styles.actionBtn} onPress={() => { setResult(null); }}>
+                <TouchableOpacity
+                  style={[styles.actionBtn, styles.saveBtn, savedId && styles.saveBtnSaved]}
+                  onPress={handleSave}
+                  disabled={saving}
+                >
+                  <IconSymbol name={savedId ? "checkmark.circle.fill" : "square.and.arrow.down"} size={14} color={savedId ? "#0F766E" : "#FFFFFF"} />
+                  <Text style={[styles.actionBtnText, !savedId && styles.saveBtnText]}>
+                    {saving ? 'Saving...' : savedId ? 'Saved' : 'Save'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.actionBtn} onPress={() => { setResult(null); setSavedId(null); }}>
                   <IconSymbol name="arrow.clockwise" size={14} color="#0F766E" />
                   <Text style={styles.actionBtnText}>Regenerate</Text>
                 </TouchableOpacity>
@@ -209,13 +269,14 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.85)', justifyContent: 'center', alignItems: 'center' },
+  overlay: { flex: 1, backgroundColor: '#FFFFFF' },
   sheet: {
-    backgroundColor: '#FFFFFF', borderRadius: 20,
-    borderWidth: 1, borderColor: '#E5E7EB',
-    padding: 20, paddingBottom: 30, width: '92%', maxWidth: 520, maxHeight: '88%',
+    flex: 1,
+    backgroundColor: '#FFFFFF',
+    padding: 20, paddingBottom: 30,
+    width: '100%', maxWidth: 900, alignSelf: 'center',
   },
-  handle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
+  handle: { width: 36, height: 4, backgroundColor: '#E5E7EB', borderRadius: 2, alignSelf: 'center', marginBottom: 16 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 20 },
   title: { fontSize: 18, fontWeight: '800', color: '#11181C' },
   subtitle: { fontSize: 11, color: '#4B5563', marginTop: 2 },
@@ -257,7 +318,7 @@ const styles = StyleSheet.create({
   errorText: { color: '#ef4444', fontSize: 13, textAlign: 'center' },
   retryBtn: { paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
   retryBtnText: { color: '#ef4444', fontSize: 13, fontWeight: '700' },
-  resultScroll: { maxHeight: 500 },
+  resultScroll: { flex: 1 },
   mainIdeaBox: {
     backgroundColor: 'rgba(20,184,166,0.06)', borderWidth: 1, borderColor: '#99F6E4',
     borderRadius: 12, padding: 14, marginBottom: 16, marginTop: 8,
@@ -274,10 +335,13 @@ const styles = StyleSheet.create({
   resultMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
   resultMetaText: { fontSize: 10, color: '#4B5563' },
   resultMetaDot: { color: '#4B5563' },
-  resultActions: { flexDirection: 'row', gap: 10, marginTop: 14 },
+  resultActions: { flexDirection: 'row', gap: 10, marginTop: 14, paddingBottom: 8 },
   actionBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     paddingVertical: 11, borderRadius: 10, backgroundColor: 'rgba(20,184,166,0.08)', borderWidth: 1, borderColor: '#99F6E4',
   },
   actionBtnText: { color: '#0F766E', fontSize: 12, fontWeight: '700' },
+  saveBtn: { backgroundColor: '#14B8A6', borderColor: '#14B8A6' },
+  saveBtnText: { color: '#FFFFFF' },
+  saveBtnSaved: { backgroundColor: 'rgba(20,184,166,0.08)', borderColor: '#99F6E4' },
 });
