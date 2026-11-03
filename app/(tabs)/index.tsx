@@ -1758,6 +1758,29 @@ Separate each question with a blank line.`;
             </TouchableOpacity>
           </FadeInView>
 
+          {/* WhatsApp channel — where update posts land */}
+          <FadeInView delay={160}>
+            <TouchableOpacity
+              style={[styles.communityNotesCard, { backgroundColor: palette.card, borderColor: palette.border }]}
+              activeOpacity={0.7}
+              onPress={() => {
+                const { Linking } = require("react-native");
+                Linking.openURL('https://whatsapp.com/channel/0029VbDnYapInlqWn91kQq3Q');
+              }}
+            >
+              <View style={[styles.communityNotesIconWrap, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder, borderWidth: 1 }]}>
+                <Text style={styles.communityNotesIcon}>📢</Text>
+              </View>
+              <View style={styles.communityNotesBody}>
+                <Text style={[styles.communityNotesTitle, { color: palette.text }]}>Semestra updates on WhatsApp</Text>
+                <Text style={[styles.communityNotesSubtitle, { color: palette.muted }]}>
+                  Follow the channel for new features, study tips & announcements.
+                </Text>
+              </View>
+              <Text style={[styles.communityNotesArrow, { color: palette.primary }]}>→</Text>
+            </TouchableOpacity>
+          </FadeInView>
+
           {archiveMode && (
             <FadeInView delay={170}>
               <View style={[styles.archiveModeCard, { backgroundColor: palette.card, borderColor: palette.border }]}>

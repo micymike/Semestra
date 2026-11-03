@@ -12,8 +12,8 @@ import { supabase } from "@/lib/supabase-client";
 import { createClient } from "@supabase/supabase-js";
 import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Animated, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { Share } from '@/lib/share';
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -987,6 +987,31 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadStage, setUploadStage] = useState("");
+  // Native has no upload-byte API (fetch can't report progress), so instead of
+  // a fake % we show an indeterminate slide + live elapsed timer as proof of life.
+  const [uploadElapsed, setUploadElapsed] = useState(0);
+  const slideAnim = useRef(new Animated.Value(0)).current;
+  const elapsedTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    if (isUploading && Platform.OS !== 'web') {
+      setUploadElapsed(0);
+      const loop = Animated.loop(
+        Animated.timing(slideAnim, { toValue: 1, duration: 1400, useNativeDriver: false }),
+      );
+      slideAnim.setValue(0);
+      loop.start();
+      elapsedTimer.current = setInterval(() => setUploadElapsed((s) => s + 1), 1000);
+      return () => {
+        loop.stop();
+        if (elapsedTimer.current) clearInterval(elapsedTimer.current);
+      };
+    }
+    return undefined;
+  }, [isUploading, slideAnim]);
+
+  const elapsedLabel = `${Math.floor(uploadElapsed / 60)}:${String(uploadElapsed % 60).padStart(2, '0')}`;
+  const slideLeft = slideAnim.interpolate({ inputRange: [0, 1], outputRange: ['-30%', '100%'] });
   const [showResourceMenu, setShowResourceMenu] = useState(false);
   const [selectedResource, setSelectedResource] = useState<ResourceItem | null>(
     null,
@@ -1442,10 +1467,10 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     }
     try {
       onProgress?.(10);
-      
-      onProgress?.(30);
-      
-      // Upload through the backend storage API.
+
+      // Upload through the backend storage API. Real byte progress (web)
+      // maps onto 30→70 so the bar keeps moving during big uploads instead
+      // of sitting on a fake 30% for minutes.
       const uploadResult = await r2FileUploadService.uploadFile(fileUri as any, {
         unitId: options.unitId,
         fileName: options.fileName,
@@ -1453,8 +1478,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         description: newDescription,
         category: newCategory as any,
         tags: [],
-      });
-      
+      }, (fraction) => onProgress?.(30 + Math.round(fraction * 40)));
+
       onProgress?.(70);
 
       // Get a fresh presigned download URL (fixes 401 errors)
@@ -2625,22 +2650,37 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               ))}
             </View>
 
-            {/* Upload progress */}
+            {/* Upload progress — web shows REAL bytes; native (no byte API
+                in fetch) shows an indeterminate slide + live timer instead
+                of a fake % that looks frozen on big files. */}
             {isUploading && (
               <View style={styles.progressContainer}>
                 <View style={styles.progressHeader}>
                   <Text style={styles.progressLabel}>
                     {uploadStage || "Uploading..."}
                   </Text>
-                  <Text style={styles.progressPercent}>{uploadProgress}%</Text>
+                  {Platform.OS === 'web' ? (
+                    <Text style={styles.progressPercent}>{uploadProgress}%</Text>
+                  ) : (
+                    <Text style={styles.progressPercent}>{elapsedLabel} elapsed</Text>
+                  )}
                 </View>
                 <View style={styles.progressTrack}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      { width: `${uploadProgress}%` },
-                    ]}
-                  />
+                  {Platform.OS === 'web' ? (
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${uploadProgress}%` },
+                      ]}
+                    />
+                  ) : (
+                    <Animated.View
+                      style={[
+                        styles.progressFill,
+                        { width: '30%', left: slideLeft },
+                      ]}
+                    />
+                  )}
                 </View>
                 {uploadProgress >= 90 && (
                   <Text style={[styles.filePickerHint, { textAlign: 'center', marginTop: 4 }]}>

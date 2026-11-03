@@ -3,6 +3,7 @@
 
 import { BACKEND_URL } from './api-config';
 import { supabase, SupabaseHelper } from './supabase-client';
+import { Platform } from 'react-native';
 
 // Common category types for both services
 export type FileCategory = 
@@ -160,11 +161,20 @@ class R2FileUploadService {
     }
   }
 
-  // Handle direct file upload (for mobile app or large files)
+  // Handle direct file upload (for mobile app or large files).
+  // onProgress (0..1) reports REAL bytes on web (XHR upload events). On native,
+  // fetch gives no upload progress, so the caller keeps its staged values.
+  // Includes a stall watchdog on web: 90s with zero bytes moving aborts with a
+  // clear error instead of hanging on a fake percentage forever.
   async uploadFile(
     file: File | Blob | string, // Accept file URI for React Native
-    options: R2UploadOptions
+    options: R2UploadOptions,
+    onProgress?: (fraction: number) => void,
   ): Promise<R2UploadResult> {
+    const isWebUpload = Platform.OS === 'web' && typeof file !== 'string' && !(file as any)?.uri;
+    if (isWebUpload && typeof XMLHttpRequest !== 'undefined') {
+      return this.uploadFileWithProgress(file as File | Blob, options, onProgress);
+    }
     try {
       // Create FormData manually to avoid React Native issues
       const formData = new FormData();
@@ -223,6 +233,87 @@ class R2FileUploadService {
       console.error('R2 file upload failed:', error);
       throw new Error('Failed to upload file');
     }
+  }
+
+  // Web-only upload with real byte progress + stall detection.
+  private uploadFileWithProgress(
+    file: File | Blob,
+    options: R2UploadOptions,
+    onProgress?: (fraction: number) => void,
+  ): Promise<R2UploadResult> {
+    const STALL_TIMEOUT_MS = 90_000;
+    return new Promise(async (resolve, reject) => {
+      try {
+        const formData = new FormData();
+        formData.append('file', file as File);
+        formData.append('unitId', options.unitId);
+        formData.append('fileName', options.fileName);
+        formData.append('contentType', options.contentType || 'application/octet-stream');
+        if (options.description) formData.append('description', options.description);
+        if (options.category) formData.append('category', options.category);
+        if (options.tags && options.tags.length > 0) formData.append('tags', options.tags.join(','));
+
+        const headers = await this.getAuthHeaders();
+        const xhr = new XMLHttpRequest();
+        let settled = false;
+        let stallTimer: ReturnType<typeof setTimeout> | null = null;
+
+        const armStallTimer = () => {
+          if (stallTimer) clearTimeout(stallTimer);
+          stallTimer = setTimeout(() => {
+            if (settled) return;
+            settled = true;
+            xhr.abort();
+            reject(new Error('Upload stalled — no data sent for 90s. Check your connection and try again.'));
+          }, STALL_TIMEOUT_MS);
+        };
+
+        xhr.upload.onprogress = (e) => {
+          if (settled || !e.lengthComputable) return;
+          armStallTimer();
+          onProgress?.(Math.min(1, e.loaded / e.total));
+        };
+        xhr.onload = () => {
+          if (settled) return;
+          settled = true;
+          if (stallTimer) clearTimeout(stallTimer);
+          if (xhr.status >= 200 && xhr.status < 300) {
+            onProgress?.(1);
+            try {
+              resolve(JSON.parse(xhr.responseText));
+            } catch {
+              reject(new Error('Upload completed but the server response was unreadable.'));
+            }
+          } else {
+            let message = 'Failed to upload file';
+            try {
+              message = JSON.parse(xhr.responseText)?.message || message;
+            } catch { /* keep default */ }
+            reject(new Error(xhr.status === 413 ? 'File too large for the server to accept.' : message));
+          }
+        };
+        xhr.onerror = () => {
+          if (settled) return;
+          settled = true;
+          if (stallTimer) clearTimeout(stallTimer);
+          reject(new Error('Network error during upload. Check your connection and try again.'));
+        };
+        xhr.onabort = () => {
+          if (settled) return;
+          settled = true;
+          if (stallTimer) clearTimeout(stallTimer);
+          reject(new Error('Upload cancelled.'));
+        };
+
+        xhr.open('POST', `${BACKEND_URL}/storage/upload`);
+        if (headers.Authorization) xhr.setRequestHeader('Authorization', headers.Authorization);
+        armStallTimer();
+        onProgress?.(0);
+        xhr.send(formData);
+      } catch (error) {
+        reject(error instanceof Error ? error : new Error('Failed to upload file'));
+      }
+    });
   }
 
   // Get file information and metadata

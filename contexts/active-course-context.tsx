@@ -12,6 +12,8 @@ export interface ActiveClass {
 interface ActiveCourseContextType {
   /** All classes the user is actively enrolled in. */
   classes: ActiveClass[];
+  /** Enrolled member count per class id. */
+  counts: Record<string, number>;
   /** Currently active class id (null until loaded). */
   activeClassId: string | null;
   /** Full row of the active class (falls back to first enrollment). */
@@ -29,12 +31,14 @@ const ActiveCourseContext = createContext<ActiveCourseContextType | undefined>(u
 
 export function ActiveCourseProvider({ userId, children }: { userId: string | null | undefined; children: React.ReactNode }) {
   const [classes, setClasses] = useState<ActiveClass[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [activeClassId, setActiveClassId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
     if (!userId) {
       setClasses([]);
+      setCounts({});
       setActiveClassId(null);
       setLoading(false);
       return;
@@ -50,6 +54,7 @@ export function ActiveCourseProvider({ userId, children }: { userId: string | nu
       const ids = (enrollments ?? []).map((e) => e.class_id);
       if (ids.length === 0) {
         setClasses([]);
+        setCounts({});
         setActiveClassId(null);
         return;
       }
@@ -60,6 +65,17 @@ export function ActiveCourseProvider({ userId, children }: { userId: string | nu
 
       const list = (rows ?? []) as ActiveClass[];
       setClasses(list);
+
+      const nextCounts: Record<string, number> = {};
+      for (const c of list) {
+        const { count } = await supabase
+          .from('class_enrollments')
+          .select('*', { count: 'exact', head: true })
+          .eq('class_id', c.id)
+          .eq('is_active', true);
+        if (count !== null && count !== undefined) nextCounts[c.id] = count;
+      }
+      setCounts(nextCounts);
 
       const saved = await storage.getRawData<string>(STORAGE_KEY).catch(() => null);
       const valid = saved && list.some((c) => c.id === saved) ? saved : list[0]?.id ?? null;
@@ -85,12 +101,13 @@ export function ActiveCourseProvider({ userId, children }: { userId: string | nu
 
   const value = useMemo(() => ({
     classes,
+    counts,
     activeClassId,
     activeClass: classes.find((c) => c.id === activeClassId) ?? classes[0] ?? null,
     setActiveClass,
     refresh: load,
     loading,
-  }), [classes, activeClassId, setActiveClass, load, loading]);
+  }), [classes, counts, activeClassId, setActiveClass, load, loading]);
 
   return (
     <ActiveCourseContext.Provider value={value}>
