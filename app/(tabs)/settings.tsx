@@ -1,4 +1,5 @@
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
+import { ClassInviteSection } from '@/components/settings/class-invite-section';
 import { Card, FadeIn, SectionLabel, SettingRow, ui } from '@/components/settings/setting-ui';
 import { useAuth } from '@/contexts/auth-context';
 import { useActiveCourse } from '@/contexts/active-course-context';
@@ -9,9 +10,10 @@ import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Dimensions, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Dimensions, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
+import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { error } from '@/lib/logger';
 import { useFocusEffect } from '@react-navigation/native';
@@ -20,7 +22,7 @@ import { restorePurchases } from '@/lib/revenuecat-service';
 const { width } = Dimensions.get('window');
 
 export default function AccountScreen() {
-  const { signOut, user, role: userRole } = useAuth();
+  const { signOut, user, role: userRole, refreshUser } = useAuth();
   const { palette, isDark } = useTheme();
   const { classes, counts, activeClassId, setActiveClass, refresh: refreshCourses } = useActiveCourse();
   const router = useRouter();
@@ -28,6 +30,12 @@ export default function AccountScreen() {
   const entitlements = useEntitlements(user?.id);
 
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  // Inline profile editing — no separate screen. Tap the profile row to expand.
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [draftStudentId, setDraftStudentId] = useState('');
+  const [newAvatarUri, setNewAvatarUri] = useState<string | null>(null);
+  const [savingProfile, setSavingProfile] = useState(false);
   const [showStudentJoin, setShowStudentJoin] = useState(false);
   const [referralCode, setReferralCode] = useState<string>('');
   const [referralCount, setReferralCount] = useState<number>(0);
@@ -37,11 +45,14 @@ export default function AccountScreen() {
     try {
       const { data } = await supabase
         .from('users')
-        .select('avatar_url')
+        .select('avatar_url, student_id')
         .eq('id', user.id)
         .maybeSingle();
       if (data?.avatar_url) {
         setAvatarUrl(data.avatar_url);
+      }
+      if (typeof data?.student_id === 'string') {
+        setDraftStudentId(data.student_id);
       }
     } catch {
       // Non-critical — silently ignore
@@ -90,6 +101,74 @@ export default function AccountScreen() {
       }
     }, [user?.id])
   );
+
+  const startEditingProfile = () => {
+    setDraftName(user?.user_metadata?.full_name || '');
+    setNewAvatarUri(null);
+    setEditingProfile(true);
+  };
+
+  const handlePickAvatar = async () => {
+    try {
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+        allowsMultipleSelection: false,
+      });
+      if (result.canceled || !result.assets?.[0]?.uri) return;
+      setNewAvatarUri(result.assets[0].uri);
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to pick image.');
+    }
+  };
+
+  const handleSaveProfile = async () => {
+    if (!user?.id) return;
+    if (!draftName.trim()) {
+      Alert.alert('Required', 'Please enter your full name.');
+      return;
+    }
+    setSavingProfile(true);
+    try {
+      let finalAvatarUrl = avatarUrl;
+      if (newAvatarUri) {
+        const fileExt = newAvatarUri.split('.').pop()?.toLowerCase() || 'jpg';
+        const fileName = `avatars/${user.id}/avatar-${Date.now()}.${fileExt}`;
+        const response = await fetch(newAvatarUri);
+        const blob = await response.blob();
+        const { error: uploadError } = await supabase.storage
+          .from('files')
+          .upload(fileName, blob, {
+            contentType: `image/${fileExt === 'jpg' ? 'jpeg' : fileExt}`,
+            upsert: false,
+          });
+        if (uploadError) throw uploadError;
+        finalAvatarUrl = supabase.storage.from('files').getPublicUrl(fileName).data.publicUrl;
+      }
+      const { error: dbError } = await supabase
+        .from('users')
+        .update({
+          full_name: draftName.trim(),
+          student_id: draftStudentId.trim() || null,
+          avatar_url: finalAvatarUrl,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', user.id);
+      if (dbError) throw dbError;
+      await supabase.auth.updateUser({ data: { full_name: draftName.trim() } });
+      await refreshUser();
+      if (finalAvatarUrl) setAvatarUrl(finalAvatarUrl);
+      setNewAvatarUri(null);
+      setEditingProfile(false);
+      Alert.alert('Saved', 'Your profile has been updated.');
+    } catch (e: any) {
+      Alert.alert('Error', e?.message || 'Failed to save profile.');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
 
   const handleLogout = () => {
     // RN's Alert.alert with multiple buttons doesn't fire onPress reliably on
@@ -174,20 +253,82 @@ export default function AccountScreen() {
                   glyph="👤"
                   label={user?.user_metadata?.full_name || 'Your Name'}
                   sub={user?.email || ''}
-                  onPress={() => router.push('/profile-edit')}
+                  onPress={editingProfile ? undefined : startEditingProfile}
                   right={
                     <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      {avatarUrl && (
+                      {(newAvatarUri || avatarUrl) && (
                         <Image
-                          source={avatarUrl}
+                          source={newAvatarUri || avatarUrl}
                           style={{ width: 32, height: 32, borderRadius: 16, marginRight: 8 }}
                           contentFit="cover"
                         />
                       )}
-                      <Text style={[ui.arrow, { color: palette.muted }]}>›</Text>
+                      <Text style={[ui.arrow, { color: palette.muted }]}>{editingProfile ? '✓' : '✎'}</Text>
                     </View>
                   }
+                  last={!editingProfile}
                 />
+                {editingProfile && (
+                  <View style={s.profileEditor}>
+                    <TouchableOpacity
+                      style={s.profileAvatarWrap}
+                      onPress={handlePickAvatar}
+                      activeOpacity={0.8}
+                    >
+                      {(newAvatarUri || avatarUrl) ? (
+                        <Image
+                          source={newAvatarUri || avatarUrl}
+                          style={s.profileAvatar}
+                          contentFit="cover"
+                        />
+                      ) : (
+                        <View style={[s.profileAvatarFallback, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                          <Text style={[s.profileAvatarFallbackText, { color: palette.primary }]}>?</Text>
+                        </View>
+                      )}
+                      <View style={[s.profileAvatarBadge, { backgroundColor: palette.primary }]}>
+                        <Text style={s.profileAvatarBadgeText}>✎</Text>
+                      </View>
+                    </TouchableOpacity>
+                    <Text style={[s.profileEditorHint, { color: palette.muted }]}>Tap photo to change</Text>
+                    <Text style={[s.profileFieldLabel, { color: palette.muted }]}>FULL NAME</Text>
+                    <TextInput
+                      style={[s.profileInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
+                      value={draftName}
+                      onChangeText={setDraftName}
+                      placeholder="Your full name"
+                      placeholderTextColor={palette.muted}
+                      autoCapitalize="words"
+                    />
+                    <Text style={[s.profileFieldLabel, { color: palette.muted }]}>STUDENT ID (OPTIONAL)</Text>
+                    <TextInput
+                      style={[s.profileInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
+                      value={draftStudentId}
+                      onChangeText={setDraftStudentId}
+                      placeholder="e.g. CT-2024-00123"
+                      placeholderTextColor={palette.muted}
+                      autoCapitalize="characters"
+                    />
+                    <View style={s.profileEditorActions}>
+                      <TouchableOpacity
+                        style={[s.profileCancelBtn, { borderColor: palette.border }]}
+                        onPress={() => { setEditingProfile(false); setNewAvatarUri(null); }}
+                        disabled={savingProfile}
+                        activeOpacity={0.7}
+                      >
+                        <Text style={[s.profileCancelText, { color: palette.muted }]}>Cancel</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[s.profileSaveBtn, { backgroundColor: palette.primary }, savingProfile && s.profileSaveBtnDisabled]}
+                        onPress={handleSaveProfile}
+                        disabled={savingProfile}
+                        activeOpacity={0.85}
+                      >
+                        <Text style={s.profileSaveText}>{savingProfile ? 'Saving…' : 'Save'}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
               </Card>
 
               <Card>
@@ -250,6 +391,18 @@ export default function AccountScreen() {
               </Card>
             </View>
           </FadeIn>
+
+          {!isGuest && (
+            <ClassInviteSection
+              classes={classes}
+              activeClassId={activeClassId}
+              setActiveClass={setActiveClass}
+              counts={counts}
+              userRole={userRole}
+              isGuest={isGuest}
+              delay={115}
+            />
+          )}
 
           <FadeIn delay={130}>
             <View style={s.section}>
@@ -491,4 +644,34 @@ const s = StyleSheet.create({
   logoutGlyphText: { fontSize: 16, color: '#ef4444' },
   logoutLabel: { flex: 1, fontSize: 14, fontWeight: '700', color: '#ef4444', letterSpacing: 1 },
   logoutArrow: { fontSize: 22, color: '#ef4444', fontWeight: '300' },
+  // ── Inline profile editor (no separate screen) ──
+  profileEditor: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 },
+  profileAvatarWrap: { alignSelf: 'center', marginBottom: 4 },
+  profileAvatar: { width: 72, height: 72, borderRadius: 36 },
+  profileAvatarFallback: {
+    width: 72, height: 72, borderRadius: 36,
+    borderWidth: 1, alignItems: 'center', justifyContent: 'center',
+  },
+  profileAvatarFallbackText: { fontSize: 26, fontWeight: '800' },
+  profileAvatarBadge: {
+    position: 'absolute', bottom: 0, right: 0,
+    width: 24, height: 24, borderRadius: 12,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  profileAvatarBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  profileEditorHint: { textAlign: 'center', fontSize: 11, marginBottom: 14 },
+  profileFieldLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 10 },
+  profileInput: {
+    borderWidth: 1, borderRadius: 10,
+    paddingHorizontal: 12, paddingVertical: 11, fontSize: 14,
+  },
+  profileEditorActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
+  profileCancelBtn: {
+    flex: 1, borderWidth: 1, borderRadius: 10,
+    paddingVertical: 12, alignItems: 'center',
+  },
+  profileCancelText: { fontSize: 13, fontWeight: '700' },
+  profileSaveBtn: { flex: 2, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
+  profileSaveBtnDisabled: { opacity: 0.5 },
+  profileSaveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
 });

@@ -18,12 +18,16 @@ import katex from 'katex';
 // KaTeX CSS (incl. webfonts) is loaded via CDN <link> in app/+html.tsx —
 // importing 'katex/dist/katex.min.css' here makes Metro warn
 // "Importing local resources in CSS is not supported yet" and drops the fonts.
+import { useTheme } from '@/contexts/theme-context';
 import { parseBlocks, type Block } from './markdown-text';
 import type { MathMarkdownTextProps } from './math-markdown.types';
 import { looksLikeMath, renderLatex } from '@/lib/latex-renderer';
 import { mathNormalise } from '@/lib/math-normalize';
 
 // ─── Styles (injected once) ──────────────────────────────────────────
+// Theme-aware via CSS variables: the static sheet only defines structure +
+// light-mode fallbacks, while each <div> sets --mm-* from the palette so
+// dark mode gets bright text and dark surfaces without re-injecting.
 
 let stylesInjected = false;
 
@@ -47,7 +51,7 @@ function ensureStyles(): void {
     }
     .mm-root h1, .mm-root h2, .mm-root h3,
     .mm-root h4, .mm-root h5, .mm-root h6 {
-      color: #11181C; font-weight: 700; margin: 20px 0 10px; line-height: 1.4;
+      color: var(--mm-heading, #11181C); font-weight: 700; margin: 20px 0 10px; line-height: 1.4;
     }
     .mm-root h1 { font-size: 1.45em; }
     .mm-root h2 { font-size: 1.3em; }
@@ -56,21 +60,21 @@ function ensureStyles(): void {
     .mm-root h5, .mm-root h6 { font-size: 1em; }
     .mm-root code {
       font-family: 'Courier New', ui-monospace, monospace;
-      background: rgba(20,184,166,0.08); color: #0F766E;
+      background: rgba(20,184,166,0.08); color: var(--mm-code-fg, #0F766E);
       padding: 1px 3px; border-radius: 3px; font-size: 0.92em;
     }
     .mm-root pre {
-      background: #F9FAFB; border: 1px solid #99F6E4;
+      background: var(--mm-pre-bg, #F9FAFB); border: 1px solid var(--mm-pre-border, #99F6E4);
       border-radius: 8px; padding: 10px; margin: 8px 0; overflow-x: auto;
     }
-    .mm-root pre code { background: transparent; padding: 0; color: #0F766E; }
-    .mm-root a { color: #0F766E; text-decoration: underline; }
+    .mm-root pre code { background: transparent; padding: 0; color: var(--mm-code-fg, #0F766E); }
+    .mm-root a { color: var(--mm-link, #0F766E); text-decoration: underline; }
     .mm-root ul, .mm-root ol { margin: 12px 0 16px; padding-left: 24px; }
     .mm-root li { margin: 8px 0; line-height: 1.7; }
-    .mm-root li::marker { color: #0F766E; font-weight: 600; }
+    .mm-root li::marker { color: var(--mm-link, #0F766E); font-weight: 600; }
     .mm-root blockquote {
       border-left: 3px solid rgba(20,184,166,0.4); padding-left: 10px;
-      margin: 8px 0; color: #4B5563; font-style: italic;
+      margin: 8px 0; color: var(--mm-quote-fg, #4B5563); font-style: italic;
     }
     .mm-root table {
       border-collapse: collapse; margin: 10px 0;
@@ -78,7 +82,7 @@ function ensureStyles(): void {
       overflow: hidden; display: block; max-width: 100%;
     }
     .mm-root th {
-      background: rgba(20,184,166,0.08); color: #11181C; font-weight: 700;
+      background: rgba(20,184,166,0.08); color: var(--mm-heading, #11181C); font-weight: 700;
       padding: 8px 10px; border-right: 1px solid rgba(20,184,166,0.15);
       text-align: left; white-space: nowrap;
     }
@@ -86,7 +90,7 @@ function ensureStyles(): void {
       padding: 8px 10px; border-right: 1px solid rgba(20,184,166,0.1);
       border-top: 1px solid rgba(20,184,166,0.1); vertical-align: top;
     }
-    .mm-root tr:nth-child(even) td { background: #F9FAFB; }
+    .mm-root tr:nth-child(even) td { background: var(--mm-zebra, #F9FAFB); }
     .mm-display { text-align: center; margin: 12px 0; overflow-x: auto; padding: 4px 0; }
     .mm-math-fallback { white-space: pre-wrap; font-family: ui-monospace, monospace; }
   `;
@@ -388,7 +392,7 @@ function toPx(v: number | string | undefined): string | undefined {
 export function MathMarkdownText({
   text,
   fontSize = 13.5,
-  color = '#11181C',
+  color: incomingColor,
   lineHeight = 21,
   fontWeight = '400',
   style,
@@ -396,6 +400,11 @@ export function MathMarkdownText({
   boldFontFamily,
 }: MathMarkdownTextProps) {
   if (!text) return null;
+
+  const { palette } = useTheme();
+  // Explicit color wins (e.g. white on teal user bubbles); otherwise follow
+  // the theme so AI content is readable in dark mode.
+  const color = incomingColor ?? palette.text;
 
   ensureStyles();
   // Safety net before extraction: canonicalise delimiters the model was told
@@ -439,6 +448,15 @@ export function MathMarkdownText({
         lineHeight: toPx(lineHeight),
         fontWeight,
         fontFamily: webFamily,
+        // Theme variables for the injected stylesheet (fallbacks keep light
+        // mode identical if this renders outside a ThemeProvider).
+        ['--mm-heading' as any]: palette.text,
+        ['--mm-code-fg' as any]: palette.primaryDark,
+        ['--mm-pre-bg' as any]: palette.card,
+        ['--mm-pre-border' as any]: palette.tintBorder,
+        ['--mm-link' as any]: palette.primary,
+        ['--mm-quote-fg' as any]: palette.muted,
+        ['--mm-zebra' as any]: palette.card,
         // Plain divs inside RN-Web flex parents default to shrinkable with
         // auto minimums; lock to content sizing like the native <View>.
         flexShrink: 0,

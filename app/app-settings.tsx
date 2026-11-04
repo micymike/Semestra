@@ -1,4 +1,3 @@
-import { ClassMembersModal } from '@/components/class-members-modal';
 import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
 import { ManageSemestersModal } from '@/components/settings/manage-semesters-modal';
@@ -38,9 +37,6 @@ export default function AppSettingsScreen() {
   const [isManageSemestersOpen, setIsManageSemestersOpen] = useState(false);
   const [showClassRepManagement, setShowClassRepManagement] = useState(false);
   const [showClassRepInvite, setShowClassRepInvite] = useState(false);
-  const [showClassMembers, setShowClassMembers] = useState(false);
-  const [selectedUnitId, setSelectedUnitId] = useState<string>('');
-  const [selectedUnitName, setSelectedUnitName] = useState<string>('');
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
   const isSuperAdmin = userRole === 'super_admin';
@@ -198,12 +194,6 @@ export default function AppSettingsScreen() {
     );
   };
 
-  const handleOpenClassMembers = (classId: string, className: string) => {
-    setSelectedUnitId(classId);
-    setSelectedUnitName(className);
-    setShowClassMembers(true);
-  };
-
   return (
     <SafeAreaView style={[s.container, { backgroundColor: palette.bg }]}>
       <View style={s.grid} pointerEvents="none">
@@ -324,73 +314,6 @@ export default function AppSettingsScreen() {
                     </>
                   )}
                 </Card>
-              </View>
-            </FadeIn>
-          )}
-
-          {classes.length > 0 && (
-            <FadeIn delay={140}>
-              <View style={s.section}>
-                <SectionLabel text="🎫 INVITE CLASS MEMBERS" />
-                <View style={s.classCodesContainer}>
-                  {classes.map((classItem: any, index: number) => (
-                    <View key={classItem.id} style={[s.classCodeCard, { backgroundColor: palette.card, borderColor: activeClassId === classItem.id ? palette.tintBorder : palette.border }, index === classes.length - 1 && s.classCodeCardLast]}>
-                      <View style={s.classCodeHeader}>
-                        <Text style={[s.classCodeLabel, { color: isDark ? palette.primary : '#0F766E' }]}>INVITE CODE</Text>
-                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                          {activeClassId === classItem.id ? (
-                            <View style={[s.permanentPill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft, marginBottom: 0 }]}>
-                              <Text style={[s.permanentPillText, { color: isDark ? palette.primary : '#0F766E' }]}>ACTIVE</Text>
-                            </View>
-                          ) : (
-                            <TouchableOpacity
-                              style={[s.copyButton, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
-                              onPress={() => setActiveClass(classItem.id)}
-                            >
-                              <Text style={[s.copyButtonText, { color: palette.primary }]}>⇄</Text>
-                            </TouchableOpacity>
-                          )}
-                          <TouchableOpacity
-                            style={[s.copyButton, { borderColor: palette.border, backgroundColor: palette.card }]}
-                            onPress={async () => {
-                              try {
-                                await Clipboard.setStringAsync(classItem.code);
-                                Alert.alert('Copied!', `Invite code "${classItem.code}" copied to clipboard`);
-                              } catch {
-                                Alert.alert('Error', 'Failed to copy code to clipboard');
-                              }
-                            }}
-                          >
-                            <Text style={s.copyButtonText}>📋</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                      <Text style={[s.classCodeValue, { color: palette.text }]}>{classItem.code}</Text>
-                      <View style={[s.permanentPill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
-                        <Text style={[s.permanentPillText, { color: isDark ? palette.primary : '#0F766E' }]}>PERMANENT — NEVER EXPIRES</Text>
-                      </View>
-                      <Text style={[s.className, { color: palette.text }]}>{classItem.name}</Text>
-                      <Text style={[s.classCourse, { color: palette.muted }]}>{classItem.course_name}</Text>
-                      {counts[classItem.id] !== undefined && (
-                        <Text style={[s.enrollmentCount, { color: palette.primary }]}>
-                          {counts[classItem.id]} member{counts[classItem.id] !== 1 ? 's' : ''} enrolled
-                        </Text>
-                      )}
-                      {!isGuest && userRole === 'class_rep' && (
-                        <TouchableOpacity
-                          style={[s.membersBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
-                          onPress={() => handleOpenClassMembers(classItem.id, classItem.name)}
-                        >
-                          <Text style={[s.membersBtnText, { color: palette.primary }]}>View members</Text>
-                        </TouchableOpacity>
-                      )}
-                      <Text style={[s.classCodeHint, { color: palette.muted }]}>
-                        This is the ONLY code — share it with your class members to join.{'\n'}
-                        Download the app: https://play.google.com/store/apps/details?id=com.semestra.app&pcampaignid=web_share
-                      </Text>
-                    </View>
-                  ))}
-                </View>
               </View>
             </FadeIn>
           )}
@@ -591,12 +514,7 @@ export default function AppSettingsScreen() {
         unitName="Global System"
       />
 
-      <ClassMembersModal
-        visible={showClassMembers}
-        onClose={() => setShowClassMembers(false)}
-        classId={selectedUnitId}
-        className={selectedUnitName}
-      />
+
     </SafeAreaView>
   );
 }

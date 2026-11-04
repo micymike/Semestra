@@ -16,6 +16,8 @@ import { Share } from '@/lib/share';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
 import { FeatureAnnouncementBanner } from '@/components/ui/feature-announcement-banner';
+import { RateAppBanner } from '@/components/rate-app-banner';
+import { RateReviewService } from '@/lib/rate-review-service';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
 import { extractDocumentContext, queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import { getMemoryContext } from '@/lib/ai-memory-import';
@@ -1155,6 +1157,13 @@ export default function HomeScreen() {
   const [academicInfo, setAcademicInfo] = useState<any>(null);
   const [availableCourses, setAvailableCourses] = useState<any[]>([]);
   const [refreshing, setRefreshing] = useState(false);
+  const [showRateBanner, setShowRateBanner] = useState(false);
+
+  // Review nudge lifecycle: count the launch once, then ask the service
+  // whether this session earned a gentle prompt.
+  useEffect(() => {
+    RateReviewService.recordAppLaunch();
+  }, []);
   const [showCourseSwitcher, setShowCourseSwitcher] = useState(false);
   const [enrollmentCounts, setEnrollmentCounts] = useState<Record<string, number>>({});
   const [archiveMode, setArchiveMode] = useState<ArchiveMode | null>(null);
@@ -1521,6 +1530,11 @@ export default function HomeScreen() {
         if (mounted) setArchiveMode(mode);
       });
       refreshHomeData().catch(console.error);
+      // Rate nudge is live. No native rebuild needed: on old binaries
+      // isAvailableAsync() is false and it falls back to the Play Store link.
+      RateReviewService.shouldShowRatePrompt().then((show) => {
+        if (mounted) setShowRateBanner(show);
+      });
       return () => {
         mounted = false;
       };
@@ -1785,6 +1799,15 @@ Separate each question with a blank line.`;
           <FadeInView delay={60}>
             <FeatureAnnouncementBanner />
           </FadeInView>
+
+          {/* Gentle review nudge — appears rarely, dismissible forever.
+              Safe without a rebuild: falls back to the Play Store link
+              until a fresh APK ships the native dialog. */}
+          {showRateBanner && (
+            <FadeInView delay={80}>
+              <RateAppBanner onDone={() => setShowRateBanner(false)} />
+            </FadeInView>
+          )}
 
           {/* Quick actions — one-thumb rail instead of three heavy cards */}
           <FadeInView delay={120}>
