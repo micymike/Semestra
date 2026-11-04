@@ -1,8 +1,25 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as StoreReview from 'expo-store-review';
+import { requireOptionalNativeModule } from 'expo-modules-core';
 import { Linking, Platform } from 'react-native';
 
 const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.semestra.app';
+
+// Lazy + optional: the Play Store binary predates the native module, and a
+// static `import 'expo-store-review'` THROWS at load on such binaries
+// (requireNativeModule), nuking the app at startup. Optional-require keeps
+// the banner safe everywhere: native dialog where available, store link
+// everywhere else.
+type NativeReviewModule = {
+  isAvailableAsync?: () => Promise<boolean>;
+  requestReview?: () => Promise<void>;
+};
+function getNativeModule(): NativeReviewModule | null {
+  try {
+    return requireOptionalNativeModule<NativeReviewModule>('ExpoStoreReview');
+  } catch {
+    return null;
+  }
+}
 
 // Gentle, respectful cadence — never naggy:
 // - only after real usage (5+ launches, 7+ days installed)
@@ -10,8 +27,8 @@ const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.semest
 // - "Never" is permanent
 const MIN_LAUNCHES = 5;
 const MIN_INSTALL_DAYS = 7;
-const MIN_DAYS_BETWEEN_PROMPTS = 30;
 const MAX_LIFETIME_PROMPTS = 3;
+const DAYS_BETWEEN_PROMPTS = 30;
 
 const K = {
   launches: '@semestra_rate_launch_count',
@@ -56,7 +73,7 @@ export const RateReviewService = {
       if (installAgeDays < MIN_INSTALL_DAYS) return false;
 
       const last = await AsyncStorage.getItem(K.lastPrompt);
-      if (last && Date.now() - new Date(last).getTime() < MIN_DAYS_BETWEEN_PROMPTS * 86_400_000) {
+      if (last && Date.now() - new Date(last).getTime() < DAYS_BETWEEN_PROMPTS * 86_400_000) {
         return false;
       }
       return true;
@@ -85,20 +102,21 @@ export const RateReviewService = {
     } catch {}
   },
 
-  /** Opens the native in-app review dialog; falls back to the store page. */
+  /** Native in-app dialog where available; Play Store link everywhere else. */
   async requestReview(): Promise<void> {
     await this.markPromptShown();
-    try {
-      if (Platform.OS !== 'web' && (await StoreReview.isAvailableAsync())) {
-        await StoreReview.requestReview();
+    const native = getNativeModule();
+    if (native?.requestReview) {
+      try {
+        if (Platform.OS === 'web') throw new Error('web has no native dialog');
+        await native.requestReview();
         return;
+      } catch {
+        // fall through to store link
       }
-    } catch {
-      // fall through to store link
     }
-    const url = Platform.OS === 'ios' ? StoreReview.storeUrl() ?? PLAY_STORE_URL : PLAY_STORE_URL;
     try {
-      await Linking.openURL(url);
+      await Linking.openURL(PLAY_STORE_URL);
     } catch {}
   },
 };
