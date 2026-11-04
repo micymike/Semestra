@@ -3,6 +3,7 @@ import { Announcement, ChannelService } from '@/lib/channel-service';
 import { sendAnnouncementNotification } from '@/lib/notification-service';
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
+import { BACKEND_URL } from '@/lib/api-config';
 import * as DocumentPicker from 'expo-document-picker';
 import { Image } from 'expo-image';
 import { useTheme } from '@/contexts/theme-context';
@@ -220,12 +221,18 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
       const fileName = `${Date.now()}_${Math.random().toString(36).substr(2, 9)}.jpg`;
       const filePath = `announcements/${unitId}/${fileName}`;
       
-      // Get upload URL from cloud function
-      const tokenResponse = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/create-upload-url`, {
+      // Signed URL now comes from our backend (POST /storage/supabase-upload-url)
+      // instead of the retired create-upload-url edge function.
+      const { data: { session } } = await supabase.auth.getSession();
+      const accessToken = session?.access_token;
+      if (!accessToken) throw new Error('Please sign in to upload images.');
+
+      // Get upload URL from backend
+      const tokenResponse = await fetch(`${BACKEND_URL}/storage/supabase-upload-url`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY}`,
+          'Authorization': `Bearer ${accessToken}`,
         },
         body: JSON.stringify({
           fileName: fileName,

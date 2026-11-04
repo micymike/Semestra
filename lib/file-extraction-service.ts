@@ -3,7 +3,8 @@
  * Connects the React Native app with the NestJS file extraction backend
  */
 
-import { FILE_EXTRACTION_URL } from './api-config';
+import { FILE_EXTRACTION_URL, BACKEND_URL } from './api-config';
+import { supabase } from './supabase-client';
 const FILE_EXTRACTION_SERVICE_URL = FILE_EXTRACTION_URL;
 
 export interface FileProcessingRequest {
@@ -297,18 +298,20 @@ async function uploadFileToSupabase(
 ) {
   try {
     onProgress?.(10);
-    
+
+    // Signed URL now comes from our backend (POST /storage/supabase-upload-url)
+    // instead of the retired create-upload-url edge function.
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session?.access_token) throw new Error('Please sign in to upload files.');
+
     // Create upload URL
     const tokenResponse = await fetch(
-      `${process.env.EXPO_PUBLIC_SUPABASE_URL}/functions/v1/create-upload-url`,
+      `${BACKEND_URL}/storage/supabase-upload-url`,
       {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY}`,
-          ...(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY && {
-            apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY,
-          }),
+          Authorization: `Bearer ${session.access_token}`,
         },
         body: JSON.stringify({
           fileName: options.fileName,

@@ -2,6 +2,7 @@
 // Uses signed URLs for direct uploads to Supabase Storage
 
 import { supabase } from './supabase-client';
+import { BACKEND_URL } from './api-config';
 
 interface UploadOptions {
   unitId: string;
@@ -28,7 +29,9 @@ class FastFileUploadService {
 
   constructor() {
     this.supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
-    this.functionUrl = `${this.supabaseUrl}/functions/v1/create-upload-url`;
+    // Signed URLs now come from our backend (POST /storage/supabase-upload-url)
+    // instead of the retired create-upload-url edge function.
+    this.functionUrl = `${BACKEND_URL}/storage/supabase-upload-url`;
   }
 
   /**
@@ -87,7 +90,7 @@ class FastFileUploadService {
       } catch (fetchError: any) {
         console.error('[FastUpload] ❌ Fetch failed:', fetchError);
         if (fetchError.name === 'AbortError') {
-          throw new Error('Request timeout - Edge Function not responding within 10 seconds');
+          throw new Error('Request timeout - upload service not responding within 10 seconds');
         }
         throw fetchError;
       } finally {

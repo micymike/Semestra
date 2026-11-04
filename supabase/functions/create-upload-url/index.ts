@@ -84,11 +84,18 @@ Deno.serve(async (req) => {
 
     console.log('[EdgeFunction] ✅ Signed URL created successfully');
 
+    // The supabase-js client points at the internal gateway (api-gw:8000),
+    // whose host is unreachable from phones/browsers. Rewrite client-facing
+    // URLs onto the public gateway so the app can actually PUT/GET them.
+    const publicBase = (Deno.env.get("SUPABASE_PUBLIC_URL") || Deno.env.get("SUPABASE_URL")!).replace(/\/$/, "");
+    const uploadUrl = data.signedUrl.replace(/^https?:\/\/[^/]+/, publicBase);
+    const publicUrl = `${publicBase}/storage/v1/object/public/files/${path}`;
+
     // Return the signed URL and additional metadata
     const response = {
-      uploadUrl: data.signedUrl,
+      uploadUrl,
       path,
-      publicUrl: supabase.storage.from('files').getPublicUrl(path).data.publicUrl,
+      publicUrl,
       expiresIn: data.expiresIn,
     };
 

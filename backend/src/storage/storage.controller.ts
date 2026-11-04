@@ -14,6 +14,7 @@ import {
   Logger,
   Req,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { R2Service, R2UploadOptions, R2UploadResult } from './r2.service';
@@ -65,6 +66,7 @@ export class StorageController {
   constructor(
     private readonly r2Service: R2Service,
     private readonly supabaseService: SupabaseService,
+    private readonly configService: ConfigService,
   ) {}
 
   /**
@@ -134,6 +136,75 @@ export class StorageController {
       this.logger.error('Failed to generate upload URL', error);
       throw new InternalServerErrorException(
         `Failed to generate upload URL: ${error.message}`,
+      );
+    }
+  }
+
+  /**
+   * Generate a Supabase Storage signed upload URL for direct client upload.
+   *
+   * This replaces the `create-upload-url` edge function (single runtime to
+   * babysit, real auth + enrollment checks instead of skipped debug auth).
+   * Same contract the app already speaks: POST {fileName, unitId, fileSize?,
+   * contentType?} -> {uploadUrl, path, publicUrl}. The client PUTs the bytes
+   * to uploadUrl, then uses publicUrl (e.g. announcement image_url).
+   */
+  @Post('supabase-upload-url')
+  async getSupabaseUploadUrl(
+    @Body() body: { fileName: string; unitId: string; fileSize?: number; contentType?: string },
+    @Req() request: Request,
+  ) {
+    try {
+      const authHeader = this.extractAuthHeader(request);
+      const user = await this.supabaseService.getCurrentUser(authHeader);
+
+      if (!user) {
+        throw new UnauthorizedException('User not authenticated');
+      }
+
+      if (!body?.fileName || !body?.unitId) {
+        throw new BadRequestException('fileName and unitId are required');
+      }
+
+      const isEnrolled = await this.supabaseService.isUserEnrolledInUnit(
+        user.id,
+        body.unitId,
+      );
+
+      if (!isEnrolled) {
+        throw new UnauthorizedException('User not enrolled in this unit');
+      }
+
+      const timestamp = Date.now();
+      const sanitizedName = String(body.fileName).replace(/[^a-zA-Z0-9.-]/g, '_');
+      const fileName = `${timestamp}_${sanitizedName}`;
+      const path = `units/${body.unitId}/${fileName}`;
+
+      const { data, error } = await this.supabaseService
+        .getClient()
+        .storage.from('files')
+        .createSignedUploadUrl(path);
+
+      if (error || !data?.signedUrl) {
+        throw new InternalServerErrorException(
+          `Failed to generate upload URL: ${error?.message || 'unknown storage error'}`,
+        );
+      }
+
+      // The storage client points at the internal gateway; clients need the
+      // public host for PUT/GET.
+      const publicBase = (this.configService.get<string>('SUPABASE_URL') || '').replace(/\/$/, '');
+      const uploadUrl = data.signedUrl.replace(/^https?:\/\/[^/]+/, publicBase);
+      const publicUrl = `${publicBase}/storage/v1/object/public/files/${path}`;
+
+      this.logger.log(`Supabase upload URL issued for unit ${body.unitId} by ${user.id}`);
+
+      return { uploadUrl, path, publicUrl };
+    } catch (error) {
+      if (error instanceof UnauthorizedException || error instanceof BadRequestException) throw error;
+      this.logger.error('Failed to generate Supabase upload URL', error);
+      throw new InternalServerErrorException(
+        safePublicMessage(error, 'Failed to generate upload URL. Please try again.', 'storage'),
       );
     }
   }
