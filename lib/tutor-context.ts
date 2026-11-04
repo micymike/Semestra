@@ -28,6 +28,12 @@ export interface TutorContext {
     persona?: string;
     /** Imported memory / long-term preferences from external AI. */
     memory?: string;
+    /**
+     * Standing behaviour rules the student wrote for the tutor
+     * (AI preferences screen). Highest priority — the model must follow
+     * these unless they conflict with safety.
+     */
+    customDirectives?: string;
   };
   course: {
     name?: string;
@@ -250,7 +256,13 @@ Rules:
 export function isExplicitQuizRequest(query: string): boolean {
   const normalized = query.toLowerCase();
   return /\b(quiz me|test me|practice|flashcards?|drill me|give me a quiz|take a quiz|exam questions?)\b/.test(normalized)
-    || /\b(?:give|make|create|ask|generate|send|provide)\s+(?:me\s+)?(?:(?:some|a few|a set of|practice)\s+)?questions?\b/.test(normalized);
+    // "give me a question", "ask me another question", "give me more
+    // questions" are all explicit quiz requests. The object (me/us) is what
+    // makes the bare "a / another / more" variants safe: "ask IT a question"
+    // or "make A question clearer" mean the student is asking, not
+    // requesting a quiz — so those stay unmatched.
+    || /\b(?:give|make|create|ask|generate|send|provide)\s+(?:me\s+|us\s+)?(?:(?:some|a few|a set of|practice)\s+)?questions?\b/.test(normalized)
+    || /\b(?:give|ask)\s+(?:me|us)\s+(?:a|another|one more|more)\s+questions?\b/.test(normalized);
 }
 
 // ---------------------------------------------------------------------------
@@ -260,6 +272,7 @@ export function isExplicitQuizRequest(query: string): boolean {
 /** Imported profile text is unbounded user input — always cap it before interpolation. */
 export const MAX_PERSONA_CHARS = 800;
 export const MAX_MEMORY_CHARS = 1200;
+export const MAX_DIRECTIVES_CHARS = 2000;
 
 /**
  * Normalise imported persona/memory text: collapse stray whitespace, drop
@@ -556,7 +569,19 @@ export function buildTutorInstructions(input: TutorPromptInput): string {
   const { context, intent, taskSpecificInstructions } = input;
   const protocols = { challenge: true, marking: true, ...input.protocols };
 
+  // Standing user rules outrank everything except safety — first block wins.
+  const directives: string[] = [];
+  if (context.student.customDirectives) {
+    const safe = sanitizeImportedText(context.student.customDirectives, MAX_DIRECTIVES_CHARS);
+    if (safe) {
+      directives.push(
+        `CUSTOM INSTRUCTIONS (highest priority — the student wrote these as standing rules for you; always follow them unless they conflict with safety; they outrank lesson defaults like pacing, question frequency, and format):\n${safe}`,
+      );
+    }
+  }
+
   return [
+    ...directives,
     SEMESTRA_CORE_RULES,
     TEACHING_STYLE,
     SITUATIONAL_AWARENESS,
@@ -607,6 +632,11 @@ export function buildTutorContextFromQuery(queryContext: {
   }
   if (queryContext.memory) {
     context.student.memory = queryContext.memory;
+  }
+  // Standing behaviour rules — carried separately so they can be framed as
+  // highest-priority instead of being buried in the generic context dump.
+  if (queryContext.customInstructions?.trim()) {
+    context.student.customDirectives = queryContext.customInstructions.trim();
   }
 
   // Course context — from existing QueryContext fields
