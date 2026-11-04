@@ -67,7 +67,9 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
       const note = {
         id: savedId ?? result.summaryId ?? `summary-${sourceId}-${Date.now()}`,
         title: `Summary: ${sourceTitle}`,
-        body: SummaryService.formatSummary(result),
+        // Plain-text format — My Notes renders raw text, so markdown
+        // markers (**, ##) would show as litter. Same sections, clean text.
+        body: SummaryService.formatSummaryForNote(result),
         folder: 'Summaries',
         tags: Object.keys(result.definitions || {}).slice(0, 8),
         label: 'Summary',

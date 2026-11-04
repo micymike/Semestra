@@ -2,7 +2,7 @@ import { storage } from './storage';
 import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
 import { apiErrorMessage } from './api-error';
-import { formatSummaryForClipboard } from './summary-format';
+import { formatSummaryForClipboard, formatSummaryForNote } from './summary-format';
 
 export type SummaryStyle = 'bullet' | 'paragraph' | 'cornell' | 'key-terms';
 
@@ -109,5 +109,10 @@ export const SummaryService = {
 
   formatSummary(result: SummaryResult): string {
     return formatSummaryForClipboard(result);
+  },
+
+  /** Plain-text version for saved notes (no markdown markers). */
+  formatSummaryForNote(result: SummaryResult): string {
+    return formatSummaryForNote(result);
   },
 };
