@@ -449,8 +449,8 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
 
                     {isClassRep && !readOnly && (
                       <View style={styles.adminActions}>
-                        <TouchableOpacity onPress={() => openEditModal(item)} style={styles.actionBtn}>
-                          <Text style={styles.actionIcon}>✎</Text>
+                        <TouchableOpacity onPress={() => openEditModal(item)} style={[styles.actionBtn, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                          <Text style={[styles.actionIcon, { color: palette.primary }]}>✎</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => handleDeleteAnnouncement(item.id)} style={[styles.actionBtn, styles.deleteBtn]}>
                           <Text style={[styles.actionIcon, { color: '#ef4444' }]}>✕</Text>
@@ -470,7 +470,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
                     >
                       <Image 
                         source={{ uri: item.imageUrl }} 
-                        style={styles.announcementImage}
+                        style={[styles.announcementImage, { backgroundColor: palette.card, borderColor: palette.border }]}
                         contentFit="contain"
                       />
                     </TouchableOpacity>
@@ -504,40 +504,40 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
       >
         <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1 }}>
-            <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>
+            <View style={[styles.modalContent, { backgroundColor: palette.card, borderColor: palette.border }]}>
+              <Text style={[styles.modalTitle, { color: palette.text }]}>
                 {editingAnnouncement ? 'Edit Announcement' : 'Share Announcement'}
               </Text>
               
-              <Text style={styles.label}>TITLE</Text>
+              <Text style={[styles.label, { color: palette.primary }]}>TITLE</Text>
               <TextInput
-                style={styles.input}
+                style={[styles.input, { backgroundColor: palette.card, borderColor: palette.border, color: palette.text }]}
                 placeholder="e.g., Assignment 3 Resources"
-                placeholderTextColor="#4B5563"
+                placeholderTextColor={palette.muted}
                 value={newTitle}
                 onChangeText={setNewTitle}
               />
 
-              <Text style={styles.label}>CONTENT</Text>
+              <Text style={[styles.label, { color: palette.primary }]}>CONTENT</Text>
               <TextInput
-                style={[styles.input, styles.textArea]}
+                style={[styles.input, styles.textArea, { backgroundColor: palette.card, borderColor: palette.border, color: palette.text }]}
                 placeholder="Share notes, news, or updates..."
-                placeholderTextColor="#4B5563"
+                placeholderTextColor={palette.muted}
                 multiline
                 numberOfLines={4}
                 value={newContent}
                 onChangeText={setNewContent}
               />
 
-              <Text style={styles.label}>ATTACHMENT</Text>
+              <Text style={[styles.label, { color: palette.primary }]}>ATTACHMENT</Text>
               {imageUrl ? (
-                <View style={styles.imagePreviewWrap}>
+                <View style={[styles.imagePreviewWrap, { backgroundColor: palette.card, borderColor: palette.border }]}>
                   <Image source={{ uri: imageUrl }} style={styles.imagePreview} contentFit="contain" />
                   <TouchableOpacity 
                     style={styles.removeImageBtn} 
                     onPress={() => setImageUrl(undefined)}
                   >
-                    <Text style={{ color: '#11181C', fontSize: 10, fontWeight: '800' }}>REMOVE</Text>
+                    <Text style={{ color: palette.text, fontSize: 10, fontWeight: '800' }}>REMOVE</Text>
                   </TouchableOpacity>
                 </View>
               ) : (
@@ -546,7 +546,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
                   onPress={handlePickImage}
                   disabled={isSubmitting}
                 >
-                  <Text style={styles.imagePickerBtnText}>
+                  <Text style={[styles.imagePickerBtnText, { color: palette.primary }]}>
                     {isSubmitting && uploadProgress > 0 ? 'UPLOADING...' : '+ UPLOAD PICTURE'}
                   </Text>
                 </TouchableOpacity>
@@ -556,19 +556,19 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
                 style={styles.checkboxContainer}
                 onPress={() => setIsPinned(!isPinned)}
               >
-                <View style={[styles.checkbox, isPinned && styles.checkboxActive]}>
-                  {isPinned && <Text style={styles.checkboxCheck}>✓</Text>}
+                <View style={[styles.checkbox, { borderColor: palette.border }, isPinned && styles.checkboxActive]}>
+                  {isPinned && <Text style={[styles.checkboxCheck, { color: '#FFFFFF' }]}>✓</Text>}
                 </View>
-                <Text style={styles.checkboxLabel}>Pin this announcement</Text>
+                <Text style={[styles.checkboxLabel, { color: palette.text }]}>Pin this announcement</Text>
               </TouchableOpacity>
 
               <View style={styles.modalButtons}>
                 <TouchableOpacity 
-                  style={[styles.modalButton, styles.cancelButton]} 
+                  style={[styles.modalButton, styles.cancelButton, { backgroundColor: palette.card, borderColor: palette.border }]}
                   onPress={closeModal}
                   disabled={isSubmitting}
                 >
-                  <Text style={styles.cancelButtonText}>CANCEL</Text>
+                  <Text style={[styles.cancelButtonText, { color: palette.muted }]}>CANCEL</Text>
                 </TouchableOpacity>
                 
                 <TouchableOpacity 
@@ -577,7 +577,7 @@ export function UnitBulletinTab({ unitId, readOnly = false }: { unitId: string; 
                   disabled={isSubmitting}
                 >
                   {isSubmitting && !imageUrl ? (
-                    <ActivityIndicator size="small" color="#11181C" />
+                    <ActivityIndicator size="small" color="#FFFFFF" />
                   ) : (
                     <Text style={styles.submitButtonText}>
                       {editingAnnouncement ? 'UPDATE' : 'POST'}

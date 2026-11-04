@@ -530,21 +530,21 @@ const styles = StyleSheet.create({
   },
   aiBadgeText: {
     fontSize: 9,
-    color: "#0F766E",
+    color: "#14B8A6",
     fontWeight: "700",
     letterSpacing: 2.5,
   },
   title: {
     fontSize: 36,
     fontWeight: "900",
-    color: "#11181C",
+    color: "#F0FDFA",
     letterSpacing: -1,
     lineHeight: 38,
     marginBottom: 6,
   },
   unitContext: {
     fontSize: 11,
-    color: "#0F766E",
+    color: "#14B8A6",
     letterSpacing: 0.5,
     fontWeight: "600",
   },
@@ -566,7 +566,7 @@ const styles = StyleSheet.create({
   },
   headerDivider: {
     height: 1,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "rgba(20,184,166,0.25)",
     marginHorizontal: 20,
   },
   body: {
@@ -583,18 +583,18 @@ const styles = StyleSheet.create({
   },
   emptyGlyph: {
     fontSize: 40,
-    color: "#4B5563",
+    color: "#9ca3af",
     marginBottom: 16,
   },
   emptyTitle: {
     fontSize: 18,
     fontWeight: "800",
-    color: "#4B5563",
+    color: "#9ca3af",
     marginBottom: 6,
   },
   emptySubtitle: {
     fontSize: 12,
-    color: "#4B5563",
+    color: "#9ca3af",
     letterSpacing: 0.3,
   },
   messageRow: {
@@ -615,7 +615,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  aiAvatarText: { fontSize: 12, color: "#0F766E" },
+  aiAvatarText: { fontSize: 12, color: "#14B8A6" },
   bubble: {
     maxWidth: "75%",
     borderRadius: 2,

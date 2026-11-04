@@ -1734,8 +1734,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             activeOpacity={1}
             onPress={() => setShowModelPicker(false)}
           />
-          <View style={[modePickerStyles.picker, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
-            <Text style={attachSheetStyles.title}>AI MODEL</Text>
+          <View style={[modePickerStyles.picker, { backgroundColor: palette.card, borderColor: palette.border }, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
+            <Text style={[attachSheetStyles.title, { color: palette.muted }]}>AI MODEL</Text>
             <ScrollView style={{ maxHeight: 430 }} showsVerticalScrollIndicator={false}>
               {[{ key: null as string | null, label: 'Auto', desc: 'Recommended — best model per task' },
                 ...TUTOR_AI_MODELS.map((m) => ({
@@ -1759,6 +1759,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 >
                   <View style={[
                     modePickerStyles.optionRadio,
+                    { borderColor: palette.border },
                     selectedModel === opt.key && modePickerStyles.optionRadioActive,
                   ]}>
                     {selectedModel === opt.key && <View style={modePickerStyles.optionRadioDot} />}
@@ -1766,14 +1767,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   <View style={modePickerStyles.optionTextWrap}>
                     <Text style={[
                       modePickerStyles.optionLabel,
-                      selectedModel === opt.key && modePickerStyles.optionLabelActive,
+                      { color: palette.text },
+                      selectedModel === opt.key && { color: palette.primary },
                     ]}>{opt.label}</Text>
-                    <Text style={modePickerStyles.optionDesc}>{opt.desc}</Text>
+                    <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>{opt.desc}</Text>
                   </View>
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <Text style={modePickerStyles.optionDesc}>Text-only models: attached images are processed by the vision model.</Text>
+            <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>Text-only models: attached images are processed by the vision model.</Text>
           </View>
         </View>
       </Modal>
@@ -1923,23 +1925,23 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   onPress={() => setShowNotesPanel(false)}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <IconSymbol name="xmark" size={14} color="#4B5563" />
+                  <IconSymbol name="xmark" size={14} color={palette.muted} />
                 </TouchableOpacity>
               </View>
 
               {/* Search */}
               <View style={styles.notesSearchRow}>
-                <IconSymbol name="magnifyingglass" size={13} color="#4B5563" />
+                <IconSymbol name="magnifyingglass" size={13} color={palette.muted} />
                 <TextInput
                   style={styles.notesSearchInput}
                   placeholder="Search notes..."
-                  placeholderTextColor="#4B5563"
+                  placeholderTextColor={palette.muted}
                   value={noteSearchQuery}
                   onChangeText={setNoteSearchQuery}
                 />
                 {noteSearchQuery.length > 0 && (
                   <TouchableOpacity onPress={() => setNoteSearchQuery('')}>
-                    <IconSymbol name="xmark.circle" size={13} color="#4B5563" />
+                    <IconSymbol name="xmark.circle" size={13} color={palette.muted} />
                   </TouchableOpacity>
                 )}
               </View>
@@ -1979,20 +1981,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           <IconSymbol name="star.fill" size={10} color="#f59e0b" />
                         )}
                         {note.pinned && (
-                          <IconSymbol name="pin.fill" size={10} color="#4B5563" />
+                          <IconSymbol name="pin.fill" size={10} color={palette.muted} />
                         )}
                       </View>
                       <Text style={styles.noteItemTitle} numberOfLines={1}>{note.title}</Text>
                       {note.description ? (
-                        <Text style={styles.noteItemDesc} numberOfLines={2}>{note.description}</Text>
+                        <Text style={[styles.noteItemDesc, { color: palette.muted }]} numberOfLines={2}>{note.description}</Text>
                       ) : null}
                       {selectedNoteId === note.id && note.content ? (
                         <View style={styles.noteItemExpanded}>
-                          <Text style={styles.noteItemContent} numberOfLines={8}>{note.content}</Text>
+                          <Text style={[styles.noteItemContent, { color: palette.muted }]} numberOfLines={8}>{note.content}</Text>
                         </View>
                       ) : null}
                       <View style={styles.noteItemFooter}>
-                        <Text style={styles.noteItemDate}>• {new Date(note.uploadDate).toLocaleDateString()}</Text>
+                        <Text style={[styles.noteItemDate, { color: palette.muted }]}>• {new Date(note.uploadDate).toLocaleDateString()}</Text>
                         {note.tags && note.tags.length > 0 && (
                           <View style={styles.noteItemTags}>
                             {note.tags.slice(0, 2).map(tag => (
@@ -2005,9 +2007,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   ))}
                 {vaultNotesList.length === 0 && (
                   <View style={styles.notesEmpty}>
-                    <IconSymbol name="doc.text" size={28} color="#4B5563" />
-                    <Text style={styles.notesEmptyTitle}>No vault notes yet</Text>
-                    <Text style={styles.notesEmptySub}>Upload files to your vault to see them here</Text>
+                    <IconSymbol name="doc.text" size={28} color={palette.muted} />
+                    <Text style={[styles.notesEmptyTitle, { color: palette.text }]}>No vault notes yet</Text>
+                    <Text style={[styles.notesEmptySub, { color: palette.muted }]}>Upload files to your vault to see them here</Text>
                   </View>
                 )}
               </ScrollView>
@@ -2134,8 +2136,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     <IconSymbol name="sparkles" size={28} color="#0F766E" />
                   </View>
                 </View>
-                <Text style={styles.emptyTitle}>Your AI study partner</Text>
-                <Text style={styles.emptySub}>
+                <Text style={[styles.emptyTitle, { color: palette.text }]}>Your AI study partner</Text>
+                <Text style={[styles.emptySub, { color: palette.muted }]}>
                   Ask about your courses, deadlines, or notes.{"\n"}Use @ to reference files.
                 </Text>
 
@@ -2165,15 +2167,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <Text style={{ fontSize: 10, color: '#0F766E', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
                     )}
                     {editingIndex === i && msg.role === "user" ? (
-                      <View style={styles.editBox}>
+                      <View style={[styles.editBox, { backgroundColor: palette.card }]}>
                         <TextInput
-                          style={[styles.editInput, robotoLoaded && { fontFamily: "Roboto_400Regular" }]}
+                          style={[styles.editInput, { color: palette.text }, robotoLoaded && { fontFamily: "Roboto_400Regular" }]}
                           value={editDraft}
                           onChangeText={setEditDraft}
                           multiline
                           autoFocus
                           placeholder="Edit your prompt…"
-                          placeholderTextColor="#4B5563"
+                          placeholderTextColor={palette.muted}
                         />
                         <View style={styles.editBtnRow}>
                           <TouchableOpacity
@@ -2181,7 +2183,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                             onPress={() => { setEditingIndex(null); setEditDraft(""); }}
                             hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                           >
-                            <Text style={[styles.editCancelText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
+                            <Text style={[styles.editCancelText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
                             style={[styles.editSaveBtn, !editDraft.trim() && styles.editSaveBtnOff]}
@@ -2325,7 +2327,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                             )}
                             <View style={styles.videoInfo}>
                               <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
-                              <Text style={styles.videoChannel}>{video.channel}{video.duration ? ` · ${video.duration}` : ""}</Text>
+                              <Text style={[styles.videoChannel, { color: palette.muted }]}>{video.channel}{video.duration ? ` · ${video.duration}` : ""}</Text>
                             </View>
                           </TouchableOpacity>
                         ))}
@@ -2411,8 +2413,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           style={styles.retryMenuItem}
                           onPress={() => setRetryMenuIndex(null)}
                         >
-                          <IconSymbol name="xmark" size={13} color="#4B5563" />
-                          <Text style={[styles.retryMenuText, { color: '#4B5563' }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
+                          <IconSymbol name="xmark" size={13} color={palette.muted} />
+                          <Text style={[styles.retryMenuText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
                         </TouchableOpacity>
                       </View>
                     )}
@@ -2506,7 +2508,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               {QUICK_PROMPTS.slice(0, 5).map((q, i) => (
                 <TouchableOpacity
                   key={i}
-                  style={styles.quickBtn}
+                  style={[styles.quickBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
                   onPress={() =>
                     (q as any).action === 'plan'
                       ? router.push({ pathname: '/planner', params: { autogenerate: '1' } })
@@ -2514,8 +2516,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   }
                   activeOpacity={0.7}
                 >
-                  <IconSymbol name={q.icon as any} size={13} color="#0F766E" />
-                  <Text style={styles.quickBtnLabel}>{q.label}</Text>
+                  <IconSymbol name={q.icon as any} size={13} color={palette.primary} />
+                  <Text style={[styles.quickBtnLabel, { color: palette.muted }]}>{q.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -2525,9 +2527,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           {suggestions.length > 0 && (
             <View style={styles.suggestSection}>
               {suggestions.map((s, i) => (
-                <TouchableOpacity key={i} style={styles.suggestChip} onPress={() => applySuggestion(s)}>
-                  <Text style={styles.suggestIcon}>@</Text>
-                  <Text style={styles.suggestText}>{s.replace("@", "")}</Text>
+                <TouchableOpacity key={i} style={[styles.suggestChip, { borderColor: palette.tintBorder }]} onPress={() => applySuggestion(s)}>
+                  <Text style={[styles.suggestIcon, { color: palette.primary }]}>@</Text>
+                  <Text style={[styles.suggestText, { color: palette.primary }]}>{s.replace("@", "")}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -2540,7 +2542,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               {pendingImage && (
                 <View style={styles.attachChip}>
                   <Image source={{ uri: pendingImage.uri }} style={styles.attachChipThumb} />
-                  <Text style={styles.attachChipName} numberOfLines={1}>{pendingImage.name}</Text>
+                  <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>{pendingImage.name}</Text>
                 </View>
               )}
               {pendingFile && !showPDFOptions && (
@@ -2551,7 +2553,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   accessibilityLabel={`Show actions for ${pendingFile.name}`}
                 >
                   <IconSymbol name="doc" size={13} color="#60a5fa" />
-                  <Text style={styles.attachChipName} numberOfLines={1}>{pendingFile.name}</Text>
+                  <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>{pendingFile.name}</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -2567,11 +2569,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.pdfPanelTitle}>Document ready</Text>
-                    <Text style={styles.pdfPanelSub} numberOfLines={1}>{pendingFile.name}</Text>
+                    <Text style={[styles.pdfPanelSub, { color: palette.muted }]} numberOfLines={1}>{pendingFile.name}</Text>
                   </View>
                 </View>
                 <TouchableOpacity onPress={() => { setShowPDFOptions(false); setPendingFile(null); setExtractedPDFText(null); }}>
-                  <IconSymbol name="xmark.circle.fill" size={18} color="#4B5563" />
+                  <IconSymbol name="xmark.circle.fill" size={18} color={palette.muted} />
                 </TouchableOpacity>
               </View>
 
@@ -2606,7 +2608,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>💬</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4B5563" }]}>Ask AI</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: palette.muted }]}>Ask AI</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
@@ -2615,7 +2617,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>🃏</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4B5563" }]}>Flashcards</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: palette.muted }]}>Flashcards</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
@@ -2624,7 +2626,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>📝</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4B5563" }]}>Summary</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: palette.muted }]}>Summary</Text>
                     </TouchableOpacity>
               </View>
             </View>
@@ -2753,7 +2755,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
-                  style={[styles.sendBtn, !canSend && styles.sendBtnOff]}
+                  style={[styles.sendBtn, !canSend && styles.sendBtnOff, !canSend && { backgroundColor: palette.card }]}
                   onPress={() => sendMessage()}
                   disabled={!canSend}
                   activeOpacity={0.85}
@@ -2761,7 +2763,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   <IconSymbol
                     name="arrow.up"
                     size={15}
-                    color={canSend ? "#FFFFFF" : "#4B5563"}
+                    color={canSend ? "#FFFFFF" : palette.muted}
                   />
                 </TouchableOpacity>
               )}

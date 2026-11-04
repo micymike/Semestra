@@ -126,12 +126,78 @@ const styles = StyleSheet.create({
     letterSpacing: -1.5,
     marginBottom: 16,
   },
+  statusRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 18,
+  },
+  statusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+  },
+  statusPillText: { fontSize: 10, fontWeight: '800', letterSpacing: 1.6 },
+  statusDot: { width: 7, height: 7, borderRadius: 4 },
   greetingLine: {
-    width: 48,
-    height: 2,
-    backgroundColor: '#14B8A6',
+    width: 96,
+    height: 3,
+    borderRadius: 2,
     marginBottom: 12,
   },
+  // ── Continue-learning hero ──
+  continueCard: {
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 20,
+    marginBottom: 16,
+    overflow: 'hidden',
+  },
+  continueEyebrow: { fontSize: 10, fontWeight: '800', letterSpacing: 1.8, marginBottom: 10 },
+  continueTitle: { fontSize: 19, fontWeight: '800', lineHeight: 26, letterSpacing: -0.3, marginBottom: 6 },
+  continueMeta: { fontSize: 12, fontWeight: '500', marginBottom: 16 },
+  continueCtaRow: { flexDirection: 'row', gap: 10 },
+  continuePrimary: {
+    flex: 1,
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  continuePrimaryText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.2 },
+  continueGhost: {
+    borderRadius: 12,
+    paddingVertical: 13,
+    paddingHorizontal: 20,
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  continueGhostText: { fontSize: 13, fontWeight: '700' },
+  // ── Quick-action rail ──
+  chipRail: { gap: 10, paddingRight: 4 },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingVertical: 10,
+    paddingLeft: 10,
+    paddingRight: 16,
+  },
+  chipDot: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chipGlyph: { fontSize: 14, fontWeight: '800' },
+  chipLabel: { fontSize: 13, fontWeight: '700' },
+  chipArrow: { fontSize: 18, fontWeight: '300', marginLeft: 2 },
   subtitle: {
     fontSize: 13,
     color: '#4B5563',
@@ -820,6 +886,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     gap: 12,
   },
+  sectionLink: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6 },
+  activityRail: { width: 14, alignItems: 'center', alignSelf: 'stretch', paddingTop: 4 },
+  activityDot: { width: 9, height: 9, borderRadius: 5 },
+  activityRailLine: { width: 1.5, flex: 1, marginTop: 5, borderRadius: 1 },
+  activityChevron: { fontSize: 20, fontWeight: '300', alignSelf: 'center' },
   sectionLabel: {
     fontSize: 10,
     fontWeight: '700',
@@ -1462,6 +1533,14 @@ export default function HomeScreen() {
   ];
 
   const activities = homeData?.activities.slice(0, 5) || [];
+  // Hero inputs: time-aware greeting + the single freshest update.
+  const dayPart = useMemo(() => {
+    const h = new Date().getHours();
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+  }, []);
+  const latestActivity = activities[0] as any | undefined;
   const isHolidayState = !!selectedCourse && !loading && !archiveMode && (homeData?.stats.activeUnits || 0) === 0;
 
   const exitArchiveMode = async () => {
@@ -1617,18 +1696,89 @@ Separate each question with a blank line.`;
             />
           }
         >
-          {/* Header */}
+          {/* Header — the Daily Desk */}
           <FadeInView delay={0} style={styles.header}>
-            <View style={styles.headerTop}>
-              <Text style={styles.dateText}>
-                {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
-              </Text>
+            <View style={styles.statusRow}>
+              <View style={[styles.statusPill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                <Text style={[styles.statusPillText, { color: palette.primary }]}>
+                  {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase()}
+                </Text>
+              </View>
+              <View style={[styles.statusPill, { borderColor: palette.border, backgroundColor: palette.card }]}>
+                <View style={[styles.statusDot, { backgroundColor: palette.primary }]} />
+                <Text style={[styles.statusPillText, { color: palette.muted }]}>
+                  {isGuest ? 'EXPLORE MODE' : `${homeData?.stats.activeUnits || 0} ACTIVE`}
+                </Text>
+              </View>
             </View>
-            <Text style={styles.greeting}>
-              {`Hello, ${user?.user_metadata?.full_name?.split(' ')[0] || 'there'}!\nWelcome back.`}
+            <Text style={[styles.greeting, { color: palette.text }]}>
+              {`${dayPart}, ${user?.user_metadata?.full_name?.split(' ')[0] || 'there'}!\nWelcome back.`}
             </Text>
-            <View style={styles.greetingLine} />
-            <Text style={styles.subtitle}>Your academic journey continues</Text>
+            <LinearGradient
+              colors={[palette.primary, 'transparent']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 0 }}
+              style={styles.greetingLine}
+            />
+            <Text style={[styles.subtitle, { color: palette.muted }]}>Your academic journey continues</Text>
+          </FadeInView>
+
+          {/* Continue learning — the hero. Most important card on the screen:
+              one tap back into whatever moved last. */}
+          <FadeInView delay={40}>
+            {latestActivity && !isGuest ? (
+              <View style={[styles.continueCard, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}>
+                <Text style={[styles.continueEyebrow, { color: palette.primary }]}>◉ PICK UP WHERE YOU LEFT OFF</Text>
+                <Text style={[styles.continueTitle, { color: palette.text }]} numberOfLines={2}>
+                  {latestActivity.title}
+                </Text>
+                <Text style={[styles.continueMeta, { color: palette.muted }]} numberOfLines={1}>
+                  {latestActivity.unitName}{latestActivity.time ? ` • ${latestActivity.time}` : ''}
+                </Text>
+                <View style={styles.continueCtaRow}>
+                  <TouchableOpacity
+                    style={[styles.continuePrimary, { backgroundColor: palette.primary }]}
+                    onPress={() => router.push('/(tabs)/unit-dashboard')}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.continuePrimaryText}>Open my units →</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.continueGhost, { borderColor: palette.tintBorder }]}
+                    onPress={() => router.push('/(tabs)/ai-tutor')}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.continueGhostText, { color: palette.primary }]}>Ask AI</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ) : (
+              <View style={[styles.continueCard, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}>
+                <Text style={[styles.continueEyebrow, { color: palette.primary }]}>✦ START HERE</Text>
+                <Text style={[styles.continueTitle, { color: palette.text }]} numberOfLines={2}>
+                  {isGuest ? 'Chat with the AI tutor — no account needed' : 'Ask the AI tutor anything'}
+                </Text>
+                <Text style={[styles.continueMeta, { color: palette.muted }]} numberOfLines={1}>
+                  Notes, past papers, flashcards — all in Study hub
+                </Text>
+                <View style={styles.continueCtaRow}>
+                  <TouchableOpacity
+                    style={[styles.continuePrimary, { backgroundColor: palette.primary }]}
+                    onPress={() => router.push('/(tabs)/ai-tutor')}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.continuePrimaryText}>Chat with AI →</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.continueGhost, { borderColor: palette.tintBorder }]}
+                    onPress={() => router.push('/(tabs)/ai-tools')}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.continueGhostText, { color: palette.primary }]}>Study hub</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
           </FadeInView>
 
           {/* Feature Announcement Banner */}
@@ -1636,19 +1786,30 @@ Separate each question with a blank line.`;
             <FeatureAnnouncementBanner />
           </FadeInView>
 
-          {/* Course Card */}
+          {/* Quick actions — one-thumb rail instead of three heavy cards */}
           <FadeInView delay={120}>
-            <View style={styles.featureGrid}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chipRail}
+            >
               {tierFeatures.map((feature) => (
-                <TouchableOpacity key={feature.key} style={[styles.featureCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={feature.onPress}>
-                  <Text style={[styles.featureTitle, { color: palette.text }]}>{feature.title}</Text>
-                  <Text style={[styles.featureDesc, { color: palette.muted }]}>{feature.desc}</Text>
-                  <View style={[styles.featureCtaPill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
-                    <Text style={[styles.featureCTAText, { color: palette.primary }]}>{feature.cta}</Text>
+                <TouchableOpacity
+                  key={feature.key}
+                  style={[styles.chip, { backgroundColor: palette.card, borderColor: palette.border }]}
+                  onPress={feature.onPress}
+                  activeOpacity={0.75}
+                >
+                  <View style={[styles.chipDot, { backgroundColor: palette.primarySoft }]}>
+                    <Text style={[styles.chipGlyph, { color: palette.primary }]}>
+                      {feature.key === 'class' ? '◈' : feature.key === 'study' ? '✦' : '◎'}
+                    </Text>
                   </View>
+                  <Text style={[styles.chipLabel, { color: palette.text }]}>{feature.cta}</Text>
+                  <Text style={[styles.chipArrow, { color: palette.primary }]}>›</Text>
                 </TouchableOpacity>
               ))}
-            </View>
+            </ScrollView>
           </FadeInView>
 
           <FadeInView delay={180}>
@@ -1809,17 +1970,22 @@ Separate each question with a blank line.`;
 
           {/* Stats */}
           <FadeInView delay={220} style={styles.statsSection}>
-            <View style={styles.sectionHeader}>
+            <TouchableOpacity
+              style={styles.sectionHeader}
+              onPress={() => router.push('/progress' as any)}
+              activeOpacity={0.7}
+            >
               <Text style={[styles.sectionLabel, { color: palette.primary }]}>◈ PROGRESS</Text>
               <View style={[styles.sectionLine, { backgroundColor: palette.border }]} />
-            </View>
+              <Text style={[styles.sectionLink, { color: palette.primary }]}>View all ›</Text>
+            </TouchableOpacity>
             <View style={styles.statsGrid}>
               {stats.map((stat, i) => (
-                <View key={i} style={[styles.statCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
-                  <Text style={styles.statIcon}>{stat.icon}</Text>
+                <TouchableOpacity key={i} style={[styles.statCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/progress' as any)} activeOpacity={0.75}>
+                  <Text style={[styles.statIcon, { color: palette.primary }]}>{stat.icon}</Text>
                   <Text style={[styles.statNumber, { color: palette.text }]}>{stat.number}</Text>
                   <Text style={[styles.statLabel, { color: palette.muted }]}>{stat.label}</Text>
-                </View>
+                </TouchableOpacity>
               ))}
             </View>
           </FadeInView>
@@ -1827,30 +1993,30 @@ Separate each question with a blank line.`;
           {/* Activity Feed */}
           <FadeInView delay={320} style={styles.activitySection}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionLabel}>◉ ACTIVITY</Text>
+              <Text style={[styles.sectionLabel, { color: palette.primary }]}>◉ ACTIVITY</Text>
               <View style={styles.sectionLine} />
             </View>
             <View style={styles.activityList}>
               {activities.length > 0 ? (
                 activities.map((item, i) => (
-                  <View key={item.id} style={styles.activityItem}>
-                    <View style={styles.activityIconWrap}>
-                      <Text style={styles.activityIcon}>
-                        {getActivityIcon(item.type)}
-                      </Text>
+                  <TouchableOpacity key={item.id} style={[styles.activityItem, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/(tabs)/unit-dashboard')} activeOpacity={0.7}>
+                    <View style={styles.activityRail}>
+                      <View style={[styles.activityDot, { backgroundColor: item.type === 'announcement' ? '#f59e0b' : palette.primary }]} />
+                      {i < activities.length - 1 && <View style={[styles.activityRailLine, { backgroundColor: palette.border }]} />}
                     </View>
                     <View style={styles.activityContent}>
-                      <Text style={styles.activityTitle}>{item.title}</Text>
-                      <Text style={styles.activityTime}>
-                        {item.unitName && `${item.unitName} • `}{item.time}
+                      <Text style={[styles.activityTitle, { color: palette.text }]} numberOfLines={2}>{item.title}</Text>
+                      <Text style={[styles.activityTime, { color: palette.muted }]}>
+                        {item.unitName && `${item.unitName} • `}{item.time}{item.author ? ` • ${item.author}` : ''}
                       </Text>
                     </View>
-                  </View>
+                    <Text style={[styles.activityChevron, { color: palette.primary }]}>›</Text>
+                  </TouchableOpacity>
                 ))
               ) : (
                 <View style={styles.noActivity}>
-                  <Text style={styles.noActivityText}>No recent activity</Text>
-                  <Text style={styles.noActivitySubtext}>
+                  <Text style={[styles.noActivityText, { color: palette.text }]}>No recent activity</Text>
+                  <Text style={[styles.noActivitySubtext, { color: palette.muted }]}>
                     {isHolidayState
                       ? 'New updates will appear when the next semester starts.'
                       : 'Activity from your enrolled units will appear here'}
@@ -1863,7 +2029,7 @@ Separate each question with a blank line.`;
                         router.push(isGuest ? '/(tabs)/ai-tools' : '/(tabs)/unit-dashboard')
                       }
                     >
-                      <Text style={styles.noActivityCtaText}>
+                      <Text style={[styles.noActivityCtaText, { color: palette.primary }]}>
                         {isGuest ? 'Try the study tools' : 'Open my units'}
                       </Text>
                     </TouchableOpacity>
@@ -1937,13 +2103,13 @@ Separate each question with a blank line.`;
           activeOpacity={1}
           onPress={() => { setShowGuestNoteDetail(false); setSelectedGuestNote(null); }}
         >
-          <TouchableOpacity style={[styles.noteDetailCard, { backgroundColor: palette.card }]} activeOpacity={1}>
-            <View style={styles.noteDetailHandle} />
+          <TouchableOpacity style={[styles.noteDetailCard, { backgroundColor: palette.card, borderColor: palette.border }]} activeOpacity={1}>
+            <View style={[styles.noteDetailHandle, { backgroundColor: palette.border }]} />
             {selectedGuestNote && (
               <>
-                <Text style={styles.noteDetailCourse}>{selectedGuestNote.courseName}</Text>
-                <Text style={styles.noteDetailTitle}>{selectedGuestNote.title}</Text>
-                <Text style={styles.noteDetailMeta}>{selectedGuestNote.unitName} • {selectedGuestNote.year} • {selectedGuestNote.period}</Text>
+                <Text style={[styles.noteDetailCourse, { color: palette.primary }]}>{selectedGuestNote.courseName}</Text>
+                <Text style={[styles.noteDetailTitle, { color: palette.text }]}>{selectedGuestNote.title}</Text>
+                <Text style={[styles.noteDetailMeta, { color: palette.muted }]}>{selectedGuestNote.unitName} • {selectedGuestNote.year} • {selectedGuestNote.period}</Text>
                 {selectedGuestNote.tags && selectedGuestNote.tags.length > 0 && (
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
                     {selectedGuestNote.tags.map((tag: string) => (
@@ -1955,10 +2121,10 @@ Separate each question with a blank line.`;
                 )}
                 {selectedGuestNote.description ? (
                   <ScrollView style={{ maxHeight: guestStudyMode ? 120 : 240 }}>
-                    <Text style={styles.noteDetailDesc}>{selectedGuestNote.description}</Text>
+                    <Text style={[styles.noteDetailDesc, { color: palette.muted }]}>{selectedGuestNote.description}</Text>
                   </ScrollView>
                 ) : (
-                  <Text style={styles.noteDetailDesc}>No description available for this note.</Text>
+                  <Text style={[styles.noteDetailDesc, { color: palette.muted }]}>No description available for this note.</Text>
                 )}
 
                 {!guestStudyMode ? (
@@ -2088,13 +2254,13 @@ Separate each question with a blank line.`;
                 ) : guestStudyError ? (
                   <View style={{ alignItems: 'center', paddingVertical: 16, gap: 8 }}>
                     <Text style={{ color: '#ef4444', fontSize: 13 }}>{guestStudyError}</Text>
-                    <TouchableOpacity style={styles.studyCloseBtn} onPress={() => setGuestStudyMode(null)}>
-                      <Text style={styles.studyCloseBtnText}>Back</Text>
+                    <TouchableOpacity style={[styles.studyCloseBtn, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setGuestStudyMode(null)}>
+                      <Text style={[styles.studyCloseBtnText, { color: palette.muted }]}>Back</Text>
                     </TouchableOpacity>
                   </View>
                 ) : guestStudyMode === 'flashcards' && guestStudyData.length > 0 ? (
                   <>
-                    <Text style={styles.studyCounter}>{guestStudyCurrent + 1} / {guestStudyData.length} • {guestFlashcardScore} correct</Text>
+                    <Text style={[styles.studyCounter, { color: palette.muted }]}>{guestStudyCurrent + 1} / {guestStudyData.length} • {guestFlashcardScore} correct</Text>
                     <ScrollView style={{ maxHeight: 280 }}>
                       <View style={[styles.studyCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
                         <MarkdownText text={renderLatex(guestStudyData[guestStudyCurrent]?.q || '')} fontSize={16} color="#11181C" />
@@ -2113,7 +2279,7 @@ Separate each question with a blank line.`;
                       <View style={styles.gradeRow}>
                         <TouchableOpacity style={styles.againBtn} onPress={() => handleGradeFlashcard(0)}>
                           <Text style={styles.againBtnText}>Again</Text>
-                          <Text style={styles.gradeSubText}>&lt;1m</Text>
+                          <Text style={[styles.gradeSubText, { color: palette.muted }]}>&lt;1m</Text>
                         </TouchableOpacity>
                         <TouchableOpacity style={styles.hardBtn} onPress={() => handleGradeFlashcard(1)}>
                           <Text style={styles.hardBtnText}>Hard</Text>

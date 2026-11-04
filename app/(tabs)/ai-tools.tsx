@@ -6,10 +6,10 @@ import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { useEntitlements } from '@/hooks/use-entitlements';
 import { router } from 'expo-router';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
@@ -38,6 +38,19 @@ export default function StudyHubScreen() {
   const [showNotesSummaryPicker, setShowNotesSummaryPicker] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const { palette, isDark } = useTheme();
+  // Scroll cue: bouncing "scroll down" nudge, hides once the user scrolls.
+  const [showScrollCue, setShowScrollCue] = useState(true);
+  const cueBounce = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(cueBounce, { toValue: 8, duration: 700, useNativeDriver: true }),
+        Animated.timing(cueBounce, { toValue: 0, duration: 700, useNativeDriver: true }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [cueBounce]);
 
   const requireAuthForStudyTool = (section: SectionKey) => {
     if (!isGuest || section === 'organizer' || section === 'tools') {
@@ -66,7 +79,12 @@ export default function StudyHubScreen() {
   };
 
   return (
-    <ScrollView ref={scrollRef} style={[styles.root, { paddingTop: insets.top, backgroundColor: palette.bg }]} contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false}>
+    <View style={[styles.root, { backgroundColor: palette.bg }]}>
+      <ScrollView ref={scrollRef} style={{ flex: 1, paddingTop: insets.top }} contentContainerStyle={styles.pageContent} showsVerticalScrollIndicator={false} scrollEventThrottle={16}
+        onScroll={(e) => {
+          if (e.nativeEvent.contentOffset.y > 120 && showScrollCue) setShowScrollCue(false);
+        }}
+      >
       <View style={[styles.header, { borderBottomColor: palette.border }]}>
         <TouchableOpacity style={[styles.backBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]} onPress={() => router.back()} hitSlop={10}>
           <ChevronLeft size={16} color={isDark ? palette.primary : "#0F766E"} />
@@ -175,13 +193,50 @@ export default function StudyHubScreen() {
       <ExamSourcePicker visible={showExamPicker} onClose={() => setShowExamPicker(false)} />
       <NotesSummaryPicker visible={showNotesSummaryPicker} onClose={() => setShowNotesSummaryPicker(false)} />
 
-    </ScrollView>
+      </ScrollView>
+      {/* Scroll-down nudge — floats until the user starts scrolling */}
+      {showScrollCue && (
+        <Animated.View
+          style={[styles.scrollCue, { transform: [{ translateY: cueBounce }] }]}
+          pointerEvents="none"
+        >
+          <View style={[styles.scrollCuePill, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
+            <Text style={[styles.scrollCueText, { color: palette.muted }]}>SCROLL</Text>
+            <Text style={[styles.scrollCueArrow, { color: palette.primary }]}>⌄</Text>
+          </View>
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: '#FFFFFF' },
   pageContent: { paddingBottom: 24 },
+  scrollCue: {
+    position: 'absolute',
+    bottom: 20,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 5,
+  },
+  scrollCuePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingVertical: 7,
+    paddingHorizontal: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
+  scrollCueText: { fontSize: 9, fontWeight: '800', letterSpacing: 2 },
+  scrollCueArrow: { fontSize: 16, fontWeight: '800', marginTop: -4 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

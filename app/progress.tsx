@@ -191,15 +191,28 @@ export default function ProgressScreen() {
         .eq('is_archived', false)
         .maybeSingle();
 
-      if (!sai?.current_period_id) return;
-
-      const { data: unitData } = await supabase
+      // NOTE: units table uses code/name (not unit_code/unit_name) — the old
+      // select 400'd silently and left this list permanently empty. Reps often
+      // have no student_academic_info row, so fall back to all active class
+      // units instead of requiring a period id.
+      let query = supabase
         .from('units')
-        .select('id, unit_code, unit_name')
-        .eq('class_id', enrollment.class_id)
-        .eq('period_id', sai.current_period_id);
+        .select('id, code, name')
+        .eq('class_id', enrollment.class_id);
+      query = sai?.current_period_id
+        ? query.eq('period_id', sai.current_period_id)
+        : query.eq('is_active', true);
+      const { data: unitData, error: unitError } = await query;
+      if (unitError) {
+        console.error('[Progress] units query failed:', unitError.message);
+        return;
+      }
 
-      setUnits(unitData || []);
+      setUnits((unitData || []).map((u: any) => ({
+        id: u.id,
+        unit_code: u.code,
+        unit_name: u.name,
+      })));
     } catch {
       // silent
     }

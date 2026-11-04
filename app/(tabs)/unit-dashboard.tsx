@@ -1707,13 +1707,13 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
         <Tab.Navigator
           id="unit-tabs"
           screenOptions={{
-            tabBarActiveTintColor: "#14B8A6",
-            tabBarInactiveTintColor: "#3a3a3a",
-            tabBarIndicatorStyle: { backgroundColor: "#14B8A6", height: 1 },
+            tabBarActiveTintColor: _pal2.primary,
+            tabBarInactiveTintColor: _pal2.muted,
+            tabBarIndicatorStyle: { backgroundColor: _pal2.primary, height: 1 },
             tabBarStyle: {
-              backgroundColor: "#FFFFFF",
+              backgroundColor: _pal2.card,
               borderBottomWidth: 1,
-              borderBottomColor: "#E5E7EB",
+              borderBottomColor: _pal2.border,
             },
             tabBarLabelStyle: {
               fontSize: 9,

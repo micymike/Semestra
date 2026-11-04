@@ -10,9 +10,10 @@
  *   D) option
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { MathMarkdownText } from '@/components/math-markdown';
+import { useTheme } from '@/contexts/theme-context';
 
 const EM = '#14B8A6';
 const RED = '#ef4444';
@@ -33,6 +34,8 @@ interface QuizAnswerInputProps {
 }
 
 export function QuizAnswerInput({ onSubmit }: QuizAnswerInputProps) {
+  const { palette } = useTheme();
+  const mcqStyles = useMemo(() => makeMcqStyles(palette as unknown as Record<string, string>), [palette]);
   const [answer, setAnswer] = useState('');
   const canSubmit = answer.trim().length > 0;
 
@@ -42,7 +45,7 @@ export function QuizAnswerInput({ onSubmit }: QuizAnswerInputProps) {
         value={answer}
         onChangeText={setAnswer}
         placeholder="Type your answer…"
-        placeholderTextColor="#4B5563"
+        placeholderTextColor={palette.muted}
         multiline
         style={mcqStyles.answerInput}
         accessibilityLabel="Type your quiz answer"
@@ -65,6 +68,8 @@ export function QuizAnswerInput({ onSubmit }: QuizAnswerInputProps) {
 }
 
 export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
+  const { palette } = useTheme();
+  const mcqStyles = useMemo(() => makeMcqStyles(palette as unknown as Record<string, string>), [palette]);
   const [answers, setAnswers] = useState<(number | null)[]>(
     new Array(questions.length).fill(null),
   );
@@ -104,7 +109,7 @@ export function MCQBlock({ questions, onAllAnswered }: MCQBlockProps) {
               <MathMarkdownText
                 text={q.question}
                 fontSize={14}
-                color="#11181C"
+                color={palette.text}
                 lineHeight={20}
                 fontWeight="600"
               />
@@ -408,15 +413,16 @@ export function sanitizeTutorFinalResponse(
   return text.trim();
 }
 
-const mcqStyles = StyleSheet.create({
+// Theme-driven so quiz questions/options stay readable in dark mode.
+const makeMcqStyles = (p: Record<string, string>) => StyleSheet.create({
   container: { gap: 16, paddingVertical: 4 },
   questionBlock: { gap: 6 },
   option: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F9FAFB',
+    backgroundColor: p.card,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: p.border,
     borderRadius: 10,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -424,7 +430,7 @@ const mcqStyles = StyleSheet.create({
   },
   optionSelected: {
     backgroundColor: 'rgba(20,184,166,0.1)',
-    borderColor: '#99F6E4',
+    borderColor: p.tintBorder,
   },
   optionCorrect: {
     backgroundColor: 'rgba(20,184,166,0.12)',
@@ -440,11 +446,11 @@ const mcqStyles = StyleSheet.create({
     minHeight: 72,
     maxHeight: 180,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: p.tintBorder,
     borderRadius: 10,
     padding: 10,
-    color: '#11181C',
-    backgroundColor: '#F9FAFB',
+    color: p.text,
+    backgroundColor: p.card,
     textAlignVertical: 'top',
   },
   submitBtnDisabled: { opacity: 0.45 },
@@ -453,7 +459,7 @@ const mcqStyles = StyleSheet.create({
     height: 20,
     borderRadius: 10,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: p.border,
     alignItems: 'center',
     justifyContent: 'center',
   },

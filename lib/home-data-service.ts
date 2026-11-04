@@ -53,7 +53,7 @@ export class HomeDataService {
       await Promise.all([
         DataCache.setCachedData("@cache_home_data", null),
         DataCache.setCachedData(`@cache_home_stats_${userId}`, null),
-        DataCache.setCachedData(`@cache_activities_${userId}`, null),
+        DataCache.setCachedData(`@cache_activities_v2_${userId}`, null),
         DataCache.setCachedData(`@cache_enrolled_units_${userId}`, null),
       ]);
     } catch (error) {
@@ -272,7 +272,7 @@ export class HomeDataService {
   ): Promise<ActivityItem[]> {
     try {
       // Check cache first
-      const cacheKey = `@cache_activities_${userId}`;
+      const cacheKey = `@cache_activities_v2_${userId}`;
       const cached = useCache ? await DataCache.getCachedData(cacheKey) : null;
       if (cached) {
         return cached as ActivityItem[];
@@ -362,8 +362,11 @@ export class HomeDataService {
 
       if (unitIds.length === 0) return [];
 
-      // Get announcements from these units
-      const { data: announcements } = await supabase
+      // Get announcements from these units.
+      // NOTE: no users embed — the author FKs point at auth.users, which
+      // PostgREST can't embed from the public schema (PGRST200). The UI
+      // already falls back to "Class Rep", so skip the join entirely.
+      const { data: announcements, error: annError } = await supabase
         .from("announcements")
         .select(
           `
@@ -373,9 +376,6 @@ export class HomeDataService {
           priority,
           created_at,
           unit_id,
-          users!announcements_author_fkey (
-            full_name
-          ),
           units (
             name,
             code
@@ -385,9 +385,10 @@ export class HomeDataService {
         .in("unit_id", unitIds)
         .order("created_at", { ascending: false })
         .limit(limit);
+      if (annError) console.error("[HomeActivities] announcements query failed:", annError.message);
 
-      // Get recent file uploads from these units
-      const { data: files } = await supabase
+      // Get recent file uploads from these units (same: no users embed).
+      const { data: files, error: filesError } = await supabase
         .from("files")
         .select(
           `
@@ -396,9 +397,6 @@ export class HomeDataService {
           created_at,
           unit_id,
           file_type,
-          users!files_uploader_id_fkey (
-            full_name
-          ),
           units (
             name,
             code
@@ -408,6 +406,7 @@ export class HomeDataService {
         .in("unit_id", unitIds)
         .order("created_at", { ascending: false })
         .limit(limit);
+      if (filesError) console.error("[HomeActivities] files query failed:", filesError.message);
 
       // Transform and combine activities
       const activities: ActivityItem[] = [];
@@ -451,7 +450,7 @@ export class HomeDataService {
     } catch (error) {
       console.error("Get recent activities error:", error);
       // Return cached data as fallback
-      const cacheKey = `@cache_activities_${userId}`;
+      const cacheKey = `@cache_activities_v2_${userId}`;
       const cached = await DataCache.getCachedData(cacheKey);
       return (cached as ActivityItem[]) || [];
     }
@@ -725,7 +724,7 @@ export class HomeDataService {
             async () => {
               // Invalidate cache on change
               await DataCache.setCachedData(
-                `@cache_activities_${userId}`,
+                `@cache_activities_v2_${userId}`,
                 null
               );
               const activities = await this.getRecentActivities(userId);

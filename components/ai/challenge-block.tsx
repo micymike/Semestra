@@ -10,10 +10,11 @@
  * so mixed quiz content feels like one product.
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { MathMarkdownText } from '@/components/math-markdown';
 import { ChallengeData } from '@/lib/challenge-protocol';
+import { useTheme } from '@/contexts/theme-context';
 
 const EM = '#14B8A6';
 
@@ -24,6 +25,8 @@ interface ChallengeBlockProps {
 }
 
 export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
+  const { palette } = useTheme();
+  const styles = useMemo(() => makeChallengeStyles(palette as unknown as Record<string, string>), [palette]);
   const [answer, setAnswer] = useState('');
   const [submitted, setSubmitted] = useState(false);
 
@@ -52,7 +55,7 @@ export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
         <MathMarkdownText
           text={challenge.question}
           fontSize={14.5}
-          color="#11181C"
+          color={palette.text}
           lineHeight={22}
           fontWeight="500"
         />
@@ -71,7 +74,7 @@ export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
             value={answer}
             onChangeText={setAnswer}
             placeholder={challenge.hint || 'Start here…'}
-            placeholderTextColor="#4B5563"
+            placeholderTextColor={palette.muted}
             editable={!submitted}
           />
 
@@ -96,11 +99,12 @@ export function ChallengeBlock({ challenge, onSubmit }: ChallengeBlockProps) {
   );
 }
 
-const styles = StyleSheet.create({
+// Theme-driven so challenge questions stay readable in dark mode.
+const makeChallengeStyles = (p: Record<string, string>) => StyleSheet.create({
   card: {
     backgroundColor: 'rgba(20,184,166,0.06)',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: p.tintBorder,
     borderRadius: 14,
     padding: 14,
     gap: 10,
@@ -113,7 +117,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerTitle: {
-    color: '#11181C',
+    color: p.text,
     fontSize: 13,
     fontWeight: '700',
     flexShrink: 1,
@@ -133,18 +137,18 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   instruction: {
-    color: '#4B5563',
+    color: p.muted,
     fontSize: 12,
     lineHeight: 17,
     fontStyle: 'italic',
   },
   input: {
     minHeight: 96,
-    backgroundColor: 'rgba(0,0,0,0.35)',
+    backgroundColor: p.card,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: p.border,
     borderRadius: 10,
-    color: '#11181C',
+    color: p.text,
     fontSize: 14,
     lineHeight: 20,
     paddingHorizontal: 12,
@@ -160,13 +164,13 @@ const styles = StyleSheet.create({
     opacity: 0.4,
   },
   submitText: {
-    color: '#0F766E',
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '700',
   },
   submittedBox: {
     gap: 6,
-    backgroundColor: 'rgba(0,0,0,0.25)',
+    backgroundColor: p.primarySoft,
     borderRadius: 10,
     padding: 10,
   },
@@ -176,7 +180,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   submittedAnswer: {
-    color: '#4B5563',
+    color: p.muted,
     fontSize: 13,
     lineHeight: 19,
   },
