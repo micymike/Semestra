@@ -1,4 +1,5 @@
 import { supabase } from '@/lib/supabase-client';
+import { useAuth } from '@/contexts/auth-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect, useState } from 'react';
@@ -122,6 +123,8 @@ function formatDuration(seconds: number): string {
 
 export default function AIUsageDashboard() {
   const router = useRouter();
+  const { user } = useAuth();
+  const isOwner = ((user?.email || '').toLowerCase() === 'mosesmichael878@gmail.com');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [stats, setStats] = useState<UsageStats | null>(null);
@@ -309,8 +312,12 @@ export default function AIUsageDashboard() {
   };
 
   useEffect(() => {
+    if (!isOwner) {
+      setLoading(false);
+      return;
+    }
     loadStats(windowKey);
-  }, [windowKey]);
+  }, [windowKey, isOwner]);
 
   const searchUsers = async () => {
     if (!userSearch.trim()) return;
@@ -357,6 +364,24 @@ export default function AIUsageDashboard() {
       ],
     );
   };
+
+  if (!isOwner) {
+    return (
+      <SafeAreaView style={s.container}>
+        <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
+          <View style={{ padding: 24, alignItems: 'center', marginTop: 80 }}>
+            <Text style={{ fontSize: 18, fontWeight: '800', color: '#11181C', marginBottom: 8 }}>Restricted</Text>
+            <Text style={{ fontSize: 13, color: '#6B7280', textAlign: 'center', marginBottom: 20 }}>
+              This dashboard is owner-only.
+            </Text>
+            <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/settings'); }} style={s.backBtn}>
+              <Ionicons name="arrow-back" size={20} color="#11181C" />
+            </TouchableOpacity>
+          </View>
+        </LinearGradient>
+      </SafeAreaView>
+    );
+  }
 
   if (loading) {
     return (

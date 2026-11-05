@@ -182,11 +182,13 @@ export default function StudyHubScreen() {
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>GUIDED LEARNING</Text>
             <Text style={[styles.toolHint, { color: palette.muted }]}>Socratic study sessions</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/progress')} activeOpacity={0.8}>
+          {/* STREAKS hidden (Nov 5): duplicate of MY PROGRESS — both pushed /progress.
+              Route kept, card hidden to reduce choice overload. Delete later if metrics confirm. */}
+          {/* <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/progress')} activeOpacity={0.8}>
             <IconSymbol name="flame.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>STREAKS</Text>
             <Text style={[styles.toolHint, { color: palette.muted }]}>Daily goal momentum</Text>
-          </TouchableOpacity>
+          </TouchableOpacity> */}
         </View>
       </View>
 

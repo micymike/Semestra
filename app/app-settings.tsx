@@ -39,7 +39,14 @@ export default function AppSettingsScreen() {
   const [showClassRepInvite, setShowClassRepInvite] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
 
-  const isSuperAdmin = userRole === 'super_admin';
+  const isSuperAdmin = userRole === 'super_admin' || userRole === 'admin';
+  // Owner-only: AI Usage Dashboard is strictly Moses only, never all super_admins.
+  const ownerEmail = (user?.email || '').toLowerCase();
+  const isOwner = ownerEmail === 'mosesmichael878@gmail.com';
+  const isPrivilegedAdmin = isSuperAdmin || isOwner;
+  // Semester lifecycle is privileged: class_rep + admins only. Students never see
+  // End Current Semester / Create / Manage. No deletion, just gating.
+  const canManageSemester = !isGuest && (userRole === 'class_rep' || isSuperAdmin || isOwner);
   const [paymentsLive, setPaymentsLive] = useState<boolean | null>(null);
   const [togglingPayments, setTogglingPayments] = useState(false);
 
@@ -76,7 +83,7 @@ export default function AppSettingsScreen() {
   }, [user?.id]);
 
   const loadPaymentSettings = async () => {
-    if (userRole !== 'super_admin') return;
+    if (!isPrivilegedAdmin) return;
     try {
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.access_token) return;
@@ -226,9 +233,9 @@ export default function AppSettingsScreen() {
           {activeClass && (
             <FadeIn delay={100}>
               <View style={s.section}>
-                <SectionLabel text={(!isGuest && userRole === 'class_rep') ? 'SEMESTER LIFECYCLE' : 'ARCHIVED SEMESTERS'} />
+                <SectionLabel text={canManageSemester ? 'SEMESTER LIFECYCLE' : 'ARCHIVED SEMESTERS'} />
                 <Card>
-                  {!isGuest && userRole === 'class_rep' && (
+                  {canManageSemester && (
                     <View style={[uiRow.row, uiRow.rowBorder]}>
                       <View style={uiRow.rowGlyph}>
                         <Text style={uiRow.rowGlyphText}>◈</Text>
@@ -259,7 +266,7 @@ export default function AppSettingsScreen() {
                         key={period.id}
                         style={[
                           s.archivePeriodRow,
-                          ((!isGuest && userRole === 'class_rep') || index < semesterStatus.archivedPeriods.length - 1) && s.rowBorder,
+                          (canManageSemester || index < semesterStatus.archivedPeriods.length - 1) && s.rowBorder,
                         ]}
                         activeOpacity={0.7}
                         onPress={() => handleEnterArchiveMode(period)}
@@ -275,7 +282,7 @@ export default function AppSettingsScreen() {
                       </TouchableOpacity>
                     ))
                   ) : (
-                    <View style={[uiRow.row, (!isGuest && userRole === 'class_rep') && uiRow.rowBorder]}>
+                    <View style={[uiRow.row, canManageSemester && uiRow.rowBorder]}>
                       <View style={uiRow.rowGlyph}>
                         <Text style={uiRow.rowGlyphText}>▤</Text>
                       </View>
@@ -286,7 +293,7 @@ export default function AppSettingsScreen() {
                     </View>
                   )}
 
-                  {!isGuest && userRole === 'class_rep' && (
+                  {canManageSemester && (
                     <>
                       <SettingRow
                         glyph="▣"
@@ -434,18 +441,20 @@ export default function AppSettingsScreen() {
             </View>
           </FadeIn>
 
-          {isSuperAdmin && (
+          {isPrivilegedAdmin && (
             <FadeIn delay={240}>
               <View style={s.section}>
                 <SectionLabel text="👑 SUPER ADMIN CONTROLS" />
                 <Card>
-                  <SettingRow
-                    glyph="📊"
-                    label="AI Usage Dashboard"
-                    sub="Track AI costs, tokens, and usage patterns"
-                    onPress={() => router.push('/ai-usage-dashboard')}
-                    right={<Text style={[s.arrow, { color: palette.muted }]}>›</Text>}
-                  />
+                  {isOwner && (
+                    <SettingRow
+                      glyph="📊"
+                      label="AI Usage Dashboard"
+                      sub="Track AI costs, tokens, and usage patterns"
+                      onPress={() => router.push('/ai-usage-dashboard')}
+                      right={<Text style={[s.arrow, { color: palette.muted }]}>›</Text>}
+                    />
+                  )}
                   <SettingRow
                     glyph="💳"
                     label="Payments Live"
