@@ -79,6 +79,8 @@ type Message = {
   feedback?: AIFeedback | null;
   /** True when the student stopped generation mid-stream. */
   stopped?: boolean;
+  /** True when this AI bubble is a send failure — renders a tap-to-retry CTA. */
+  failed?: boolean;
 };
 
 type UploadedFile = {
@@ -250,6 +252,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [retryMenuIndex, setRetryMenuIndex] = useState<number | null>(null);
   const [editDraft, setEditDraft] = useState("");
+  // Dangling user message (Nov 5): last history message is the student's own
+  // with no AI reply (send died before the response). Banner offers one-tap retry.
+  const [danglingRetry, setDanglingRetry] = useState(false);
 
   // Flashcard state
   const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
@@ -382,6 +387,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               timestamp: new Date(msg.created_at),
             }));
             setMessages(activeTranscript);
+            // Dangling user message (Nov 5): history ends on the student's own
+            // message with no AI reply — the send died before responding
+            // (munyuiemily's "Explain qn 4" case). Offer one-tap retry.
+            const lastLoaded = activeTranscript[activeTranscript.length - 1];
+            const lastAt = latest.last_message_at ? new Date(latest.last_message_at).getTime() : 0;
+            setDanglingRetry(!!lastLoaded && lastLoaded.role === 'user' && Date.now() - lastAt > 45000);
           }
         } else {
           // Fallback to AsyncStorage for migration
@@ -392,6 +403,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               timestamp: new Date(msg.timestamp)
             }));
             setMessages(activeTranscript);
+            const lastCached = activeTranscript[activeTranscript.length - 1];
+            const lastTs = lastCached?.timestamp ? new Date(lastCached.timestamp).getTime() : 0;
+            setDanglingRetry(!!lastCached && lastCached.role === 'user' && Date.now() - lastTs > 45000);
           }
         }
 
@@ -1026,6 +1040,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       imageUri?: string;
       historyOverride?: Message[];
       forceSaveUser?: boolean;
+      forceSend?: boolean;
     },
   ) => {
     const gen = convoGenRef.current;
@@ -1033,6 +1048,24 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const hasImage = !!pendingImage || !!opts?.imageUri;
     if (!textContent && !hasImage) return;
     if (isLoading) return;
+    setDanglingRetry(false);
+
+    // Attach guard (Nov 5): "analyze this image…" with nothing attached is
+    // almost always a tapped suggestion or a failed attach — never burn a
+    // round trip on it. Offer the attach sheet, or send as plain text.
+    const hasAttachment = hasImage || !!pendingFile;
+    const imageRequestPattern = /\b(analy[sz]e?|describe|explain|solve|read)\b[^.!?]{0,60}\b(image|picture|photo|diagram|worksheet|screenshot)\b|\b(this|that|the)\s+(image|picture|photo|diagram|worksheet|screenshot)\b/i;
+    if (!hasAttachment && !opts?.forceSend && imageRequestPattern.test(textContent)) {
+      Alert.alert(
+        'No image attached',
+        'You mentioned an image, but none is attached. Attach a photo first — or send anyway to describe it in words.',
+        [
+          { text: 'Attach', onPress: () => setShowAttachMenu(true) },
+          { text: 'Send anyway', onPress: () => sendMessage(overrideText, { ...opts, forceSend: true }) },
+        ],
+      );
+      return;
+    }
 
     // Daily abuse caps (signed-in only — guests never reach the API).
     if (!isGuest && user?.id) {
@@ -1444,10 +1477,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           // Replace the empty typing placeholder if it's still the last bubble
           // (otherwise the user sees an empty bubble followed by the error).
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
-            updated[lastIdx] = { ...updated[lastIdx], content: errorText };
+            updated[lastIdx] = { ...updated[lastIdx], content: errorText, failed: true };
             return updated;
           }
-          return [...updated, { role: "ai", content: errorText, timestamp: new Date() }];
+          return [...updated, { role: "ai", content: errorText, timestamp: new Date(), failed: true }];
         });
       }
     } finally {
@@ -1551,6 +1584,27 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       imageUri,
       historyOverride: base,
     });
+  };
+
+  // ── Dangling-message retry: history ends on the student's own message
+  // (no AI bubble after it). Resends without duplicating the user bubble —
+  // it's already in state and already saved to Supabase.
+  const retryDanglingMessage = () => {
+    if (isLoading) return;
+    for (let j = messages.length - 1; j >= 0; j--) {
+      if (messages[j].role === 'user' && messages[j].content?.trim()) {
+        const text = messages[j].content;
+        const imageUri = (messages[j] as Message).imageUri;
+        setDanglingRetry(false);
+        sendMessage(text, {
+          skipUserMessage: true,
+          historyOverride: messages,
+          ...(imageUri ? { imageUri } : {}),
+        });
+        return;
+      }
+    }
+    setDanglingRetry(false);
   };
 
   // ── Edit prompt (ChatGPT-style): rewrite + resubmit as a new branch ──────
@@ -2336,6 +2390,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     <Text style={[styles.msgTime, { color: palette.muted }, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
                       {formatTime(msg.timestamp)}
                     </Text>
+                    {msg.role === "ai" && (msg as Message).failed && !isLoading && (
+                      <TouchableOpacity
+                        style={[styles.msgActionBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6, alignSelf: 'flex-start' }]}
+                        onPress={() => retryAIMessage(i)}
+                        activeOpacity={0.8}
+                        accessibilityLabel="Retry failed message"
+                      >
+                        <IconSymbol name="arrow.clockwise" size={12} color={palette.primary} />
+                        <Text style={[styles.msgActionText, { color: palette.primary, fontWeight: '700' }]}>Message failed — tap to retry</Text>
+                      </TouchableOpacity>
+                    )}
                     {msg.role === "user" && editingIndex !== i && !isLoading && (
                       <View style={[styles.msgActions, styles.msgActionsUser]}>
                         <TouchableOpacity
@@ -2630,6 +2695,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     </TouchableOpacity>
               </View>
             </View>
+          )}
+
+          {/* ── Dangling-message banner: last history message is the student's
+              own with no AI reply (send died before responding) ─────────── */}
+          {danglingRetry && !isLoading && (
+            <TouchableOpacity
+              onPress={retryDanglingMessage}
+              activeOpacity={0.85}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }}
+              accessibilityLabel="Retry unsent message"
+            >
+              <IconSymbol name="arrow.clockwise" size={14} color={palette.primary} />
+              <Text style={{ flex: 1, fontSize: 12.5, fontWeight: '600', color: palette.text }} numberOfLines={2}>
+                Your last message got no reply. Tap to retry.
+              </Text>
+            </TouchableOpacity>
           )}
 
           {/* ── Input bar ─────────────────────────────────────────────────── */}
