@@ -12,6 +12,7 @@ import { formatFileName } from "@/lib/format-file-name";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
 import { createClient } from "@supabase/supabase-js";
+import { fileExtractionService } from "@/lib/file-extraction-service";
 import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -995,6 +996,29 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
+  // Retry state (Nov 5): per-file id while POST /file-extraction/reprocess runs.
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+
+  const handleRetryProcessing = async (resource: ResourceItem) => {
+    if (!resource.id || retryingId) return;
+    setRetryingId(resource.id);
+    // Optimistic: flip the badge to Processing immediately.
+    setResources(prev => prev.map(r => r.id === resource.id ? { ...r, processingStatus: 'processing', embeddingProgress: undefined } : r));
+    try {
+      const result = await fileExtractionService.reprocessFile(resource.id);
+      if (!result.success) {
+        throw new Error(result.message || 'The retry request was rejected.');
+      }
+      // Leave badge on Processing — realtime subscription + 10s poll pick up
+      // the real status. Refresh once in case the row already flipped.
+      fetchResources(true);
+    } catch (e: any) {
+      setResources(prev => prev.map(r => r.id === resource.id ? { ...r, processingStatus: 'failed' } : r));
+      Alert.alert('Retry failed', e?.message || 'Could not restart processing. Check your connection and try again.');
+    } finally {
+      setRetryingId(null);
+    }
+  };
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
@@ -2257,11 +2281,37 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   const s = (resource.processingStatus || "").toLowerCase();
                   if (s === "pending") return "Getting ready…";
                   if (s === "processing") return "Processing…";
-                  if (s === "failed") return "Couldn't process this file";
+                  if (s === 'failed') return "Couldn't read this file — tap Retry below";
                   return resource.processingStatus;
                 })()}
               </Text>
             </View>
+          )}
+
+          {/* Retry — only on failed. Pending/processing resolve via cron/poll. */}
+          {(resource.processingStatus || '').toLowerCase() === 'failed' && !readOnly && (
+            <TouchableOpacity
+              style={{
+                marginBottom: 8,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                borderWidth: 1,
+                borderColor: palette.tintBorder,
+                backgroundColor: palette.primarySoft,
+                borderRadius: 8,
+                paddingVertical: 8,
+              }}
+              onPress={() => handleRetryProcessing(resource)}
+              disabled={retryingId === resource.id}
+              activeOpacity={0.8}
+            >
+              <IconSymbol name="arrow.clockwise" size={12} color={palette.primaryDark} />
+              <Text style={{ fontSize: 12, color: palette.primaryDark, fontWeight: '700' }}>
+                {retryingId === resource.id ? 'Retrying…' : 'Retry processing'}
+              </Text>
+            </TouchableOpacity>
           )}
 
           {/* Embedding progress bar */}

@@ -33,6 +33,9 @@ interface StudySource {
   meta: string;
   fileUrl?: string;
   fileType?: string;
+  // Stored pipeline state (Nov 5): lets us reuse backend text + explain status
+  // instead of blindly re-downloading + re-extracting every tap.
+  processingStatus?: string;
 }
 
 const MIN_READABLE_DOCUMENT_CHARS = 80;
@@ -115,7 +118,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
     try {
       const { data, error } = await supabase
         .from('files')
-        .select('id, title, description, file_url, file_type, category')
+        .select('id, title, description, file_url, file_type, category, processing_status, extracted_text')
         .eq('ownership_scope', 'community')
         .neq('category', 'OTHER')
         .not('category', 'is', null)
@@ -124,16 +127,23 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
 
       if (error) throw error;
 
-      setSources((data || []).map((item: any) => ({
-        id: item.id,
-        title: item.title || 'Untitled',
-        content: item.description || item.title || '',
-        type: 'note' as const,
-        meta: item.category || 'Semestra',
-        fileUrl: item.file_url || undefined,
-        fileType: item.file_type || undefined,
-        contentExtracted: false,
-      })));
+      setSources((data || []).map((item: any) => {
+        const storedText = typeof item.extracted_text === 'string' ? item.extracted_text.trim() : '';
+        const ready = storedText.length >= MIN_READABLE_DOCUMENT_CHARS;
+        return {
+          id: item.id,
+          title: item.title || 'Untitled',
+          // Prefer stored backend text when the pipeline already finished —
+          // no download, no re-extract, no duplicate embedding cost.
+          content: ready ? storedText : (item.description || item.title || ''),
+          type: 'note' as const,
+          meta: item.category || 'Semestra',
+          fileUrl: item.file_url || undefined,
+          fileType: item.file_type || undefined,
+          contentExtracted: ready,
+          processingStatus: item.processing_status || undefined,
+        };
+      }));
     } catch {
       Alert.alert('Error', 'Failed to load notes from Semestra.');
       setMode('home');
@@ -221,6 +231,36 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
   const resolveSourceContent = async (source: StudySource): Promise<StudySource> => {
     if (!source.fileUrl || source.contentExtracted) return source;
 
+    // 1) Ask the pipeline first: the backend may already hold extracted text
+    // (uploaded via Vault/notes), so skip the download + re-extract entirely.
+    // Ephemeral upload sources (id `upload-*`) and notes have no files row.
+    if (!source.id.startsWith('upload-')) {
+      try {
+        const { data: row } = await supabase
+          .from('files')
+          .select('processing_status, extracted_text')
+          .eq('id', source.id)
+          .maybeSingle();
+        const stored = typeof (row as any)?.extracted_text === 'string' ? (row as any).extracted_text.trim() : '';
+        if (stored.length >= MIN_READABLE_DOCUMENT_CHARS) {
+          const resolved = { ...source, content: stored, contentExtracted: true, processingStatus: (row as any)?.processing_status || source.processingStatus };
+          setSources(current => current.map(item => item.id === source.id ? resolved : item));
+          return resolved;
+        }
+        const status = String((row as any)?.processing_status || source.processingStatus || '').toLowerCase();
+        if (status === 'failed') {
+          throw new Error('This file failed processing on the server (often a scanned or image-only PDF). Open it in Vault and tap Retry processing, or re-upload a text-based PDF.');
+        }
+        if (status === 'pending' || status === 'processing') {
+          throw new Error('This file is still being prepared by the server. Give it a minute, then try again — or open it in Vault to watch progress.');
+        }
+      } catch (e: any) {
+        // A status-check failure with a clear message goes straight to the user.
+        if (e instanceof Error && /failed processing|still being prepared/.test(e.message)) throw e;
+        // Otherwise fall through to the download + extract path below.
+      }
+    }
+
     const isDocx = source.fileType?.toLowerCase().includes('docx') === true
       || source.fileType?.toLowerCase().includes('wordprocessingml') === true
       || source.title.toLowerCase().endsWith('.docx');
@@ -286,7 +326,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
       setSelectedSource(resolved);
       setVisible(true);
     } catch (error: any) {
-      Alert.alert('Could not prepare this source', error?.message || 'Please re-upload the document and try again.');
+      Alert.alert('Could not read this file', (error?.message || 'Please re-upload the document and try again.') + ' If it keeps failing, open the file in Vault and tap Retry processing.');
     } finally {
       setLoading(false);
     }
