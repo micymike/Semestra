@@ -53,6 +53,12 @@ const AZURE_CHAT_DEPLOYMENTS: Record<string, { provider: 'azure-openai' | 'anthr
  */
 const DEFAULT_TUTOR_MODEL = 'claude-haiku-5-5';
 
+// Groq fallback chain: default model → qwen (verified live against the
+// Groq models endpoint + a real chat call) → Azure default.
+// Override with GROQ_FALLBACK_MODEL if Groq ships something better later.
+const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-120b';
+const GROQ_FALLBACK_MODEL_DEFAULT = 'qwen/qwen3.8-27b';
+
 @Injectable()
 export class AiGatewayService {
   private readonly logger = new Logger(AiGatewayService.name);
@@ -63,6 +69,20 @@ export class AiGatewayService {
    */
   private defaultTutorModel(): string {
     return this.config.get<string>('AZURE_TUTOR_MODEL') || DEFAULT_TUTOR_MODEL;
+  }
+
+  /**
+   * Groq model candidates in try-order: explicit pick (or the configured
+   * default) first, then the qwen fallback. Student picks are never
+   * rewritten — they stay the first attempt; qwen only fires when the
+   * first attempt fails or comes back empty.
+   */
+  private groqModelCandidates(firstChoice?: string): string[] {
+    const primary =
+      firstChoice || this.config.get<string>('GROQ_MODEL') || GROQ_DEFAULT_MODEL;
+    const fallback =
+      this.config.get<string>('GROQ_FALLBACK_MODEL') || GROQ_FALLBACK_MODEL_DEFAULT;
+    return primary === fallback ? [primary] : [primary, fallback];
   }
 
   constructor(
@@ -154,7 +174,7 @@ export class AiGatewayService {
       : provider === 'azure');
 
     if (!hasImages && action === 'ai_chat') {
-      // Tutor: default model → Groq → Azure default (DeepSeek).
+      // Tutor: default model → Groq (default → qwen) → Azure default (DeepSeek).
       try {
         if (tutorProvider === 'anthropic') {
           result = await this.callAnthropic(messages, input.options, tutorModel);
@@ -371,8 +391,7 @@ export class AiGatewayService {
           if (!hasImages && !selectedModel && this.config.get<string>('GROQ_API_KEY')) {
             try {
               provider = 'groq';
-              modelUsed = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
-              await this.streamGroq(input.messages, input.options, trackingObserver);
+              modelUsed = await this.streamGroq(input.messages, input.options, trackingObserver);
               return;
             } catch (err: any) {
               this.logger.warn(
@@ -713,8 +732,7 @@ export class AiGatewayService {
         if (!hasImages && this.config.get<string>('GROQ_API_KEY')) {
           try {
             provider = 'groq';
-            modelUsed = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
-            await this.streamGroq(input.messages, input.options, trackingObserver);
+            modelUsed = await this.streamGroq(input.messages, input.options, trackingObserver);
             return;
           } catch (err: any) {
             this.logger.warn(
@@ -750,9 +768,59 @@ export class AiGatewayService {
     messages: AiMessage[],
     options: { temperature?: number; maxTokens?: number } | undefined,
     observer: Observer<{ data: string; done: boolean; truncated?: boolean }>,
+  ): Promise<string> {
+    // Model-by-model retry: a later model only ever runs when nothing has
+    // been shown yet. Partial output is never duplicated or orphaned.
+    let lastErr: any = new InternalServerErrorException('Groq streaming failed on all models');
+    for (const model of this.groqModelCandidates()) {
+      let emitted = 0;
+      let completion: { data: string; done: boolean; truncated?: boolean } | null = null;
+      const guard: Observer<{ data: string; done: boolean; truncated?: boolean }> = {
+        next: (v) => {
+          if (v && v.data) {
+            emitted += 1;
+            observer.next(v);
+          } else {
+            completion = v;
+          }
+        },
+        error: () => {},
+        complete: () => {},
+      };
+      try {
+        await this.attemptStreamGroq(model, messages, options, guard);
+      } catch (err: any) {
+        if (emitted > 0) {
+          // Partial output is already live — surface the failure exactly
+          // like before (callers emit their interrupted-stream note).
+          observer.error(err);
+          throw err;
+        }
+        this.logger.warn(
+          `Groq stream ${model} failed (${err?.response?.status ?? err?.message ?? 'error'}); trying next Groq model`,
+        );
+        lastErr = err;
+        continue;
+      }
+      if (emitted === 0) {
+        this.logger.warn(`Groq stream ${model} ended with no content; trying next Groq model`);
+        lastErr = new InternalServerErrorException('Groq returned an empty response');
+        continue;
+      }
+      if (completion) observer.next(completion);
+      observer.complete();
+      return model;
+    }
+    throw lastErr;
+  }
+
+  private async attemptStreamGroq(
+    model: string,
+    messages: AiMessage[],
+    options: { temperature?: number; maxTokens?: number } | undefined,
+    observer: Observer<{ data: string; done: boolean; truncated?: boolean }>,
   ) {
     const apiKey = this.config.get<string>('GROQ_API_KEY');
-    const model = this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
 
     const isGptOss = /^openai\/gpt-oss/i.test(model);
     const tokenLimitParam = isGptOss ? 'max_completion_tokens' : 'max_tokens';
@@ -999,32 +1067,43 @@ export class AiGatewayService {
 
   private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, modelOverride?: string) {
     const apiKey = this.config.get<string>('GROQ_API_KEY');
-    const model = modelOverride || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
 
-    const isGptOss = /^openai\/gpt-oss/i.test(model);
-    const tokenLimitParam = isGptOss ? 'max_completion_tokens' : 'max_tokens';
-    const body: Record<string, unknown> = {
-      model,
-      messages,
-      ...(options?.maxTokens != null ? { [tokenLimitParam]: Math.min(options.maxTokens, 16000) } : {}),
-    };
-    if (isGptOss) {
-      body.reasoning_effort = options?.temperature !== undefined && options.temperature <= 0.2 ? 'low' : 'medium';
-      body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
-    } else {
-      body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
+    let lastErr: any = new InternalServerErrorException('Groq request failed on all models');
+    for (const model of this.groqModelCandidates(modelOverride)) {
+      const isGptOss = /^openai\/gpt-oss/i.test(model);
+      const tokenLimitParam = isGptOss ? 'max_completion_tokens' : 'max_tokens';
+      const body: Record<string, unknown> = {
+        model,
+        messages,
+        ...(options?.maxTokens != null ? { [tokenLimitParam]: Math.min(options.maxTokens, 16000) } : {}),
+      };
+      if (isGptOss) {
+        body.reasoning_effort = options?.temperature !== undefined && options.temperature <= 0.2 ? 'low' : 'medium';
+        body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
+      } else {
+        body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
+      }
+
+      try {
+        const res = await axios.post('https://api.groq.com/openai/v1/chat/completions', body, {
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          timeout: 60000,
+        });
+
+        if (!res.data?.choices?.[0]?.message?.content) {
+          throw new InternalServerErrorException('Groq returned an empty response');
+        }
+
+        return res.data;
+      } catch (err: any) {
+        this.logger.warn(
+          `Groq model ${model} failed (${err?.response?.status ?? err?.message ?? 'error'}); trying next Groq model`,
+        );
+        lastErr = err;
+      }
     }
 
-    const res = await axios.post('https://api.groq.com/openai/v1/chat/completions', body, {
-      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-      timeout: 60000,
-    });
-
-    if (!res.data?.choices?.[0]?.message?.content) {
-      throw new InternalServerErrorException('Groq returned an empty response');
-    }
-
-    return res.data;
+    throw lastErr;
   }
 
   private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, deploymentOverride?: string) {
