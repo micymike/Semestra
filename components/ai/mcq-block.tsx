@@ -200,7 +200,7 @@ const QUESTION_HEADER = /^\s*(?:Q(?:uestion)?\s*\d*\s*[:.)–—-]|Question\s+\d
 const OPTION_LINE = /^\s*(?:[-*+]\s+)?(?:\*\*)?([A-D])(?:[).:]|\s+-)(?:\*\*)?\s*(.+?)\s*$/i;
 const ANSWER_SECTION = /^\s*(?:answer(?:\s*(?:key|sketch|s))?|correct answers?|solutions?|explanations?)(?:\s*:|\s*$|\s+(?:follows?|below|are)\b)/i;
 
-interface ParsedMCQ {
+export interface ParsedMCQ {
   question: MCQQuestion;
   startLine: number;
   endLine: number;
@@ -310,12 +310,56 @@ function parseFirstMCQ(text: string): ParsedMCQ | null {
 }
 
 /**
- * Parse one radio-button question from tutor text. The answer key and later
- * questions are deliberately excluded from the rendered quiz.
+ * Count Q-prefixed question headers in a tutor reply (stops at an answer
+ * key so leaked "Q1: A" rows are never counted). Used to size batch renders
+ * and sanitizers to what the model actually emitted.
  */
-export function parseMCQ(text: string): MCQQuestion[] | null {
-  const parsed = parseFirstMCQ(text);
-  return parsed ? [parsed.question] : null;
+export function countQuestionHeaders(text: string): number {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  let n = 0;
+  for (const line of lines) {
+    const trimmed = line.replace(/\*\*/g, '').trim();
+    if (ANSWER_SECTION.test(trimmed)) break;
+    if (QUESTION_HEADER.test(trimmed)) n += 1;
+  }
+  return n;
+}
+
+/**
+ * Parse up to maxQuestions complete radio-button questions, in order.
+ * maxQuestions = 1 behaves exactly like the legacy first-only parse
+ * (including the headerless A-D fallback); larger values collect
+ * successive Q-headed blocks and never touch the answer key.
+ */
+export function parseAllMCQs(text: string, maxQuestions = 10): ParsedMCQ[] {
+  const cap = Math.min(Math.max(maxQuestions, 1), 10);
+  const out: ParsedMCQ[] = [];
+  let remainingLines = text.replace(/\r\n?/g, '\n').split('\n');
+  let offset = 0;
+  while (out.length < cap) {
+    const parsed = parseFirstMCQ(remainingLines.join('\n'));
+    if (!parsed) break;
+    out.push({
+      question: parsed.question,
+      startLine: parsed.startLine + offset,
+      endLine: parsed.endLine + offset,
+    });
+    const consumed = parsed.endLine + 1;
+    if (consumed >= remainingLines.length) break;
+    remainingLines = remainingLines.slice(consumed);
+    offset += consumed;
+  }
+  return out;
+}
+
+/**
+ * Parse radio-button questions from tutor text. Defaults to the legacy
+ * first-only behaviour; pass a larger maxQuestions to render an explicit
+ * batch ("give me 5 questions"). The answer key is never included.
+ */
+export function parseMCQ(text: string, maxQuestions = 1): MCQQuestion[] | null {
+  const parsed = parseAllMCQs(text, maxQuestions);
+  return parsed.length ? parsed.map((p) => p.question) : null;
 }
 
 export function getMCQPreamble(text: string): string {
@@ -325,20 +369,26 @@ export function getMCQPreamble(text: string): string {
 }
 
 /**
- * Keep only one question and its options in quiz turns. This sanitized text is
- * used for display, persistence, and later conversation context so an answer
- * key in the model's untrusted output cannot leak into a later turn.
+ * Keep quiz questions and their options in quiz turns. Defaults to the
+ * legacy keep-one behaviour; pass a larger maxQuestions to keep an explicit
+ * batch. Either way the text is used for display, persistence, and later
+ * conversation context — and an answer key in the model's untrusted output
+ * is always stripped so it can never leak into a later turn.
  */
-export function sanitizeQuizResponse(text: string, requireQuestion = false): string {
+export function sanitizeQuizResponse(text: string, requireQuestion = false, maxQuestions = 1): string {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const parsed = parseFirstMCQ(text);
-  if (parsed) {
-    const prefix = lines.slice(0, parsed.startLine);
+  const parsed = parseAllMCQs(text, maxQuestions);
+  if (parsed.length > 0) {
+    const prefix = lines.slice(0, parsed[0].startLine);
     const answerStart = prefix.findIndex((line) => ANSWER_SECTION.test(line));
+    const kept: string[] = [];
+    for (const block of parsed) {
+      kept.push(lines[block.startLine]);
+      kept.push(...lines.slice(block.startLine + 1, block.endLine + 1));
+    }
     return [
       ...(answerStart === -1 ? prefix : prefix.slice(0, answerStart)),
-      lines[parsed.startLine],
-      ...lines.slice(parsed.startLine + 1, parsed.endLine + 1),
+      ...kept,
     ].join('\n').trim();
   }
 
@@ -381,8 +431,8 @@ export function hasAnswerInputPair(text: string): boolean {
 /**
  * Final-response policy shared by the AI Tutor chat flows (guided and general).
  *
- * 1. A complete MCQ block wins: keep the first question + options and strip any
- *    leaked answer key.
+ * 1. A complete MCQ block wins: keep the requested question(s) plus options
+ *    and strip any leaked answer key.
  * 2. Otherwise a well-formed [ANSWER_INPUT]...[/ANSWER_INPUT] pair is the
  *    display contract for an answerable free-response question — keep it
  *    intact so the segment parser can render the response field and the tutor
@@ -397,9 +447,10 @@ export function sanitizeTutorFinalResponse(
   text: string,
   isQuizTurn: boolean,
   requestedQuestion = false,
+  maxQuestions = 1,
 ): string {
-  if (parseMCQ(text)) {
-    return sanitizeQuizResponse(text, requestedQuestion);
+  if (parseMCQ(text, maxQuestions)) {
+    return sanitizeQuizResponse(text, requestedQuestion, maxQuestions);
   }
 
   if (hasAnswerInputPair(text)) {
@@ -407,7 +458,7 @@ export function sanitizeTutorFinalResponse(
   }
 
   if (isQuizTurn) {
-    return sanitizeQuizResponse(text, requestedQuestion);
+    return sanitizeQuizResponse(text, requestedQuestion, maxQuestions);
   }
 
   return text.trim();

@@ -1,4 +1,4 @@
-import { getMCQPreamble, hasAnswerInputPair, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse } from '@/components/ai/mcq-block';
+import { getMCQPreamble, hasAnswerInputPair, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse, countQuestionHeaders } from '@/components/ai/mcq-block';
 
 describe('parseMCQ', () => {
   it('parses one chat-answerable question with four radio options', () => {
@@ -111,8 +111,60 @@ Q2: C`;
     expect(parseMCQ(safe)).toHaveLength(1);
   });
 
-  it('removes answer sketches from malformed non-MCQ quiz output', () => {
-    const safe = sanitizeQuizResponse(`Question 1 – Zero-vector test
+  it('parses an explicit batch into one entry per question', () => {
+    const response = `Here are 3 questions:
+
+Q1: Is the zero vector in every subspace?
+A) Yes
+B) No
+C) Only sometimes
+D) Only in R^n
+
+Q2: Is every line a subspace?
+A) Yes
+B) No
+C) Only sometimes
+D) It depends
+
+Q3: Is {0} a subspace?
+A) Yes
+B) No
+C) Only sometimes
+D) Only in R^n`;
+    expect(countQuestionHeaders(response)).toBe(3);
+    expect(parseMCQ(response)).toHaveLength(1);
+    expect(parseMCQ(response, 3)).toHaveLength(3);
+    expect(parseMCQ(response, 2)).toHaveLength(2);
+    expect(parseMCQ(response, 3)?.[2].question).toContain('{0}');
+  });
+
+  it('keeps a requested batch while still stripping a leaked answer key', () => {
+    const raw = `Try these:
+
+Q1: Is the zero vector in every subspace?
+A) Yes
+B) No
+C) Only sometimes
+D) Only in R^n
+
+Q2: Is every line a subspace?
+A) Yes
+B) No
+C) Only sometimes
+D) It depends
+
+Answer Key:
+Q1: A
+Q2: C`;
+    const safe = sanitizeQuizResponse(raw, false, 2);
+    expect(safe).toContain('Q1: Is the zero vector in every subspace?');
+    expect(safe).toContain('Q2: Is every line a subspace?');
+    expect(safe).not.toContain('Answer Key');
+    expect(safe).not.toContain('Q1: A');
+    expect(parseMCQ(safe, 2)).toHaveLength(2);
+  });
+
+  it('removes answer sketches from malformed non-MCQ quiz output', () => {    const safe = sanitizeQuizResponse(`Question 1 – Zero-vector test
 Is W a subspace?
 
 Answer sketch

@@ -8,7 +8,8 @@ import {
   buildTutorContextFromQuery,
   buildEducationalSummaryPrompt,
   isExplicitQuizRequest,
-  QUIZ_INSTRUCTIONS,
+  quizInstructions,
+  extractRequestedCount,
   MATH_INSTRUCTIONS,
   VISION_INSTRUCTIONS,
   protocolsForIntent,
@@ -340,10 +341,10 @@ export function extractTaggedNotes(query: string): string[] {
 // ─── Format instructions (math / essay / quiz only) ───────────────────────────────
 // All other behavior comes from TASK_INSTRUCTIONS + SITUATIONAL_AWARENESS in
 // lib/tutor-context.ts — the single source of truth for tutor behavior.
-function getFormatInstructions(intent: QueryIntent, context: QueryContext): string {
+function getFormatInstructions(intent: QueryIntent, context: QueryContext, query?: string): string {
   switch (intent) {
     case "quiz":
-      return QUIZ_INSTRUCTIONS;
+      return quizInstructions(extractRequestedCount(query ?? context.query ?? ""));
 
     case "math":
       return MATH_INSTRUCTIONS;

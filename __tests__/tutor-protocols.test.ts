@@ -22,6 +22,8 @@ import {
   mapIntentToTutor,
   TASK_INSTRUCTIONS,
   QUIZ_INSTRUCTIONS,
+  quizInstructions,
+  extractRequestedCount,
   isExplicitQuizRequest,
   EMPTY_CONTEXT,
   SEMESTRA_CORE_RULES,
@@ -456,6 +458,38 @@ describe('interactive quiz instructions', () => {
     expect(isExplicitQuizRequest('give me some questions based on the above')).toBe(true);
     expect(isExplicitQuizRequest('Can you quiz me on vector spaces?')).toBe(true);
     expect(isExplicitQuizRequest('I have a question about vector spaces')).toBe(false);
+  });
+
+  it('recognizes numbered batch requests without matching statements of fact', () => {
+    expect(isExplicitQuizRequest('give me 5 questions')).toBe(true);
+    expect(isExplicitQuizRequest('generate 3 mcqs on thermodynamics')).toBe(true);
+    expect(isExplicitQuizRequest('I have 5 questions about vector spaces')).toBe(false);
+    expect(isExplicitQuizRequest('ask IT a question')).toBe(false);
+  });
+
+  it('extracts an explicit question count and clamps it to a sane batch', () => {
+    expect(extractRequestedCount('give me 5 questions')).toBe(5);
+    expect(extractRequestedCount('generate three mcqs')).toBe(3);
+    expect(extractRequestedCount('give me 5 more questions')).toBe(5);
+    expect(extractRequestedCount('give me 20 questions')).toBe(10);
+    expect(extractRequestedCount('give me questions')).toBeNull();
+    expect(extractRequestedCount('quiz me on vector spaces')).toBeNull();
+  });
+
+  it('keeps the default single-question prompt byte-identical without a count', () => {
+    expect(quizInstructions()).toBe(QUIZ_INSTRUCTIONS);
+    expect(quizInstructions(1)).toBe(QUIZ_INSTRUCTIONS);
+    expect(quizInstructions(null)).toBe(QUIZ_INSTRUCTIONS);
+  });
+
+  it('emits an explicit batch prompt with headers and no answer key', () => {
+    const batch = quizInstructions(5);
+    expect(batch).toContain('exactly 5 multiple-choice questions');
+    expect(batch).toContain('Q1:');
+    expect(batch).toContain('Q5:');
+    expect(batch).not.toContain('Q6:');
+    expect(batch).toContain('Do NOT include an answer key');
+    expect(batch).toContain('say which are correct');
   });
 
   it('forbids repeating the same equation in plain and formatted notation', () => {

@@ -232,6 +232,44 @@ RULES (MANDATORY):
 - OVERRIDE any "be concise" instruction — for math, showing all steps IS being helpful.
 - NEVER use substitution shortcuts like "Let u = ..." or "Let v = ...". Differentiate DIRECTLY using product rule, chain rule, etc. Show every derivative explicitly. Do NOT introduce auxiliary variables to simplify the work — the student needs to see the full direct differentiation.`;
 
+/**
+ * Count-aware quiz instructions. No explicit count (or 1) returns the
+ * classic single-question interactive format byte-for-byte, so the default
+ * tutor behaviour never changes. An explicit count ("give me 5 questions")
+ * returns a batch variant: exactly N questions, still no answer key —
+ * the student answers first, then the tutor marks them all.
+ */
+export function quizInstructions(questionCount?: number | null): string {
+  const count = Math.min(Math.max(questionCount ?? 1, 1), MAX_BATCH_QUESTIONS);
+  if (count <= 1) {
+    return QUIZ_INSTRUCTIONS;
+  }
+  const headers = Array.from(
+    { length: count },
+    (_, i) => `Q${i + 1}: [Question ${i + 1} text here]`,
+  ).join('\n');
+  return `Task: Run an interactive practice quiz based on the provided conversation and course context.
+
+CRITICAL FORMAT REQUIREMENT — issue exactly ${count} multiple-choice questions in this response, one per Q-header:
+
+${headers}
+A) [option]
+B) [option]
+C) [option]
+D) [option]
+
+Rules:
+- Give four options per question with one clearly correct answer and plausible distractors
+- Number the headers Q1 through Q${count} in order, each followed by its A-D options
+- Do NOT use markdown tables, do NOT use numbered lists for options
+- Do NOT use emojis or special formatting in the question text
+- Do NOT include an answer key, correct options, worked solutions, or answer-revealing hints anywhere in this response
+- Wait for the student's answers. On their next message, say which are correct and briefly explain each one; then ask if they want another set or to go deeper on any question
+- Base questions on the vault context or unit material when available
+- Keep questions appropriate to the student's demonstrated level; include a brief difficulty label only when useful
+- Make questions realistic and relatable to university students`;
+}
+
 export const QUIZ_INSTRUCTIONS = `Task: Run an interactive practice quiz based on the provided conversation and course context.
 
 CRITICAL FORMAT REQUIREMENT — issue exactly ONE multiple-choice question in this response:
@@ -261,8 +299,33 @@ export function isExplicitQuizRequest(query: string): boolean {
     // makes the bare "a / another / more" variants safe: "ask IT a question"
     // or "make A question clearer" mean the student is asking, not
     // requesting a quiz — so those stay unmatched.
-    || /\b(?:give|make|create|ask|generate|send|provide)\s+(?:me\s+|us\s+)?(?:(?:some|a few|a set of|practice)\s+)?questions?\b/.test(normalized)
+    || /\b(?:give|make|create|ask|generate|send|provide)\s+(?:me\s+|us\s+)?(?:(?:some|a few|a set of|practice|\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\s+)?(?:questions?|mcqs?)\b/.test(normalized)
     || /\b(?:give|ask)\s+(?:me|us)\s+(?:a|another|one more|more)\s+questions?\b/.test(normalized);
+}
+
+const NUMBER_WORDS: Record<string, number> = {
+  one: 1, two: 2, three: 3, four: 4, five: 5,
+  six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
+};
+export const MAX_BATCH_QUESTIONS = 10;
+
+/**
+ * How many quiz questions the student asked for ("give me 5 questions",
+ * "generate three mcqs"). Returns null when no explicit count was given —
+ * callers then keep the default single-question interactive flow.
+ * Clamped to 1..MAX_BATCH_QUESTIONS so one message can't blow the context.
+ */
+export function extractRequestedCount(query: string): number | null {
+  const normalized = query.toLowerCase();
+  const digit = normalized.match(/\b(\d{1,2})\s*(?:more\s+)?(?:mcqs?|questions?)\b/);
+  if (digit) {
+    return Math.min(Math.max(parseInt(digit[1], 10), 1), MAX_BATCH_QUESTIONS);
+  }
+  const word = normalized.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:more\s+)?(?:mcqs?|questions?)\b/);
+  if (word) {
+    return NUMBER_WORDS[word[1]];
+  }
+  return null;
 }
 
 // ---------------------------------------------------------------------------

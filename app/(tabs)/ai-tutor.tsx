@@ -32,7 +32,7 @@ import { isExplicitQuizRequest } from "@/lib/tutor-context";
 import { simpleFreeAI, createStreamControl, type EssayResearchSource, type StreamControl } from "@/lib/simple-free-ai";
 import { checkAndIncrementUsage } from "@/lib/ai-usage-guard";
 import { getConversationFeedback, setMessageFeedback, type AIFeedback } from "@/lib/ai-feedback";
-import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse } from "@/components/ai/mcq-block";
+import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse, countQuestionHeaders } from "@/components/ai/mcq-block";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
 import { MarkingResult } from "@/components/ai/marking-result";
 import { TutorVisualCard } from "@/components/ai/tutor-visual";
@@ -89,6 +89,14 @@ type UploadedFile = {
   size: number;
   mimeType: string;
 };
+
+/**
+ * Batch size for quiz parse/sanitize: what the model actually emitted.
+ * Single-question replies → 1 (legacy behaviour); an explicit batch
+ * ("give me 5 questions") → however many Q-headers are present.
+ */
+const quizBatchSize = (text: string | undefined | null): number =>
+  Math.max(countQuestionHeaders(text || ''), 1);
 
 function buildGuestTutorResponse(content: string) {
   const question = content.toLowerCase();
@@ -1348,14 +1356,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const conversationHistory = historyBase.slice(-30).map(m => ({
           role: m.role === "user" ? "user" : "assistant",
           content: m.role === 'ai' && (isQuizTurn || parseMCQ(m.content) !== null)
-            ? sanitizeQuizResponse(m.content)
+            ? sanitizeQuizResponse(m.content, false, quizBatchSize(m.content))
             : m.content,
         }));
         const safeSummaryHistory = isQuizTurn
           ? summaryHistory.map((message) => ({
             ...message,
             content: message.role === 'ai' && (isQuizTurn || parseMCQ(message.content) !== null)
-              ? sanitizeQuizResponse(message.content)
+              ? sanitizeQuizResponse(message.content, false, quizBatchSize(message.content))
               : message.content,
           }))
           : summaryHistory;
@@ -1368,7 +1376,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
           conversationSummary: (isQuizTurn || (!!currentConvo?.summary && parseMCQ(currentConvo.summary) !== null)) && currentConvo?.summary
-            ? sanitizeQuizResponse(currentConvo.summary)
+            ? sanitizeQuizResponse(currentConvo.summary, false, quizBatchSize(currentConvo.summary))
             : currentConvo?.summary,
           vaultContext: tutorContext.vaultContext,
           academicContext: tutorContext.academicContext,
@@ -1417,8 +1425,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             streamedText += chunk.data;
             activeStreamTextRef.current = streamedText;
             if (!isQuizTurn) {
-                const safeStream = parseMCQ(streamedText)
-                  ? sanitizeQuizResponse(streamedText)
+                const safeStream = parseMCQ(streamedText, quizBatchSize(streamedText))
+                  ? sanitizeQuizResponse(streamedText, false, quizBatchSize(streamedText))
                   : streamedText;
                 setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
                 const lastIdx = updated.length - 1;
@@ -1432,7 +1440,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
         }, imageData, classifiedIntent, streamControl);
 
-        const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest);
+        const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest, quizBatchSize(aiResponse));
         // Add videos to the final message
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];
@@ -2299,7 +2307,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                 );
                               }
 
-                              const questions = parseMCQ(seg.text);
+                              const questions = parseMCQ(seg.text, quizBatchSize(seg.text));
                               if (questions?.length) {
                                 const preText = getMCQPreamble(seg.text);
                                 return (
