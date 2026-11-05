@@ -1471,6 +1471,24 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
                   ? "Your class is on long holiday. Units will appear here when the next semester is opened."
                   : "Units will appear here once your Class Representative sets them up for this semester."}
               </Text>
+              {!viewingPeriodId && (
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+                  <TouchableOpacity
+                    style={[styles.retryBtn, { borderColor: palette.tintBorder }]}
+                    onPress={() => router.push('/class-management/role-selection-screen')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.retryText}>JOIN WITH CODE</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.retryBtn, { borderColor: palette.tintBorder }]}
+                    onPress={() => router.push('/(tabs)/ai-tools')}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.retryText}>STUDY SOLO</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
             </View>
           ) : (
             /* ── Unit list ── */

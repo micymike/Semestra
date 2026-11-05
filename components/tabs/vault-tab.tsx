@@ -15,6 +15,7 @@ import { createClient } from "@supabase/supabase-js";
 import * as DocumentPicker from "expo-document-picker";
 import { LinearGradient } from "expo-linear-gradient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "expo-router";
 import { ActivityIndicator, Animated, FlatList, KeyboardAvoidingView, Linking, Modal, Platform, RefreshControl, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from "react-native";
 import { Alert } from '@/lib/alert';
 import { Share } from '@/lib/share';
@@ -983,6 +984,7 @@ const makeStyles = (p: Record<string, string>) =>
 
 export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const { user, role } = useAuth();
+  const router = useRouter();
   const { palette, isDark } = useTheme();
   const styles = useMemo(() => makeStyles(palette as unknown as Record<string, string>), [palette]);
   const isGuest = !user;
@@ -2584,8 +2586,27 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                     ? `Nothing matched "${searchQuery}". Try a different search term.`
                     : hasActiveFilter
                     ? "No files match your current search, category, or starred filter."
-                    : "Resources uploaded by the class rep will appear here."}
+                    : role === "class_rep"
+                    ? "No files here yet. Upload the first one so your class can read + ask AI from it."
+                    : "No files here yet. Your rep hasn't uploaded for this unit — you can study solo meanwhile."}
                 </Text>
+                {!searchQuery && !hasActiveFilter && !readOnly && (
+                  <TouchableOpacity
+                    style={styles.clearFilterBtn}
+                    onPress={() => {
+                      if (role === "class_rep") {
+                        setShowAddModal(true);
+                      } else {
+                        router.push("/(tabs)/ai-tools");
+                      }
+                    }}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.clearFilterText}>
+                      {role === "class_rep" ? "Upload the first file" : "Upload to My Notes instead"}
+                    </Text>
+                  </TouchableOpacity>
+                )}
                 {hasActiveFilter && (
                   <TouchableOpacity
                     style={styles.clearFilterBtn}

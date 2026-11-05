@@ -1435,18 +1435,25 @@ export default function HomeScreen() {
   const tierFeatures = useMemo(() => {
     const base = [
       {
-        key: 'class',
-        title: 'Class management',
-        desc: 'Announcements, units, and updates from your class rep.',
-        cta: 'Open class tools',
-        onPress: () => router.push('/(tabs)/unit-dashboard'),
+        key: 'ai',
+        title: 'AI tutor',
+        desc: 'Ask anything, upload notes, get flashcards — your study buddy.',
+        cta: '✦ Ask AI',
+        onPress: () => router.push('/(tabs)/ai-tutor'),
       },
       {
         key: 'study',
         title: 'Study hub',
         desc: 'Notes, flashcards, quizzes, and study tools — online or offline.',
-        cta: 'Open study tools',
+        cta: '📄 Study tools',
         onPress: () => router.push('/(tabs)/ai-tools'),
+      },
+      {
+        key: 'class',
+        title: 'Class management',
+        desc: 'Announcements, units, and updates from your class rep.',
+        cta: 'Open class tools',
+        onPress: () => router.push('/(tabs)/unit-dashboard'),
       },
       {
         key: 'explore',
@@ -1736,6 +1743,50 @@ Separate each question with a blank line.`;
             />
             <Text style={[styles.subtitle, { color: palette.muted }]}>Your academic journey continues</Text>
           </FadeInView>
+
+          {/* First-run fork (Nov 5): new users with no class + no activity + 0 units
+              Friendly reassurance first — no code needed to get value.
+              All buttons route to existing screens, no logic change. */}
+          {!loading && !selectedCourse && !latestActivity && (homeData?.stats.activeUnits || 0) === 0 && (
+            <FadeInView delay={20}>
+              <View style={[styles.continueCard, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]}>
+                <Text style={[styles.continueEyebrow, { color: palette.primary }]}>✦ NEW HERE? DO NOT WORRY</Text>
+                <Text style={[styles.continueTitle, { color: palette.text }]} numberOfLines={3}>
+                  No class code? Start here.
+                </Text>
+                <Text style={[styles.continueMeta, { color: palette.muted }]} numberOfLines={3}>
+                  Upload notes, ask AI, make flashcards — join your class anytime later.
+                </Text>
+                <TouchableOpacity
+                  style={[styles.continuePrimary, { backgroundColor: palette.primary, marginBottom: 10 }]}
+                  onPress={() => router.push('/(tabs)/ai-tools')}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.continuePrimaryText}>Start studying →</Text>
+                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 10 }}>
+                  <TouchableOpacity
+                    style={[styles.continueGhost, { borderColor: palette.tintBorder, flex: 1, alignItems: 'center' }]}
+                    onPress={() =>
+                      isGuest
+                        ? router.push('/auth')
+                        : router.push('/class-management/role-selection-screen')
+                    }
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.continueGhostText, { color: palette.primary }]}>🎓 I have a code</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.continueGhost, { borderColor: palette.tintBorder, flex: 1, alignItems: 'center' }]}
+                    onPress={() => router.push('/(tabs)/ai-tutor')}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={[styles.continueGhostText, { color: palette.primary }]}>✦ Ask AI</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </FadeInView>
+          )}
 
           {/* Continue learning — the hero. Most important card on the screen:
               one tap back into whatever moved last. */}

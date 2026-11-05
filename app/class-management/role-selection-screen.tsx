@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Dimensions, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -74,6 +74,62 @@ export default function RoleSelectionScreen() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const { user, refreshUser } = useAuth();
+
+  // Class search (Nov 5): by course name / class code / rep name.
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchResults, setSearchResults] = useState<{ id: string; code: string; name: string; course_name: string; rep_name: string | null; member_count?: number }[]>([]);
+  const [searching, setSearching] = useState(false);
+  const searchTimer = useRef<any>(null);
+
+  useEffect(() => {
+    if (searchTimer.current) clearTimeout(searchTimer.current);
+    const q = searchQuery.trim();
+    if (q.length < 2) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    searchTimer.current = setTimeout(async () => {
+      try {
+        const results = await InviteCodeService.searchClasses(q);
+        setSearchResults(results);
+      } catch {
+        setSearchResults([]);
+      } finally {
+        setSearching(false);
+      }
+    }, 400);
+    return () => {
+      if (searchTimer.current) clearTimeout(searchTimer.current);
+    };
+  }, [searchQuery]);
+
+  const handleJoinResult = async (code: string, className: string) => {
+    if (!user?.id) {
+      Alert.alert('Error', 'Please sign in first');
+      return;
+    }
+    setLoading(true);
+    try {
+      await InviteCodeService.joinWithCode(code.trim().toUpperCase(), user.id);
+      Alert.alert('Success', `You have successfully joined ${className} as a student.`, [
+        {
+          text: 'Continue',
+          onPress: async () => {
+            await refreshUser();
+            setTimeout(() => {
+              router.replace('/(tabs)/unit-dashboard');
+            }, 500);
+          },
+        },
+      ]);
+    } catch (error) {
+      Alert.alert('Error', error instanceof Error ? error.message : 'Failed to join class. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleJoinAsStudent = async () => {
     if (!inviteCode.trim()) {
@@ -267,6 +323,56 @@ export default function RoleSelectionScreen() {
               <Text style={styles.inputHint}>
                 Enter the class code provided by your class representative.
               </Text>
+
+              {/* Class search — course name / class code / rep name */}
+              <View style={{ marginTop: 18 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <View style={{ flex: 1, height: 1, backgroundColor: '#E5E7EB' }} />
+                  <Text style={{ fontSize: 10, color: '#4B5563', letterSpacing: 1.5, fontWeight: '600' }}>OR SEARCH YOUR CLASS</Text>
+                  <View style={{ flex: 1, height: 1, backgroundColor: '#E5E7EB' }} />
+                </View>
+                <TextInput
+                  style={[styles.input, { fontSize: 15, letterSpacing: 0, textAlign: 'left', fontFamily: undefined }]}
+                  value={searchQuery}
+                  onChangeText={setSearchQuery}
+                  placeholder="Search course, code, or rep name…"
+                  placeholderTextColor="#4B5563"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <Text style={[styles.inputHint, { marginTop: 6 }]}>
+                  e.g. Data Science, 2024SE11, or rep name.
+                </Text>
+                {searching && (
+                  <Text style={{ fontSize: 12, color: '#0F766E', marginTop: 10, textAlign: 'center' }}>Searching…</Text>
+                )}
+                {!searching && searchQuery.trim().length >= 2 && searchResults.length === 0 && (
+                  <Text style={{ fontSize: 12, color: '#4B5563', marginTop: 10, textAlign: 'center' }}>
+                    No classes found. Check spelling or ask your rep for the code.
+                  </Text>
+                )}
+                {searchResults.map((c) => (
+                  <View
+                    key={c.id}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, padding: 12, marginTop: 8 }}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#11181C' }} numberOfLines={1}>{c.name || c.course_name}</Text>
+                      <Text style={{ fontSize: 11, color: '#4B5563', marginTop: 2 }} numberOfLines={1}>
+                        {c.code}{c.course_name ? ` • ${c.course_name}` : ''}{c.rep_name ? ` • ${c.rep_name}` : ''}{c.member_count !== undefined ? ` • ${c.member_count} members` : ''}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      style={{ backgroundColor: '#14B8A6', borderRadius: 8, paddingVertical: 9, paddingHorizontal: 14 }}
+                      onPress={() => handleJoinResult(c.code, c.name || c.course_name || 'Class')}
+                      disabled={loading}
+                      activeOpacity={0.85}
+                    >
+                      <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '700' }}>Join</Text>
+                    </TouchableOpacity>
+                  </View>
+                ))}
+              </View>
             </View>
             )}
 

@@ -307,6 +307,28 @@ export default function ClassCreationScreen() {
       return;
     }
 
+    // Owner bypass so you never lock yourself out even with no invite_codes seeded.
+    const ownerEmail = (user?.email || '').toLowerCase();
+    const isOwner = ownerEmail === 'mosesmichael878@gmail.com';
+    if (!isOwner) {
+      try {
+        const invite = await validateClassRepAccessCode();
+        // Count this use so single-use codes can't be reused forever.
+        try {
+          await supabase
+            .from('invite_codes')
+            .update({ uses_count: Number(invite.usesCount || 0) + 1 })
+            .eq('id', invite.id);
+        } catch {}
+      } catch (e: any) {
+        Alert.alert('Rep code needed', e?.message || 'Please enter a valid class-rep code.', [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Get code', onPress: requestClassRepCode },
+        ]);
+        return;
+      }
+    }
+
     setSubmitting(true);
     try {
       // 0. Update user role in users table to class_rep if not already
@@ -576,34 +598,11 @@ export default function ClassCreationScreen() {
     setSubmitting(true);
     try {
       const unitCode = newUnitCode.toUpperCase().trim();
-      
-      // Check if unit code already exists
-      try {
-        const { data: existingUnit, error: unitValidationError } = await supabase
-          .from('units')
-          .select('code')
-          .eq('code', unitCode)
-          .single();
-        
-        if (unitValidationError && unitValidationError.code !== POSTGRES_NOT_FOUND_CODE) {
-          // Real database error, not "not found"
-          console.error('Error checking unit code:', unitValidationError);
-          throw new Error('Failed to validate unit code');
-        }
-        
-        if (existingUnit) {
-          throw new Error(`Unit code "${unitCode}" already exists. Please use a different code.`);
-        }
-      } catch (error) {
-        if (error instanceof Error && error.message.includes('already exists')) {
-          throw error; // Re-throw the specific error
-        }
-        console.error('Error during unit code validation:', error);
-        throw new Error('Failed to validate unit code');
-      }
-      
+
       // SAFEGUARD: Always look up the fresh active period before inserting
-      // This prevents attaching units to a stale/archived period
+      // This prevents attaching units to a stale/archived period. We do this
+      // FIRST so the duplicate check below can be scoped to this class+period
+      // (same code in another university must NOT block you).
       const { data: freshPeriod, error: freshPeriodError } = await supabase
         .from('academic_periods')
         .select('id')
@@ -616,6 +615,33 @@ export default function ClassCreationScreen() {
 
       if (freshPeriodError || !freshPeriod?.id) {
         throw new Error('No active semester found. Please create a new semester in Config first.');
+      }
+
+      // Scoped duplicate check: same code is fine in another class/period,
+      // only blocked inside THIS class + THIS semester.
+      try {
+        const { data: existingUnit, error: unitValidationError } = await supabase
+          .from('units')
+          .select('id')
+          .eq('class_id', createdClassId)
+          .eq('period_id', freshPeriod.id)
+          .eq('code', unitCode)
+          .maybeSingle();
+
+        if (unitValidationError) {
+          console.error('Error checking unit code:', unitValidationError);
+          throw new Error('Failed to validate unit code');
+        }
+
+        if (existingUnit) {
+          throw new Error(`Unit code "${unitCode}" already exists in this semester. Please use a different code.`);
+        }
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('already exists in this semester')) {
+          throw error; // Re-throw the specific error
+        }
+        console.error('Error during unit code validation:', error);
+        throw new Error('Failed to validate unit code');
       }
 
       const { data: unit, error: unitError } = await supabase
@@ -852,6 +878,24 @@ export default function ClassCreationScreen() {
                         </TouchableOpacity>
                       ))}
                     </View>
+                  </View>
+
+                  <View style={styles.inputGroup}>
+                    <Text style={styles.label}>CLASS-REP CODE</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={classRepAccessCode}
+                      onChangeText={setClassRepAccessCode}
+                      autoCapitalize="characters"
+                      autoCorrect={false}
+                      placeholder="Enter code from admin (e.g. REP-XXXX)"
+                      placeholderTextColor="#4B5563"
+                    />
+                    <TouchableOpacity onPress={requestClassRepCode} activeOpacity={0.7} style={{ marginTop: 8 }}>
+                      <Text style={{ color: '#0F766E', fontSize: 12, fontWeight: '700' }}>
+                        No code? Request one on WhatsApp →
+                      </Text>
+                    </TouchableOpacity>
                   </View>
 
                   <TouchableOpacity
