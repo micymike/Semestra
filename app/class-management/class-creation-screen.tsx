@@ -3,7 +3,6 @@ import { AcademicConfigService, Course } from '@/lib/academic-config-service';
 import { supabase } from '@/lib/supabase-client';
 import { storage } from '@/lib/storage';
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 
@@ -42,7 +41,6 @@ export default function ClassCreationScreen() {
   const [addingCustomCourse, setAddingCustomCourse] = useState(false);
   
   // Class details
-  const [classRepAccessCode, setClassRepAccessCode] = useState('');
   const [intakeYear, setIntakeYear] = useState(new Date().getFullYear().toString());
   const [intakeMonth, setIntakeMonth] = useState('September');
   const [currentYear, setCurrentYear] = useState(1);
@@ -252,82 +250,15 @@ export default function ClassCreationScreen() {
 
   const showCustomCourseInput = courseSearch.trim().length > 0 && filteredCourses.length === 0;
 
-  const validateClassRepAccessCode = async () => {
-    const code = classRepAccessCode.trim().toUpperCase();
-    if (!code) {
-      throw new Error('Please enter the admin class creation code.');
-    }
-
-    const { data: invite, error } = await supabase
-      .from('invite_codes')
-      .select('id, code, is_class_rep, is_active, expires_at, uses_count, max_uses')
-      .eq('code', code)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    if (error || !invite) {
-      throw new Error('Invalid admin code. Please request a class creation code from the administrator.');
-    }
-
-    if (!(invite as any).is_class_rep) {
-      throw new Error('This code is for joining a class, not creating one. Please request a class rep code from the administrator.');
-    }
-
-    const expiresAt = (invite as any).expires_at;
-    if (expiresAt && new Date(expiresAt) < new Date()) {
-      throw new Error('This admin code has expired. Please request a new code from the administrator.');
-    }
-
-    const usesCount = Number((invite as any).uses_count || 0);
-    const maxUses = Number((invite as any).max_uses || 0);
-    if (maxUses > 0 && usesCount >= maxUses) {
-      throw new Error('This admin code has already been used the maximum number of times.');
-    }
-
-    return { id: (invite as any).id, usesCount };
-  };
-
-  const requestClassRepCode = () => {
-    const message = encodeURIComponent(
-      `Hi Semestra Admin, I need a class representative invite code so I can create and manage a class. My email is ${user?.email || 'N/A'}. Can you please provide me with a code?`
-    );
-    const whatsappUrl = `https://wa.me/254703222614?text=${message}`;
-    Linking.openURL(whatsappUrl).catch((error) => {
-      console.error('Failed to open WhatsApp:', error);
-      Alert.alert(
-        'Contact Semestra Admin',
-        'Please message +254703222614 on WhatsApp and request a class representative invite code.'
-      );
-    });
-  };
-
   const handleCreateClass = async () => {
     if (!selectedCourse) {
       Alert.alert('Error', 'Please select a course');
       return;
     }
 
-    // Owner bypass so you never lock yourself out even with no invite_codes seeded.
-    const ownerEmail = (user?.email || '').toLowerCase();
-    const isOwner = ownerEmail === 'mosesmichael878@gmail.com';
-    if (!isOwner) {
-      try {
-        const invite = await validateClassRepAccessCode();
-        // Count this use so single-use codes can't be reused forever.
-        try {
-          await supabase
-            .from('invite_codes')
-            .update({ uses_count: Number(invite.usesCount || 0) + 1 })
-            .eq('id', invite.id);
-        } catch {}
-      } catch (e: any) {
-        Alert.alert('Rep code needed', e?.message || 'Please enter a valid class-rep code.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Get code', onPress: requestClassRepCode },
-        ]);
-        return;
-      }
-    }
+    // Seamless rep flow (Nov 5): no admin code gate. Any signed-in user can
+    // create a class — we trust them, same as role-selection. Duplicate-class
+    // risk is handled socially (one code shared per class), not with a lock.
 
     setSubmitting(true);
     try {
@@ -878,24 +809,6 @@ export default function ClassCreationScreen() {
                         </TouchableOpacity>
                       ))}
                     </View>
-                  </View>
-
-                  <View style={styles.inputGroup}>
-                    <Text style={styles.label}>CLASS-REP CODE</Text>
-                    <TextInput
-                      style={styles.input}
-                      value={classRepAccessCode}
-                      onChangeText={setClassRepAccessCode}
-                      autoCapitalize="characters"
-                      autoCorrect={false}
-                      placeholder="Enter code from admin (e.g. REP-XXXX)"
-                      placeholderTextColor="#4B5563"
-                    />
-                    <TouchableOpacity onPress={requestClassRepCode} activeOpacity={0.7} style={{ marginTop: 8 }}>
-                      <Text style={{ color: '#0F766E', fontSize: 12, fontWeight: '700' }}>
-                        No code? Request one on WhatsApp →
-                      </Text>
-                    </TouchableOpacity>
                   </View>
 
                   <TouchableOpacity
