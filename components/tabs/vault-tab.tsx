@@ -1075,6 +1075,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   // old flow was a silent no-op on Android).
   const [editTarget, setEditTarget] = useState<ResourceItem | null>(null);
   const [editDesc, setEditDesc] = useState("");
+  // Rep-only: fix a wrong file type (e.g. uploaded as Notes, actually an assignment).
+  const [editCategory, setEditCategory] = useState<ResourceItem["category"]>("NOTES");
 
   // Smart Upload state
   const [showSmartUploadModal, setShowSmartUploadModal] = useState(false);
@@ -1896,12 +1898,17 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       return;
     }
     setEditDesc(resource.description || "");
+    setEditCategory(resource.category);
     setEditTarget(resource);
   };
 
   const saveEditDescription = async () => {
     const resource = editTarget;
     if (!resource) return;
+    // Category changes are class-rep only (same gate as Delete).
+    const canChangeCategory = role === "class_rep" && !readOnly;
+    const nextCategory =
+      canChangeCategory && editCategory ? editCategory : resource.category;
     try {
       if (!process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY) {
         throw new Error(
@@ -1913,24 +1920,30 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
         process.env.EXPO_PUBLIC_FILE_SERVICE_ROLE_KEY,
         { auth: { persistSession: false, autoRefreshToken: false } },
       );
+      const changed: Record<string, unknown> = { description: editDesc };
+      if (nextCategory !== resource.category) changed.category = nextCategory;
       const { error } = await serviceRoleClient
         .from("files")
-        .update({ description: editDesc })
+        .update(changed)
         .eq("id", resource.id);
       if (error) throw error;
+      const updatedFields =
+        nextCategory !== resource.category
+          ? { description: editDesc, category: nextCategory }
+          : { description: editDesc };
       setResources((prev) =>
         prev.map((r) =>
-          r.id === resource.id ? { ...r, description: editDesc } : r,
+          r.id === resource.id ? { ...r, ...updatedFields } : r,
         ),
       );
       const newResources = resources.map((r) =>
-        r.id === resource.id ? { ...r, description: editDesc } : r,
+        r.id === resource.id ? { ...r, ...updatedFields } : r,
       );
       storage.saveData(`VAULT_${unitId}`, newResources);
       setEditTarget(null);
     } catch (error) {
-      console.error("[VaultTab] Error updating description:", error);
-      Alert.alert("Error", "Could not update description.");
+      console.error("[VaultTab] Error updating details:", error);
+      Alert.alert("Error", "Could not update details.");
     }
   };
 
@@ -2889,7 +2902,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <View style={styles.modalTitleIcon}>
                 <IconSymbol name="pencil" size={20} color={palette.primaryDark} />
               </View>
-              <Text style={styles.modalTitle}>Edit description</Text>
+              <Text style={styles.modalTitle}>Edit details</Text>
             </View>
             <TextInput
               style={styles.editInput}
@@ -2901,6 +2914,41 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               autoFocus
               maxLength={500}
             />
+            {role === "class_rep" && !readOnly && (
+              <View style={{ marginTop: 14 }}>
+                <Text style={styles.fieldLabel}>File type</Text>
+                <Text style={{ fontSize: 11, color: palette.muted, marginBottom: 8 }}>
+                  Wrong type? Fix it here — e.g. Notes that turned out to be an assignment.
+                </Text>
+                <View style={styles.categoryGrid}>
+                  {Object.entries(CATEGORY_CONFIG).map(([key, config]) => (
+                    <TouchableOpacity
+                      key={key}
+                      style={[
+                        styles.catChip,
+                        editCategory === key && styles.catChipActive,
+                      ]}
+                      onPress={() => setEditCategory(key as ResourceItem["category"])}
+                      activeOpacity={0.8}
+                    >
+                      <IconSymbol
+                        name={config.icon as any}
+                        size={12}
+                        color={editCategory === key ? "#14B8A6" : palette.faint}
+                      />
+                      <Text
+                        style={[
+                          styles.catChipText,
+                          editCategory === key && styles.catChipTextActive,
+                        ]}
+                      >
+                        {config.label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
             <View style={styles.editRow}>
               <TouchableOpacity
                 style={styles.editCancelBtn}
