@@ -17,6 +17,8 @@ export interface AIMessage {
   role: 'user' | 'ai' | 'system';
   content: string;
   created_at: string;
+  /** Durable storage URL for a user-uploaded image (null for text-only). */
+  image_url?: string | null;
 }
 
 function parseGuidedSession(value: unknown): StudySession | null {
@@ -110,20 +112,25 @@ export const AIConversationService = {
     return true;
   },
 
-  async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string): Promise<string | null> {
+  async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string, imageUrl?: string | null): Promise<string | null> {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.user?.id) return null;
 
-    const { data, error } = await supabase
-      .from('ai_messages')
-      .insert({
-        conversation_id: conversationId,
-        user_id: session.user.id,
-        role,
-        content,
-      })
-      .select('id')
-      .single();
+    const row: Record<string, unknown> = {
+      conversation_id: conversationId,
+      user_id: session.user.id,
+      role,
+      content,
+    };
+    if (imageUrl) row.image_url = imageUrl;
+
+    const attempt = () => supabase.from('ai_messages').insert(row).select('id').single();
+    let { data, error } = await attempt();
+    if (error && imageUrl && /image_url|column/i.test(error.message || '')) {
+      // DB predates the image_url migration — save the text without it.
+      delete row.image_url;
+      ({ data, error } = await attempt());
+    }
 
     if (error) { console.error('[AIConversation] Save message failed:', error); return null; }
 

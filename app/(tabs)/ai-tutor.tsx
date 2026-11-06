@@ -45,6 +45,7 @@ import { AITutorSidebar } from "@/components/ai/ai-tutor-sidebar";
 import { getMemoryContext } from "@/lib/ai-memory-import";
 import { TUTOR_AI_MODELS, getTutorModelLabel, loadSelectedTutorModel, saveSelectedTutorModel } from "@/lib/ai-models";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
+import { uploadTutorImage } from "@/lib/tutor-image-upload";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
 import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
@@ -410,6 +411,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
               content: msg.content,
               timestamp: new Date(msg.created_at),
+              imageUri: msg.image_url ?? undefined,
             }));
             setMessages(activeTranscript);
             // Dangling user message (Nov 5): history ends on the student's own
@@ -592,11 +594,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Save a message to Supabase (fire-and-forget) ─────────────────────────
-  const saveMessageToSupabase = async (role: 'user' | 'ai', content: string, convoId?: string | null): Promise<string | null> => {
+  const saveMessageToSupabase = async (role: 'user' | 'ai', content: string, convoId?: string | null, imageUri?: string | null): Promise<string | null> => {
     const cid = convoId || conversationId;
     if (!cid) return null;
     try {
-      return await AIConversationService.saveMessage(cid, role, content);
+      return await AIConversationService.saveMessage(cid, role, content, imageUri);
     } catch (e) {
       console.error('[AITutor] Failed to save message to Supabase:', e);
       return null;
@@ -1197,8 +1199,24 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     // ── Persist user message to Supabase ──────────────────────────────────────
     const activeConvoId = await ensureConversation(userText);
+    // Back up a freshly picked image to durable storage so it survives
+    // reloads (local cache URIs do not). Already-remote URIs (retries)
+    // need no upload. Failures keep the local URI — this-session display
+    // still works, only reload durability is lost.
+    let durableImageUri = userMsg.imageUri;
+    const uploadCandidate =
+      pendingImage?.uri && !pendingImage.uri.startsWith('http') ? pendingImage.uri : null;
+    if (uploadCandidate && user?.id && activeConvoId) {
+      try {
+        durableImageUri = await uploadTutorImage(user.id, activeConvoId, uploadCandidate);
+        const swapped = durableImageUri;
+        setMessages((prev) => prev.map((m) => (m === userMsg ? { ...m, imageUri: swapped } : m)));
+      } catch (e) {
+        console.warn('[AITutor] Image backup upload failed; image will not survive reload:', e);
+      }
+    }
     if (!skipUserMessage || opts?.forceSaveUser) {
-      await saveMessageToSupabase('user', userText, activeConvoId);
+      await saveMessageToSupabase('user', userText, activeConvoId, durableImageUri);
     }
 
     const imageSnapshot = pendingImage || (opts?.imageUri
