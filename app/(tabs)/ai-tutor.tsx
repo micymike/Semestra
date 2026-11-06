@@ -2,6 +2,9 @@
 import { BACKEND_URL } from "@/lib/api-config";
 import * as Clipboard from "expo-clipboard";
 import { MathMarkdownText } from "@/components/math-markdown";
+import { AskSemestraPopup } from "@/components/ai/ask-semestra-popup";
+import { buildQuoteFollowUp, truncateQuote, MIN_SELECTION_CHARS } from "@/lib/ask-quote";
+import type { ReactNode } from "react";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
 import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
@@ -20,7 +23,7 @@ import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
@@ -65,6 +68,18 @@ import {
 interface AITutorScreenProps {
   unitName?: string;
   unitId?: string;
+}
+
+// Native long-press wrapper for highlight-to-ask. Web uses real text
+// selection (document mouseup listener below), so this passes through
+// there — an extra Pressable layer could disturb selection.
+function AskableText({ quote, onAsk, children }: { quote: string; onAsk: (quote: string) => void; children: ReactNode }) {
+  if (Platform.OS === 'web') return <>{children}</>;
+  return (
+    <Pressable delayLongPress={400} onLongPress={() => onAsk(quote)}>
+      {children}
+    </Pressable>
+  );
 }
 
 type Message = {
@@ -221,6 +236,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [askPopup, setAskPopup] = useState<{ quote: string; x: number; y: number } | null>(null);
+  const [askDraft, setAskDraft] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [conversations, setConversations] = useState<AIConversation[]>([]);
   const convoGenRef = useRef(0);
@@ -1040,6 +1057,51 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Send ──────────────────────────────────────────────────────────────────
+  // ── Highlight-to-ask ("Ask Semestra") ──────────────────────────────────
+  const openAsk = (quote: string, x = 0, y = 0) => {
+    const q = truncateQuote(quote);
+    if (!q) return;
+    setAskDraft("");
+    setAskPopup({ quote: q, x, y });
+  };
+
+  const sendAsk = (question: string) => {
+    if (!askPopup || !question.trim() || isLoading) return;
+    const followUp = buildQuoteFollowUp(askPopup.quote, question);
+    setAskPopup(null);
+    setAskDraft("");
+    // forceSend: the quote routinely mentions "this image/diagram" — that
+    // refers to conversation context, not a missing attachment.
+    sendMessage(followUp, { forceSend: true });
+  };
+
+  // Web: show the Ask popup beside any text selected inside an AI bubble.
+  // Dismissal is owned by the popup (overlay tap, Escape, scroll, send).
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const onMouseUp = (e: MouseEvent) => {
+      if ((e.target as Element)?.closest?.('[data-testid="ask-semestra-popup"]')) return;
+      const sel = window.getSelection();
+      const text = sel?.toString() ?? '';
+      if (!sel || sel.isCollapsed || text.trim().length < MIN_SELECTION_CHARS) return;
+      const node = sel.anchorNode as Node | null;
+      const el = node?.nodeType === 3 ? (node as ChildNode).parentElement : (node as Element | null);
+      if (!el?.closest?.('[data-testid="ai-msg-bubble"]')) return;
+      // Defer one frame: double-click word selection finalizes after mouseup.
+      requestAnimationFrame(() => {
+        try {
+          const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
+          if (!rect) return;
+          openAsk(text, rect.left + rect.width / 2, rect.top);
+        } catch {
+          // Selection vanished mid-read — ignore.
+        }
+      });
+    };
+    document.addEventListener('mouseup', onMouseUp);
+    return () => document.removeEventListener('mouseup', onMouseUp);
+  }, []);
+
   const sendMessage = async (
     overrideText?: string,
     opts?: {
@@ -2222,7 +2284,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 {msg.role === "user" && msg.imageUri && (
                   <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
                 )}
-                <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI}>
+                <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI} testID={msg.role === "ai" ? "ai-msg-bubble" : undefined}>
                   {msg.role === "ai" && <View style={styles.msgAccent} />}
                   <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
                     {msg.role === "ai" && msg.content?.trim() && (
@@ -2291,15 +2353,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                               if (seg.type === "answerInput") {
                                 return (
                                   <View key={i}>
-                                    <MathMarkdownText
-                                      text={seg.question}
-                                      fontSize={15.5}
-                                      color={aiTextColor}
-                                      lineHeight={27}
-                                      fontWeight="400"
-                                      fontFamily={aiFontFamily}
-                                      boldFontFamily={boldFontFamily}
-                                    />
+                                    <AskableText quote={seg.question} onAsk={openAsk}>
+                                      <MathMarkdownText
+                                        text={seg.question}
+                                        fontSize={15.5}
+                                        color={aiTextColor}
+                                        lineHeight={27}
+                                        fontWeight="400"
+                                        fontFamily={aiFontFamily}
+                                        boldFontFamily={boldFontFamily}
+                                      />
+                                    </AskableText>
                                     <QuizAnswerInput
                                       onSubmit={(answer) => sendMessage(`My answers:\nFree response: ${answer}`)}
                                     />
@@ -2313,15 +2377,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                                 return (
                                   <View key={i}>
                                     {preText ? (
-                                      <MathMarkdownText
-                                        text={preText}
-                                        fontSize={15.5}
-                                        color={aiTextColor}
-                                        lineHeight={27}
-                                        fontWeight="400"
-                                        fontFamily={aiFontFamily}
-                                        boldFontFamily={boldFontFamily}
-                                      />
+                                      <AskableText quote={preText} onAsk={openAsk}>
+                                        <MathMarkdownText
+                                          text={preText}
+                                          fontSize={15.5}
+                                          color={aiTextColor}
+                                          lineHeight={27}
+                                          fontWeight="400"
+                                          fontFamily={aiFontFamily}
+                                          boldFontFamily={boldFontFamily}
+                                        />
+                                      </AskableText>
                                     ) : null}
                                     <MCQBlock
                                       questions={questions}
@@ -2332,16 +2398,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                               }
 
                               return (
-                                <MathMarkdownText
-                                  key={i}
-                                  text={seg.text}
-                                  fontSize={15.5}
-                                  color={aiTextColor}
-                                  lineHeight={27}
-                                  fontWeight="400"
-                                  fontFamily={aiFontFamily}
-                                  boldFontFamily={boldFontFamily}
-                                />
+                                <AskableText quote={seg.text} onAsk={openAsk}>
+                                  <MathMarkdownText
+                                    key={i}
+                                    text={seg.text}
+                                    fontSize={15.5}
+                                    color={aiTextColor}
+                                    lineHeight={27}
+                                    fontWeight="400"
+                                    fontFamily={aiFontFamily}
+                                    boldFontFamily={boldFontFamily}
+                                  />
+                                </AskableText>
                               );
                             })}
                           </View>
@@ -3077,6 +3145,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       )}
 
       <ArtifactCanvas artifact={canvasArtifact} onClose={() => setCanvasArtifact(null)} />
+      {askPopup && (
+        <AskSemestraPopup
+          quote={askPopup.quote}
+          anchor={isWeb ? { x: askPopup.x, y: askPopup.y } : null}
+          draft={askDraft}
+          onDraftChange={setAskDraft}
+          onSend={sendAsk}
+          onClose={() => setAskPopup(null)}
+          sendDisabled={isLoading}
+        />
+      )}
     </View>
   );
 }
