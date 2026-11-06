@@ -1,25 +1,23 @@
 import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { ClassInviteSection } from '@/components/settings/class-invite-section';
-import { Card, FadeIn, SectionLabel, SettingRow, ui } from '@/components/settings/setting-ui';
+import { FadeIn } from '@/components/settings/setting-ui';
+import { ACard, ARow, ASection } from '@/components/settings/account-ui';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { useActiveCourse } from '@/contexts/active-course-context';
 import { useTheme } from '@/contexts/theme-context';
 import { useEntitlements } from '@/hooks/use-entitlements';
-import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Dimensions, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import * as ImagePicker from 'expo-image-picker';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { error } from '@/lib/logger';
 import { useFocusEffect } from '@react-navigation/native';
 import { restorePurchases } from '@/lib/revenuecat-service';
-
-const { width } = Dimensions.get('window');
 
 export default function AccountScreen() {
   const { signOut, user, role: userRole, refreshUser } = useAuth();
@@ -30,7 +28,7 @@ export default function AccountScreen() {
   const entitlements = useEntitlements(user?.id);
 
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  // Inline profile editing — no separate screen. Tap the profile row to expand.
+  // Inline profile editing — no separate screen. Tap the profile card to expand.
   const [editingProfile, setEditingProfile] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [draftStudentId, setDraftStudentId] = useState('');
@@ -199,15 +197,11 @@ export default function AccountScreen() {
     ]);
   };
 
+  const displayName = user?.user_metadata?.full_name || 'Your Name';
+  const planLabel = entitlements.isPremium ? 'Premium' : entitlements.isPro ? 'Pro' : 'Free';
+
   return (
     <SafeAreaView style={[s.container, { backgroundColor: palette.bg }]}>
-      <View style={s.grid} pointerEvents="none">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <View key={i} style={[s.gridLine, { left: (width / 8) * i }]} />
-        ))}
-      </View>
-      <View style={s.glowOrb} pointerEvents="none" />
-
       <LinearGradient colors={isDark ? ['#060D0C', '#0B1A17', '#060D0C'] : ['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -215,11 +209,7 @@ export default function AccountScreen() {
         >
           <FadeIn delay={0}>
             <View style={s.header}>
-              <View style={[s.badge, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
-                <Text style={[s.badgeText, { color: palette.primary }]}>◧ ACCOUNT</Text>
-              </View>
-              <Text style={[s.title, { color: palette.text }]}>{isGuest ? 'Explore.' : 'Account.'}</Text>
-              <View style={[s.titleLine, { backgroundColor: palette.primary }]} />
+              <Text style={[s.title, { color: palette.text }]}>{isGuest ? 'Explore' : 'Account'}</Text>
               <Text style={[s.subtitle, { color: palette.muted }]}>
                 {isGuest ? 'Browse the app and sign in when you need personal tools' : 'Your classes, plan and rewards'}
               </Text>
@@ -227,169 +217,179 @@ export default function AccountScreen() {
           </FadeIn>
 
           {isGuest && (
-            <FadeIn delay={80}>
-              <Card>
-                <View style={s.guestCard}>
-                  <Text style={[s.guestTitle, { color: palette.text }]}>Guest mode is open</Text>
-                  <Text style={[s.guestSub, { color: palette.muted }]}>
-                    You can explore the app freely. Sign in to download notes, upload files, sync progress, and use personalized study tools.
-                  </Text>
-                  <TouchableOpacity
-                    style={s.guestButton}
-                    onPress={() => router.push('/auth')}
-                  >
-                    <Text style={s.guestButtonText}>Sign in</Text>
-                  </TouchableOpacity>
+            <FadeIn delay={60}>
+              <ACard style={s.guestCard}>
+                <View style={[s.guestIcon, { backgroundColor: palette.primarySoft }]}>
+                  <IconSymbol name="person.fill" size={22} color={palette.primary} />
                 </View>
-              </Card>
+                <Text style={[s.guestTitle, { color: palette.text }]}>Guest mode is open</Text>
+                <Text style={[s.guestSub, { color: palette.muted }]}>
+                  You can explore the app freely. Sign in to download notes, upload files, sync progress, and use personalized study tools.
+                </Text>
+                <TouchableOpacity
+                  style={[s.primaryBtn, { backgroundColor: palette.primary }]}
+                  onPress={() => router.push('/auth')}
+                  activeOpacity={0.85}
+                >
+                  <Text style={s.primaryBtnText}>Sign in</Text>
+                </TouchableOpacity>
+              </ACard>
             </FadeIn>
           )}
 
           <FadeIn delay={100}>
             <View style={s.section}>
-              <SectionLabel text="◉ PROFILE" />
-              <Card>
-                <SettingRow
-                  glyph="👤"
-                  label={user?.user_metadata?.full_name || 'Your Name'}
-                  sub={user?.email || ''}
-                  onPress={editingProfile ? undefined : startEditingProfile}
-                  right={
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                      {(newAvatarUri || avatarUrl) && (
-                        <Image
-                          source={newAvatarUri || avatarUrl}
-                          style={{ width: 32, height: 32, borderRadius: 16, marginRight: 8 }}
-                          contentFit="cover"
-                        />
-                      )}
-                      <Text style={[ui.arrow, { color: palette.muted }]}>{editingProfile ? '✓' : '✎'}</Text>
-                    </View>
-                  }
-                  last={!editingProfile}
-                />
-                {editingProfile && (
-                  <View style={s.profileEditor}>
-                    <TouchableOpacity
-                      style={s.profileAvatarWrap}
-                      onPress={handlePickAvatar}
-                      activeOpacity={0.8}
-                    >
-                      {(newAvatarUri || avatarUrl) ? (
-                        <Image
-                          source={newAvatarUri || avatarUrl}
-                          style={s.profileAvatar}
-                          contentFit="cover"
-                        />
-                      ) : (
-                        <View style={[s.profileAvatarFallback, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
-                          <Text style={[s.profileAvatarFallbackText, { color: palette.primary }]}>?</Text>
-                        </View>
-                      )}
-                      <View style={[s.profileAvatarBadge, { backgroundColor: palette.primary }]}>
-                        <Text style={s.profileAvatarBadgeText}>✎</Text>
-                      </View>
-                    </TouchableOpacity>
-                    <Text style={[s.profileEditorHint, { color: palette.muted }]}>Tap photo to change</Text>
-                    <Text style={[s.profileFieldLabel, { color: palette.muted }]}>FULL NAME</Text>
-                    <TextInput
-                      style={[s.profileInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
-                      value={draftName}
-                      onChangeText={setDraftName}
-                      placeholder="Your full name"
-                      placeholderTextColor={palette.muted}
-                      autoCapitalize="words"
-                    />
-                    <Text style={[s.profileFieldLabel, { color: palette.muted }]}>STUDENT ID (OPTIONAL)</Text>
-                    <TextInput
-                      style={[s.profileInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
-                      value={draftStudentId}
-                      onChangeText={setDraftStudentId}
-                      placeholder="e.g. CT-2024-00123"
-                      placeholderTextColor={palette.muted}
-                      autoCapitalize="characters"
-                    />
-                    <View style={s.profileEditorActions}>
-                      <TouchableOpacity
-                        style={[s.profileCancelBtn, { borderColor: palette.border }]}
-                        onPress={() => { setEditingProfile(false); setNewAvatarUri(null); }}
-                        disabled={savingProfile}
-                        activeOpacity={0.7}
-                      >
-                        <Text style={[s.profileCancelText, { color: palette.muted }]}>Cancel</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[s.profileSaveBtn, { backgroundColor: palette.primary }, savingProfile && s.profileSaveBtnDisabled]}
-                        onPress={handleSaveProfile}
-                        disabled={savingProfile}
-                        activeOpacity={0.85}
-                      >
-                        <Text style={s.profileSaveText}>{savingProfile ? 'Saving…' : 'Save'}</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                )}
-              </Card>
-
-              <Card>
-                <View style={[ui.row, ui.rowBorder]}>
-                  <View style={ui.rowGlyph}>
-                    <Text style={ui.rowGlyphText}>◈</Text>
-                  </View>
-                  <View style={ui.rowContent}>
-                    <Text style={[s.courseCode, { color: palette.primary }]}>MY CLASSES</Text>
-                    <Text style={[s.courseName, { color: palette.text }]}>
-                      {classes.length > 0
-                        ? classes.find((c) => c.id === activeClassId)?.name ?? classes[0].name
-                        : 'Not enrolled'}
-                    </Text>
-                    {classes.length > 1 && (
-                      <Text style={[ui.rowSub, { color: palette.muted }]}>Tap a class below to switch</Text>
-                    )}
-                  </View>
-                </View>
-                {classes.map((c, i) => {
-                  const isActive = c.id === activeClassId;
-                  return (
-                    <TouchableOpacity
-                      key={c.id}
-                      style={[ui.row, i < classes.length - 1 && ui.rowBorder]}
-                      onPress={() => {
-                        if (!isActive) {
-                          setActiveClass(c.id);
-                          Alert.alert('Switched', `Now showing ${c.name} across the app.`);
-                        }
-                      }}
-                      activeOpacity={0.7}
-                    >
-                      <View style={ui.rowContent}>
-                        <Text style={[ui.rowLabel, { color: palette.text }]}>{c.name}</Text>
-                        <Text style={[ui.rowSub, { color: palette.muted }]}>
-                          {c.code}{counts[c.id] !== undefined ? ` • ${counts[c.id]} member${counts[c.id] !== 1 ? 's' : ''}` : ''}
+              <TouchableOpacity
+                activeOpacity={editingProfile ? 1 : 0.7}
+                onPress={editingProfile ? undefined : startEditingProfile}
+              >
+                <ACard style={s.profileCard}>
+                  <View style={s.profileRow}>
+                    {(newAvatarUri || avatarUrl) ? (
+                      <Image
+                        source={newAvatarUri || avatarUrl}
+                        style={s.profileAvatar}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <View style={[s.profileAvatarFallback, { backgroundColor: palette.primarySoft }]}>
+                        <Text style={[s.profileAvatarFallbackText, { color: palette.primary }]}>
+                          {(displayName || '?').charAt(0).toUpperCase()}
                         </Text>
                       </View>
-                      {isActive ? (
-                        <View style={[s.activePill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
-                          <Text style={[s.activePillText, { color: palette.primary }]}>ACTIVE</Text>
-                        </View>
-                      ) : (
-                        <Text style={[ui.arrow, { color: palette.muted }]}>›</Text>
+                    )}
+                    <View style={s.profileInfo}>
+                      <Text style={[s.profileName, { color: palette.text }]} numberOfLines={1}>
+                        {displayName}
+                      </Text>
+                      {!!user?.email && (
+                        <Text style={[s.profileEmail, { color: palette.muted }]} numberOfLines={1}>
+                          {user.email}
+                        </Text>
                       )}
-                    </TouchableOpacity>
-                  );
-                })}
-              </Card>
-              <Card>
-                <SettingRow
-                  glyph="🔗"
-                  label="Join Course"
-                  sub="Use an invite code to join a course"
-                  onPress={() => setShowStudentJoin(true)}
-                  right={<Text style={[ui.arrow, { color: palette.muted }]}>›</Text>}
+                      <View style={[s.planPill, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}>
+                        <Text style={[s.planPillText, { color: palette.primary }]}>{planLabel} plan</Text>
+                      </View>
+                    </View>
+                    {!editingProfile && (
+                      <View style={[s.editBadge, { backgroundColor: palette.primarySoft }]}>
+                        <IconSymbol name="pencil" size={14} color={palette.primary} />
+                      </View>
+                    )}
+                  </View>
+
+                  {editingProfile && (
+                    <View style={s.profileEditor}>
+                      <TouchableOpacity
+                        style={s.editorAvatarWrap}
+                        onPress={handlePickAvatar}
+                        activeOpacity={0.8}
+                      >
+                        {(newAvatarUri || avatarUrl) ? (
+                          <Image
+                            source={newAvatarUri || avatarUrl}
+                            style={s.editorAvatar}
+                            contentFit="cover"
+                          />
+                        ) : (
+                          <View style={[s.editorAvatarFallback, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                            <Text style={[s.editorAvatarFallbackText, { color: palette.primary }]}>?</Text>
+                          </View>
+                        )}
+                        <View style={[s.editorAvatarBadge, { backgroundColor: palette.primary }]}>
+                          <IconSymbol name="camera" size={12} color="#FFFFFF" />
+                        </View>
+                      </TouchableOpacity>
+                      <Text style={[s.editorHint, { color: palette.muted }]}>Tap photo to change</Text>
+                      <Text style={[s.fieldLabel, { color: palette.muted }]}>Full name</Text>
+                      <TextInput
+                        style={[s.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.bg }]}
+                        value={draftName}
+                        onChangeText={setDraftName}
+                        placeholder="Your full name"
+                        placeholderTextColor={palette.muted}
+                        autoCapitalize="words"
+                      />
+                      <Text style={[s.fieldLabel, { color: palette.muted }]}>Student ID (optional)</Text>
+                      <TextInput
+                        style={[s.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.bg }]}
+                        value={draftStudentId}
+                        onChangeText={setDraftStudentId}
+                        placeholder="e.g. CT-2024-00123"
+                        placeholderTextColor={palette.muted}
+                        autoCapitalize="characters"
+                      />
+                      <View style={s.editorActions}>
+                        <TouchableOpacity
+                          style={[s.cancelBtn, { borderColor: palette.border }]}
+                          onPress={() => { setEditingProfile(false); setNewAvatarUri(null); }}
+                          disabled={savingProfile}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={[s.cancelBtnText, { color: palette.muted }]}>Cancel</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[s.saveBtn, { backgroundColor: palette.primary }, savingProfile && s.saveBtnDisabled]}
+                          onPress={handleSaveProfile}
+                          disabled={savingProfile}
+                          activeOpacity={0.85}
+                        >
+                          <Text style={s.saveBtnText}>{savingProfile ? 'Saving…' : 'Save changes'}</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+                </ACard>
+              </TouchableOpacity>
+            </View>
+          </FadeIn>
+
+          <FadeIn delay={120}>
+            <ASection title="Classes">
+              {classes.length === 0 ? (
+                <ARow
+                  icon="graduationcap.fill"
+                  label="Not enrolled"
+                  sub="Join a course below to get started"
                   last
                 />
-              </Card>
-            </View>
+              ) : (
+                classes.map((c) => {
+                  const isActive = c.id === activeClassId;
+                  return (
+                    <ARow
+                      key={c.id}
+                      icon={isActive ? 'graduationcap.fill' : undefined}
+                      label={c.name}
+                      sub={`${c.code}${counts[c.id] !== undefined ? `  •  ${counts[c.id]} member${counts[c.id] !== 1 ? 's' : ''}` : ''}`}
+                      onPress={
+                        isActive
+                          ? undefined
+                          : () => {
+                              setActiveClass(c.id);
+                              Alert.alert('Switched', `Now showing ${c.name} across the app.`);
+                            }
+                      }
+                      right={
+                        isActive ? (
+                          <View style={[s.activePill, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                            <Text style={[s.activePillText, { color: palette.primary }]}>Active</Text>
+                          </View>
+                        ) : undefined
+                      }
+                      last={false}
+                    />
+                  );
+                })
+              )}
+              <ARow
+                icon="link"
+                label="Join a course"
+                sub="Use an invite code to join"
+                onPress={() => setShowStudentJoin(true)}
+                last
+              />
+            </ASection>
           </FadeIn>
 
           {!isGuest && (
@@ -400,123 +400,97 @@ export default function AccountScreen() {
               counts={counts}
               userRole={userRole}
               isGuest={isGuest}
-              delay={115}
+              delay={130}
             />
           )}
 
-          <FadeIn delay={130}>
-            <View style={s.section}>
-              <SectionLabel text="💎 SUBSCRIPTION" />
-              <Card>
-                <SettingRow
-                  glyph="✨"
-                  label={entitlements.isPremium ? 'Premium' : entitlements.isPro ? 'Pro' : 'Free Plan'}
-                  sub={entitlements.isPremium ? 'All features unlocked' : entitlements.isPro ? 'Pro features active' : 'Upgrade to unlock more'}
-                  right={<Text style={[ui.arrow, { color: palette.muted }]}>{entitlements.isFree ? '↑' : '›'}</Text>}
+          <FadeIn delay={140}>
+            <ASection title="Plan">
+              <ARow
+                icon="star"
+                label={entitlements.isPremium ? 'Premium' : entitlements.isPro ? 'Pro' : 'Free plan'}
+                sub={entitlements.isPremium ? 'All features unlocked' : entitlements.isPro ? 'Pro features active' : 'Upgrade to unlock more'}
+              />
+              {entitlements.isFree && (
+                <ARow
+                  icon="sparkles"
+                  label="Upgrade now"
+                  sub="Pro from KES 250/mo  •  Premium from KES 500/mo"
                 />
-                {entitlements.isFree && (
-                  <SettingRow
-                    glyph="🚀"
-                    label="Upgrade Now"
-                    sub="Pro from KES 250/mo · Premium from KES 500/mo"
-                    last
-                  />
-                )}
-                {(entitlements.isPro || entitlements.isPremium) && (
-                  <SettingRow
-                    glyph="⚙️"
-                    label="Manage Subscription"
-                    sub="Cancel, restore, or change plan"
-                    last
-                  />
-                )}
-                <SettingRow
-                  glyph="↻"
-                  label="Restore Purchases"
-                  sub="Re-sync past subscriptions"
-                  onPress={async () => {
-                    try {
-                      await restorePurchases();
-                      Alert.alert('Restored', 'Your purchases have been restored.');
-                    } catch {
-                      Alert.alert('Error', 'Could not restore purchases. Try again later.');
-                    }
-                  }}
-                  last
+              )}
+              {(entitlements.isPro || entitlements.isPremium) && (
+                <ARow
+                  icon="gearshape"
+                  label="Manage subscription"
+                  sub="Cancel, restore, or change plan"
                 />
-              </Card>
-            </View>
+              )}
+              <ARow
+                icon="arrow.clockwise"
+                label="Restore purchases"
+                sub="Re-sync past subscriptions"
+                onPress={async () => {
+                  try {
+                    await restorePurchases();
+                    Alert.alert('Restored', 'Your purchases have been restored.');
+                  } catch {
+                    Alert.alert('Error', 'Could not restore purchases. Try again later.');
+                  }
+                }}
+                last
+              />
+            </ASection>
           </FadeIn>
 
           {!isGuest && referralCode && (
             <FadeIn delay={170}>
               <View style={s.section}>
-                <SectionLabel text="🎁 SHARE & EARN" />
-                <Card>
-                  <View style={[ui.row, ui.rowBorder]}>
-                    <View style={ui.rowGlyph}>
-                      <Text style={ui.rowGlyphText}>💰</Text>
+                <Text style={[s.sectionTitle, { color: palette.muted }]}>Share &amp; earn</Text>
+                <ACard style={s.referralCard}>
+                  <View style={s.referralHeader}>
+                    <View style={[s.referralIcon, { backgroundColor: palette.primarySoft }]}>
+                      <IconSymbol name="gift" size={20} color={palette.primary} />
                     </View>
-                    <View style={ui.rowContent}>
-                      <Text style={[ui.rowLabel, { color: palette.text }]}>Share with 10 friends = 500 KES</Text>
-                      <Text style={[ui.rowSub, { color: palette.muted }]}>
+                    <View style={s.referralTitleWrap}>
+                      <Text style={[s.referralTitle, { color: palette.text }]}>Share with 10 friends, get 500 KES</Text>
+                      <Text style={[s.referralSub, { color: palette.muted }]}>
                         {referralRewardPaid
-                          ? '🎉 Reward earned! We\'ll contact you shortly.'
-                          : `${referralCount}/10 referrals — ${10 - referralCount} more to earn 500 KES`}
+                          ? 'Reward earned! We\'ll contact you shortly.'
+                          : `${referralCount}/10 referrals — ${10 - referralCount} more to go`}
                       </Text>
                     </View>
                   </View>
 
-                  <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-                    <View style={{
-                      height: 6,
-                      borderRadius: 3,
-                      backgroundColor: palette.border,
-                      overflow: 'hidden',
-                    }}>
-                      <View style={{
-                        height: '100%',
+                  <View style={[s.progressTrack, { backgroundColor: palette.border }]}>
+                    <View style={[
+                      s.progressFill,
+                      {
                         width: `${Math.min(referralCount / 10 * 100, 100)}%`,
                         backgroundColor: referralRewardPaid ? palette.primary : '#f59e0b',
-                        borderRadius: 3,
-                      }} />
-                    </View>
+                      },
+                    ]} />
                   </View>
 
-                  <View style={[ui.row, ui.rowBorder]}>
-                    <View style={ui.rowGlyph}>
-                      <Text style={ui.rowGlyphText}>🎫</Text>
+                  <View style={s.codeRow}>
+                    <View style={[s.codeTile, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}>
+                      <IconSymbol name="ticket" size={16} color={palette.primary} />
+                      <Text style={[s.codeText, { color: palette.primary }]}>{referralCode}</Text>
                     </View>
-                    <View style={ui.rowContent}>
-                      <Text style={[ui.rowLabel, { color: palette.text }]}>Your referral code</Text>
-                      <Text style={[s.courseCode, { fontSize: 16, color: palette.primary, fontWeight: '800', letterSpacing: 2, marginTop: 2 }]}>
-                        {referralCode}
-                      </Text>
-                    </View>
-                    <View style={ui.rowRight}>
-                      <TouchableOpacity
-                        onPress={async () => {
-                          await Clipboard.setStringAsync(referralCode);
-                          Alert.alert('Copied!', 'Referral code copied to clipboard');
-                        }}
-                        style={{
-                          backgroundColor: palette.primarySoft,
-                          borderWidth: 1,
-                          borderColor: palette.tintBorder,
-                          borderRadius: 8,
-                          paddingHorizontal: 12,
-                          paddingVertical: 8,
-                        }}
-                      >
-                        <Text style={{ color: palette.primary, fontSize: 11, fontWeight: '700' }}>COPY</Text>
-                      </TouchableOpacity>
-                    </View>
+                    <TouchableOpacity
+                      style={[s.copyBtn, { backgroundColor: palette.primary }]}
+                      onPress={async () => {
+                        await Clipboard.setStringAsync(referralCode);
+                        Alert.alert('Copied!', 'Referral code copied to clipboard');
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <IconSymbol name="copy" size={14} color="#FFFFFF" />
+                      <Text style={s.copyBtnText}>Copy</Text>
+                    </TouchableOpacity>
                   </View>
 
-                  <SettingRow
-                    glyph="📤"
-                    label="Share the app"
-                    sub="Send the Play Store link with your code"
+                  <TouchableOpacity
+                    style={[s.shareBtn, { borderColor: palette.border }]}
                     onPress={async () => {
                       const shareUrl = `https://play.google.com/store/apps/details?id=com.semestra.app&referrer=${referralCode}`;
                       const shareText = `Hey! Check out Semestra — the smart study app for students. Use my referral code ${referralCode} to sign up. Download: ${shareUrl}`;
@@ -536,39 +510,41 @@ export default function AccountScreen() {
                         Alert.alert('Link Copied', 'Share link with your code has been copied to clipboard.');
                       }
                     }}
-                    right={<Text style={[ui.arrow, { color: palette.muted }]}>›</Text>}
-                    last
-                  />
-                </Card>
+                    activeOpacity={0.7}
+                  >
+                    <IconSymbol name="square.and.arrow.up" size={15} color={palette.primary} />
+                    <Text style={[s.shareBtnText, { color: palette.primary }]}>Share the app</Text>
+                  </TouchableOpacity>
+                </ACard>
               </View>
             </FadeIn>
           )}
 
           <FadeIn delay={200}>
-            <View style={s.section}>
-              <Card>
-                <SettingRow
-                  glyph="⚙"
-                  label="App Settings"
-                  sub="Appearance, semesters, invites, about"
-                  onPress={() => router.push('/app-settings')}
-                  right={<Text style={[ui.arrow, { color: palette.muted }]}>›</Text>}
-                  last
-                />
-              </Card>
-            </View>
+            <ASection title="General">
+              <ARow
+                icon="gearshape"
+                label="App settings"
+                sub="Appearance, semesters, invites, about"
+                onPress={() => router.push('/app-settings')}
+                last
+              />
+            </ASection>
           </FadeIn>
 
           {!isGuest && (
             <FadeIn delay={220}>
               <View style={s.section}>
-                <TouchableOpacity style={s.logoutBtn} onPress={handleLogout} activeOpacity={0.7}>
-                  <View style={s.logoutGlyph}>
-                    <Text style={s.logoutGlyphText}>◧</Text>
-                  </View>
-                  <Text style={s.logoutLabel}>LOGOUT</Text>
-                  <Text style={s.logoutArrow}>›</Text>
-                </TouchableOpacity>
+                <ACard>
+                  <ARow
+                    icon="power"
+                    label="Log out"
+                    onPress={handleLogout}
+                    danger
+                    chevron={false}
+                    last
+                  />
+                </ACard>
               </View>
             </FadeIn>
           )}
@@ -589,89 +565,116 @@ export default function AccountScreen() {
 const s = StyleSheet.create({
   container: { flex: 1 },
   gradient: { flex: 1 },
-  grid: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0,
-  },
-  gridLine: {
-    position: 'absolute', top: 0, bottom: 0, width: 1,
-    backgroundColor: 'rgba(20,184,166,0.04)',
-  },
-  glowOrb: {
-    position: 'absolute', bottom: -80, left: -60,
-    width: 260, height: 260, borderRadius: 130,
-    backgroundColor: 'rgba(20,184,166,0.05)', zIndex: 0,
-  },
   scroll: { paddingHorizontal: 20, paddingTop: 8 },
-  section: { marginBottom: 20 },
-  header: { paddingTop: 16, paddingBottom: 36 },
-  badge: {
+  section: { marginBottom: 18 },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  header: { paddingTop: 12, paddingBottom: 20 },
+  title: { fontSize: 27, fontWeight: '800', letterSpacing: -0.5, marginBottom: 4 },
+  subtitle: { fontSize: 13, lineHeight: 19 },
+  guestCard: { padding: 20, alignItems: 'center' },
+  guestIcon: {
+    width: 52, height: 52, borderRadius: 26,
+    alignItems: 'center', justifyContent: 'center',
+    marginBottom: 12,
+  },
+  guestTitle: { fontSize: 17, fontWeight: '800', marginBottom: 6 },
+  guestSub: { fontSize: 13, lineHeight: 19, textAlign: 'center', marginBottom: 14 },
+  primaryBtn: {
+    alignSelf: 'stretch',
+    borderRadius: 12, paddingVertical: 12, alignItems: 'center',
+  },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  profileCard: { padding: 16 },
+  profileRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  profileAvatar: { width: 62, height: 62, borderRadius: 31 },
+  profileAvatarFallback: {
+    width: 62, height: 62, borderRadius: 31,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  profileAvatarFallbackText: { fontSize: 24, fontWeight: '800' },
+  profileInfo: { flex: 1, gap: 2 },
+  profileName: { fontSize: 18, fontWeight: '800' },
+  profileEmail: { fontSize: 13 },
+  planPill: {
     alignSelf: 'flex-start',
-    borderWidth: 1, borderColor: '#99F6E4',
-    paddingHorizontal: 12, paddingVertical: 5,
-    borderRadius: 2, marginBottom: 20,
+    borderWidth: 1, borderRadius: 20,
+    paddingHorizontal: 10, paddingVertical: 3, marginTop: 6,
   },
-  badgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 2.5 },
-  title: { fontSize: 52, fontWeight: '900', letterSpacing: -1.5, marginBottom: 14 },
-  titleLine: { width: 48, height: 2, marginBottom: 12 },
-  subtitle: { fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
-  guestCard: { padding: 16, gap: 8 },
-  guestTitle: { fontSize: 16, fontWeight: '700' },
-  guestSub: { fontSize: 12, lineHeight: 18 },
-  guestButton: {
-    marginTop: 6, backgroundColor: '#14B8A6', borderRadius: 8,
-    paddingVertical: 10, alignItems: 'center',
+  planPillText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.5 },
+  editBadge: {
+    width: 32, height: 32, borderRadius: 16,
+    alignItems: 'center', justifyContent: 'center',
   },
-  guestButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-  courseCode: { fontSize: 9, fontWeight: '700', letterSpacing: 2, marginBottom: 4 },
-  courseName: { fontSize: 15, fontWeight: '800' },
   activePill: {
     borderWidth: 1, borderRadius: 20,
     paddingHorizontal: 10, paddingVertical: 4,
   },
-  activePillText: { fontSize: 9, fontWeight: '800', letterSpacing: 1 },
-  logoutBtn: {
-    flexDirection: 'row', alignItems: 'center',
-    borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)',
-    backgroundColor: 'rgba(239,68,68,0.06)',
-    borderRadius: 12, paddingVertical: 14, paddingHorizontal: 16, gap: 14,
-  },
-  logoutGlyph: {
-    width: 34, height: 34, borderRadius: 2,
-    backgroundColor: 'rgba(239,68,68,0.08)', borderWidth: 1,
-    borderColor: 'rgba(239,68,68,0.2)',
-    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  },
-  logoutGlyphText: { fontSize: 16, color: '#ef4444' },
-  logoutLabel: { flex: 1, fontSize: 14, fontWeight: '700', color: '#ef4444', letterSpacing: 1 },
-  logoutArrow: { fontSize: 22, color: '#ef4444', fontWeight: '300' },
-  // ── Inline profile editor (no separate screen) ──
-  profileEditor: { paddingHorizontal: 16, paddingBottom: 16, paddingTop: 4 },
-  profileAvatarWrap: { alignSelf: 'center', marginBottom: 4 },
-  profileAvatar: { width: 72, height: 72, borderRadius: 36 },
-  profileAvatarFallback: {
-    width: 72, height: 72, borderRadius: 36,
+  activePillText: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  // ── Inline profile editor ──
+  profileEditor: { paddingTop: 16, marginTop: 16, borderTopWidth: 1, borderTopColor: 'rgba(0,0,0,0.06)' },
+  editorAvatarWrap: { alignSelf: 'center', marginBottom: 4 },
+  editorAvatar: { width: 76, height: 76, borderRadius: 38 },
+  editorAvatarFallback: {
+    width: 76, height: 76, borderRadius: 38,
     borderWidth: 1, alignItems: 'center', justifyContent: 'center',
   },
-  profileAvatarFallbackText: { fontSize: 26, fontWeight: '800' },
-  profileAvatarBadge: {
+  editorAvatarFallbackText: { fontSize: 28, fontWeight: '800' },
+  editorAvatarBadge: {
     position: 'absolute', bottom: 0, right: 0,
-    width: 24, height: 24, borderRadius: 12,
+    width: 26, height: 26, borderRadius: 13,
     alignItems: 'center', justifyContent: 'center',
   },
-  profileAvatarBadgeText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
-  profileEditorHint: { textAlign: 'center', fontSize: 11, marginBottom: 14 },
-  profileFieldLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.5, marginBottom: 6, marginTop: 10 },
-  profileInput: {
-    borderWidth: 1, borderRadius: 10,
-    paddingHorizontal: 12, paddingVertical: 11, fontSize: 14,
+  editorHint: { textAlign: 'center', fontSize: 11, marginBottom: 12 },
+  fieldLabel: { fontSize: 12, fontWeight: '700', marginBottom: 6, marginTop: 10 },
+  input: {
+    borderWidth: 1, borderRadius: 12,
+    paddingHorizontal: 13, paddingVertical: 11, fontSize: 15,
   },
-  profileEditorActions: { flexDirection: 'row', gap: 10, marginTop: 16 },
-  profileCancelBtn: {
-    flex: 1, borderWidth: 1, borderRadius: 10,
+  editorActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
+  cancelBtn: {
+    flex: 1, borderWidth: 1, borderRadius: 12,
     paddingVertical: 12, alignItems: 'center',
   },
-  profileCancelText: { fontSize: 13, fontWeight: '700' },
-  profileSaveBtn: { flex: 2, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
-  profileSaveBtnDisabled: { opacity: 0.5 },
-  profileSaveText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  cancelBtnText: { fontSize: 14, fontWeight: '700' },
+  saveBtn: { flex: 2, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  saveBtnDisabled: { opacity: 0.5 },
+  saveBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  // ── Referral highlight card ──
+  referralCard: { padding: 16, gap: 14 },
+  referralHeader: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  referralIcon: {
+    width: 44, height: 44, borderRadius: 13,
+    alignItems: 'center', justifyContent: 'center', flexShrink: 0,
+  },
+  referralTitleWrap: { flex: 1 },
+  referralTitle: { fontSize: 15.5, fontWeight: '800', marginBottom: 2 },
+  referralSub: { fontSize: 12.5, lineHeight: 17 },
+  progressTrack: { height: 8, borderRadius: 4, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 4 },
+  codeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  codeTile: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderWidth: 1, borderRadius: 12,
+    paddingHorizontal: 12, paddingVertical: 10,
+  },
+  codeText: {
+    fontSize: 16, fontWeight: '800', letterSpacing: 2,
+    fontFamily: Platform.OS === 'ios' ? 'Courier New' : 'monospace',
+  },
+  copyBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6,
+    borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10,
+  },
+  copyBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
+  shareBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    borderWidth: 1, borderRadius: 12, paddingVertical: 12,
+  },
+  shareBtnText: { fontSize: 14, fontWeight: '800' },
 });

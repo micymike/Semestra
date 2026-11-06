@@ -76,6 +76,18 @@ const MAPPING = {
   'timer': 'timer',
   'chart.line.uptrend.xyaxis': 'trending-up',
   'calendar': 'event',
+  'person.fill': 'person',
+  'person.2.fill': 'group',
+  'link': 'link',
+  'gift': 'card-giftcard',
+  'square.and.arrow.up': 'share',
+  'ticket': 'confirmation-number',
+  'moon.fill': 'dark-mode',
+  'bell.fill': 'notifications',
+  'message.fill': 'message',
+  'info.circle': 'info',
+  'creditcard.fill': 'credit-card',
+  'power': 'logout',
 } as unknown as IconMapping;
 
 /**

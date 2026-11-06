@@ -1,7 +1,9 @@
 import { ClassRepInviteModal } from '@/components/admin/ClassRepInviteModal';
 import { ClassRepManagement } from '@/components/admin/ClassRepManagement';
 import { ManageSemestersModal } from '@/components/settings/manage-semesters-modal';
-import { Card, FadeIn, SectionLabel, SettingRow, AppearancePicker } from '@/components/settings/setting-ui';
+import { FadeIn, AppearancePicker } from '@/components/settings/setting-ui';
+import { ACard, ARow, ASection } from '@/components/settings/account-ui';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { useActiveCourse } from '@/contexts/active-course-context';
 import { useTheme } from '@/contexts/theme-context';
@@ -15,14 +17,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
 import React, { useCallback, useEffect, useState } from 'react';
-import { Dimensions, Platform, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
-import * as Clipboard from 'expo-clipboard';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { warn, error } from '@/lib/logger';
 import { useFocusEffect } from '@react-navigation/native';
-
-const { width } = Dimensions.get('window');
 
 export default function AppSettingsScreen() {
   const { user, role: userRole } = useAuth();
@@ -203,295 +202,249 @@ export default function AppSettingsScreen() {
 
   return (
     <SafeAreaView style={[s.container, { backgroundColor: palette.bg }]}>
-      <View style={s.grid} pointerEvents="none">
-        {Array.from({ length: 8 }).map((_, i) => (
-          <View key={i} style={[s.gridLine, { left: (width / 8) * i }]} />
-        ))}
-      </View>
-      <View style={s.glowOrb} pointerEvents="none" />
-
       <LinearGradient colors={isDark ? ['#060D0C', '#0B1A17', '#060D0C'] : ['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={s.scroll}>
           <FadeIn delay={0}>
             <View style={s.header}>
-              <TouchableOpacity
-                style={[s.backBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
-                onPress={() => router.back()}
-                hitSlop={10}
-              >
-                <Text style={[s.backBtnText, { color: palette.primary }]}>‹</Text>
-              </TouchableOpacity>
-              <View style={s.badge}>
-                <Text style={[s.badgeText, { color: palette.primary }]}>◧ CONFIG</Text>
+              <View style={s.headerTop}>
+                <TouchableOpacity
+                  style={[s.backBtn, { borderColor: palette.border, backgroundColor: palette.card }]}
+                  onPress={() => router.back()}
+                  hitSlop={10}
+                  activeOpacity={0.7}
+                >
+                  <IconSymbol name="chevron.left" size={16} color={palette.text} />
+                </TouchableOpacity>
+                <View style={s.headerText}>
+                  <Text style={[s.title, { color: palette.text }]}>Settings</Text>
+                  <Text style={[s.subtitle, { color: palette.muted }]}>Tune the app to your liking</Text>
+                </View>
               </View>
-              <Text style={[s.title, { color: palette.text }]}>Settings.</Text>
-              <View style={[s.titleLine, { backgroundColor: palette.primary }]} />
-              <Text style={[s.subtitle, { color: palette.muted }]}>Tune the app to your liking</Text>
             </View>
           </FadeIn>
 
           {activeClass && (
             <FadeIn delay={100}>
-              <View style={s.section}>
-                <SectionLabel text={canManageSemester ? 'SEMESTER LIFECYCLE' : 'ARCHIVED SEMESTERS'} />
-                <Card>
-                  {canManageSemester && (
-                    <View style={[uiRow.row, uiRow.rowBorder]}>
-                      <View style={uiRow.rowGlyph}>
-                        <Text style={uiRow.rowGlyphText}>◈</Text>
-                      </View>
-                      <View style={uiRow.rowContent}>
-                        <Text style={[uiRow.rowLabel, { color: palette.text }]}>
-                          {semesterStatus?.activePeriod?.name || 'Long Holiday'}
-                        </Text>
-                        <Text style={[uiRow.rowSub, { color: palette.muted }]}>
-                          {semesterStatus?.activePeriod
-                            ? 'Active semester is still open'
-                            : semesterStatus?.latestArchivedPeriod
-                            ? `Last archived: ${semesterStatus.latestArchivedPeriod.name}`
-                            : 'No active semester configured'}
+              <ASection title={canManageSemester ? 'Semesters' : 'Archived semesters'}>
+                {canManageSemester && (
+                  <ARow
+                    icon="calendar"
+                    label={semesterStatus?.activePeriod?.name || 'Long Holiday'}
+                    sub={
+                      semesterStatus?.activePeriod
+                        ? 'Active semester is still open'
+                        : semesterStatus?.latestArchivedPeriod
+                        ? `Last archived: ${semesterStatus.latestArchivedPeriod.name}`
+                        : 'No active semester configured'
+                    }
+                    right={
+                      <View style={semesterStatus?.activePeriod ? [s.statusPill, s.statusPillActive] : [s.statusPill, s.statusPillMuted, { borderColor: palette.border, backgroundColor: palette.card }]}>
+                        <Text style={semesterStatus?.activePeriod ? s.statusPillTextActive : [s.statusPillTextMuted, { color: palette.muted }]}>
+                          {semesterStatus?.activePeriod ? 'Active' : 'Holiday'}
                         </Text>
                       </View>
-                      <View style={semesterStatus?.activePeriod ? s.statusPillActive : s.statusPillMuted}>
-                        <Text style={semesterStatus?.activePeriod ? s.statusPillTextActive : s.statusPillTextMuted}>
-                          {semesterStatus?.activePeriod ? 'ACTIVE' : 'HOLIDAY'}
-                        </Text>
-                      </View>
-                    </View>
-                  )}
+                    }
+                  />
+                )}
 
-                  {semesterStatus?.archivedPeriods.length ? (
-                    semesterStatus.archivedPeriods.map((period, index) => (
-                      <TouchableOpacity
-                        key={period.id}
-                        style={[
-                          s.archivePeriodRow,
-                          (canManageSemester || index < semesterStatus.archivedPeriods.length - 1) && s.rowBorder,
-                        ]}
-                        activeOpacity={0.7}
-                        onPress={() => handleEnterArchiveMode(period)}
-                      >
-                        <View style={uiRow.rowGlyph}>
-                          <Text style={uiRow.rowGlyphText}>▤</Text>
-                        </View>
-                        <View style={uiRow.rowContent}>
-                          <Text style={[uiRow.rowLabel, { color: palette.text }]}>{period.name}</Text>
-                          <Text style={[uiRow.rowSub, { color: palette.muted }]}>Tap to view this semester as read-only</Text>
-                        </View>
-                        <Text style={[s.arrow, { color: palette.muted }]}>›</Text>
-                      </TouchableOpacity>
-                    ))
-                  ) : (
-                    <View style={[uiRow.row, canManageSemester && uiRow.rowBorder]}>
-                      <View style={uiRow.rowGlyph}>
-                        <Text style={uiRow.rowGlyphText}>▤</Text>
-                      </View>
-                      <View style={uiRow.rowContent}>
-                        <Text style={[uiRow.rowLabel, { color: palette.text }]}>No archived semesters yet</Text>
-                        <Text style={[uiRow.rowSub, { color: palette.muted }]}>Previous semesters will appear here</Text>
-                      </View>
-                    </View>
-                  )}
+                {semesterStatus?.archivedPeriods.length ? (
+                  semesterStatus.archivedPeriods.map((period, index) => (
+                    <ARow
+                      key={period.id}
+                      icon="archivebox"
+                      label={period.name}
+                      sub="Tap to view this semester as read-only"
+                      onPress={() => handleEnterArchiveMode(period)}
+                      last={!canManageSemester && index === semesterStatus.archivedPeriods.length - 1}
+                    />
+                  ))
+                ) : (
+                  <ARow
+                    icon="archivebox"
+                    label="No archived semesters yet"
+                    sub="Previous semesters will appear here"
+                    last={!canManageSemester}
+                  />
+                )}
 
-                  {canManageSemester && (
-                    <>
-                      <SettingRow
-                        glyph="▣"
-                        label="End Current Semester"
-                        sub={semesterStatus?.activePeriod ? 'Archive this semester without creating a new one' : 'No active semester to archive'}
-                        onPress={semesterStatus?.activePeriod && !isArchivingSemester ? handleArchiveSemester : undefined}
-                        right={<Text style={[s.arrow, { color: palette.muted }]}>{isArchivingSemester ? '...' : '›'}</Text>}
-                        danger={!!semesterStatus?.activePeriod}
-                      />
-                      <SettingRow
-                        glyph="＋"
-                        label="Create New Semester"
-                        sub={semesterStatus?.activePeriod ? 'Archive current semester and open the next one' : 'Open the next semester for this existing class'}
-                        onPress={!isCreatingSemester ? handleCreateNewSemester : undefined}
-                        right={<Text style={[s.arrow, { color: palette.muted }]}>{isCreatingSemester ? '...' : '›'}</Text>}
-                      />
-                      <SettingRow
-                        glyph="⚙"
-                        label="Manage Semesters"
-                        sub="Rename, fix dates, remove accidental semesters — with a confirmation before anything is deleted"
-                        onPress={() => setIsManageSemestersOpen(true)}
-                        right={<Text style={[s.arrow, { color: palette.muted }]}>›</Text>}
-                        last
-                      />
-                    </>
-                  )}
-                </Card>
-              </View>
+                {canManageSemester && (
+                  <>
+                    <ARow
+                      icon="stop.fill"
+                      label="End current semester"
+                      sub={semesterStatus?.activePeriod ? 'Archive this semester without creating a new one' : 'No active semester to archive'}
+                      onPress={semesterStatus?.activePeriod && !isArchivingSemester ? handleArchiveSemester : undefined}
+                      right={isArchivingSemester ? <Text style={[s.workingText, { color: palette.muted }]}>Working…</Text> : undefined}
+                      danger={!!semesterStatus?.activePeriod}
+                    />
+                    <ARow
+                      icon="plus"
+                      label="Create new semester"
+                      sub={semesterStatus?.activePeriod ? 'Archive current semester and open the next one' : 'Open the next semester for this existing class'}
+                      onPress={!isCreatingSemester ? handleCreateNewSemester : undefined}
+                      right={isCreatingSemester ? <Text style={[s.workingText, { color: palette.muted }]}>Working…</Text> : undefined}
+                    />
+                    <ARow
+                      icon="pencil"
+                      label="Manage semesters"
+                      sub="Rename, fix dates, remove accidental semesters"
+                      onPress={() => setIsManageSemestersOpen(true)}
+                      last
+                    />
+                  </>
+                )}
+              </ASection>
             </FadeIn>
           )}
 
           <FadeIn delay={160}>
-            <View style={s.section}>
-              <SectionLabel text="◇ PREFERENCES" />
-              <Card>
-                <SettingRow
-                  glyph="◐"
-                  label="Appearance"
-                  sub="White is default — switch to black anytime"
-                  right={<AppearancePicker />}
-                />
-                <SettingRow
-                  glyph="◉"
-                  label="Push Notifications"
-                  sub="Announcements and deadline alerts"
-                  last
-                  right={
-                    <Switch
-                      value={notificationsEnabled}
-                      onValueChange={async (val) => {
-                        setNotificationsEnabled(val);
-                        if (user?.id) {
-                          await storage.saveData(`NOTIF_PREF_${user.id}`, val ? 'on' : 'off');
-                        }
-                      }}
-                      trackColor={{ false: '#1a1a1a', true: 'rgba(20,184,166,0.3)' }}
-                      thumbColor={notificationsEnabled ? '#14B8A6' : '#3a3a3a'}
-                      ios_backgroundColor="#FFFFFF"
-                    />
-                  }
-                />
-              </Card>
-            </View>
+            <ASection title="Preferences">
+              <ARow
+                icon="moon.fill"
+                label="Appearance"
+                sub="White is default — switch to black anytime"
+                right={<AppearancePicker />}
+              />
+              <ARow
+                icon="bell.fill"
+                label="Push notifications"
+                sub="Announcements and deadline alerts"
+                last
+                right={
+                  <Switch
+                    value={notificationsEnabled}
+                    onValueChange={async (val) => {
+                      setNotificationsEnabled(val);
+                      if (user?.id) {
+                        await storage.saveData(`NOTIF_PREF_${user.id}`, val ? 'on' : 'off');
+                      }
+                    }}
+                    trackColor={{ false: '#1a1a1a', true: 'rgba(20,184,166,0.3)' }}
+                    thumbColor={notificationsEnabled ? '#14B8A6' : '#3a3a3a'}
+                    ios_backgroundColor="#FFFFFF"
+                  />
+                }
+              />
+            </ASection>
           </FadeIn>
 
           <FadeIn delay={180}>
             <View style={s.section}>
-              <SectionLabel text="📢 STAY UPDATED" />
-              <Card>
-                <View style={[uiRow.row, { borderBottomWidth: 0 }]}>
-                  <View style={[uiRow.rowGlyph, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}>
-                    <Text style={[uiRow.rowGlyphText, { color: palette.primary }]}>✆</Text>
-                  </View>
-                  <View style={uiRow.rowContent}>
-                    <Text style={[uiRow.rowLabel, { color: palette.text }]}>WhatsApp Channel</Text>
-                    <Text style={[uiRow.rowSub, { color: palette.muted }]}>New features, study tips & announcements</Text>
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => Linking.openURL('https://whatsapp.com/channel/0029VbDnYapInlqWn91kQq3Q')}
-                    activeOpacity={0.7}
-                    style={[s.followBtn, { backgroundColor: '#25D366', borderColor: '#25D366' }]}
-                  >
-                    <Text style={[s.followBtnText, { color: '#FFFFFF' }]}>Follow</Text>
-                  </TouchableOpacity>
+              <Text style={[s.sectionTitle, { color: palette.muted }]}>Stay updated</Text>
+              <ACard style={s.channelCard}>
+                <View style={[s.channelIcon, { backgroundColor: 'rgba(37,211,102,0.12)' }]}>
+                  <IconSymbol name="message.fill" size={20} color="#25D366" />
                 </View>
-              </Card>
+                <View style={s.channelText}>
+                  <Text style={[s.channelTitle, { color: palette.text }]}>WhatsApp channel</Text>
+                  <Text style={[s.channelSub, { color: palette.muted }]}>New features, study tips and announcements</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => Linking.openURL('https://whatsapp.com/channel/0029VbDnYapInlqWn91kQq3Q')}
+                  activeOpacity={0.7}
+                  style={[s.followBtn, { backgroundColor: '#25D366' }]}
+                >
+                  <Text style={s.followBtnText}>Follow</Text>
+                </TouchableOpacity>
+              </ACard>
             </View>
           </FadeIn>
 
           <FadeIn delay={200}>
-            <View style={s.section}>
-              <SectionLabel text="◈ APP MANAGEMENT" />
-              <Card>
-                <SettingRow
-                  glyph="◉"
-                  label="Clear Cache"
-                  sub="Free up local storage space"
-                  onPress={() => {
-                    Alert.alert(
-                      'Clear Cache?',
-                      'This will free up local storage. Your data will be re-downloaded when needed.',
-                      [
-                        { text: 'Cancel', style: 'cancel' },
-                        {
-                          text: 'Clear',
-                          style: 'destructive',
-                          onPress: async () => {
-                            try {
-                              if (user?.id) await HomeDataService.clearUserCache(user.id);
-                              Alert.alert('Done', 'Local cache has been cleared.');
-                            } catch {
-                              Alert.alert('Error', 'Failed to clear cache.');
-                            }
-                          },
+            <ASection title="Storage">
+              <ARow
+                icon="trash"
+                label="Clear cache"
+                sub="Free up local storage space"
+                onPress={() => {
+                  Alert.alert(
+                    'Clear Cache?',
+                    'This will free up local storage. Your data will be re-downloaded when needed.',
+                    [
+                      { text: 'Cancel', style: 'cancel' },
+                      {
+                        text: 'Clear',
+                        style: 'destructive',
+                        onPress: async () => {
+                          try {
+                            if (user?.id) await HomeDataService.clearUserCache(user.id);
+                            Alert.alert('Done', 'Local cache has been cleared.');
+                          } catch {
+                            Alert.alert('Error', 'Failed to clear cache.');
+                          }
                         },
-                      ],
-                    );
-                  }}
-                  right={<Text style={[s.arrow, { color: palette.muted }]}>›</Text>}
-                  last
-                />
-              </Card>
-            </View>
+                      },
+                    ],
+                  );
+                }}
+                last
+              />
+            </ASection>
           </FadeIn>
 
           <FadeIn delay={220}>
-            <View style={s.section}>
-              <SectionLabel text="◉ ABOUT" />
-              <Card>
-                <SettingRow
-                  glyph="◇"
-                  label="Version"
-                  right={<Text style={[s.metaValue, { color: palette.muted }]}>1.0.0</Text>}
-                />
-                <SettingRow
-                  glyph="◉"
-                  label="Privacy Policy"
-                  onPress={() => {
-                    Linking.openURL('https://semestra.co.ke/privacy');
-                  }}
-                  right={<Text style={[s.arrow, { color: palette.muted }]}>›</Text>}
-                  last
-                />
-              </Card>
-            </View>
+            <ASection title="About">
+              <ARow
+                icon="info.circle"
+                label="Version"
+                right={<Text style={[s.metaValue, { color: palette.muted }]}>1.0.0</Text>}
+              />
+              <ARow
+                icon="doc.text"
+                label="Privacy policy"
+                onPress={() => {
+                  Linking.openURL('https://semestra.co.ke/privacy');
+                }}
+                last
+              />
+            </ASection>
           </FadeIn>
 
           {isPrivilegedAdmin && (
             <FadeIn delay={240}>
-              <View style={s.section}>
-                <SectionLabel text="👑 SUPER ADMIN CONTROLS" />
-                <Card>
-                  {isOwner && (
-                    <SettingRow
-                      glyph="📊"
-                      label="AI Usage Dashboard"
-                      sub="Track AI costs, tokens, and usage patterns"
-                      onPress={() => router.push('/ai-usage-dashboard')}
-                      right={<Text style={[s.arrow, { color: palette.muted }]}>›</Text>}
+              <ASection title="Administration">
+                {isOwner && (
+                  <ARow
+                    icon="chart.line.uptrend.xyaxis"
+                    label="AI usage dashboard"
+                    sub="Track AI costs, tokens, and usage patterns"
+                    onPress={() => router.push('/ai-usage-dashboard')}
+                  />
+                )}
+                <ARow
+                  icon="creditcard.fill"
+                  label="Payments live"
+                  sub={
+                    paymentsLive === null
+                      ? 'Loading…'
+                      : paymentsLive
+                        ? 'Students can purchase plans'
+                        : 'Offline — paywall shows "coming soon"'
+                  }
+                  right={
+                    <Switch
+                      value={paymentsLive ?? false}
+                      onValueChange={togglePayments}
+                      disabled={togglingPayments || paymentsLive === null}
+                      trackColor={{ false: '#374151', true: 'rgba(20,184,166,0.5)' }}
+                      thumbColor={paymentsLive ? '#14B8A6' : '#6b7280'}
                     />
-                  )}
-                  <SettingRow
-                    glyph="💳"
-                    label="Payments Live"
-                    sub={
-                      paymentsLive === null
-                        ? 'Loading…'
-                        : paymentsLive
-                          ? 'Students can purchase plans'
-                          : 'Offline — paywall shows "coming soon"'
-                    }
-                    right={
-                      <Switch
-                        value={paymentsLive ?? false}
-                        onValueChange={togglePayments}
-                        disabled={togglingPayments || paymentsLive === null}
-                        trackColor={{ false: '#374151', true: 'rgba(20,184,166,0.5)' }}
-                        thumbColor={paymentsLive ? '#14B8A6' : '#6b7280'}
-                      />
-                    }
-                  />
-                  <SettingRow
-                    glyph="👑"
-                    label="Manage Class Representatives"
-                    sub="Add/remove class reps for any class"
-                    onPress={() => setShowClassRepManagement(true)}
-                    right={<Text style={[s.arrow, { color: palette.muted }]}>›</Text>}
-                  />
-                  <SettingRow
-                    glyph="🔧"
-                    label="System Settings"
-                    sub="Global app configuration"
-                    onPress={() => Alert.alert('Coming Soon', 'System-wide configuration tools are under development.')}
-                    right={<Text style={[s.arrow, { color: palette.muted }]}>›</Text>}
-                    last
-                  />
-                </Card>
-              </View>
+                  }
+                />
+                <ARow
+                  icon="person.2.fill"
+                  label="Manage class representatives"
+                  sub="Add or remove class reps for any class"
+                  onPress={() => setShowClassRepManagement(true)}
+                />
+                <ARow
+                  icon="gearshape"
+                  label="System settings"
+                  sub="Global app configuration"
+                  onPress={() => Alert.alert('Coming Soon', 'System-wide configuration tools are under development.')}
+                  last
+                />
+              </ASection>
             </FadeIn>
           )}
 
@@ -522,8 +475,6 @@ export default function AppSettingsScreen() {
         unitId={null}
         unitName="Global System"
       />
-
-
     </SafeAreaView>
   );
 }
@@ -531,105 +482,50 @@ export default function AppSettingsScreen() {
 const s = StyleSheet.create({
   container: { flex: 1 },
   gradient: { flex: 1 },
-  grid: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 0,
-  },
-  gridLine: {
-    position: 'absolute', top: 0, bottom: 0, width: 1,
-    backgroundColor: 'rgba(20,184,166,0.04)',
-  },
-  glowOrb: {
-    position: 'absolute', bottom: -80, left: -60,
-    width: 260, height: 260, borderRadius: 130,
-    backgroundColor: 'rgba(20,184,166,0.05)', zIndex: 0,
-  },
   scroll: { paddingHorizontal: 20, paddingTop: 8 },
-  section: { marginBottom: 20 },
-  header: { paddingTop: 16, paddingBottom: 28 },
+  section: { marginBottom: 18 },
+  sectionTitle: {
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  header: { paddingTop: 8, paddingBottom: 20 },
+  headerTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   backBtn: {
-    width: 34, height: 34, borderRadius: 10,
+    width: 38, height: 38, borderRadius: 12,
     borderWidth: 1, alignItems: 'center', justifyContent: 'center',
-    marginBottom: 16,
   },
-  backBtnText: { fontSize: 22, fontWeight: '700', marginTop: -2 },
-  badge: {
-    alignSelf: 'flex-start',
-    borderWidth: 1, borderColor: '#99F6E4',
-    paddingHorizontal: 12, paddingVertical: 5,
-    borderRadius: 2, marginBottom: 16,
-  },
-  badgeText: { fontSize: 10, fontWeight: '700', letterSpacing: 2.5 },
-  title: { fontSize: 40, fontWeight: '900', letterSpacing: -1, marginBottom: 10 },
-  titleLine: { width: 48, height: 2, marginBottom: 10 },
-  subtitle: { fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
-  arrow: { fontSize: 22, fontWeight: '300' },
-  metaValue: { fontSize: 12, fontWeight: '600', letterSpacing: 0.5 },
-  rowBorder: { borderBottomWidth: 1 },
-  classCodesContainer: { gap: 12 },
-  classCodeCard: {
-    borderRadius: 12, borderWidth: 1, padding: 16,
-  },
-  classCodeCardLast: { marginBottom: 0 },
-  classCodeHeader: {
-    flexDirection: 'row', justifyContent: 'space-between',
-    alignItems: 'center', marginBottom: 10,
-  },
-  classCodeLabel: { fontSize: 10, fontWeight: '600', letterSpacing: 2 },
-  copyButton: {
-    borderWidth: 1, borderRadius: 6, padding: 6,
-    alignItems: 'center', justifyContent: 'center',
-    minWidth: 32, minHeight: 32,
-  },
-  copyButtonText: { fontSize: 14 },
-  classCodeValue: {
-    fontSize: 24, fontWeight: '700',
-    fontFamily: Platform.OS === 'ios' ? 'Courier New' : 'monospace',
-    letterSpacing: 2, marginBottom: 6, textAlign: 'center',
-  },
-  permanentPill: {
-    alignSelf: 'center', borderWidth: 1, borderRadius: 20,
-    paddingHorizontal: 12, paddingVertical: 5, marginBottom: 8,
-  },
-  permanentPillText: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
-  className: { fontSize: 16, fontWeight: '600', textAlign: 'center', marginBottom: 4 },
-  classCourse: { fontSize: 13, textAlign: 'center' },
-  enrollmentCount: { fontSize: 12, textAlign: 'center', marginTop: 8, fontWeight: '600' },
-  membersBtn: {
-    alignSelf: 'center', borderWidth: 1, borderRadius: 20,
-    paddingHorizontal: 16, paddingVertical: 7, marginTop: 10,
-  },
-  membersBtnText: { fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
-  classCodeHint: { fontSize: 11, textAlign: 'center', marginTop: 8, fontStyle: 'italic' },
-  archivePeriodRow: {
-    flexDirection: 'row', alignItems: 'center',
-    paddingVertical: 12, paddingHorizontal: 16, gap: 14,
+  headerText: { flex: 1 },
+  title: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  subtitle: { fontSize: 13, marginTop: 2 },
+  statusPill: {
+    borderWidth: 1, borderRadius: 20,
+    paddingHorizontal: 10, paddingVertical: 4,
   },
   statusPillActive: {
-    borderWidth: 1, borderColor: '#99F6E4',
+    borderColor: '#99F6E4',
     backgroundColor: 'rgba(20,184,166,0.08)',
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 2,
   },
-  statusPillMuted: {
-    borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF',
-    paddingHorizontal: 10, paddingVertical: 4, borderRadius: 2,
+  statusPillMuted: {},
+  statusPillTextActive: { fontSize: 10, color: '#0F766E', fontWeight: '800', letterSpacing: 0.5 },
+  statusPillTextMuted: { fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  workingText: { fontSize: 12, fontWeight: '600' },
+  metaValue: { fontSize: 13, fontWeight: '600' },
+  channelCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    padding: 15,
   },
-  statusPillTextActive: { fontSize: 9, color: '#0F766E', fontWeight: '800', letterSpacing: 1.5 },
-  statusPillTextMuted: { fontSize: 9, color: '#4B5563', fontWeight: '800', letterSpacing: 1.5 },
-  followBtn: {
-    paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1,
-  },
-  followBtnText: { fontSize: 11.5, fontWeight: '800' },
-});
-
-const uiRow = {
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 16, gap: 14 } as const,
-  rowBorder: { borderBottomWidth: 1 } as const,
-  rowGlyph: {
-    width: 34, height: 34, borderRadius: 2, borderWidth: 1,
+  channelIcon: {
+    width: 44, height: 44, borderRadius: 13,
     alignItems: 'center', justifyContent: 'center', flexShrink: 0,
-  } as const,
-  rowGlyphText: { fontSize: 16 } as const,
-  rowContent: { flex: 1 } as const,
-  rowLabel: { fontSize: 14, fontWeight: '600', marginBottom: 2 } as const,
-  rowSub: { fontSize: 11, letterSpacing: 0.4 } as const,
-};
+  },
+  channelText: { flex: 1 },
+  channelTitle: { fontSize: 15, fontWeight: '700', marginBottom: 2 },
+  channelSub: { fontSize: 12.5, lineHeight: 17 },
+  followBtn: {
+    paddingHorizontal: 16, paddingVertical: 9, borderRadius: 20,
+  },
+  followBtnText: { fontSize: 12.5, fontWeight: '800', color: '#FFFFFF' },
+});
