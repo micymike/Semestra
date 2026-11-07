@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ExamSimulatorService, ExamSessionState, ExamResult, ExamQuestionType, ExamQuestion } from '@/lib/exam-simulator-service';
-import { stashExamSource } from '@/lib/exam-source-stash';
+import { stashExamSource, type ExamSourceMode } from '@/lib/exam-source-stash';
 import { MarkdownText } from '@/components/markdown-text';
 import { renderLatex } from '@/lib/latex-renderer';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -16,11 +16,12 @@ interface ExamSimulatorProps {
   sourceId: string;
   sourceTitle: string;
   sourceContent: string;
+  mode?: ExamSourceMode;
   /** 'modal' = bottom sheet (legacy), 'page' = full-screen route */
   variant?: 'modal' | 'page';
 }
 
-export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceContent, variant = 'modal' }: ExamSimulatorProps) {
+export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceContent, variant = 'modal', mode = 'notes' }: ExamSimulatorProps) {
   const isPage = variant === 'page';
   const [phase, setPhase] = useState<'config' | 'generating' | 'exam' | 'grading' | 'results'>('config');
   const [questionCount, setQuestionCount] = useState(4);
@@ -86,7 +87,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
     setError('');
     try {
       const state = await ExamSimulatorService.generateExam(
-        sourceId, sourceTitle, sourceContent, questionCount, questionTypes, durationMin
+        sourceId, sourceTitle, sourceContent, questionCount, questionTypes, durationMin, mode
       );
       const started = ExamSimulatorService.startExam(state);
       setExamState(started);
@@ -357,12 +358,12 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
  * the full-page /exam-simulator screen. Lets existing callers keep their
  * `setShowExam(true)` logic untouched.
  */
-export function ExamSimulatorLauncher({ visible, onClose, sourceId, sourceTitle, sourceContent }: ExamSimulatorProps) {
+export function ExamSimulatorLauncher({ visible, onClose, sourceId, sourceTitle, sourceContent, mode }: ExamSimulatorProps) {
   const router = useRouter();
 
   useEffect(() => {
     if (!visible) return;
-    stashExamSource({ sourceId, sourceTitle, sourceContent });
+    stashExamSource({ sourceId, sourceTitle, sourceContent, mode });
     router.push('/exam-simulator');
     onClose();
     // eslint-disable-next-line react-hooks/exhaustive-deps

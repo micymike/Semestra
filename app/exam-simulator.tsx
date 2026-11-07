@@ -43,7 +43,7 @@ export default function ExamSimulatorScreen() {
       <View style={styles.root}>
         <Text style={styles.title}>No exam source</Text>
         <Text style={styles.subtitle}>
-          The exam material expired or wasn&apos;t loaded. Go back and pick a note or document to generate an exam from.
+          The exam material expired or wasn&apos;t loaded. Go back and pick study material or describe a topic to generate an exam from.
         </Text>
         <TouchableOpacity style={styles.backBtn} onPress={handleBack}>
           <Text style={styles.backBtnText}>Go Back</Text>
@@ -60,6 +60,7 @@ export default function ExamSimulatorScreen() {
       sourceId={source?.sourceId ?? ''}
       sourceTitle={source?.sourceTitle ?? ''}
       sourceContent={source?.sourceContent ?? ''}
+      mode={source?.mode}
     />
   );
 }

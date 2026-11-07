@@ -21,6 +21,7 @@ export class ExamSimulatorController {
       questionCount: number;
       questionTypes: ExamQuestionType[];
       durationMinutes: number;
+      mode?: 'notes' | 'topic';
     },
     @Headers('authorization') auth: string,
   ) {
@@ -33,6 +34,7 @@ export class ExamSimulatorController {
       body.questionCount,
       body.questionTypes,
       body.durationMinutes,
+      body.mode ?? 'notes',
     );
     return result;
   }

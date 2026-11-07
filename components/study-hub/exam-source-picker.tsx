@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
+import type { ExamSourceMode } from '@/lib/exam-source-stash';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
@@ -13,7 +14,7 @@ import { useAuth } from '@/contexts/auth-context';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 
-type Step = 'options' | 'list';
+type Step = 'options' | 'list' | 'describe';
 
 interface StudySource {
   id: string;
@@ -36,6 +37,8 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
   const [loading, setLoading] = useState(false);
   const [selectedSource, setSelectedSource] = useState<StudySource | null>(null);
   const [showExam, setShowExam] = useState(false);
+  const [examMode, setExamMode] = useState<ExamSourceMode>('notes');
+  const [topicText, setTopicText] = useState('');
 
 
   const promptGuest = () => {
@@ -54,6 +57,8 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     setSources([]);
     setLoading(false);
     setSelectedSource(null);
+    setExamMode('notes');
+    setTopicText('');
   };
 
   const handleClose = () => {
@@ -223,6 +228,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
       };
 
       setSelectedSource(source);
+      setExamMode('notes');
       setShowExam(true);
     } catch (e: any) {
 
@@ -231,6 +237,24 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleGenerateFromTopic = () => {
+    if (isGuest) { promptGuest(); return; }
+    const brief = topicText.trim();
+    if (brief.length < 10) {
+      Alert.alert('Describe a little more', 'Tell us the topic in a few words (at least 10 characters).');
+      return;
+    }
+    const firstLine = brief.split('\n')[0].trim();
+    setSelectedSource({
+      id: `topic-${Date.now()}`,
+      title: firstLine.length > 60 ? `${firstLine.slice(0, 60)}…` : firstLine || 'Custom topic',
+      content: brief,
+      meta: 'Custom',
+    });
+    setExamMode('topic');
+    setShowExam(true);
   };
 
   const handleSelectSource = async (source: StudySource) => {
@@ -278,6 +302,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     }
 
     setSelectedSource(source);
+    setExamMode('notes');
     setShowExam(true);
   };
 
@@ -335,6 +360,49 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                   <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
+                <TouchableOpacity style={styles.optionCard} onPress={() => { if (isGuest) { promptGuest(); return; } setStep('describe'); }} disabled={loading}>
+                  <IconSymbol name="pencil" size={22} color="#14B8A6" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionTitle}>Describe what you want</Text>
+                    <Text style={styles.optionSub}>No notes needed — just type the topic</Text>
+                  </View>
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+                </TouchableOpacity>
+
+              </>
+            )}
+
+            {step === 'describe' && (
+              <>
+                <View style={styles.listHeader}>
+                  <TouchableOpacity style={styles.backBtn} onPress={() => setStep('options')}>
+                    <IconSymbol name="chevron.left" size={16} color="#0F766E" />
+                  </TouchableOpacity>
+                  <Text style={styles.listTitle}>Describe your exam</Text>
+                </View>
+                <Text style={styles.describeHint}>
+                  Type the topic, unit, or what you want to be tested on. No notes needed.
+                </Text>
+                <TextInput
+                  style={styles.describeInput}
+                  value={topicText}
+                  onChangeText={setTopicText}
+                  placeholder="E.g. Newton-Raphson method: theory plus two worked examples, exam style"
+                  placeholderTextColor="#9CA3AF"
+                  multiline
+                  numberOfLines={5}
+                  textAlignVertical="top"
+                  maxLength={2000}
+                />
+                <Text style={styles.describeCount}>{topicText.trim().length}/10 characters minimum</Text>
+                <TouchableOpacity
+                  style={[styles.generateBtn, topicText.trim().length < 10 && styles.generateBtnOff]}
+                  onPress={handleGenerateFromTopic}
+                  disabled={topicText.trim().length < 10}
+                  activeOpacity={0.8}
+                >
+                  <Text style={styles.generateBtnText}>Generate mock exam</Text>
+                </TouchableOpacity>
               </>
             )}
 
@@ -393,6 +461,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
           sourceId={selectedSource.id}
           sourceTitle={selectedSource.title}
           sourceContent={selectedSource.content}
+          mode={examMode}
         />
       )}
     </>
@@ -439,4 +508,17 @@ const styles = StyleSheet.create({
   sourceMeta: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
   selectHint: { flexDirection: 'row', justifyContent: 'flex-end' },
   selectHintText: { color: '#0F766E', fontSize: 12, fontWeight: '700' },
+  describeHint: { color: '#4B5563', fontSize: 13, lineHeight: 19, marginBottom: 12 },
+  describeInput: {
+    borderWidth: 1, borderColor: '#D1D5DB', borderRadius: 12,
+    paddingHorizontal: 13, paddingVertical: 11, fontSize: 14, color: '#11181C',
+    minHeight: 120, marginBottom: 6,
+  },
+  describeCount: { color: '#4B5563', fontSize: 11, marginBottom: 14 },
+  generateBtn: {
+    backgroundColor: '#14B8A6', borderRadius: 12,
+    paddingVertical: 13, alignItems: 'center',
+  },
+  generateBtnOff: { opacity: 0.45 },
+  generateBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
 });

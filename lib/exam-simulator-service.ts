@@ -2,6 +2,7 @@ import { storage } from './storage';
 import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
 import { apiErrorMessage } from './api-error';
+import type { ExamSourceMode } from './exam-source-stash';
 
 
 export type ExamQuestionType = 'short-answer' | 'long-answer';
@@ -97,7 +98,8 @@ export const ExamSimulatorService = {
     sourceContent: string,
     questionCount: number,
     questionTypes: ExamQuestionType[] = ['long-answer'],
-    durationMinutes?: number
+    durationMinutes?: number,
+    mode: ExamSourceMode = 'notes',
   ): Promise<ExamSessionState> {
     const headers = await getAuthHeaders();
     console.log('[ExamSimulator] generateExam: calling backend', { sourceId, sourceTitle, contentLength: sourceContent.length, questionCount });
@@ -112,6 +114,7 @@ export const ExamSimulatorService = {
         questionCount,
         questionTypes,
         durationMinutes: durationMinutes || suggestDuration(questionCount, questionTypes),
+        mode,
       }),
     });
 
