@@ -243,19 +243,40 @@ RULES:
   }
 
   private sanitizeJsonEscapes(jsonStr: string): string {
+    // Walk pairs: a valid escape (\\, \", \n, \uXXXX…) is copied whole so the
+    // second char is never re-examined; a lone backslash (LaTeX \\sum, \\frac
+    // with a single backslash from the model) gets escaped. The old version
+    // re-processed the second char of \\\\ and corrupted valid LaTeX.
     let result = '';
     let inString = false;
     for (let i = 0; i < jsonStr.length; i++) {
       const ch = jsonStr[i];
       if (ch === '"' && jsonStr[i - 1] !== '\\') {
         inString = !inString;
+        result += ch;
+        continue;
       }
       if (ch === '\\' && inString && i + 1 < jsonStr.length) {
         const next = jsonStr[i + 1];
-        if (!'"\\/bfnrtu'.includes(next)) {
-          result += '\\\\';
+        if ('"\\/bfnrt'.includes(next)) {
+          // LaTeX guard: \frac, \bar, \times, \neq look like JSON escapes
+          // (\f \b \t \n) but are words — escape the backslash instead.
+          const after = jsonStr[i + 2] || '';
+          if ('bfnrt'.includes(next) && /[a-zA-Z]/.test(after)) {
+            result += '\\\\';
+            continue;
+          }
+          result += ch + next;
+          i++;
           continue;
         }
+        if (next === 'u' && /^[0-9a-fA-F]{4}$/.test(jsonStr.slice(i + 2, i + 6))) {
+          result += jsonStr.slice(i, i + 6);
+          i += 5;
+          continue;
+        }
+        result += '\\\\';
+        continue;
       }
       result += ch;
     }
