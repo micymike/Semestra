@@ -189,7 +189,10 @@ RULES:
           userId,
           messages,
           action: 'quiz_generator',
-          options: { temperature: attempt === 0 ? 0.5 : 0.3, maxTokens: 8192 },
+          // Full Kenyan exam paper (Q1 30 marks + section B model answers) is
+          // long — 8192 truncated mid-JSON on prod and the retry hit the same
+          // ceiling. 12000 fits a full paper (gateway caps at 16000).
+          options: { temperature: attempt === 0 ? 0.5 : 0.3, maxTokens: 12000 },
         });
 
         const content: string = result?.choices?.[0]?.message?.content || '';
@@ -206,7 +209,9 @@ RULES:
             messages.push({ role: 'assistant', content });
             messages.push({
               role: 'user',
-              content: 'That response was not valid JSON. Return ONLY the JSON object with no conversational text, no preamble, and no explanations. Start your response with { and end it with }.',
+              // If attempt 1 truncated, attempt 2 must be SHORTER to fit:
+              // cap model answers so the JSON completes inside the token budget.
+              content: 'That response was not valid JSON (it may have been cut off). Return ONLY the JSON object with no conversational text, no preamble, and no explanations. Start your response with { and end it with }. Keep each correctAnswer under 60 words so the response fits.',
             });
           }
         }
@@ -279,11 +284,79 @@ RULES:
       jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
     }
 
-    const parsed = this.safeJsonParse(jsonStr);
-    const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
-    if (questions.length === 0) {
-      throw new Error('LLM returned no questions');
+    // Fast path: whole document parses.
+    try {
+      const parsed = this.safeJsonParse(this.cleanJson(jsonStr));
+      const questions = Array.isArray(parsed.questions) ? parsed.questions : [];
+      if (questions.length > 0) {
+        return this.normalizeQuestions(questions, expectedCount);
+      }
+    } catch {
+      // fall through to salvage below (truncated / dirty JSON)
     }
+
+    // Salvage path: prod LLMs truncate mid-array when the paper is long.
+    // Extract each COMPLETE {...} question object inside "questions" and
+    // return what survived instead of failing the whole exam.
+    const salvaged = this.salvageQuestions(jsonStr);
+    if (salvaged.length > 0) {
+      console.warn(`[ExamSimulatorService] Salvaged ${salvaged.length}/${expectedCount} questions from partial JSON`);
+      return this.normalizeQuestions(salvaged, expectedCount);
+    }
+    throw new Error('LLM returned no questions');
+
+  }
+
+  /** Strip control chars + trailing commas that break JSON.parse. */
+  private cleanJson(s: string): string {
+    // eslint-disable-next-line no-control-regex
+    let out = s.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+    out = out.replace(/,\s*([}\]])/g, '$1');
+    return out;
+  }
+
+  /** Pull complete top-level {...} objects out of the "questions" array. */
+  private salvageQuestions(jsonStr: string): any[] {
+    const arrStart = jsonStr.indexOf('"questions"');
+    if (arrStart === -1) return [];
+    const bracket = jsonStr.indexOf('[', arrStart);
+    if (bracket === -1) return [];
+    const out: any[] = [];
+    let depth = 0;
+    let objStart = -1;
+    let inStr = false;
+    let esc = false;
+    for (let i = bracket + 1; i < jsonStr.length; i++) {
+      const ch = jsonStr[i];
+      if (inStr) {
+        if (esc) { esc = false; continue; }
+        if (ch === '\\') { esc = true; continue; }
+        if (ch === '"') inStr = false;
+        continue;
+      }
+      if (ch === '"') { inStr = true; continue; }
+      if (ch === '{') {
+        if (depth === 0) objStart = i;
+        depth++;
+      } else if (ch === '}') {
+        depth--;
+        if (depth === 0 && objStart !== -1) {
+          const chunk = jsonStr.substring(objStart, i + 1);
+          try {
+            out.push(this.safeJsonParse(this.cleanJson(chunk)));
+          } catch { /* skip partial object */ }
+          objStart = -1;
+        } else if (depth < 0) {
+          break; // array closed or garbage — stop
+        }
+      } else if (ch === ']' && depth === 0) {
+        break;
+      }
+    }
+    return out;
+  }
+
+  private normalizeQuestions(questions: any[], expectedCount: number): ExamQuestion[] {
     return questions.slice(0, expectedCount).map((q: any, i: number) => ({
       id: q.id || `q${i + 1}`,
       type: q.type || (i === 0 ? 'short-answer' : 'long-answer'),
