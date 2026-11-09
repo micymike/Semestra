@@ -29,7 +29,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
+import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, isImageGenerationRequest, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
@@ -46,7 +46,7 @@ import { parseTutorOutputSegments } from "@/lib/tutor-output";
 import { ThinkingStatus } from "@/components/ai/thinking-status";
 import { AITutorSidebar } from "@/components/ai/ai-tutor-sidebar";
 import { getMemoryContext } from "@/lib/ai-memory-import";
-import { TUTOR_AI_MODELS, getTutorModelLabel, loadSelectedTutorModel, saveSelectedTutorModel } from "@/lib/ai-models";
+import { TUTOR_AI_MODELS, IMAGE_CREATOR_ID, getTutorModelLabel, loadSelectedTutorModel, saveSelectedTutorModel } from "@/lib/ai-models";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { uploadTutorImage } from "@/lib/tutor-image-upload";
 import { generateConversationSummary } from "@/lib/services/ai-service";
@@ -1246,7 +1246,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
     // ── Image mode: generate a visual instead of streaming text ─────────────
-    if (currentAIMode === 'image' && !hasImage) {
+    // Explicit mode wins; otherwise auto-detect ("generate an image/poster")
+    // unless the user attached a photo (that's analysis, not creation).
+    const autoImage = !hasImage && isImageGenerationRequest(userText);
+    if (autoImage && currentAIMode !== 'image') setCurrentAIMode('image');
+    if ((currentAIMode === 'image' || autoImage) && !hasImage) {
       if (isGuest) {
         Alert.alert('Sign in required', 'Image generation needs an account so your gallery saves across devices.', [
           { text: 'Not now', style: 'cancel' },
@@ -1968,18 +1972,25 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 ...TUTOR_AI_MODELS.map((m) => ({
                   key: m.id as string | null,
                   label: m.label,
-                  desc: m.blurb + (m.multimodal ? ' · sees images' : ' · text only'),
+                  desc: m.id === IMAGE_CREATOR_ID ? 'Draws diagrams, posters & art' : m.blurb + (m.multimodal ? ' · sees images' : ' · text only'),
                 })),
               ].map((opt) => (
                 <TouchableOpacity
                   key={opt.key ?? 'auto'}
                   style={[
                     modePickerStyles.option,
-                    selectedModel === opt.key && modePickerStyles.optionActive,
+                    (selectedModel === opt.key || (opt.key === IMAGE_CREATOR_ID && currentAIMode === 'image')) && modePickerStyles.optionActive,
                   ]}
                   onPress={() => {
-                    setSelectedModel(opt.key);
-                    saveSelectedTutorModel(opt.key);
+                    if (opt.key === IMAGE_CREATOR_ID) {
+                      setSelectedModel(null);
+                      saveSelectedTutorModel(null);
+                      setCurrentAIMode('image');
+                    } else {
+                      setSelectedModel(opt.key);
+                      saveSelectedTutorModel(opt.key);
+                      if (currentAIMode === 'image') setCurrentAIMode('normal');
+                    }
                     setShowModelPicker(false);
                   }}
                   activeOpacity={0.7}

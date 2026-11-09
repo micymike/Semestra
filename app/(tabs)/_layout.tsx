@@ -11,14 +11,21 @@ import * as Haptics from 'expo-haptics';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
+  LayoutAnimation,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  UIManager,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+
+if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Config
@@ -27,6 +34,31 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 const EM     = '#14B8A6';   // emerald accent
 const PILL_H = 68;
 const PAD    = 6;
+
+// Notched pill background: the bar scoops out around the active tab.
+// Plain rounded rect when cx is null (pre-measure).
+function notchPath(W: number, H: number, R: number, cx: number | null): string {
+  const tl = `M ${R} 0 L ${W - R} 0 Q ${W} 0, ${W} ${R} L ${W} ${H - R} Q ${W} ${H}, ${W - R} ${H} L ${R} ${H} Q 0 ${H}, 0 ${H - R} L 0 ${R} Q 0 0, ${R} 0 Z`;
+  if (cx == null || !(W > 0)) return tl;
+  const NW = 36;   // notch half-width
+  const ND = 20;   // notch depth
+  const c = Math.max(NW + R, Math.min(W - NW - R, cx));
+  return [
+    `M ${R} 0`,
+    `L ${c - NW} 0`,
+    `C ${c - NW + 14} 0, ${c - 16} ${ND}, ${c} ${ND}`,
+    `C ${c + 16} ${ND}, ${c + NW - 14} 0, ${c + NW} 0`,
+    `L ${W - R} 0`,
+    `Q ${W} 0, ${W} ${R}`,
+    `L ${W} ${H - R}`,
+    `Q ${W} ${H}, ${W - R} ${H}`,
+    `L ${R} ${H}`,
+    `Q 0 ${H}, 0 ${H - R}`,
+    `L 0 ${R}`,
+    `Q 0 0, ${R} 0`,
+    'Z',
+  ].join(' ');
+}
 
 type TabCfg = {
   name:  string;
@@ -53,11 +85,13 @@ function TabItem({
   isActive,
   anim,
   onPress,
+  onMeasure,
 }: {
   tab: TabCfg;
   isActive: boolean;
   anim: Animated.Value;
   onPress: () => void;
+  onMeasure?: (name: string, centerX: number) => void;
 }) {
   const pressScale = useRef(new Animated.Value(1)).current;
 
@@ -84,6 +118,10 @@ function TabItem({
   return (
     <Animated.View
       style={[styles.tabWrap, { flex: tab.flex, opacity: itemOpacity }]}
+      onLayout={(e) => {
+        const { x, width } = e.nativeEvent.layout;
+        onMeasure?.(tab.name, x + width / 2);
+      }}
     >
       <Pressable
         onPress={onPress}
@@ -146,6 +184,9 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
   const { user } = useAuth();
   const isGuest = !user;
   const activeRouteName = state.routes[state.index]?.name;
+  const [barWidth, setBarWidth] = useState(0);
+  const [notchX, setNotchX] = useState<number | null>(null);
+  const centers = useRef<Record<string, number>>({});
   const visibility = useRef(new Animated.Value(1)).current;
   const visibleTabs = isGuest
     ? TABS.filter((tab) => ['index', 'ai-tools', 'ai-tutor', 'settings'].includes(tab.name))
@@ -180,6 +221,23 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
   useEffect(() => {
     if (activeRouteName !== 'ai-tutor' && visible !== 'visible') setVisible('visible');
   }, [activeRouteName, setVisible, visible]);
+
+  const handleMeasure = useCallback((name: string, centerX: number) => {
+    centers.current[name] = centerX;
+    if (name === activeRouteName) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setNotchX(centerX);
+    }
+  }, [activeRouteName]);
+
+  // Slide the scoop when the active tab (or its position) changes.
+  useEffect(() => {
+    const cx = centers.current[activeRouteName ?? ''];
+    if (cx !== undefined && cx !== notchX) {
+      LayoutAnimation.configureNext(LayoutAnimation.create(220, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+      setNotchX(cx);
+    }
+  }, [activeRouteName, visibleTabs, notchX]);
 
   const handlePress = (name: string) => {
     const route = state.routes.find((item: any) => item.name === name);
@@ -221,7 +279,28 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
         style={{ opacity: visibility }}
       >
         <View style={styles.topAccent} />
-        <View style={[styles.barOuter, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
+        <View
+          style={[styles.barOuter, { borderColor: palette.tintBorder }]}
+          onLayout={(e) => {
+            const w = e.nativeEvent.layout.width;
+            if (Math.abs(w - barWidth) > 1) setBarWidth(w);
+          }}
+        >
+          <Svg
+            width="100%"
+            height="100%"
+            viewBox={`0 0 ${Math.max(Math.round(barWidth), 1)} ${PILL_H}`}
+            preserveAspectRatio="none"
+            style={StyleSheet.absoluteFill}
+            pointerEvents="none"
+          >
+            <Path
+              d={notchPath(barWidth, PILL_H, 22, notchX)}
+              fill={palette.card}
+              stroke={palette.tintBorder}
+              strokeWidth={1}
+            />
+          </Svg>
           {visibleTabs.map((tab) => (
             <TabItem
               key={tab.name}
@@ -229,6 +308,7 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
               isActive={tab.name === activeRouteName}
               anim={anims.current[tab.name]}
               onPress={() => handlePress(tab.name)}
+              onMeasure={handleMeasure}
             />
           ))}
         </View>

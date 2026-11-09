@@ -139,6 +139,34 @@ export class RedisService implements OnModuleDestroy {
     }
   }
 
+  /** Daily counters (UTC date baked into the key; 48h TTL as a backstop). */
+  async incrementDailyCount(identifier: string): Promise<number> {
+    if (!this.isConnected) return 1;
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      const key = `${REDIS_KEYS.RATE_LIMIT}:${identifier}:${day}`;
+      const current = await this.client.incr(key);
+      if (current === 1) {
+        await this.client.expire(key, 60 * 60 * 48);
+      }
+      return current;
+    } catch (error) {
+      this.logger.error(`Redis INCR error: ${error.message}`);
+      return 1;
+    }
+  }
+
+  async getDailyCount(identifier: string): Promise<number> {
+    if (!this.isConnected) return 0;
+    try {
+      const day = new Date().toISOString().slice(0, 10);
+      const count = await this.client.get(`${REDIS_KEYS.RATE_LIMIT}:${identifier}:${day}`);
+      return Number(count) || 0;
+    } catch {
+      return 0;
+    }
+  }
+
   async getRateLimitCount(identifier: string): Promise<number> {
     if (!this.isConnected) return 0;
     try {

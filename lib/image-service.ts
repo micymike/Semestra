@@ -39,6 +39,13 @@ export const ImageService = {
     return res.json();
   },
 
+  async quota(): Promise<{ used: number; limit: number; remaining: number }> {
+    const headers = await authHeaders();
+    const res = await fetch(`${BACKEND_URL}/image/quota`, { headers });
+    if (!res.ok) return { used: 0, limit: 3, remaining: 3 };
+    return res.json();
+  },
+
   async list(): Promise<GeneratedImage[]> {
     const headers = await authHeaders();
     const res = await fetch(`${BACKEND_URL}/image`, { headers });

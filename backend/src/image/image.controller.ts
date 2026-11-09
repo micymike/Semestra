@@ -21,6 +21,13 @@ export class ImageController {
     return this.imageService.generate(user.id, body.prompt, body.size ?? '1024x1024');
   }
 
+  @Get('quota')
+  @ApiOperation({ summary: "Today's image generation allowance" })
+  async quota(@Headers('authorization') auth: string) {
+    const user = await this.supabaseService.getCurrentUser(auth);
+    return this.imageService.quota(user.id);
+  }
+
   @Get()
   @ApiOperation({ summary: 'List my generated visuals' })
   async list(@Headers('authorization') auth: string) {

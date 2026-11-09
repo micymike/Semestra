@@ -47,14 +47,16 @@ function createFakeSupabase() {
 
 function buildService(fake: any, values: Record<string, string | undefined> = {}) {
   const incrementRateLimit = jest.fn(async () => 1);
+  const incrementDailyCount = jest.fn(async () => 1);
+  const getDailyCount = jest.fn(async () => 0);
   const uploadFile = jest.fn(async () => ({ publicUrl: 'https://r2/visual.png', key: 'k' }));
   const service = new ImageService(
     configWith(values),
-    { incrementRateLimit } as any,
+    { incrementRateLimit, incrementDailyCount, getDailyCount } as any,
     { uploadFile } as any,
     { getClient: () => fake } as any,
   );
-  return { service, incrementRateLimit, uploadFile };
+  return { service, incrementRateLimit, incrementDailyCount, getDailyCount, uploadFile };
 }
 
 function mockFetchOnce(status: number, body: any) {
@@ -104,12 +106,19 @@ describe('ImageService', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('rate-limits generation bursts', async () => {
+  it('caps usage at 3 images per user per day', async () => {
     const fake = createFakeSupabase();
-    const { service, incrementRateLimit } = buildService(fake, KEY_ENV);
-    incrementRateLimit.mockResolvedValueOnce(11);
-    await expect(service.generate('u1', 'a plant cell')).rejects.toThrow(HttpException);
+    const { service, incrementDailyCount } = buildService(fake, KEY_ENV);
+    incrementDailyCount.mockResolvedValueOnce(4);
+    await expect(service.generate('u1', 'a plant cell')).rejects.toThrow(/3 of today/);
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('reports remaining daily quota', async () => {
+    const fake = createFakeSupabase();
+    const { service, getDailyCount } = buildService(fake, KEY_ENV);
+    getDailyCount.mockResolvedValueOnce(2);
+    await expect(service.quota('u1')).resolves.toEqual({ used: 2, limit: 3, remaining: 1 });
   });
 
   it('generates via FLUX, stores on R2, and persists the record', async () => {

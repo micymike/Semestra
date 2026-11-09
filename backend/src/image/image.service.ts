@@ -23,8 +23,8 @@ export interface GeneratedImage {
 const DEFAULT_IMAGE_ENDPOINT = 'https://sasapay-ai.services.ai.azure.com/openai/v1';
 const DEFAULT_IMAGE_DEPLOYMENT = 'FLUX.1-Kontext-pro';
 const SIZES: ImageSize[] = ['1024x1024', '1024x1792', '1792x1024'];
-// FLUX renders are slow + billed per image: 10 per rate window.
-const MAX_IMAGES_PER_WINDOW = 10;
+// FLUX renders are slow + billed per image: 3 per user per day (UTC).
+export const MAX_IMAGES_PER_DAY = 3;
 
 export interface ImageConfig {
   key: string;
@@ -60,15 +60,20 @@ export class ImageService {
     private readonly supabase: SupabaseService,
   ) {}
 
+  async quota(userId: string): Promise<{ used: number; limit: number; remaining: number }> {
+    const used = await this.redis.getDailyCount(`image-gen-daily:${userId}`);
+    return { used, limit: MAX_IMAGES_PER_DAY, remaining: Math.max(0, MAX_IMAGES_PER_DAY - used) };
+  }
+
   async generate(userId: string, prompt: string, size: ImageSize = '1024x1024'): Promise<GeneratedImage> {
     const clean = (prompt || '').trim().slice(0, 1000);
     if (clean.length < 3) throw new BadRequestException('Describe the image you want.');
     if (!SIZES.includes(size)) throw new BadRequestException('Unsupported image size.');
 
-    const rlCount = await this.redis.incrementRateLimit(`image-gen:${userId}`);
-    if (rlCount > MAX_IMAGES_PER_WINDOW) {
+    const used = await this.redis.incrementDailyCount(`image-gen-daily:${userId}`);
+    if (used > MAX_IMAGES_PER_DAY) {
       throw new HttpException(
-        'You have generated enough images for now. Please wait a bit and try again.',
+        "You've used all 3 of today's image generations — come back tomorrow.",
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
