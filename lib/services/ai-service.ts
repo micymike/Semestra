@@ -154,6 +154,27 @@ export function classifyIntent(query: string): QueryIntent {
   return "general";
 }
 
+// ─── Image-generation intent (regex, runs before everything) ─────────────────
+// "generate an image/poster/pic ..." (either order, up to 40 chars apart),
+// a bare imperative ("draw me ..."), or a standalone creation noun
+// (poster/infographic/flyer/logo/wallpaper/meme) with no question word.
+// Deliberately deaf when an image is attached (that's analysis, not creation)
+// — callers must check hasImage first.
+const IMAGE_VERBS = 'generat\\w*|creat\\w*|make|draw|design|paint|produce|give me|show me|i need|i want|make me|draw me';
+const IMAGE_NOUNS = 'images?|pictures?|pics?|posters?|diagrams?|artwork|illustrations?|logos?|wallpapers?|photos?|flyers?|banners?|infographics?|memes?|comics?|paintings?|drawings?|sketches?|covers?|art';
+const IMAGE_QUESTION_START = /^(what|why|how|when|where|which|who|whom|whose|explain|describe|analy[sz]e|define|tell me about|what.?s|whats)\b/i;
+
+export function isImageGenerationRequest(text: string): boolean {
+  const q = (text || '').toLowerCase().trim();
+  if (!q || IMAGE_QUESTION_START.test(q)) return false;
+  const v = `(?:${IMAGE_VERBS})`;
+  const n = `(?:${IMAGE_NOUNS})`;
+  if (new RegExp(`${v}.{0,40}\\b${n}\\b|\\b${n}\\b.{0,40}${v}\\b`, 'i').test(q)) return true;
+  if (new RegExp(`^(?:please\\s+)?(?:${IMAGE_VERBS})\\b`, 'i').test(q) && new RegExp(`\\b${n}\\b`, 'i').test(q)) return true;
+  if (/\b(poster|infographic|flyer|logo|wallpaper|meme|thumbnail)\b/i.test(q)) return true;
+  return false;
+}
+
 // ─── LLM-based intent classifier ──────────────────────────────────────────────
 interface CacheEntry {
   intent: QueryIntent;

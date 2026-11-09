@@ -17,7 +17,15 @@ export const TUTOR_MODEL_KEY = '@semestra_tutor_model';
  * deployment docs — re-verify with scripts/probe-azure-vision.js (needs
  * Azure credentials).
  */
+/**
+ * Pseudo-model for image generation. It is NOT a chat deployment (the
+ * gateway would fail-safe it to default routing) — the tutor intercepts this
+ * id and switches to image mode instead. See ai-tutor model picker.
+ */
+export const IMAGE_CREATOR_ID = 'image-creator';
+
 export const TUTOR_AI_MODELS: TutorAIModel[] = [
+  { id: IMAGE_CREATOR_ID, label: 'Image Creator', blurb: 'Generate diagrams, posters & art', multimodal: false },
   { id: 'claude-haiku-5-5', label: 'Claude Haiku', blurb: 'Default tutor · warm and sharp', multimodal: true },
   { id: 'gpt-6-luna', label: 'Luna', blurb: 'Deep reasoning', multimodal: true },
   { id: 'gpt-5-mini', label: 'GPT-5 mini', blurb: 'Capable all-rounder', multimodal: true },

@@ -4,6 +4,7 @@ import {
   estimateTokens,
   extractTaggedNotes,
   intentToAIMode,
+  isImageGenerationRequest,
   queryAI,
   queryAIStream,
   trimContext,
