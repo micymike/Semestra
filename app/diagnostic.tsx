@@ -46,6 +46,7 @@ export default function DiagnosticScreen() {
   const [questions, setQuestions] = useState<DiagnosticQuestion[]>([]);
   const [qIndex, setQIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [subAnswers, setSubAnswers] = useState<Record<string, string>>({});
   const [scores, setScores] = useState<TopicScore[]>([]);
 
   const promptGuest = () => {
@@ -137,7 +138,11 @@ export default function DiagnosticScreen() {
   };
 
   const handleSubmit = async () => {
-    const unanswered = questions.filter((q) => !(answers[q.id] || '').trim());
+    const isAnswered = (q: DiagnosticQuestion) =>
+      q.subParts && q.subParts.length > 0
+        ? q.subParts.every((_: any, i: number) => (subAnswers[`${q.id}:${i}`] || '').trim())
+        : !!(answers[q.id] || '').trim();
+    const unanswered = questions.filter((q) => !isAnswered(q));
     if (unanswered.length > 0) {
       Alert.alert('Unfinished', `Answer all questions first (${unanswered.length} left).`);
       return;
@@ -153,7 +158,12 @@ export default function DiagnosticScreen() {
               ? '\n' + q.subParts.map((sp: any) => `${sp.label || ''} ${sp.question || ''} [${sp.marks ?? ''} marks]`).join('\n')
               : ''),
           correctAnswer: q.correctAnswer,
-          userAnswer: answers[q.id],
+          userAnswer:
+            q.subParts && q.subParts.length > 0
+              ? q.subParts
+                  .map((sp: any, i: number) => `${sp.label || `(${String.fromCharCode(97 + i)})`} ${subAnswers[`${q.id}:${i}`] || ''}`.trim())
+                  .join('\n')
+              : answers[q.id],
           maxMarks: q.marks,
         })),
       );
@@ -301,6 +311,14 @@ export default function DiagnosticScreen() {
                       <View style={styles.subPartBody}>
                         <MathMarkdownText text={sp.question || ''} fontSize={14} color={palette.text} lineHeight={21} fontWeight="400" />
                         <Text style={[styles.subPartMarks, { color: palette.muted }]}>{sp.marks ?? ''}{sp.marks !== undefined ? ' marks' : ''}</Text>
+                        <TextInput
+                          style={[styles.subAnswerInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.bg }]}
+                          value={subAnswers[`${current.id}:${i}`] || ''}
+                          onChangeText={(v) => setSubAnswers((prev) => ({ ...prev, [`${current.id}:${i}`]: v }))}
+                          placeholder={`Answer ${sp.label || `(${String.fromCharCode(97 + i)})`}…`}
+                          placeholderTextColor={palette.muted}
+                          multiline
+                        />
                       </View>
                     </View>
                   ))}
@@ -308,6 +326,7 @@ export default function DiagnosticScreen() {
               )}
               <Text style={[styles.marks, { color: palette.muted }]}>{current.marks} marks</Text>
             </View>
+            {!(current.subParts && current.subParts.length > 0) && (
             <TextInput
               style={[styles.answerInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
               value={answers[current.id] || ''}
@@ -316,6 +335,7 @@ export default function DiagnosticScreen() {
               placeholderTextColor={palette.muted}
               multiline
             />
+            )}
             <View style={styles.navRow}>
               <TouchableOpacity
                 style={[styles.navBtn, { borderColor: palette.border }, qIndex === 0 && styles.navOff]}
@@ -438,6 +458,16 @@ const styles = StyleSheet.create({
   subPartBody: { flex: 1 },
   subPartMarks: { fontSize: 12, marginTop: 2 },
   marks: { fontSize: 12 },
+  subAnswerInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    minHeight: 64,
+    textAlignVertical: 'top',
+    marginTop: 8,
+  },
   answerInput: {
     borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12,
     fontSize: 15, minHeight: 110, textAlignVertical: 'top', marginTop: 10,
