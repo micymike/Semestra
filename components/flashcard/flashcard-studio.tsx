@@ -250,6 +250,8 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
       await FlashcardService.incrementTodayDeckCount();
       setDecks((prev) => [...prev, deck]);
       setCreateModal(false);
+      // Open immediately — the student just made these to study NOW.
+      await handleStartStudy(deck);
     } catch (e: any) {
       console.error('[FlashcardStudio] Note generation failed:', e);
       Alert.alert('Error', e?.message || 'Failed to generate flashcards.', [{ text: 'OK' }]);
@@ -279,6 +281,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
       setCreateModal(false);
       setPastedText('');
       setPastedTitle('');
+      await handleStartStudy(deck);
     } catch (e) {
       console.error('[FlashcardStudio] Text generation failed:', e);
       Alert.alert('Error', 'Failed to generate flashcards. Check your connection and try again.', [{ text: 'OK' }]);
@@ -345,6 +348,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
       setDecks((prev) => [...prev, deck]);
       setCreateModal(false);
       setSelectedFile(null);
+      await handleStartStudy(deck);
     } catch (e) {
       console.error('[FlashcardStudio] Generation failed:', e);
       Alert.alert('Error', 'Failed to generate flashcards. Check your connection and try again.');
