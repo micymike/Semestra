@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 
-const TOUR_STORAGE_KEY = '@semestra_whats_new_v2';
+const TOUR_STORAGE_KEY = '@semestra_whats_new_v3';
 
 // Theme-aware text colors for the modal body (the hero stays dark-brand in
 // both modes). Hardcoded dark text on a dark card was the white-on-dark bug.
@@ -27,34 +27,34 @@ function useTourColors() {
 }
 
 const changes = [
-  'Import units from a timetable photo — AI reads the codes and names.',
-  'Add many units at once and confirm them together before creating.',
-  'Explore courses: search any subject and open real MIT, Coursera, edX and Khan courses inside Semestra.',
-  'Vault documents are now readable: ask questions and get answers from the actual file content.',
-  'Uploads self-heal — missed AI processing retries automatically when you open a document.',
-  'A cleaner Study Hub focused on notes and flashcards.',
+  'Study Hub is now the home screen — your study tools greet you on open.',
+  'Flashcards open straight into study the second they are generated.',
+  'New: ask the AI tutor to generate images, diagrams and posters.',
+  'New: Deep Research, Diagnostic checkups, and a dedicated My Notes shelf.',
+  'Voice notes fixed — tap the mic and just talk.',
+  'New: "How to use Semestra" help button, start-here cards, and a welcome tour for new students.',
 ];
 
 const tourCards = [
   {
-    kicker: 'Step 1',
-    title: 'Start anywhere',
-    body: 'Browse as a guest, create an account, or connect a class with a code. A class is never required to use Semestra.',
+    kicker: 'New',
+    title: 'Study Hub is home',
+    body: 'Open the app and you land where the studying happens: flashcards due, one-tap mock exams, summaries, and your notes.',
   },
   {
-    kicker: 'Step 2',
-    title: 'Snap your timetable',
-    body: 'Adding a new semester is fast: upload a timetable photo, check the extracted units, then create them all in one tap.',
+    kicker: 'New',
+    title: 'Flashcards that start instantly',
+    body: 'Generate a set from any note and you drop straight into the study session — no hunting for what you just made.',
   },
   {
-    kicker: 'Step 3',
-    title: 'Explore beyond the catalog',
-    body: 'Looking for a course Semestra does not have yet? Search any subject and open real open courses from MIT, Coursera, edX and Khan Academy right in the app.',
+    kicker: 'New',
+    title: 'Ask AI for images',
+    body: 'Pick the Image model in AI Chat, or just say "generate a diagram of…" — posters, diagrams and art, right in the chat.',
   },
   {
-    kicker: 'Step 4',
-    title: 'Ask your documents',
-    body: 'PDFs and DOCX files in your vault are read and indexed automatically. Ask questions about them and get answers grounded in the actual content.',
+    kicker: 'New',
+    title: 'Help is one tap away',
+    body: 'Lost? The "How to use Semestra" button and the start-here cards on Home walk you through everything.',
   },
 ];
 
@@ -67,8 +67,13 @@ export function WhatsNewTour() {
 
   useEffect(() => {
     let mounted = true;
-    storage.getRawData<boolean>(TOUR_STORAGE_KEY).then((seen) => {
-      if (mounted && !seen) setVisible(true);
+    // Never stack on top of the first-run welcome: newcomers get the tour
+    // first, this changelog on a later launch.
+    Promise.all([
+      storage.getRawData<boolean>(TOUR_STORAGE_KEY),
+      storage.getRawData<boolean>(FIRST_RUN_STORAGE_KEY),
+    ]).then(([seen, welcomed]) => {
+      if (mounted && !seen && welcomed) setVisible(true);
     });
     return () => {
       mounted = false;

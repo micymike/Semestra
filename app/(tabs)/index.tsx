@@ -15,7 +15,7 @@ import { Alert } from '@/lib/alert';
 import { Share } from '@/lib/share';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
-import { FirstRunTour } from '@/components/ui/whats-new-tour';
+import { FirstRunTour, WhatsNewTour } from '@/components/ui/whats-new-tour';
 import { FeatureAnnouncementBanner } from '@/components/ui/feature-announcement-banner';
 import { RateAppBanner } from '@/components/rate-app-banner';
 import { RateReviewService } from '@/lib/rate-review-service';
@@ -2509,6 +2509,7 @@ Separate each question with a blank line.`;
 
       <FloatingHelpButton />
       <FirstRunTour />
+      <WhatsNewTour />
     </SafeAreaView>
   );
 }
