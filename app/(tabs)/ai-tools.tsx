@@ -9,6 +9,7 @@ import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
@@ -90,20 +91,24 @@ export default function StudyHubScreen() {
           if (e.nativeEvent.contentOffset.y > 120 && showScrollCue) setShowScrollCue(false);
         }}
       >
-      <View style={[styles.header, { borderBottomColor: palette.border }]}>
-        <View style={styles.headerText}>
-          <Text style={[styles.eyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>STUDY HUB</Text>
-          <Text style={[styles.headerTitle, { color: palette.text }]}>What do you want to do today?</Text>
+      <View style={styles.homeHead}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.homeEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>
+            {(() => { const h = new Date().getHours(); return h < 12 ? "GOOD MORNING" : h < 17 ? "GOOD AFTERNOON" : "GOOD EVENING"; })()}
+          </Text>
+          <Text style={[styles.homeTitle, { color: palette.text }]} numberOfLines={1}>
+            {isGuest ? "Ready to study?" : `Hey ${((user as any)?.full_name || user?.email?.split("@")[0] || "there").split(" ")[0]} 👋`}
+          </Text>
+        </View>
+        <View style={[styles.streakPill, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
+          <StreakDisplay compact />
         </View>
       </View>
 
-      <View style={styles.streakArea}>
-        <StreakDisplay />
-      </View>
-
       {/* Hero: one contextual action. Due cards win, then first deck, else continue. */}
-      <View style={[styles.heroCard, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}>
-        <Text style={[styles.heroTitle, { color: palette.text }]}>
+      <LinearGradient colors={['#0B3B36', '#0F766E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
+        <Text style={styles.heroKicker}>PICK UP WHERE YOU LEFT OFF</Text>
+        <Text style={[styles.heroTitle, { color: '#FFFFFF' }]}>
           {isGuest
             ? "Studying starts with a free account"
             : dueCount > 0
@@ -112,7 +117,7 @@ export default function StudyHubScreen() {
                 ? "Turn your notes into flashcards"
                 : "Keep the streak alive"}
         </Text>
-        <Text style={[styles.heroSub, { color: palette.muted }]}>
+        <Text style={[styles.heroSub, { color: 'rgba(255,255,255,0.82)' }]}>
           {isGuest
             ? "Sign up to generate flashcards, quizzes and mock exams from your notes."
             : dueCount > 0
@@ -122,7 +127,7 @@ export default function StudyHubScreen() {
                 : "Pick up where you left off."}
         </Text>
         <TouchableOpacity
-          style={[styles.heroBtn, { backgroundColor: "#14B8A6" }]}
+          style={styles.heroBtn}
           activeOpacity={0.85}
           onPress={() => {
             if (isGuest) {
@@ -136,7 +141,7 @@ export default function StudyHubScreen() {
             {isGuest ? "Create free account" : dueCount > 0 ? "Review now" : deckCount === 0 ? "Create my first set" : "Continue studying"}
           </Text>
         </TouchableOpacity>
-      </View>
+      </LinearGradient>
 
       {/* Make row — the 4 things people open daily */}
       <View style={[styles.toolsSection, { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
@@ -298,6 +303,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  homeHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    gap: 12,
+  },
+  homeEyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 2 },
+  homeTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.3, marginTop: 2 },
+  streakPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
   headerText: { flex: 1 },
   eyebrow: { fontSize: 9, color: '#0F766E', letterSpacing: 2, fontWeight: '700' },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#11181C' },
@@ -306,17 +328,19 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     marginTop: 14,
     padding: 18,
-    borderRadius: 16,
-    borderWidth: 1.5,
+    borderRadius: 18,
+    overflow: 'hidden',
   },
-  heroTitle: { fontSize: 19, fontWeight: '900', marginBottom: 6 },
+  heroKicker: { color: '#5EEAD9', fontSize: 10, fontWeight: '900', letterSpacing: 1.6, marginBottom: 6 },
+  heroTitle: { fontSize: 21, fontWeight: '900', letterSpacing: -0.3, marginBottom: 6 },
   heroSub: { fontSize: 13, lineHeight: 19, marginBottom: 14 },
   heroBtn: {
     borderRadius: 12,
     paddingVertical: 13,
     alignItems: 'center',
+    backgroundColor: '#FFFFFF',
   },
-  heroBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  heroBtnText: { color: '#0B3B36', fontSize: 14, fontWeight: '800' },
   moreRow: {
     marginHorizontal: 20,
     marginTop: 16,
