@@ -99,6 +99,66 @@ export interface WebRecorder {
   stop: () => Promise<VoiceAsset>;
 }
 
+/**
+ * WebM (what browsers record) → 16kHz mono WAV (what Azure STT accepts).
+ * Azure's short-audio endpoint rejects audio/webm outright, so without this
+ * every web voice note fails. Falls back to the original blob if the browser
+ * can't decode — no worse than today.
+ */
+export async function webmToWav16k(blob: Blob): Promise<Blob> {
+  try {
+    const AC =
+      (globalThis as any)?.AudioContext || (globalThis as any)?.webkitAudioContext;
+    if (!AC || typeof OfflineAudioContext === 'undefined') return blob;
+    const raw = await blob.arrayBuffer();
+    const decodeCtx = new AC() as AudioContext;
+    let decoded: AudioBuffer;
+    try {
+      decoded = await decodeCtx.decodeAudioData(raw.slice(0));
+    } finally {
+      try { await decodeCtx.close(); } catch { /* noop */ }
+    }
+    if (!decoded || decoded.duration <= 0 || decoded.duration > 120) return blob;
+    const targetRate = 16000;
+    const offline = new OfflineAudioContext(
+      1,
+      Math.max(1, Math.ceil(decoded.duration * targetRate)),
+      targetRate
+    );
+    const src = offline.createBufferSource();
+    src.buffer = decoded; // multi-channel auto-downmixs to mono
+    src.connect(offline.destination);
+    src.start(0);
+    const rendered = await offline.startRendering();
+    const pcm = rendered.getChannelData(0);
+    const wav = new ArrayBuffer(44 + pcm.length * 2);
+    const v = new DataView(wav);
+    const writeStr = (off: number, s: string) => {
+      for (let i = 0; i < s.length; i++) v.setUint8(off + i, s.charCodeAt(i));
+    };
+    writeStr(0, 'RIFF');
+    v.setUint32(4, 36 + pcm.length * 2, true);
+    writeStr(8, 'WAVE');
+    writeStr(12, 'fmt ');
+    v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true);
+    v.setUint32(24, targetRate, true);
+    v.setUint32(28, targetRate * 2, true);
+    v.setUint16(32, 2, true);
+    v.setUint16(34, 16, true);
+    writeStr(36, 'data');
+    v.setUint32(40, pcm.length * 2, true);
+    for (let i = 0; i < pcm.length; i++) {
+      const s = Math.max(-1, Math.min(1, pcm[i]));
+      v.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return new Blob([wav], { type: 'audio/wav' });
+  } catch {
+    return blob;
+  }
+}
+
 /** Records on web via MediaRecorder (webm/opus). Browser-only. */
 export async function startWebRecording(): Promise<WebRecorder> {
   const nav = (globalThis as any)?.navigator;
@@ -122,17 +182,22 @@ export async function startWebRecording(): Promise<WebRecorder> {
       new Promise<VoiceAsset>((resolve, reject) => {
         rec.onstop = () => {
           stream.getTracks().forEach((t: any) => t.stop());
-          try {
-            const blob = new Blob(chunks, { type: 'audio/webm' });
-            resolve({
-              uri: URL.createObjectURL(blob),
-              name: `voice_${Date.now()}.webm`,
-              mimeType: 'audio/webm',
-              file: blob,
-            });
-          } catch (e: any) {
-            reject(new Error(e?.message || 'Recording failed — please try again.'));
-          }
+          (async () => {
+            try {
+              const webm = new Blob(chunks, { type: 'audio/webm' });
+              // Convert to WAV here: Azure STT rejects webm outright.
+              const wav = await webmToWav16k(webm);
+              const isWav = wav.type === 'audio/wav';
+              resolve({
+                uri: URL.createObjectURL(wav),
+                name: `voice_${Date.now()}.${isWav ? 'wav' : 'webm'}`,
+                mimeType: isWav ? 'audio/wav' : 'audio/webm',
+                file: wav,
+              });
+            } catch (e: any) {
+              reject(new Error(e?.message || 'Recording failed — please try again.'));
+            }
+          })();
         };
         rec.onerror = () => reject(new Error('Recording failed — please try again.'));
         rec.stop();

@@ -34,6 +34,7 @@ import {
   stopVoicePlayback,
   startNativeRecording,
   startWebRecording,
+  webmToWav16k,
 } from '@/lib/voice-service';
 import { BACKEND_URL } from '@/lib/api-config';
 
@@ -192,6 +193,41 @@ describe('voice recording', () => {
       if (nav !== undefined) (globalThis as any).navigator = nav;
       if (MR !== undefined) (globalThis as any).MediaRecorder = MR;
     }
+  });
+
+  it('webm converts to 16kHz wav when the browser can decode', async () => {
+    const pcm = new Float32Array([0, 0.5, -0.5, 0.25]);
+    (globalThis as any).AudioContext = jest.fn().mockImplementation(() => ({
+      decodeAudioData: jest.fn().mockResolvedValue({ duration: pcm.length / 16000 }),
+      close: jest.fn().mockResolvedValue(undefined),
+    }));
+    (globalThis as any).OfflineAudioContext = jest.fn().mockImplementation(() => ({
+      createBufferSource: jest.fn().mockReturnValue({ buffer: null, connect: jest.fn(), start: jest.fn() }),
+      destination: {},
+      startRendering: jest.fn().mockResolvedValue({ getChannelData: () => pcm }),
+    }));
+    try {
+      const out = await webmToWav16k(new Blob(['fake-webm'], { type: 'audio/webm' }));
+      expect(out.type).toBe('audio/wav');
+      const buf = new Uint8Array(await out.arrayBuffer());
+      const head = String.fromCharCode(...buf.slice(0, 4));
+      const fmt = String.fromCharCode(...buf.slice(36, 40));
+      expect(head).toBe('RIFF');
+      expect(fmt).toBe('data');
+      // 16kHz mono 16-bit header check
+      const view = new DataView(buf.buffer);
+      expect(view.getUint32(24, true)).toBe(16000);
+      expect(view.getUint16(22, true)).toBe(1);
+    } finally {
+      delete (globalThis as any).AudioContext;
+      delete (globalThis as any).OfflineAudioContext;
+    }
+  });
+
+  it('webm passes through untouched when the browser cannot decode', async () => {
+    const input = new Blob(['fake-webm'], { type: 'audio/webm' });
+    const out = await webmToWav16k(input);
+    expect(out.type).toBe('audio/webm');
   });
 
   it('web recording captures microphone audio into a blob asset', async () => {
