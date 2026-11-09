@@ -37,9 +37,9 @@ type TabCfg = {
 
 const TABS: TabCfg[] = [
   { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles',                   flex: 1    },
+  { name: 'ai-tutor',         label: 'AI Chat',   icon: 'chatbubble-ellipses-sharp',  flex: 1.1  },
   { name: 'index',            label: 'Home',      icon: 'home',                       flex: 1    },
   { name: 'unit-dashboard',   label: 'Class Mgmt',icon: 'layers',                     flex: 1    },
-  { name: 'ai-tutor',         label: 'AI Chat',   icon: 'chatbubble-ellipses-sharp',  flex: 1.1  },
   { name: 'settings',         label: 'Account',    icon: 'settings-sharp',             flex: 1    },
 ];
 
@@ -365,9 +365,9 @@ export default function TabLayout() {
           screenOptions={{ headerShown: false }}
         >
           <Tabs.Screen name="ai-tools" />
+          <Tabs.Screen name="ai-tutor" />
           <Tabs.Screen name="index" />
           <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
-          <Tabs.Screen name="ai-tutor" />
           <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
         </Tabs>
       </AuthGuard>
