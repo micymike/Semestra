@@ -160,7 +160,8 @@ interface CacheEntry {
 const INTENT_CACHE = new Map<string, CacheEntry>();
 const INTENT_CACHE_TTL = 5 * 60 * 1000;
 const INTENT_CACHE_MAX_SIZE = 2000;
-const FAST_CLASSIFY_MODEL = "llama-3.1-8b-instant";
+// qwen3.8-27b is proven live through our gateway (21/21 ok, ~2.4s); llama-3.1-8b-instant was retired by Groq (404s).
+const FAST_CLASSIFY_MODEL = "qwen/qwen3.8-27b";
 
 // Sweeps expired entries so the cache doesn't grow unbounded for the life of
 // the process. Cheap O(n) pass, only runs when we're about to exceed the cap.

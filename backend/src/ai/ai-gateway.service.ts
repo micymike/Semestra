@@ -1052,6 +1052,13 @@ export class AiGatewayService {
       .map((b) => b.text)
       .join('\n');
     if (!text) {
+      // Empty-200 diagnostics (Nov 9: ~13% of tutor primaries): log the shape
+      // so we learn WHY instead of just falling back blind.
+      const blk = ((data.content as any[]) || []).map((b: any) => `${b?.type}:${(b?.text || '').length}`).join(',');
+      const chars = converted.reduce((n, m) => n + JSON.stringify(m.content).length, 0);
+      this.logger.warn(
+        `Anthropic empty (model=${data.model || deployment}, stop=${data.stop_reason}, blocks=[${blk}], turns=${converted.length}, chars=${chars})`,
+      );
       throw new InternalServerErrorException('Anthropic returned an empty response');
     }
     return {
@@ -1091,6 +1098,10 @@ export class AiGatewayService {
         });
 
         if (!res.data?.choices?.[0]?.message?.content) {
+          const ch = res.data?.choices?.[0] || {};
+          this.logger.warn(
+            `Groq empty (model=${model}, finish=${ch.finish_reason}, keys=[${Object.keys(ch.message || {}).join(',')}], reason_len=${((ch.message as any)?.reasoning_content || '').length})`,
+          );
           throw new InternalServerErrorException('Groq returned an empty response');
         }
 

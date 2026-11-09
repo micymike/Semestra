@@ -659,14 +659,26 @@ Return ONLY valid JSON: { "explanation": "..." }`;
       });
 
       const content: string = result?.choices?.[0]?.message?.content || '';
-      let jsonStr = content.trim();
+      // Single-string payload: JSON wrapper adds failure modes for zero benefit.
+      // Try structured parse (hardened like generate), but accept raw prose —
+      // a helpful paragraph beats "Unable to generate" every time.
+      let jsonStr = this.cleanJson(content.trim());
       const fenceMatch = jsonStr.match(/```(?:json)?\s*([\s\S]*?)```/);
-      if (fenceMatch) jsonStr = fenceMatch[1].trim();
+      if (fenceMatch) jsonStr = this.cleanJson(fenceMatch[1].trim());
       const firstBrace = jsonStr.indexOf('{');
       const lastBrace = jsonStr.lastIndexOf('}');
       if (firstBrace !== -1 && lastBrace !== -1) jsonStr = jsonStr.substring(firstBrace, lastBrace + 1);
-      const parsed = this.safeJsonParse(jsonStr);
-      return { explanation: String(parsed.explanation || '') };
+      try {
+        const parsed = this.safeJsonParse(jsonStr);
+        if (parsed.explanation && String(parsed.explanation).trim()) {
+          return { explanation: String(parsed.explanation) };
+        }
+      } catch {
+        // fall through to raw text
+      }
+      const raw = content.replace(/```(?:json)?|```/g, '').trim();
+      if (raw.replace(/[{}\s"]/g, '')) return { explanation: raw.slice(0, 2000) };
+      throw new Error('Empty explanation response');
     } catch (error) {
       console.error('[ExamSimulatorService] Explanation failed:', error);
       return { explanation: 'Unable to generate an explanation at this time. Try breaking down the question into smaller parts.' };
