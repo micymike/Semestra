@@ -147,7 +147,11 @@ export default function DiagnosticScreen() {
       const grades = await ExamSimulatorService.gradeExamViaAI(
         questions.map((q) => ({
           questionId: q.id,
-          question: q.question,
+          question:
+            q.question +
+            (q.subParts && q.subParts.length > 0
+              ? '\n' + q.subParts.map((sp: any) => `${sp.label || ''} ${sp.question || ''} [${sp.marks ?? ''} marks]`).join('\n')
+              : ''),
           correctAnswer: q.correctAnswer,
           userAnswer: answers[q.id],
           maxMarks: q.marks,
@@ -289,13 +293,26 @@ export default function DiagnosticScreen() {
             </View>
             <View style={[styles.qCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
               <MathMarkdownText text={current.question} fontSize={15.5} color={palette.text} lineHeight={24} fontWeight="400" />
+              {current.subParts && current.subParts.length > 0 && (
+                <View style={styles.subPartsWrap}>
+                  {current.subParts.map((sp: any, i: number) => (
+                    <View key={i} style={styles.subPartRow}>
+                      <Text style={[styles.subPartLabel, { color: palette.primary }]}>{sp.label || `(${String.fromCharCode(97 + i)})`}</Text>
+                      <View style={styles.subPartBody}>
+                        <MathMarkdownText text={sp.question || ''} fontSize={14} color={palette.text} lineHeight={21} fontWeight="400" />
+                        <Text style={[styles.subPartMarks, { color: palette.muted }]}>{sp.marks ?? ''}{sp.marks !== undefined ? ' marks' : ''}</Text>
+                      </View>
+                    </View>
+                  ))}
+                </View>
+              )}
               <Text style={[styles.marks, { color: palette.muted }]}>{current.marks} marks</Text>
             </View>
             <TextInput
               style={[styles.answerInput, { color: palette.text, borderColor: palette.border, backgroundColor: palette.card }]}
               value={answers[current.id] || ''}
               onChangeText={(t) => setAnswers((prev) => ({ ...prev, [current.id]: t }))}
-              placeholder="Your answer…"
+                placeholder={current.subParts && current.subParts.length > 0 ? 'Your answer \u2014 cover every part above\u2026' : 'Your answer\u2026'}
               placeholderTextColor={palette.muted}
               multiline
             />
@@ -415,6 +432,11 @@ const styles = StyleSheet.create({
   topicBadge: { borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 },
   topicBadgeText: { fontSize: 12, fontWeight: '800' },
   qCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 6 },
+  subPartsWrap: { marginTop: 12, gap: 10 },
+  subPartRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  subPartLabel: { fontSize: 14, fontWeight: '800', minWidth: 30 },
+  subPartBody: { flex: 1 },
+  subPartMarks: { fontSize: 12, marginTop: 2 },
   marks: { fontSize: 12 },
   answerInput: {
     borderWidth: 1, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12,
