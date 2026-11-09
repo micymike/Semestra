@@ -196,6 +196,11 @@ export default function StudyHubScreen() {
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>✦ AI TUTOR</Text>
             <Text style={[styles.toolHint, { color: palette.muted }]}>Ask, revise, understand</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (!requireAuth("Image generation")) return; router.push('/course-visuals'); }} activeOpacity={0.8}>
+            <IconSymbol name="photo.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>VISUALS</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>AI images for study</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
