@@ -90,6 +90,37 @@ export class VoiceService {
     private readonly audio: AudioService,
   ) {}
 
+  private async transcribeViaGemini(buffer: Buffer, mimeType: string): Promise<string> {
+    const apiKey = this.config.get<string>('GEMINI_API_KEY') || process.env.GEMINI_API_KEY || '';
+    if (!apiKey) throw new Error('GEMINI_API_KEY missing');
+    const model = this.config.get<string>('GEMINI_STT_MODEL') || process.env.GEMINI_STT_MODEL || 'gemini-2.0-flash';
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: 'Transcribe this student voice note verbatim. Output only the transcript, no commentary.' },
+                { inlineData: { mimeType, data: Buffer.from(buffer).toString('base64') } },
+              ],
+            },
+          ],
+          generationConfig: { responseMimeType: 'text/plain', maxOutputTokens: 1024, temperature: 0 },
+        }),
+        signal: AbortSignal.timeout(60000),
+      },
+    );
+    if (!res.ok) throw new Error(`Gemini STT ${res.status}: ${(await res.text()).slice(0, 150)}`);
+    const data = (await res.json()) as any;
+    const text = String(
+      data?.candidates?.[0]?.content?.parts?.map((part: any) => part?.text || '').join('') || '',
+    ).trim();
+    return text;
+  }
+
   async transcribe(userId: string, buffer: Buffer, mimeType: string): Promise<{ text: string }> {
     if (!buffer?.length) throw new BadRequestException('Attach an audio recording.');
     if (buffer.length > MAX_TRANSCRIBE_BYTES) {
@@ -102,8 +133,19 @@ export class VoiceService {
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
-    const speech = resolveSpeechConfig(this.config);
     const contentType = (mimeType || '').split(';')[0].trim() || 'audio/wav';
+    // Primary: Gemini (same key family as TTS — no new credentials). The
+    // legacy Azure short-audio URL 404s on this resource (zero successes);
+    // Azure stays as fallback only.
+    try {
+      const text = await this.transcribeViaGemini(buffer, contentType);
+      if (text) return { text };
+      throw new BadRequestException('I could not hear anything in that recording. Try again, closer to the mic.');
+    } catch (e: any) {
+      if (e instanceof BadRequestException && /could not hear/i.test(e.message)) throw e;
+      this.logger.warn(`Gemini STT failed (${e?.message || e}), trying Azure fallback`);
+    }
+    const speech = resolveSpeechConfig(this.config);
     let res: Response;
     try {
       res = await fetch(speech.sttUrl, {
