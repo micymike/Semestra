@@ -39,6 +39,7 @@ describe('uploadTutorImage', () => {
     expect(url).toBe('https://cdn/x.jpg');
   });
 
+  
   it('throws when storage rejects (caller falls back to the local URI)', async () => {
     mockedCompress.mockResolvedValue('data:image/jpeg;base64,AAA');
     mockedFrom.mockReturnValue({

@@ -407,6 +407,42 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
             <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (isGuest) { promptGuest(); return; } router.push('/study-documents'); }} disabled={loading}>
+            <IconSymbol name="message.fill" size={24} color="#10b981" />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Chat with a document</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Upload a textbook once, ask it anything</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (isGuest) { promptGuest(); return; } router.push('/deep-research'); }} disabled={loading}>
+            <IconSymbol name="magnifyingglass" size={24} color="#8b5cf6" />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Deep Research</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Cited web reports on any topic</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (isGuest) { promptGuest(); return; } router.push('/course-visuals'); }} disabled={loading}>
+            <IconSymbol name="photo" size={24} color="#f59e0b" />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Course Visuals</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Generate diagrams for coursework</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
+          </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (isGuest) { promptGuest(); return; } router.push('/diagnostic'); }} disabled={loading}>
+            <IconSymbol name="chart.line.uptrend.xyaxis" size={24} color="#ef4444" />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Diagnostic Quiz</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Find your weak spots, then drill them</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
+          </TouchableOpacity>
+
           <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={loadDecks} disabled={loading}>
             <IconSymbol name="rectangle.stack.fill" size={24} color="#8b5cf6" />
             <View style={{ flex: 1 }}>

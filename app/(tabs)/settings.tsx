@@ -2,6 +2,7 @@ import { StudentJoinModal } from '@/components/admin/StudentJoinModal';
 import { ClassInviteSection } from '@/components/settings/class-invite-section';
 import { FadeIn } from '@/components/settings/setting-ui';
 import { ACard, ARow, ASection } from '@/components/settings/account-ui';
+import { StorageQuotaRow } from '@/components/settings/storage-quota-row';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { useActiveCourse } from '@/contexts/active-course-context';
@@ -411,6 +412,7 @@ export default function AccountScreen() {
                 label={entitlements.isPremium ? 'Premium' : entitlements.isPro ? 'Pro' : 'Free plan'}
                 sub={entitlements.isPremium ? 'All features unlocked' : entitlements.isPro ? 'Pro features active' : 'Upgrade to unlock more'}
               />
+              <StorageQuotaRow />
               {entitlements.isFree && (
                 <ARow
                   icon="sparkles"

@@ -1,0 +1,217 @@
+jest.mock('@/lib/supabase-client', () => ({
+  supabase: { auth: { getSession: jest.fn() } },
+}));
+
+jest.mock('expo-file-system', () => ({
+  uploadAsync: jest.fn(),
+}));
+
+jest.mock('expo-file-system/legacy', () => ({
+  writeAsStringAsync: jest.fn(),
+  deleteAsync: jest.fn().mockResolvedValue(undefined),
+  cacheDirectory: 'file:///cache/',
+  EncodingType: { Base64: 'base64' },
+}));
+
+jest.mock('expo-av', () => ({
+  Audio: {
+    Sound: { createAsync: jest.fn() },
+    Recording: { createAsync: jest.fn() },
+    RecordingOptionsPresets: { HIGH_QUALITY: { preset: true } },
+    requestPermissionsAsync: jest.fn(),
+    setAudioModeAsync: jest.fn(),
+  },
+}));
+
+import { Platform } from 'react-native';
+import * as FileSystem from 'expo-file-system';
+import * as FileSystemLegacy from 'expo-file-system/legacy';
+import { Audio } from 'expo-av';
+import { supabase } from '@/lib/supabase-client';
+import {
+  VoiceService,
+  playVoiceUri,
+  stopVoicePlayback,
+  startNativeRecording,
+  startWebRecording,
+} from '@/lib/voice-service';
+import { BACKEND_URL } from '@/lib/api-config';
+
+const mockedGetSession = supabase.auth.getSession as unknown as jest.Mock;
+const mockedUploadAsync = FileSystem.uploadAsync as unknown as jest.Mock;
+const mockedWrite = FileSystemLegacy.writeAsStringAsync as unknown as jest.Mock;
+const mockedDeleteLegacy = FileSystemLegacy.deleteAsync as unknown as jest.Mock;
+const mockedCreateSound = Audio.Sound.createAsync as unknown as jest.Mock;
+const mockedRequestPerms = Audio.requestPermissionsAsync as unknown as jest.Mock;
+const mockFetch = jest.fn();
+global.fetch = mockFetch as any;
+
+function okJson(body: any, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => JSON.stringify(body),
+    json: async () => body,
+  };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockedGetSession.mockResolvedValue({ data: { session: { access_token: 'tok' } } });
+});
+
+describe('VoiceService.transcribe', () => {
+  it('posts web audio as multipart and returns the text', async () => {
+    (Platform as any).OS = 'web';
+    const file = new File(['audio-bytes'], 'voice.webm', { type: 'audio/webm' });
+    mockFetch.mockResolvedValueOnce(okJson({ text: 'What is photosynthesis?' }));
+
+    const text = await VoiceService.transcribe({ uri: 'blob:x', name: 'voice.webm', mimeType: 'audio/webm', file });
+    expect(text).toBe('What is photosynthesis?');
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe(`${BACKEND_URL}/voice/transcribe`);
+    expect(init.body).toBeInstanceOf(FormData);
+  });
+
+  it('uploads native recordings on the native thread', async () => {
+    (Platform as any).OS = 'ios';
+    mockedUploadAsync.mockResolvedValueOnce({ status: 200, body: JSON.stringify({ text: 'Hi tutor' }) });
+
+    const text = await VoiceService.transcribe({
+      uri: 'file:///cache/voice.m4a', name: 'voice.m4a', mimeType: 'audio/mp4', file: null,
+    });
+    expect(text).toBe('Hi tutor');
+    const [url, uri, opts] = mockedUploadAsync.mock.calls[0];
+    expect(url).toBe(`${BACKEND_URL}/voice/transcribe`);
+    expect(uri).toBe('file:///cache/voice.m4a');
+    expect(opts.fieldName).toBe('audio');
+  });
+
+  it('surfaces backend failures and requires a session', async () => {
+    (Platform as any).OS = 'web';
+    mockFetch.mockResolvedValueOnce(okJson({ message: 'I could not hear anything.' }, 400));
+    await expect(
+      VoiceService.transcribe({ uri: 'blob:x', name: 'v.webm', mimeType: 'audio/webm', file: new File(['a'], 'v.webm') }),
+    ).rejects.toThrow(/could not hear/i);
+
+    mockedGetSession.mockResolvedValueOnce({ data: { session: null } });
+    await expect(
+      VoiceService.transcribe({ uri: 'blob:x', name: 'v.webm', mimeType: 'audio/webm', file: new File(['a'], 'v.webm') }),
+    ).rejects.toThrow('Not authenticated');
+  });
+});
+
+describe('VoiceService.speakToUri', () => {
+  it('passes remote URLs straight through', async () => {
+    mockFetch.mockResolvedValueOnce(okJson({ engine: 'gemini', audioUrl: 'https://r2/x.wav', seconds: 5 }));
+    const uri = await VoiceService.speakToUri('Hello there');
+    expect(uri).toBe('https://r2/x.wav');
+    expect(mockedWrite).not.toHaveBeenCalled();
+  });
+
+  it('writes inline base64 to a cache file', async () => {
+    mockFetch.mockResolvedValueOnce(
+      okJson({ engine: 'azure', audioBase64: 'SUQz', mimeType: 'audio/mpeg', seconds: 2 }),
+    );
+    const uri = await VoiceService.speakToUri('Hi');
+    expect(uri).toMatch(/^file:\/\/\/cache\/voice_\d+\.mp3$/);
+    expect(mockedWrite).toHaveBeenCalledWith(uri, 'SUQz', { encoding: 'base64' });
+  });
+
+  it('deletes the previous reply before caching the next one', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValueOnce(1000).mockReturnValueOnce(2000);
+    try {
+      mockFetch
+        .mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'AAA', seconds: 1 }))
+        .mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'BBB', seconds: 1 }));
+      const first = await VoiceService.speakToUri('one');
+      const second = await VoiceService.speakToUri('two');
+      expect(first).not.toBe(second);
+      expect(mockedDeleteLegacy).toHaveBeenCalledWith(first, { idempotent: true });
+    } finally {
+      now.mockRestore();
+    }
+  });
+});
+
+describe('voice playback', () => {
+  it('stops previous playback before starting new audio', async () => {
+    const first: any = { stopAsync: jest.fn(), unloadAsync: jest.fn(), setOnPlaybackStatusUpdate: jest.fn() };
+    const second: any = { stopAsync: jest.fn(), unloadAsync: jest.fn(), setOnPlaybackStatusUpdate: jest.fn() };
+    mockedCreateSound.mockResolvedValueOnce({ sound: first }).mockResolvedValueOnce({ sound: second });
+
+    await playVoiceUri('https://r2/a.wav');
+    await playVoiceUri('https://r2/b.wav');
+    expect(first.stopAsync).toHaveBeenCalled();
+    expect(first.unloadAsync).toHaveBeenCalled();
+
+    await stopVoicePlayback();
+    expect(second.unloadAsync).toHaveBeenCalled();
+  });
+
+  it('unloads and notifies when playback finishes', async () => {
+    const sound: any = {
+      stopAsync: jest.fn().mockResolvedValue(undefined),
+      unloadAsync: jest.fn().mockResolvedValue(undefined),
+      setOnPlaybackStatusUpdate: jest.fn(),
+    };
+    mockedCreateSound.mockResolvedValueOnce({ sound });
+    const onDone = jest.fn();
+    await playVoiceUri('https://r2/a.wav', onDone);
+    const cb = sound.setOnPlaybackStatusUpdate.mock.calls[0][0];
+    cb({ didJustFinish: true });
+    expect(sound.unloadAsync).toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalled();
+  });
+});
+
+describe('voice recording', () => {
+  it('native recording needs mic permission and returns a stoppable asset', async () => {
+    mockedRequestPerms.mockResolvedValueOnce({ status: 'denied' });
+    await expect(startNativeRecording()).rejects.toThrow(/permission/i);
+
+    mockedRequestPerms.mockResolvedValueOnce({ status: 'granted' });
+    const recording: any = {
+      stopAndUnloadAsync: jest.fn(),
+      getURI: jest.fn().mockReturnValue('file:///cache/r.m4a'),
+    };
+    (Audio.Recording.createAsync as jest.Mock).mockResolvedValueOnce({ recording });
+    const rec = await startNativeRecording();
+    const asset = await rec.stop();
+    expect(asset).toMatchObject({ uri: 'file:///cache/r.m4a', mimeType: 'audio/mp4' });
+  });
+
+  it('web recording throws a clear error when the browser lacks support', async () => {
+    const nav = (globalThis as any).navigator;
+    const MR = (globalThis as any).MediaRecorder;
+    delete (globalThis as any).navigator;
+    delete (globalThis as any).MediaRecorder;
+    try {
+      await expect(startWebRecording()).rejects.toThrow(/not supported/);
+    } finally {
+      if (nav !== undefined) (globalThis as any).navigator = nav;
+      if (MR !== undefined) (globalThis as any).MediaRecorder = MR;
+    }
+  });
+
+  it('web recording captures microphone audio into a blob asset', async () => {
+    const tracks = [{ stop: jest.fn() }];
+    const fakeMR: any = function (this: any) {
+      this.chunks = [];
+      this.start = () => this.onstart?.();
+      this.stop = () => this.onstop?.();
+    };
+    (globalThis as any).MediaRecorder = fakeMR;
+    (globalThis as any).navigator = { mediaDevices: { getUserMedia: jest.fn().mockResolvedValue({ getTracks: () => tracks }) } };
+    (global as any).URL.createObjectURL = jest.fn().mockReturnValue('blob:voice');
+
+    const rec = await startWebRecording();
+    const asset = await rec.stop();
+    expect(asset.mimeType).toBe('audio/webm');
+    expect(asset.uri).toBe('blob:voice');
+    expect(tracks[0].stop).toHaveBeenCalled();
+
+    delete (globalThis as any).navigator;
+    delete (globalThis as any).MediaRecorder;
+  });
+});

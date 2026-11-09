@@ -2750,6 +2750,22 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               </Text>
             </TouchableOpacity>
 
+            {/* Google Drive import */}
+            <TouchableOpacity
+              style={[styles.filePicker, { marginTop: 10 }]}
+              onPress={() => {
+                setShowAddModal(false);
+                router.push({ pathname: "/google-drive", params: { unitId } });
+              }}
+              activeOpacity={0.7}
+            >
+              <IconSymbol name="link" size={28} color={palette.primary} />
+              <Text style={styles.filePickerText}>Import from Google Drive</Text>
+              <Text style={styles.filePickerHint}>
+                PDFs, Word, Slides — straight into this vault
+              </Text>
+            </TouchableOpacity>
+
             {/* Title input */}
             <View style={styles.inputWrapper}>
               <IconSymbol name="textformat" size={16} color={palette.muted} />

@@ -4,6 +4,8 @@ import * as Clipboard from "expo-clipboard";
 import { MathMarkdownText } from "@/components/math-markdown";
 import { AskSemestraPopup } from "@/components/ai/ask-semestra-popup";
 import { buildQuoteFollowUp, truncateQuote, MIN_SELECTION_CHARS } from "@/lib/ask-quote";
+import { VoiceInputButton } from "@/components/ai/voice-input-button";
+import { VoiceService, playVoiceUri, stopVoicePlayback } from "@/lib/voice-service";
 import type { ReactNode } from "react";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
@@ -247,6 +249,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // Latest streamed text of the in-flight send (saved if the user stops).
   const activeStreamTextRef = useRef('');
   const [isLoading, setIsLoading] = useState(false);
+  const [readingAloud, setReadingAloud] = useState(false);
+  const readRun = useRef(0);
   const [streamReasoning, setStreamReasoning] = useState<string | null>(null);
   const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -1737,6 +1741,38 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
+
+  // Stop playback when leaving the tutor tab.
+  useEffect(() => () => {
+    readRun.current += 1;
+    stopVoicePlayback().catch(() => {});
+  }, []);
+
+  const readLastReply = async () => {
+    readRun.current += 1;
+    if (readingAloud) {
+      await stopVoicePlayback();
+      setReadingAloud(false);
+      return;
+    }
+    const last = [...messages].reverse().find((m) => m.role === "ai" && m.content.trim());
+    if (!last) {
+      Alert.alert("Nothing to read", "Ask the tutor something first.");
+      return;
+    }
+    const run = readRun.current;
+    try {
+      setReadingAloud(true);
+      const uri = await VoiceService.speakToUri(last.content.slice(0, 2000));
+      // The user may have hit stop (or left the tab) while fetching audio.
+      if (readRun.current !== run) return;
+      await playVoiceUri(uri, () => setReadingAloud(false));
+    } catch (e: any) {
+      if (readRun.current !== run) return;
+      setReadingAloud(false);
+      Alert.alert("Read-aloud failed", e?.message || "Please try again.");
+    }
+  };
   const activeConversationTitle = conversations.find((conversation) => conversation.id === conversationId)?.title;
 
   // ── Confirm Essay Page Count ───────────────────────────────────────────────
@@ -2917,6 +2953,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   <IconSymbol name="xmark.circle" size={16} color={palette.muted} />
                 </TouchableOpacity>
               )}
+              <VoiceInputButton onTranscript={(t) => sendMessage(t)} disabled={isLoading} />
+              <TouchableOpacity
+                onPress={readLastReply}
+                disabled={isLoading}
+                activeOpacity={0.85}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityLabel={readingAloud ? "Stop reading aloud" : "Read last reply aloud"}
+                style={{ padding: 8, opacity: isLoading ? 0.4 : 1 }}
+              >
+                <IconSymbol
+                  name={readingAloud ? "stop.fill" : "play.fill"}
+                  size={17}
+                  color={readingAloud ? "#ef4444" : palette.primary}
+                />
+              </TouchableOpacity>
               {isLoading ? (
                 <TouchableOpacity
                   style={[styles.sendBtn, styles.stopBtn]}

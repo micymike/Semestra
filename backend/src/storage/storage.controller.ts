@@ -9,6 +9,7 @@ import {
   UploadedFile,
   UseInterceptors,
   BadRequestException,
+  HttpException,
   UnauthorizedException,
   InternalServerErrorException,
   Logger,
@@ -19,6 +20,7 @@ import { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { R2Service, R2UploadOptions, R2UploadResult } from './r2.service';
 import { SupabaseService, FileRecord } from '../supabase/supabase.service';
+import { QuotaService } from './quota.service';
 import { safePublicMessage } from '../common/safe-error';
 
 /**
@@ -67,6 +69,7 @@ export class StorageController {
     private readonly r2Service: R2Service,
     private readonly supabaseService: SupabaseService,
     private readonly configService: ConfigService,
+    private readonly quotaService: QuotaService,
   ) {}
 
   /**
@@ -242,6 +245,9 @@ export class StorageController {
         throw new UnauthorizedException('User not enrolled in this unit');
       }
 
+      // Quota first: refuse before burning R2 + extraction on an over-limit file.
+      await this.quotaService.assertFits(user.id, file.size);
+
       // Upload to R2
       const options: R2UploadOptions = {
         unitId: body.unitId,
@@ -288,6 +294,9 @@ export class StorageController {
         etag: result.etag,
       };
     } catch (error) {
+      // Quota/auth errors already carry the right status: rethrow before the
+      // error log so routine 413s don't spam the error stream.
+      if (error instanceof HttpException) throw error;
       this.logger.error('Failed to upload file', error);
       throw new InternalServerErrorException(
         `Failed to upload file: ${error.message}`,
@@ -298,6 +307,16 @@ export class StorageController {
   /**
    * Get download URL for a file
    */
+  @Get('quota')
+  async getQuota(@Req() request: Request) {
+    const authHeader = this.extractAuthHeader(request);
+    const user = await this.supabaseService.getCurrentUser(authHeader);
+    if (!user) {
+      throw new UnauthorizedException('User not authenticated');
+    }
+    return this.quotaService.getQuota(user.id);
+  }
+
   @Get('download-url/:fileId')
   async getDownloadUrl(@Req() request: Request, @Param('fileId') fileId: string, @Query('fileUrl') fileUrl?: string) {
     try {
