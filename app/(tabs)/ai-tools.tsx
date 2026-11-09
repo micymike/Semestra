@@ -1,4 +1,3 @@
-import { NotesOrganizer } from '@/components/notes/notes-organizer';
 import { useTheme } from '@/contexts/theme-context';
 import { StreakDisplay } from '@/components/gamification/streak-display';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -171,11 +170,23 @@ export default function StudyHubScreen() {
         </View>
       </View>
 
-      {/* My notes, inline — no tab switch */}
-      <View style={[styles.toolsSection, { borderColor: palette.border, backgroundColor: palette.card }]}>
-        <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>MY NOTES</Text>
-        <NotesOrganizer isGuest={isGuest} />
-      </View>
+      {/* My Notes lives on its own screen so organizing never fights the hub.
+          One button here, the full shelf over there. */}
+      <TouchableOpacity
+        style={[styles.toolsSection, { borderColor: palette.border, backgroundColor: palette.card }]}
+        onPress={() => router.push('/my-notes')}
+        activeOpacity={0.8}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <IconSymbol name="doc.text.fill" size={26} color={isDark ? palette.primary : '#0F766E'} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : '#0F766E' }]}>MY NOTES</Text>
+            <Text style={[styles.toolsTitle, { color: palette.text, marginTop: 2, marginBottom: 0 }]}>My Notes</Text>
+            <Text style={[styles.heroSub, { color: palette.muted, marginBottom: 0 }]}>Private — only you can see these. Tap to organize your shelf.</Text>
+          </View>
+          <Text style={[styles.moreChevron, { color: palette.primary, fontSize: 20 }]}>›</Text>
+        </View>
+      </TouchableOpacity>
 
       {/* Quick-access tools — demoted below the active section so My Notes
           is what users land on instead of a wall of cards */}
