@@ -1,5 +1,6 @@
 import { storage } from '@/lib/storage';
 import { useRouter } from 'expo-router';
+import { useTheme } from '@/contexts/theme-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -12,6 +13,18 @@ import {
 } from 'react-native';
 
 const TOUR_STORAGE_KEY = '@semestra_whats_new_v2';
+
+// Theme-aware text colors for the modal body (the hero stays dark-brand in
+// both modes). Hardcoded dark text on a dark card was the white-on-dark bug.
+function useTourColors() {
+  const { palette, isDark } = useTheme();
+  return {
+    card: { backgroundColor: palette.card, borderColor: palette.border },
+    title: { color: palette.text },
+    body: { color: isDark ? '#CBD5D1' : '#4B5563' },
+    kicker: { color: '#14B8A6' },
+  };
+}
 
 const changes = [
   'Import units from a timetable photo — AI reads the codes and names.',
@@ -46,6 +59,7 @@ const tourCards = [
 ];
 
 export function WhatsNewTour() {
+  const tourColors = useTourColors();
   const [visible, setVisible] = useState(false);
   const [index, setIndex] = useState(0);
   const current = tourCards[index];
@@ -81,7 +95,7 @@ export function WhatsNewTour() {
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, tourColors.card]}>
           <LinearGradient colors={['#07140e', '#020403']} style={styles.hero}>
             <View style={styles.heroTop}>
               <Text style={styles.eyebrow}>WHAT'S NEW</Text>
@@ -97,24 +111,24 @@ export function WhatsNewTour() {
 
           <ScrollView style={styles.body} showsVerticalScrollIndicator={false}>
             <View style={styles.changeBlock}>
-              <Text style={styles.sectionTitle}>Highlights</Text>
+              <Text style={[styles.sectionTitle, tourColors.title]}>Highlights</Text>
               {changes.map((change, itemIndex) => (
                 <View key={change} style={styles.changeRow}>
                   <Text style={styles.changeNumber}>{String(itemIndex + 1).padStart(2, '0')}</Text>
-                  <Text style={styles.changeText}>{change}</Text>
+                  <Text style={[styles.changeText, tourColors.body]}>{change}</Text>
                 </View>
               ))}
             </View>
 
             <View style={styles.tourBlock}>
               <View style={styles.tourTop}>
-                <Text style={styles.sectionTitle}>How it works</Text>
-                <Text style={styles.progress}>{progress}</Text>
+                <Text style={[styles.sectionTitle, tourColors.title]}>How it works</Text>
+                <Text style={[styles.progress, tourColors.kicker]}>{progress}</Text>
               </View>
               <View style={styles.tourCard}>
-                <Text style={styles.tourKicker}>{current.kicker}</Text>
-                <Text style={styles.tourTitle}>{current.title}</Text>
-                <Text style={styles.tourBody}>{current.body}</Text>
+                <Text style={[styles.tourKicker, tourColors.kicker]}>{current.kicker}</Text>
+                <Text style={[styles.tourTitle, tourColors.title]}>{current.title}</Text>
+                <Text style={[styles.tourBody, tourColors.body]}>{current.body}</Text>
               </View>
             </View>
           </ScrollView>
@@ -172,6 +186,7 @@ const firstRunCards = [
 
 export function FirstRunTour() {
   const router = useRouter();
+  const tourColors = useTourColors();
   const [visible, setVisible] = useState(false);
   const [index, setIndex] = useState(0);
   const current = firstRunCards[index];
@@ -202,7 +217,7 @@ export function FirstRunTour() {
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
       <View style={styles.overlay}>
-        <View style={styles.card}>
+        <View style={[styles.card, tourColors.card]}>
           <LinearGradient colors={['#07140e', '#020403']} style={styles.hero}>
             <View style={styles.heroTop}>
               <Text style={styles.eyebrow}>WELCOME TO SEMESTRA</Text>
@@ -234,7 +249,7 @@ export function FirstRunTour() {
             )}
           </View>
           <TouchableOpacity onPress={go} style={{ alignItems: 'center', paddingBottom: 14 }}>
-            <Text style={[styles.secondaryText, { color: '#0F766E' }]}>{isLast ? 'Or explore on my own' : current.cta + ' now'}</Text>
+            <Text style={[styles.secondaryText, tourColors.kicker]}>{isLast ? 'Or explore on my own' : current.cta + ' now'}</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -269,7 +284,7 @@ const styles = StyleSheet.create({
     marginBottom: 18,
   },
   eyebrow: {
-    color: '#0F766E',
+    color: '#5EEAD4',
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 2.5,
@@ -281,7 +296,7 @@ const styles = StyleSheet.create({
     letterSpacing: 1.4,
   },
   title: {
-    color: '#11181C',
+    color: '#FFFFFF',
     fontSize: 31,
     fontWeight: '900',
     letterSpacing: -1,
@@ -289,7 +304,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   subtitle: {
-    color: '#4B5563',
+    color: '#CBD5D1',
     fontSize: 13,
     lineHeight: 20,
   },
@@ -314,7 +329,7 @@ const styles = StyleSheet.create({
     borderBottomColor: '#E5E7EB',
   },
   changeNumber: {
-    color: '#0F766E',
+    color: '#14B8A6',
     fontSize: 11,
     fontWeight: '900',
     width: 24,
