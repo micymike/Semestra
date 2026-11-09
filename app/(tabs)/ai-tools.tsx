@@ -5,6 +5,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { useEntitlements } from '@/hooks/use-entitlements';
 import { FlashcardService } from '@/lib/flashcard-service';
 import { Alert } from '@/lib/alert';
+import { supabase } from '@/lib/supabase-client';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
@@ -25,6 +27,9 @@ export default function StudyHubScreen() {
   const [showMoreTools, setShowMoreTools] = useState(false);
   const [dueCount, setDueCount] = useState(0);
   const [deckCount, setDeckCount] = useState(0);
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const displayName = (user as any)?.user_metadata?.full_name || user?.email?.split('@')[0] || 'there';
+  const firstName = String(displayName).split(' ')[0];
   const scrollRef = useRef<ScrollView>(null);
   const { palette, isDark } = useTheme();
   // Scroll cue: bouncing "scroll down" nudge, hides once the user scrolls.
@@ -76,11 +81,24 @@ export default function StudyHubScreen() {
             setDeckCount(0);
           }
         }
+        // Profile pic for the greeting header (same source as Settings).
+        if (!isGuest && user?.id) {
+          try {
+            const { data } = await supabase
+              .from('users')
+              .select('avatar_url')
+              .eq('id', user.id)
+              .maybeSingle();
+            if (live && data?.avatar_url) setAvatarUrl(data.avatar_url);
+          } catch {
+            // Non-critical — fallback initial below covers it.
+          }
+        }
       })();
       return () => {
         live = false;
       };
-    }, [isGuest])
+    }, [isGuest, user?.id])
   );
 
   return (
@@ -91,12 +109,23 @@ export default function StudyHubScreen() {
         }}
       >
       <View style={styles.homeHead}>
+        <TouchableOpacity onPress={() => router.push('/(tabs)/settings')} activeOpacity={0.8} hitSlop={10}>
+          {avatarUrl ? (
+            <Image source={avatarUrl} style={styles.avatar} contentFit="cover" />
+          ) : (
+            <View style={[styles.avatarFallback, { backgroundColor: palette.primarySoft }]}>
+              <Text style={[styles.avatarFallbackText, { color: palette.primary }]}>
+                {(firstName || '?').charAt(0).toUpperCase()}
+              </Text>
+            </View>
+          )}
+        </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={[styles.homeEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>
             {(() => { const h = new Date().getHours(); return h < 12 ? "GOOD MORNING" : h < 17 ? "GOOD AFTERNOON" : "GOOD EVENING"; })()}
           </Text>
           <Text style={[styles.homeTitle, { color: palette.text }]} numberOfLines={1}>
-            {isGuest ? "Ready to study?" : `Hey ${((user as any)?.full_name || user?.email?.split("@")[0] || "there").split(" ")[0]} 👋`}
+            {isGuest ? "Ready to study?" : `Hey ${firstName} 👋`}
           </Text>
         </View>
         <View style={[styles.streakPill, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
@@ -323,6 +352,12 @@ const styles = StyleSheet.create({
   },
   homeEyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 2 },
   homeTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.3, marginTop: 2 },
+  avatar: { width: 46, height: 46, borderRadius: 23 },
+  avatarFallback: {
+    width: 46, height: 46, borderRadius: 23,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  avatarFallbackText: { fontSize: 19, fontWeight: '900' },
   streakPill: {
     flexDirection: 'row',
     alignItems: 'center',
