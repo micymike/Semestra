@@ -360,6 +360,7 @@ export default function TabLayout() {
     <TabBarVisibilityContext.Provider value={{ mode: tabBarMode, setMode: setTabBarMode }}>
       <AuthGuard>
         <Tabs
+          initialRouteName="ai-tools"
           tabBar={(props) => <TabBar {...props} visible={tabBarMode} setVisible={setTabBarMode} />}
           screenOptions={{ headerShown: false }}
         >
