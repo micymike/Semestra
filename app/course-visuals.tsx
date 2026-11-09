@@ -5,6 +5,7 @@ import {
   FlatList,
   Image,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +13,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
@@ -59,6 +62,33 @@ export default function CourseVisualsScreen() {
     }, [loadGallery]),
   );
 
+  const [downloading, setDownloading] = useState(false);
+
+  const saveImageFile = async (imageUrl: string) => {
+    const ext = imageUrl.split('?')[0].endsWith('.png') ? 'png' : 'jpg';
+    const dest = `${FileSystem.cacheDirectory}semestra-${Date.now()}.${ext}`;
+    const dl = await FileSystem.downloadAsync(imageUrl, dest);
+    if (dl.status >= 400) throw new Error(`Download failed (HTTP ${dl.status})`);
+    return { uri: dl.uri, mime: ext === 'png' ? 'image/png' : 'image/jpeg' };
+  };
+
+  const handleDownload = async () => {
+    if (!featured || downloading) return;
+    setDownloading(true);
+    try {
+      const { uri, mime } = await saveImageFile(featured.imageUrl);
+      if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) {
+        await Linking.openURL(featured.imageUrl);
+        return;
+      }
+      await Sharing.shareAsync(uri, { mimeType: mime, dialogTitle: 'Save image' });
+    } catch (e: any) {
+      Alert.alert('Download failed', e?.message || 'Could not save this image.');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   const promptGuest = () => {
     Alert.alert('Sign in required', 'Course visuals need an account so your gallery saves across devices.', [
       { text: 'Not now', style: 'cancel' },
@@ -87,6 +117,9 @@ export default function CourseVisualsScreen() {
       setGenerating(false);
     }
   };
+
+  // The viewer shows the selected image — never duplicate it in the grid below.
+  const visibleGallery = gallery.filter((g) => !featured || g.id !== featured.id);
 
   return (
     <SafeAreaView style={[styles.root, { backgroundColor: palette.bg }]}>
@@ -163,6 +196,7 @@ export default function CourseVisualsScreen() {
 
         {featured && (
           <View style={styles.featuredWrap}>
+            <Text style={[styles.featuredTag, { color: palette.primary }]}>LATEST CREATION</Text>
             <TouchableOpacity onPress={() => Linking.openURL(featured.imageUrl).catch(() => {})} activeOpacity={0.9}>
               <Image
                 source={{ uri: featured.imageUrl }}
@@ -173,19 +207,49 @@ export default function CourseVisualsScreen() {
             <Text style={[styles.featuredPrompt, { color: palette.muted }]} numberOfLines={2}>
               {featured.prompt}
             </Text>
+            <View style={styles.featuredActions}>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: palette.primary }]}
+                onPress={handleDownload}
+                disabled={downloading}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.actionBtnText}>{downloading ? 'Saving…' : 'Download'}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.actionBtn, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]}
+                onPress={async () => {
+                  try {
+                    const { uri, mime } = await saveImageFile(featured.imageUrl);
+                    if (Platform.OS === 'web' || !(await Sharing.isAvailableAsync())) {
+                      await Linking.openURL(featured.imageUrl);
+                      return;
+                    }
+                    await Sharing.shareAsync(uri, { mimeType: mime, dialogTitle: featured.prompt.slice(0, 60) });
+                  } catch (e: any) {
+                    Alert.alert('Share failed', e?.message || 'Could not share this image.');
+                  }
+                }}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.actionBtnText, { color: palette.primary }]}>Share</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
 
         <Text style={[styles.sectionHead, { color: palette.text }]}>Gallery</Text>
         {loadingGallery ? (
           <ActivityIndicator size="small" color={palette.primary} style={styles.galleryLoader} />
-        ) : gallery.length === 0 ? (
+        ) : visibleGallery.length === 0 ? (
           <Text style={[styles.emptyHint, { color: palette.muted }]}>
-            {user ? 'No visuals yet — generate your first one above.' : 'Sign in to save visuals here.'}
+            {gallery.length === 0
+              ? user ? 'No visuals yet — generate your first one above.' : 'Sign in to save visuals here.'
+              : 'Your latest creation is shown above.'}
           </Text>
         ) : (
           <FlatList
-            data={gallery}
+            data={visibleGallery}
             keyExtractor={(g) => g.id}
             numColumns={2}
             columnWrapperStyle={styles.galleryRow}
@@ -236,7 +300,11 @@ const styles = StyleSheet.create({
   genText: { color: '#FFFFFF', fontSize: 15, fontWeight: '800' },
   progressNote: { fontSize: 12.5, textAlign: 'center', marginTop: 10 },
   featuredWrap: { marginTop: 16, gap: 6 },
+  featuredTag: { fontSize: 10, fontWeight: '900', letterSpacing: 1.6 },
   featured: { width: '100%', height: 300, borderRadius: 14, borderWidth: 1 },
+  featuredActions: { flexDirection: 'row', gap: 8, marginTop: 4 },
+  actionBtn: { flex: 1, borderRadius: 12, paddingVertical: 12, alignItems: 'center' },
+  actionBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
   featuredPrompt: { fontSize: 12.5, fontStyle: 'italic' },
   sectionHead: { fontSize: 15, fontWeight: '800', marginTop: 16 },
   galleryLoader: { marginTop: 12 },
