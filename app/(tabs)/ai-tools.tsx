@@ -1,41 +1,31 @@
 import { NotesOrganizer } from '@/components/notes/notes-organizer';
 import { useTheme } from '@/contexts/theme-context';
-import { StudyToolsPanel } from '@/components/study-hub/study-tools-panel';
 import { StreakDisplay } from '@/components/gamification/streak-display';
-import { IconSymbol, IconSymbolName } from '@/components/ui/icon-symbol';
+import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { useEntitlements } from '@/hooks/use-entitlements';
+import { FlashcardService } from '@/lib/flashcard-service';
+import { Alert } from '@/lib/alert';
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
-import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
 
-const ChevronLeft = ({ size = 16, color = '#0F766E' }) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Path d="M15 18l-6-6 6-6" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
-  </Svg>
-);
-
-
-type SectionKey = 'organizer' | 'tools';
-
-const SECTIONS: { key: SectionKey; label: string; icon: IconSymbolName }[] = [
-  { key: 'organizer', label: 'My Notes', icon: 'doc.text.fill' },
-  { key: 'tools', label: 'Study Tools', icon: 'wand.and.stars' },
-];
 
 export default function StudyHubScreen() {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
   const entitlements = useEntitlements(user?.id);
-  const [activeSection, setActiveSection] = useState<SectionKey>('organizer');
   const [showExamPicker, setShowExamPicker] = useState(false);
   const [showNotesSummaryPicker, setShowNotesSummaryPicker] = useState(false);
+  const [showMoreTools, setShowMoreTools] = useState(false);
+  const [dueCount, setDueCount] = useState(0);
+  const [deckCount, setDeckCount] = useState(0);
   const scrollRef = useRef<ScrollView>(null);
   const { palette, isDark } = useTheme();
   // Scroll cue: bouncing "scroll down" nudge, hides once the user scrolls.
@@ -52,31 +42,47 @@ export default function StudyHubScreen() {
     return () => loop.stop();
   }, [cueBounce]);
 
-  const requireAuthForStudyTool = (section: SectionKey) => {
-    if (!isGuest || section === 'organizer' || section === 'tools') {
-      setActiveSection(section);
-      return;
-    }
+  const requireAuth = (label: string) => {
+    if (!isGuest) return true;
     Alert.alert(
       'Save your study magic',
-      'Flashcard generation needs an account so Semestra can protect your AI credits, keep your progress, and bring your decks back when you return.',
+      `${label} needs an account so Semestra can protect your AI credits, keep your progress, and bring your work back when you return.`,
       [
         { text: 'Keep browsing', style: 'cancel' },
         { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
-      ],
+      ]
     );
+    return false;
   };
 
-  const renderSection = () => {
-    switch (activeSection) {
-      case 'organizer':
-        return <NotesOrganizer isGuest={isGuest} />;
-      case 'tools':
-        return <StudyToolsPanel isGuest={isGuest} />;
-      default:
-        return null;
-    }
-  };
+  // Hero data: due cards right now (refreshes every visit to the hub).
+  useFocusEffect(
+    useCallback(() => {
+      let live = true;
+      (async () => {
+        try {
+          const decks = isGuest ? [] : await FlashcardService.getDecks();
+          if (!live) return;
+          const now = new Date();
+          const due = decks.reduce(
+            (s: number, d: any) =>
+              s + d.cards.filter((c: any) => !c.nextReview || new Date(c.nextReview) <= now).length,
+            0
+          );
+          setDueCount(due);
+          setDeckCount(decks.length);
+        } catch {
+          if (live) {
+            setDueCount(0);
+            setDeckCount(0);
+          }
+        }
+      })();
+      return () => {
+        live = false;
+      };
+    }, [isGuest])
+  );
 
   return (
     <View style={[styles.root, { backgroundColor: palette.bg }]}>
@@ -85,69 +91,105 @@ export default function StudyHubScreen() {
           if (e.nativeEvent.contentOffset.y > 120 && showScrollCue) setShowScrollCue(false);
         }}
       >
-      <View style={[styles.header, { borderBottomColor: palette.border }]}>
-        <TouchableOpacity style={[styles.backBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]} onPress={() => router.back()} hitSlop={10}>
-          <ChevronLeft size={16} color={isDark ? palette.primary : "#0F766E"} />
-        </TouchableOpacity>
-        <View style={styles.headerText}>
-          <Text style={[styles.eyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>STUDY HUB</Text>
-          <Text style={[styles.headerTitle, { color: palette.text }]}>{SECTIONS.find(s => s.key === activeSection)?.label ?? 'Study Hub'}</Text>
+      <View style={styles.homeHead}>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.homeEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>
+            {(() => { const h = new Date().getHours(); return h < 12 ? "GOOD MORNING" : h < 17 ? "GOOD AFTERNOON" : "GOOD EVENING"; })()}
+          </Text>
+          <Text style={[styles.homeTitle, { color: palette.text }]} numberOfLines={1}>
+            {isGuest ? "Ready to study?" : `Hey ${((user as any)?.full_name || user?.email?.split("@")[0] || "there").split(" ")[0]} 👋`}
+          </Text>
+        </View>
+        <View style={[styles.streakPill, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
+          <StreakDisplay compact />
         </View>
       </View>
 
-      <View style={styles.streakArea}>
-        <StreakDisplay />
-      </View>
+      {/* Hero: one contextual action. Due cards win, then first deck, else continue. */}
+      <LinearGradient colors={['#0B3B36', '#0F766E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
+        <Text style={styles.heroKicker}>PICK UP WHERE YOU LEFT OFF</Text>
+        <Text style={[styles.heroTitle, { color: '#FFFFFF' }]}>
+          {isGuest
+            ? "Studying starts with a free account"
+            : dueCount > 0
+              ? `${dueCount} card${dueCount === 1 ? "" : "s"} due right now`
+              : deckCount === 0
+                ? "Turn your notes into flashcards"
+                : "Keep the streak alive"}
+        </Text>
+        <Text style={[styles.heroSub, { color: 'rgba(255,255,255,0.82)' }]}>
+          {isGuest
+            ? "Sign up to generate flashcards, quizzes and mock exams from your notes."
+            : dueCount > 0
+              ? "Quick review — a few minutes keeps everything fresh."
+              : deckCount === 0
+                ? "Upload a note and get your first deck in under a minute."
+                : "Pick up where you left off."}
+        </Text>
+        <TouchableOpacity
+          style={styles.heroBtn}
+          activeOpacity={0.85}
+          onPress={() => {
+            if (isGuest) {
+              requireAuth("Studying");
+              return;
+            }
+            router.push(dueCount > 0 || deckCount > 0 ? "/flashcards" : "/flashcards?create=1");
+          }}
+        >
+          <Text style={styles.heroBtnText}>
+            {isGuest ? "Create free account" : dueCount > 0 ? "Review now" : deckCount === 0 ? "Create my first set" : "Continue studying"}
+          </Text>
+        </TouchableOpacity>
+      </LinearGradient>
 
-      {/* Primary navigation — first thing users see, not buried under tools */}
-      <View style={styles.tabBar}>
-        {SECTIONS.map((section) => {
-          const active = activeSection === section.key;
-          return (
-            <TouchableOpacity
-              key={section.key}
-              style={[styles.tab, { backgroundColor: palette.card, borderColor: active ? palette.tintBorder : palette.border }, active && { backgroundColor: palette.primarySoft }]}
-              onPress={() => requireAuthForStudyTool(section.key)}
-              activeOpacity={0.8}
-            >
-              <IconSymbol name={section.icon} size={16} color={active ? palette.primary : palette.muted} />
-              <Text style={[styles.tabLabel, { color: active ? (isDark ? palette.primary : "#0F766E") : palette.muted }]}>{section.label}</Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      <View style={styles.contentArea}>
-        {renderSection()}
-      </View>
-
-      {/* Quick-access tools — demoted below the active section so My Notes
-          is what users land on instead of a wall of cards */}
+      {/* Make row — the 4 things people open daily */}
       <View style={[styles.toolsSection, { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
-        <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>QUICK ACCESS</Text>
-        <Text style={[styles.toolsTitle, { color: palette.text }]}>More tools to keep your study loop moving</Text>
+        <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>MAKE</Text>
+        <Text style={[styles.toolsTitle, { color: palette.text }]}>Turn notes into study material</Text>
         <View style={styles.toolsGrid}>
-          {/* Most-used first (Nov 5): AI Tutor + Flashcards + Summary are what people open daily. Progress/Timer/Plan demoted below. */}
-          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]} onPress={() => router.push('/ai-tutor')} activeOpacity={0.8}>
-            <IconSymbol name="sparkles" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
-            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>✦ AI TUTOR</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>Ask, revise, understand</Text>
-          </TouchableOpacity>
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]} onPress={() => router.push('/flashcards')} activeOpacity={0.8}>
             <IconSymbol name="rectangle.stack.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>FLASHCARDS</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>Review due cards</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setShowNotesSummaryPicker(true)} activeOpacity={0.8}>
-            <IconSymbol name="doc.text.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
-            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>NOTES SUMMARY</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>Summarize to any length</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>{dueCount > 0 ? `${dueCount} due` : "Review + create"}</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setShowExamPicker(true)} activeOpacity={0.8}>
             <IconSymbol name="graduationcap.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>MOCK EXAM{entitlements.isFree ? ' • 1/MO' : ''}</Text>
             <Text style={[styles.toolHint, { color: palette.muted }]}>Timed practice exams</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setShowNotesSummaryPicker(true)} activeOpacity={0.8}>
+            <IconSymbol name="doc.text.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>NOTES SUMMARY</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Summarize to any length</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]} onPress={() => router.push('/ai-tutor')} activeOpacity={0.8}>
+            <IconSymbol name="sparkles" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>✦ AI TUTOR</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Ask, revise, understand</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* My notes, inline — no tab switch */}
+      <View style={[styles.toolsSection, { borderColor: palette.border, backgroundColor: palette.card }]}>
+        <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>MY NOTES</Text>
+        <NotesOrganizer isGuest={isGuest} />
+      </View>
+
+      {/* Quick-access tools — demoted below the active section so My Notes
+          is what users land on instead of a wall of cards */}
+      <TouchableOpacity
+        style={[styles.moreRow, { borderColor: palette.border, backgroundColor: palette.card }]}
+        onPress={() => setShowMoreTools((v) => !v)}
+        activeOpacity={0.8}
+      >
+        <Text style={[styles.moreLabel, { color: palette.text }]}>More tools</Text>
+        <Text style={[styles.moreChevron, { color: palette.primary }]}>{showMoreTools ? "▴" : "▾"}</Text>
+      </TouchableOpacity>
+      {showMoreTools && (
+      <View style={[styles.toolsSection, { borderColor: palette.border, backgroundColor: palette.card, marginTop: 8 }]}>
+        <View style={styles.toolsGrid}>
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/study-timer')} activeOpacity={0.8}>
             <IconSymbol name="timer" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>STUDY TIMER</Text>
@@ -192,6 +234,7 @@ export default function StudyHubScreen() {
           </TouchableOpacity> */}
         </View>
       </View>
+      )}
 
       <ExamSourcePicker visible={showExamPicker} onClose={() => setShowExamPicker(false)} />
       <NotesSummaryPicker visible={showNotesSummaryPicker} onClose={() => setShowNotesSummaryPicker(false)} />
@@ -260,10 +303,57 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  homeHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 20,
+    paddingTop: 18,
+    gap: 12,
+  },
+  homeEyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 2 },
+  homeTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.3, marginTop: 2 },
+  streakPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
   headerText: { flex: 1 },
   eyebrow: { fontSize: 9, color: '#0F766E', letterSpacing: 2, fontWeight: '700' },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#11181C' },
   streakArea: { paddingHorizontal: 20, marginTop: 12 },
+  heroCard: {
+    marginHorizontal: 20,
+    marginTop: 14,
+    padding: 18,
+    borderRadius: 18,
+    overflow: 'hidden',
+  },
+  heroKicker: { color: '#5EEAD9', fontSize: 10, fontWeight: '900', letterSpacing: 1.6, marginBottom: 6 },
+  heroTitle: { fontSize: 21, fontWeight: '900', letterSpacing: -0.3, marginBottom: 6 },
+  heroSub: { fontSize: 13, lineHeight: 19, marginBottom: 14 },
+  heroBtn: {
+    borderRadius: 12,
+    paddingVertical: 13,
+    alignItems: 'center',
+    backgroundColor: '#FFFFFF',
+  },
+  heroBtnText: { color: '#0B3B36', fontSize: 14, fontWeight: '800' },
+  moreRow: {
+    marginHorizontal: 20,
+    marginTop: 16,
+    paddingVertical: 13,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  moreLabel: { fontSize: 14, fontWeight: '800' },
+  moreChevron: { fontSize: 14, fontWeight: '800' },
   toolsSection: {
     marginHorizontal: 20,
     marginTop: 20,

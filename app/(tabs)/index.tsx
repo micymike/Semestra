@@ -15,6 +15,7 @@ import { Alert } from '@/lib/alert';
 import { Share } from '@/lib/share';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
+import { FirstRunTour } from '@/components/ui/whats-new-tour';
 import { FeatureAnnouncementBanner } from '@/components/ui/feature-announcement-banner';
 import { RateAppBanner } from '@/components/rate-app-banner';
 import { RateReviewService } from '@/lib/rate-review-service';
@@ -1553,6 +1554,9 @@ export default function HomeScreen() {
     { number: homeData?.stats.totalMaterials.toString() || '0', label: 'Study\nMaterials', icon: '◉' },
   ];
 
+  // (Smart default lives in the tab order now — Study Hub is the first tab,
+// so empty accounts land there with no redirect needed.)
+
   const activities = homeData?.activities.slice(0, 5) || [];
   // Hero inputs: time-aware greeting + the single freshest update.
   const dayPart = useMemo(() => {
@@ -1972,6 +1976,49 @@ Separate each question with a blank line.`;
               </View>
             )}
           </FadeInView>
+
+          {/* Don't know where to start? — shown only when the account is
+              empty (no units, no materials). Action, not docs: each button
+              drops the student straight into the flow. */}
+          {(homeData?.stats.activeUnits || 0) === 0 &&
+            (homeData?.stats.totalMaterials || 0) === 0 &&
+            !loading && (
+            <FadeInView delay={140}>
+              <View style={[styles.communityNotesCard, { backgroundColor: palette.card, borderColor: palette.primary }]}>
+                <View style={styles.communityNotesBody}>
+                  <Text style={[styles.communityNotesTitle, { color: palette.text }]}>
+                    Don&apos;t know where to start? 👇
+                  </Text>
+                  <Text style={[styles.communityNotesSubtitle, { color: palette.muted }]}>
+                    Pick one — you&apos;ll be studying in under a minute.
+                  </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 }}>
+                    <TouchableOpacity
+                      style={[styles.changeButton, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
+                      activeOpacity={0.8}
+                      onPress={() => router.push('/(tabs)/ai-tools')}
+                    >
+                      <Text style={[styles.changeButtonText, { color: palette.primary }]}>📝 Upload a note → get flashcards</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.changeButton, { borderColor: palette.tintBorder }]}
+                      activeOpacity={0.8}
+                      onPress={() => router.push('/(tabs)/ai-tutor')}
+                    >
+                      <Text style={[styles.changeButtonText, { color: palette.primary }]}>💬 Ask AI a question</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.changeButton, { borderColor: palette.tintBorder }]}
+                      activeOpacity={0.8}
+                      onPress={() => router.push(isGuest ? '/auth' : '/class-management/role-selection-screen')}
+                    >
+                      <Text style={[styles.changeButtonText, { color: palette.primary }]}>🏫 Join your class with a code</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </FadeInView>
+          )}
 
           {/* Community Notes card */}
           <FadeInView delay={150}>
@@ -2461,6 +2508,7 @@ Separate each question with a blank line.`;
       />
 
       <FloatingHelpButton />
+      <FirstRunTour />
     </SafeAreaView>
   );
 }

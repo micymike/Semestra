@@ -49,6 +49,12 @@ function parseServerMessage(bodyText: string): string | null {
  * @param fallback short context, e.g. "Exam generation failed"
  */
 export function apiErrorMessage(bodyText: string, status: number, fallback: string): string {
+  // Context overflow is a client-fixable state, not a server outage — say so.
+  // Azure/Groq report it as 400/413 with markers like context_length_exceeded,
+  // max_tokens, or "too large".
+  if (/context_length|maximum context|too many tokens|token limit|payload too large|message.*too (long|large)/i.test(bodyText || '')) {
+    return 'This chat got very long — starting fresh context. Your saved notes and summary are kept.';
+  }
   const fromServer = parseServerMessage(bodyText);
   if (fromServer) return `${fallback}: ${fromServer}`;
 

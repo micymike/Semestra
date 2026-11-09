@@ -392,6 +392,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // Load messages from storage on mount or when user becomes available
   const historyLoadedRef = useRef<string | null>(null);
+  // Checkpoint coverage: turns already folded into the convo summary, per convo.
+  const summaryCoverageRef = useRef<Record<string, number>>({});
   useEffect(() => {
     if (!user?.id || historyLoadedRef.current === user.id) return;
     historyLoadedRef.current = user.id;
@@ -651,16 +653,23 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Maybe generate and save conversation summary ─────────────────────────
   const maybeUpdateSummary = async (allMessages: Message[], convoId?: string | null) => {
     const cid = convoId || conversationId;
-    if (!cid || allMessages.length === 0 || allMessages.length % 15 !== 0) return;
+    if (!cid || allMessages.length === 0) return;
+    // Fire on 10+ turns not yet covered by the checkpoint — every turn gets
+    // folded in exactly once, regardless of count multiples or reloads.
+    const covered = summaryCoverageRef.current[cid] ?? 0;
+    const fresh = allMessages.slice(covered);
+    if (fresh.length < 10) return;
     try {
-      const turns: { role: string; content: string }[] = allMessages.map(m => ({
+      const turns: { role: string; content: string }[] = fresh.map(m => ({
         role: m.role === 'user' ? 'user' : 'assistant',
         content: m.content,
       }));
-      const summary = await generateConversationSummary(turns);
+      const prev = conversations.find(c => c.id === cid)?.summary ?? null;
+      const summary = await generateConversationSummary(turns, undefined, prev);
       if (summary) {
         await AIConversationService.updateSummary(cid, summary);
         setConversations(prev => prev.map(c => c.id === cid ? { ...c, summary } : c));
+        summaryCoverageRef.current[cid] = allMessages.length;
       }
     } catch (e) {
       console.error('[AITutor] Failed to update summary:', e);

@@ -1,0 +1,142 @@
+{
+  "questions": [
+    {
+      "id": "q1",
+      "type": "short-answer",
+      "question": "Question ONE (30 MARKS)",
+      "section": "A",
+      "isCompulsory": true,
+      "marks": 30,
+      "subParts": [
+        {
+          "label": "(a)",
+          "question": "Define the following terms: (i) Moment generating function (MGF); (ii) Probability generating function (PGF); (iii) Method of moments estimator.",
+          "marks": 4
+        },
+        {
+          "label": "(b)",
+          "question": "Let X₁,…,Xₙ be a random sample from a distribution whose first two theoretical moments are μ₁(θ)=θ and μ₂(θ)=θ²+1. Derive the method‑of‑moments estimator for θ.",
+          "marks": 6
+        },
+        {
+          "label": "(c)",
+          "question": "Show that the estimator obtained in part (b) is unbiased for θ.",
+          "marks": 5
+        },
+        {
+          "label": "(d)",
+          "question": "Derive the moment generating function of a Poisson(λ) random variable and use it to obtain the first two moments of the distribution.",
+          "marks": 5
+        },
+        {
+          "label": "(e)",
+          "question": "Using the method of moments, obtain an estimator for λ based on a random sample from a Poisson distribution, and compare it with the maximum‑likelihood estimator.",
+          "marks": 5
+        },
+        {
+          "label": "(f)",
+          "question": "Investigate the consistency of the method‑of‑moments estimator for λ in the Poisson case.",
+          "marks": 5
+        }
+      ],
+      "correctAnswer": "Model answer:\n\n(a) (i) The moment generating function (MGF) of a random variable X is M_X(t)=E[e^{tX}], defined for all t in a neighbourhood of 0 where the expectation exists. (ii) The probability generating function (PGF) of a non‑negative integer‑valued random variable X is G_X(s)=E[s^{X}]=\\sum_{k=0}^{\\infty} P(X=k)s^{k}, defined for |s|≤1. (iii) A method‑of‑moments estimator is obtained by equating the first k sample moments \\(\\bar{X}, \\frac{1}{n}\\sum X_i^2, …\\) with the corresponding theoretical moments expressed in terms of the unknown parameters, and solving for those parameters.\n\n(b) Sample first moment \\(\\bar{X}=\\frac{1}{n}\\sum_{i=1}^n X_i\\). Equate \\(\\bar{X}=μ₁(θ)=θ\\). Hence the method‑of‑moments estimator \\(\\hat{θ}_{MM}=\\bar{X}\\). (The second moment condition is redundant because it yields the same solution when substituted.)\n\n(c) Since E[\\bar{X}]=E[X]=θ, the estimator \\(\\hat{θ}_{MM}=\\bar{X}\\) satisfies E[\\hat{θ}_{MM}]=θ; therefore it is unbiased.\n\n(d) For X∼Poisson(λ), M_X(t)=E[e^{tX}]=\\sum_{k=0}^{\\infty} e^{tk}\\frac{e^{-λ}λ^{k}}{k!}=e^{-λ}\\sum_{k=0}^{\\infty}\\frac{(λe^{t})^{k}}{k!}=e^{λ(e^{t}-1)}. Differentiating:\n    M'_X(t)=λe^{t}e^{λ(e^{t}-1)} ⇒ M'_X(0)=λ (first moment). \n    M''_X(t)=λe^{t}e^{λ(e^{t}-1)}[1+λe^{t}] ⇒ M''_X(0)=λ+λ^{2} (second raw moment). Hence E[X]=λ and Var(X)=M''_X(0)-[M'_X(0)]^{2}=λ.\n\n(e) The first sample moment is \\(\\bar{X}\\). Equating with E[X]=λ gives the method‑of‑moments estimator \\(\\hat{λ}_{MM}=\\bar{X}\\). The likelihood for a Poisson sample is L(λ)=λ^{\\sum X_i}e^{-nλ}/\\prod X_i!; differentiating log‑likelihood gives \\(\\hat{λ}_{MLE}=\\bar{X}\\) as well. Thus both estimators coincide.\n\n(f) Consistency: \\(\\hat{λ}_{MM}=\\bar{X}\\). By the Weak Law of Large Numbers, \\(\\bar{X}\\xrightarrow{p}E[X]=λ\\). Hence the method‑of‑moments estimator is consistent for λ. Moreover, since Var(\\bar{X})=λ/n →0, the estimator is also mean‑square consistent.\n\nAll parts together constitute a full answer worth 30 marks.",
+      "acceptableAnswers": []
+    },
+    {
+      "id": "q2",
+      "type": "long-answer",
+      "question": "Question TWO (20 MARKS)",
+      "section": "B",
+      "isCompulsory": false,
+      "marks": 20,
+      "subParts": [
+        {
+          "label": "(a)",
+          "question": "State the Factorization Theorem for sufficient statistics.",
+          "marks": 3
+        },
+        {
+          "label": "(b)",
+          "question": "For a random sample X₁,…,Xₙ from a Gamma(α,β) distribution with known shape α and unknown scale β, write down the likelihood function and obtain the maximum‑likelihood estimator of β.",
+          "marks": 7
+        },
+        {
+          "label": "(c)",
+          "question": "Derive the moment generating function of the Gamma(α,β) distribution and use it to compute E[X] and Var(X).",
+          "marks": 5
+        },
+        {
+          "label": "(d)",
+          "question": "Find the Cramér–Rao lower bound for unbiased estimators of β and verify whether the MLE attains this bound.",
+          "marks": 5
+        }
+      ],
+      "correctAnswer": "Model answer:\n\n(a) Factorization Theorem: A statistic T(X) is sufficient for parameter θ if and only if the joint pdf/pmf of the sample can be written as \\(f(x_1,\\dots,x_n;θ)=g(T(x);θ)h(x)\\) where g depends on the data only through T and on θ, and h does not depend on θ.\n\n(b) For X_i∼Gamma(α,β) with pdf \\(f(x;β)=\\frac{1}{\\Gamma(α)β^{α}}x^{α-1}e^{-x/β}, x>0\\). The likelihood is\n\\[L(β)=\\prod_{i=1}^{n} \\frac{1}{\\Gamma(α)β^{α}}x_i^{α-1}e^{-x_i/β}=\\frac{1}{[\\Gamma(α)]^{n}β^{nα}}\\left(\\prod x_i^{α-1}\\right) e^{-\\frac{1}{β}\\sum x_i}.\\]\nLog‑likelihood: \\(\\ell(β)= -nα\\log β -\\frac{1}{β}\\sum x_i + C\\). Differentiate w.r.t. β and set to zero:\n\\(\\frac{d\\ell}{dβ}= -\\frac{nα}{β}+\\frac{\\sum x_i}{β^{2}}=0\\) ⇒ \\(\\hat{β}_{MLE}=\\frac{\\sum X_i}{nα}=\\frac{\\bar{X}}{α}\\).\n\n(c) MGF of Gamma(α,β): \\(M_X(t)= (1-βt)^{-α},\\) for t<1/β. First derivative: \\(M'_X(t)=αβ(1-βt)^{-α-1}\\). Evaluate at 0: \\(E[X]=M'_X(0)=αβ\\). Second derivative gives \\(E[X^{2}]=αβ^{2}(α+1)\\). Hence \\(Var(X)=E[X^{2}]-(E[X])^{2}=αβ^{2}\\).\n\n(d) Fisher information for one observation: \\(I(β)=E\\left[\\left(\\frac{∂}{∂β}\\log f(X;β)\\right)^{2}\\right]\\). From log‑pdf \\(\\log f= -α\\log β -\\frac{X}{β}+C\\), we have \\(\\frac{∂}{∂β}\\log f = -\\frac{α}{β}+\\frac{X}{β^{2}}\\). Square and take expectation:\n\\(I(β)=E\\left[\\left(-\\frac{α}{β}+\\frac{X}{β^{2}}\\right)^{2}\\right]=\\frac{α}{β^{2}}\\).\nFor n i.i.d. observations, \\(I_n(β)=nα/β^{2}\\). The CRLB for any unbiased estimator \\(\\tilde{β}\\) is \\(Var(\\tilde{β})\\ge 1/I_n(β)=\\frac{β^{2}}{nα}\\).\nThe variance of the MLE \\(\\hat{β}=\\bar{X}/α\\) is \\(Var(\\hat{β})=\\frac{1}{α^{2}}Var(\\bar{X})=\\frac{1}{α^{2}}\\frac{Var(X)}{n}=\\frac{1}{α^{2}}\\frac{αβ^{2}}{n}=\\frac{β^{2}}{nα}\\), which equals the CRLB. Hence the MLE is efficient and attains the bound.\n\nThe answer above addresses all sub‑parts and would merit the full 20 marks.",
+      "acceptableAnswers": []
+    },
+    {
+      "id": "q3",
+      "type": "long-answer",
+      "question": "Question THREE (20 MARKS)",
+      "section": "B",
+      "isCompulsory": false,
+      "marks": 20,
+      "subParts": [
+        {
+          "label": "(a)",
+          "question": "Define the probability generating function (PGF) of a non‑negative integer‑valued random variable and state two of its key properties.",
+          "marks": 4
+        },
+        {
+          "label": "(b)",
+          "question": "For a geometric distribution with success probability p (support {0,1,2,…}), derive its PGF and use it to obtain the mean and variance.",
+          "marks": 6
+        },
+        {
+          "label": "(c)",
+          "question": "Using the method of moments, derive an estimator for p based on a random sample of size n from the geometric distribution described in part (b).",
+          "marks": 5
+        },
+        {
+          "label": "(d)",
+          "question": "Discuss the asymptotic distribution of the estimator obtained in part (c) and compare its efficiency with the maximum‑likelihood estimator of p.",
+          "marks": 5
+        }
+      ],
+      "correctAnswer": "Model answer:\n\n(a) The probability generating function of a discrete r.v. X taking values in {0,1,2,…} is \\(G_X(s)=E[s^{X}]=\\sum_{k=0}^{\\infty}P(X=k)s^{k}\\), defined for |s|≤1. Key properties: (i) \\(G_X(1)=1\\); (ii) The k‑th derivative evaluated at s=0 gives \\(G_X^{(k)}(0)=k!\\,P(X=k)\\). Also, the first derivative at s=1 yields the mean: \\(G'_X(1)=E[X]\\).\n\n(b) For X∼Geom(p) with pmf \\(P(X=k)=(1-p)^{k}p,\\ k=0,1,2,…\\),\n\\[G_X(s)=\\sum_{k=0}^{\\infty}p(1-p)^{k}s^{k}=\\frac{p}{1-(1-p)s},\\quad |s|<\\frac{1}{1-p}.\\]\nFirst derivative: \\(G'_X(s)=\\frac{p(1-p)}{[1-(1-p)s]^{2}}\\). Evaluate at s=1:\n\\(E[X]=G'_X(1)=\\frac{1-p}{p}.\\)\nSecond derivative: \\(G''_X(s)=\\frac{2p(1-p)^{2}}{[1-(1-p)s]^{3}}\\). Then \\(E[X^{2}]=G''_X(1)+G'_X(1)=\\frac{2(1-p)^{2}}{p^{2}}+\\frac{1-p}{p}=\\frac{2(1-p)^{2}+p(1-p)}{p^{2}}\\).\nVariance: \\(Var(X)=E[X^{2}]-[E[X]]^{2}=\\frac{1-p}{p^{2}}.\)\n\n(c) Sample mean \\(\\bar{X}=\\frac{1}{n}\\sum X_i\\). The first theoretical moment is \\(μ_1=E[X]=(1-p)/p\\). Equate: \\(\\bar{X}=\\frac{1-p}{p}\\) ⇒ \\(p=\\frac{1}{1+\\bar{X}}\\). Hence the method‑of‑moments estimator is \\(\\hat{p}_{MM}=\\frac{1}{1+\\bar{X}}\\).\n\n(d) By the Central Limit Theorem, \\(\\sqrt{n}(\\bar{X}-μ_1)\\xrightarrow{d}N(0,Var(X))\\). Using the delta method with the transformation \\(g(\\bar{X})=1/(1+\\bar{X})\\),\n\\[\\sqrt{n}(\\hat{p}_{MM}-p) \\xrightarrow{d} N\\bigl(0, g'(μ_1)^{2}\\,Var(X)\\bigr),\\]\nwhere \\(g'(x)=-1/(1+x)^{2}\\). Substituting \\(μ_1=(1-p)/p\\) and \\(Var(X)=(1-p)/p^{2}\\) gives asymptotic variance \\(\\frac{(1-p)}{n}\\).\n\nThe MLE for p from a geometric sample (with support {0,1,…}) is \\(\\hat{p}_{MLE}=\\frac{n}{n+\\sum X_i}=\\frac{1}{1+\\bar{X}}\\), which coincides with the method‑of‑moments estimator; therefore both have the same asymptotic distribution and efficiency. The estimator attains the Cramér‑Rao lower bound \\(Var(\\hat{p})\\ge \\frac{p^{2}(1-p)}{n}\\), and equality holds, showing it is efficient.\n\nAll points earn the full 20 marks.",
+      "acceptableAnswers": []
+    },
+    {
+      "id": "q4",
+      "type": "long-answer",
+      "question": "Question FOUR (20 MARKS)",
+      "section": "B",
+      "isCompulsory": false,
+      "marks": 20,
+      "subParts": [
+        {
+          "label": "(a)",
+          "question": "Explain how the moment generating function can be used to prove the Central Limit Theorem for i.i.d. random variables with finite mean μ and variance σ².",
+          "marks": 5
+        },
+        {
+          "label": "(b)",
+          "question": "Let X₁,…,Xₙ be i.i.d. from a distribution with mgf \\(M_X(t)= (1- t/θ)^{-k}\\), for t<θ, where k>0 is known and θ>0 is unknown. Identify the distribution and obtain the method‑of‑moments estimator for θ using the first sample moment.",
+          "marks": 7
+        },
+        {
+          "label": "(c)",
+          "question": "Construct a 95% confidence interval for θ based on the estimator in part (b) using the asymptotic normality of the method‑of‑moments estimator.",
+          "marks": 5
+        },
+        {
+          "label": "(d)",
+          "question": "Investigate whether the estimator in part (b) is unbiased and consistent.",
+          "marks": 3
+        }
+      ],
+      "correctAnswer": "Model answer:\n\n(a) For i.i.d. X_i with E[X_i]=μ, Var(X_i)=σ²<∞, define the standardized sum \\(S_n=\\frac{\\sum_{i=1}^n (X_i-μ)}{\\sqrt{n}\\,σ}\\). The mgf of S_n is \\(M_{S_n}(t)=\\left[M_{X}\\left(\\frac{tσ}{\\sqrt{n}}\\right) e^{-tσμ/\\sqrt{n}}\\right]^n\\). Expand \\(\\log M_X(u)\\) around u=0: \\(\\log M_X(u)=μu+\\frac{σ²}{2}u^{2}+o(u^{2})\\). Substituting \\(u=tσ/\\sqrt{n}\\) gives \\(\\log M_{S_n}(t)=n\\left[μ\\frac{tσ}{\\sqrt{n}}+\\frac{σ^{2}}{2}\\frac{t^{2}σ^{2}}{n}+o\\left(\\frac{1}{n}\\right)\\right]-t\\frac{μ\\sqrt{n}}{σ}=\\frac{t^{2}}{2}+o(1)\\). Hence \\(M_{S_n}(t)\\to e^{t^{2}/2}\\), the mgf of N(0,1). By the uniqueness theorem for mgf, \\(S_n\\xrightarrow{d} N(0,1)\\). This is the mgf proof of the CLT.\n\n(b) The given mgf \\(M_X(t)=(1- t/θ)^{-k}\\) is that of a Gamma distribution with shape parameter k and scale parameter θ (i.e., X∼Gamma(k,θ)). The first theoretical moment is \\(μ_1=E[X]=kθ\\). Equating with the sample mean \\(\\bar{X}\\) gives the method‑of‑moments estimator \\(\\hat{θ}_{MM}=\\frac{\\bar{X}}{k}\\).\n\n(c) For the Gamma(k,θ) family, Var(X)=kθ^{2}. By the delta method, \\(\\sqrt{n}(\\hat{θ}_{MM}-θ)\\xrightarrow{d} N\\bigl(0,\\frac{Var(X)}{k^{2}}\\bigr)=N\\bigl(0,\\frac{θ^{2}}{k}\\bigr)\\). An approximate 95% CI is therefore\n\\[\\hat{θ}_{MM}\\;\\pm\\;1.96\\,\\frac{\\hat{θ}_{MM}}{\\sqrt{k n}}\\,=\\,\\frac{\\bar{X}}{k}\\;\\pm\\;1.96\\,\\frac{\\bar{X}}{k\\sqrt{k n}}.\\]\nThe interval uses the plug‑in estimator \\(\\hat{θ}_{MM}\\) for θ in the standard error.\n\n(d) Unbiasedness: \\(E[\\hat{θ}_{MM}]=E[\\bar{X}]/k= (kθ)/k = θ\\). Hence the estimator is unbiased. Consistency: \\(\\bar{X}\\xrightarrow{p}E[X]=kθ\\) by the Weak Law of Large Numbers, so \\(\\hat{θ}_{MM}=\\bar{X}/k\\xrightarrow{p}θ\\). Therefore the estimator is both unbiased and consistent.\n\nThe answer above addresses all sub‑parts and would merit the full 20 marks.",
+      "acceptableAnswers": []
+    }
+  ]
+}

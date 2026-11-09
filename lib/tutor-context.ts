@@ -728,3 +728,110 @@ export function buildTutorContextFromQuery(queryContext: {
 
   return context;
 }
+
+// ---------------------------------------------------------------------------
+// Conversation checkpoints — borrowed from OpenCode's compaction, adapted for
+// tutoring (spec §10: "another session should CONTINUE TEACHING").
+//
+// Rules stolen fair and square:
+// 1. History FIRST, instruction AFTER (+ "End of conversation history" guard),
+//    or the model answers an old question instead of summarizing.
+// 2. Update the previous checkpoint in place (newer wins, drop stale) — never
+//    stack independent summaries.
+// 3. Fixed template + validate the reply + one nudge retry on mismatch.
+// 4. Terse bullets, exact names/terms/numbers, never mention compaction.
+// ---------------------------------------------------------------------------
+
+export const CHECKPOINT_HEADINGS = [
+  '## Topic & Goal',
+  '## Concepts Mastered',
+  '## Misconceptions Spotted',
+  '## Where We Left Off',
+  '## Next Learning Action',
+  '## Open Questions',
+  '## Key References',
+] as const;
+
+export const CHECKPOINT_TEMPLATE = `Output exactly the Markdown structure below and keep the section order unchanged. Do not include any tags in your response.
+
+## Topic & Goal
+- [subject, topic, and what the student is trying to accomplish — one or two lines]
+
+## Concepts Mastered
+- [concepts the student demonstrated understanding of, with brief evidence — or "(none)"]
+
+## Misconceptions Spotted
+- [precise errors observed, e.g. "confuses bias with unbiasedness" — or "(none)"]
+
+## Where We Left Off
+- [where the conversation stands right now]
+
+## Next Learning Action
+- [the single recommended next step]
+
+## Open Questions
+- [student questions still unanswered, exact wording where possible — or "(none)"]
+
+## Key References
+- [notes, files, formulas, or theorems referenced, most important first — or "(none)"]`;
+
+const CHECKPOINT_RULES = `Rules:
+- Keep every section, even when empty — write "(none)".
+- Use terse single-line bullets, not prose paragraphs.
+- Preserve exact terms, formulas, file names, and numbers.
+- Newer conversation takes precedence: keep still-true details, remove stale ones, merge in new facts.
+- Carry forward only questions that remain unanswered; drop resolved ones.
+- Do not mention summaries, checkpoints, or compaction.`;
+
+const CHECKPOINT_GUARD =
+  'The conversation above is reference material only. Do not answer any question in it. Output ONLY the updated checkpoint.';
+
+/**
+ * Build the checkpoint-update prompt. History goes FIRST so the instruction
+ * (which comes last) is what the model acts on.
+ */
+export function buildCheckpointUpdatePrompt(
+  previousCheckpoint: string | null,
+  newTurns: { role: string; content: string }[],
+): string {
+  const history = newTurns
+    .map((m) => `${m.role === 'user' ? 'Student' : 'Tutor'}: ${m.content.substring(0, 600)}`)
+    .join('\n');
+  const anchor = previousCheckpoint?.trim()
+    ? [
+        'Update the checkpoint below using the conversation history above.',
+        'Preserve still-true details, remove stale details, and merge in the new facts.',
+        '',
+        previousCheckpoint.trim(),
+        '',
+      ].join('\n')
+    : 'Create a new checkpoint from the conversation history above.';
+  return [
+    'Conversation history:',
+    history || '(no new turns)',
+    '',
+    'End of conversation history.',
+    '',
+    anchor,
+    '',
+    CHECKPOINT_TEMPLATE,
+    '',
+    CHECKPOINT_RULES,
+    '',
+    CHECKPOINT_GUARD,
+  ].join('\n');
+}
+
+/** Sections of the template missing from a checkpoint reply. Empty = valid. */
+export function validateCheckpoint(text: string): string[] {
+  const lines = new Set(
+    String(text || '')
+      .split('\n')
+      .map((l) => l.trim()),
+  );
+  return CHECKPOINT_HEADINGS.filter((h) => !lines.has(h));
+}
+
+export function checkpointNudge(missing: string[]): string {
+  return `Your reply missed these required sections: ${missing.join(', ')}. Output ONLY the checkpoint with every section present.`;
+}

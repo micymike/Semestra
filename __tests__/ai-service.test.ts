@@ -108,9 +108,18 @@ describe('trimContext budgets', () => {
     const trimmed = trimContext({ query: 'q', conversationHistory: history });
     expect(trimmed.conversationHistory!.length).toBeLessThan(history.length);
     expect(trimmed.conversationHistory![0].role).toBe('system');
-    expect(trimmed.conversationHistory![0].content).toContain('not shown here');
+    // Honest note: promises a summary only when one actually exists.
+    expect(trimmed.conversationHistory![0].content).toContain('not shown');
+    expect(trimmed.conversationHistory![0].content).not.toContain('summary below');
     const last = trimmed.conversationHistory![trimmed.conversationHistory!.length - 1];
     expect(last.content).toContain('message 19');
+
+    const withSummary = trimContext({
+      query: 'q',
+      conversationHistory: history,
+      conversationSummary: '## Topic & Goal\n- Algebra',
+    });
+    expect(withSummary.conversationHistory![0].content).toContain('summary below');
   });
 
   it('caps vault, retrieved, announcements, and notifications', () => {
