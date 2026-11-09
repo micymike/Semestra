@@ -57,6 +57,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
   const [generating, setGenerating] = useState(false);
   const [sessions, setSessions] = useState<StudySession[]>([]);
   const [cardCount, setCardCount] = useState(10);
+  const [showCountAdvanced, setShowCountAdvanced] = useState(false);
   const [selectedFile, setSelectedFile] = useState<{ uri: string; name: string; mimeType: string } | null>(null);
   const [showStudyOptions, setShowStudyOptions] = useState(false);
   const [deckForOptions, setDeckForOptions] = useState<FlashcardDeck | null>(null);
@@ -144,7 +145,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
     setSelectedFile(null);
     setPastedText('');
     setPastedTitle('');
-    setCreateTab('file');
+    setCreateTab('notes');
     setNoteKind('mine');
     setNoteQuery('');
     setNoteSources([]);
@@ -940,12 +941,12 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
         <View style={styles.modalOverlay}>
           <View style={[styles.modalCard, { backgroundColor: palette.card, borderColor: palette.border }]}>
             <View style={[styles.modalHandle, { backgroundColor: palette.border }]} />
-            <Text style={[styles.modalTitle, { color: palette.text }]}>Generate Flashcards</Text>
-            <Text style={[styles.modalSub, { color: palette.muted }]}>From a file or pasted notes — AI builds the deck</Text>
+            <Text style={[styles.modalTitle, { color: palette.text }]}>Make flashcards</Text>
+            <Text style={[styles.modalSub, { color: palette.muted }]}>1 Pick material  →  2 Generate  →  3 Study opens right away</Text>
 
-            {/* Source tabs */}
+            {/* Source tabs — plain words, notes first (1-tap path) */}
             <View style={styles.srcTabs}>
-              {(['file', 'text', 'notes'] as const).map((t) => (
+              {(['notes', 'file', 'text'] as const).map((t) => (
                 <TouchableOpacity
                   key={t}
                   style={[styles.srcTab, { backgroundColor: palette.card, borderColor: palette.border }, createTab === t && { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
@@ -957,13 +958,22 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   }}
                 >
                   <Text style={[styles.srcTabText, { color: palette.muted }, createTab === t && { color: palette.primary }]}>
-                    {t === 'file' ? 'PDF / DOCX' : t === 'text' ? 'Paste' : 'Notes'}
+                    {t === 'file' ? '📄 Upload file' : t === 'text' ? '✏️ Paste text' : '📝 My notes'}
                   </Text>
                 </TouchableOpacity>
               ))}
             </View>
 
-            {/* Card Count Selector */}
+            {/* Card count — tucked away; default 10 is right for most decks */}
+            <TouchableOpacity
+              style={[styles.countRow, { borderColor: palette.border }]}
+              onPress={() => setShowCountAdvanced((v) => !v)}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.countRowLabel, { color: palette.muted }]}>Cards per deck: <Text style={{ color: palette.text, fontWeight: '800' }}>{cardCount}</Text></Text>
+              <Text style={[styles.countRowChevron, { color: palette.primary }]}>{showCountAdvanced ? '▴' : '▾'}</Text>
+            </TouchableOpacity>
+            {showCountAdvanced && (
             <View style={[styles.cardCountSection, { backgroundColor: palette.card, borderColor: palette.border }]}>
               <View style={styles.cardCountHeader}>
                 <Text style={[styles.cardCountLabel, { color: palette.muted }]}>Number of questions</Text>
@@ -997,6 +1007,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                 <Text style={styles.cardCountHint}>{countConfig.label}</Text>
               </View>
             </View>
+            )}
 
             {/* File Picker */}
             {createTab === 'file' && (
@@ -1054,7 +1065,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                       }}
                     >
                       <Text style={[styles.srcTabText, noteKind === k && styles.srcTabTextActive]}>
-                        {k === 'mine' ? 'My Notes' : 'Semestra'}
+                        {k === 'mine' ? 'Mine' : 'Library'}
                       </Text>
                     </TouchableOpacity>
                   ))}
@@ -1077,7 +1088,17 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                 {noteLoading && noteSources.length === 0 ? (
                   <ActivityIndicator size="small" color="#0F766E" style={{ marginVertical: 12 }} />
                 ) : noteSources.length === 0 ? (
-                  <Text style={styles.noteEmpty}>No notes here — try the other tab or upload first.</Text>
+                  <View style={styles.noteEmptyBox}>
+                    <Text style={styles.noteEmpty}>No notes here yet.</Text>
+                    <View style={styles.noteEmptyRow}>
+                      <TouchableOpacity style={styles.noteEmptyBtn} onPress={() => setCreateTab('file')} activeOpacity={0.8}>
+                        <Text style={styles.noteEmptyBtnText}>📄 Upload a file</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.noteEmptyBtn} onPress={() => setCreateTab('text')} activeOpacity={0.8}>
+                        <Text style={styles.noteEmptyBtnText}>✏️ Paste text</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 ) : (
                   <ScrollView style={{ maxHeight: 260 }} showsVerticalScrollIndicator={false}>
                     {noteSources.map((s) => (
@@ -1561,6 +1582,20 @@ const styles = StyleSheet.create({
   filePickerIcon: { fontSize: 20 },
   filePickerText: { color: '#4B5563', fontSize: 13, fontWeight: '600' },
   filePickerSub: { color: '#4B5563', fontSize: 10, marginTop: 2 },
+  countRow: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    borderWidth: 1, borderRadius: 12, paddingVertical: 11, paddingHorizontal: 14,
+    marginBottom: 10,
+  },
+  countRowLabel: { fontSize: 13, fontWeight: '600' },
+  countRowChevron: { fontSize: 14, fontWeight: '800' },
+  noteEmptyBox: { alignItems: 'center', paddingVertical: 10, gap: 10 },
+  noteEmptyRow: { flexDirection: 'row', gap: 8 },
+  noteEmptyBtn: {
+    borderWidth: 1, borderColor: '#99F6E4', backgroundColor: 'rgba(20,184,166,0.08)',
+    borderRadius: 12, paddingVertical: 10, paddingHorizontal: 14,
+  },
+  noteEmptyBtnText: { color: '#0F766E', fontSize: 13, fontWeight: '800' },
   generateBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#14B8A6', alignItems: 'center', marginBottom: 10 },
   generateBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   cancelBtn: { paddingVertical: 12, borderRadius: 10, alignItems: 'center' },
