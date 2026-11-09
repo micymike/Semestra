@@ -15,7 +15,7 @@ import { Alert } from '@/lib/alert';
 import { Share } from '@/lib/share';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { FloatingHelpButton } from '@/components/ui/floating-help-button';
-import { FirstRunTour, FIRST_RUN_STORAGE_KEY, SMART_DEFAULT_KEY } from '@/components/ui/whats-new-tour';
+import { FirstRunTour } from '@/components/ui/whats-new-tour';
 import { FeatureAnnouncementBanner } from '@/components/ui/feature-announcement-banner';
 import { RateAppBanner } from '@/components/rate-app-banner';
 import { RateReviewService } from '@/lib/rate-review-service';
@@ -1554,29 +1554,8 @@ export default function HomeScreen() {
     { number: homeData?.stats.totalMaterials.toString() || '0', label: 'Study\nMaterials', icon: '◉' },
   ];
 
-  // Smart default tab: brand-new accounts with nothing yet skip the empty
-  // Home dashboard and land straight in the Study Hub. Runs once ever —
-  // existing users and anyone with content never get redirected. First
-  // launch is exempt (the welcome tour guides instead of yanking).
-  useEffect(() => {
-    if (loading || !homeData) return;
-    let cancelled = false;
-    (async () => {
-      const [done, tourSeen] = await Promise.all([
-        storage.getRawData<boolean>(SMART_DEFAULT_KEY),
-        storage.getRawData<boolean>(FIRST_RUN_STORAGE_KEY),
-      ]);
-      if (cancelled || done) return;
-      const empty = (homeData.stats.activeUnits || 0) === 0 && (homeData.stats.totalMaterials || 0) === 0;
-      if (!empty || !tourSeen) {
-        await storage.saveRawData(SMART_DEFAULT_KEY, true);
-        return;
-      }
-      await storage.saveRawData(SMART_DEFAULT_KEY, true);
-      router.replace('/(tabs)/ai-tools');
-    })();
-    return () => { cancelled = true; };
-  }, [loading, homeData]);
+  // (Smart default lives in the tab order now — Study Hub is the first tab,
+// so empty accounts land there with no redirect needed.)
 
   const activities = homeData?.activities.slice(0, 5) || [];
   // Hero inputs: time-aware greeting + the single freshest update.
