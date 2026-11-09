@@ -164,7 +164,7 @@ export function FloatingHelpButton() {
   const handleOpen = () => {
     setIsOpen(true);
     if (messages.length === 0) {
-      addMessage({ from: 'bot', text: "Hi! I'm Semestra Bot. I can help you learn about the app." });
+      addMessage({ from: 'bot', text: "Hi! I'm Semestra Bot. New here? Start with Getting Started below — or pick any topic." });
       showCategories();
     }
   };
@@ -182,8 +182,9 @@ export function FloatingHelpButton() {
   return (
     <>
       <View style={styles.container}>
-        <TouchableOpacity style={styles.helpButton} onPress={handleOpen} activeOpacity={0.8}>
-          <Ionicons name="help-circle" size={26} color="#11181C" />
+        <TouchableOpacity style={styles.helpButton} onPress={handleOpen} activeOpacity={0.8} accessibilityLabel="How to use Semestra">
+          <Ionicons name="help-circle" size={22} color="#FFFFFF" />
+          <Text style={styles.helpButtonLabel}>How to use Semestra</Text>
         </TouchableOpacity>
       </View>
 
@@ -249,11 +250,13 @@ const styles = StyleSheet.create({
     zIndex: 9998,
   },
   helpButton: {
-    width: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     height: 48,
+    paddingHorizontal: 16,
     borderRadius: 24,
     backgroundColor: 'rgba(16, 185, 129, 0.9)',
-    alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#14B8A6',
     shadowOffset: { width: 0, height: 4 },
@@ -262,6 +265,11 @@ const styles = StyleSheet.create({
     elevation: 8,
     borderWidth: 1,
     borderColor: '#E5E7EB',
+  },
+  helpButtonLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   overlay: {
     flex: 1,

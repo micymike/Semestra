@@ -1,4 +1,5 @@
 import { storage } from '@/lib/storage';
+import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -130,6 +131,111 @@ export function WhatsNewTour() {
               <Text style={styles.primaryText}>{isLast ? 'Start using Semestra' : 'Next card'}</Text>
             </TouchableOpacity>
           </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// FirstRunTour — 3 action cards for brand-new users. Reuses this file's modal
+// + card styles. Fires once (own storage key), each card drops the student
+// straight into the flow — no docs, no coachmarks.
+// ---------------------------------------------------------------------------
+
+export const FIRST_RUN_STORAGE_KEY = '@semestra_first_run_v1';
+export const SMART_DEFAULT_KEY = '@semestra_smart_default_v1';
+
+const firstRunCards = [
+  {
+    kicker: 'Step 1 of 3',
+    title: 'Add your first note',
+    body: 'Upload a PDF, DOCX or photo of your class notes. Semestra reads it, organises it, and keeps it searchable.',
+    cta: 'Add a note',
+    route: '/(tabs)/ai-tools' as const,
+  },
+  {
+    kicker: 'Step 2 of 3',
+    title: 'Turn it into flashcards',
+    body: 'One tap turns any note into flashcards, a quiz, or a full mock exam — with instant marking.',
+    cta: 'Try study tools',
+    route: '/(tabs)/ai-tools' as const,
+  },
+  {
+    kicker: 'Step 3 of 3',
+    title: 'Ask AI anything',
+    body: 'Stuck on a concept? The AI tutor explains using YOUR notes and units as context — even from a photo.',
+    cta: 'Ask AI',
+    route: '/(tabs)/ai-tutor' as const,
+  },
+];
+
+export function FirstRunTour() {
+  const router = useRouter();
+  const [visible, setVisible] = useState(false);
+  const [index, setIndex] = useState(0);
+  const current = firstRunCards[index];
+  const isLast = index === firstRunCards.length - 1;
+
+  useEffect(() => {
+    let mounted = true;
+    storage.getRawData<boolean>(FIRST_RUN_STORAGE_KEY).then((seen) => {
+      if (mounted && !seen) setVisible(true);
+    });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const close = async () => {
+    await storage.saveRawData(FIRST_RUN_STORAGE_KEY, true);
+    setVisible(false);
+  };
+
+  const go = () => {
+    close();
+    router.push(current.route);
+  };
+
+  if (!visible) return null;
+
+  return (
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={close}>
+      <View style={styles.overlay}>
+        <View style={styles.card}>
+          <LinearGradient colors={['#07140e', '#020403']} style={styles.hero}>
+            <View style={styles.heroTop}>
+              <Text style={styles.eyebrow}>WELCOME TO SEMESTRA</Text>
+              <TouchableOpacity onPress={close} hitSlop={10}>
+                <Text style={styles.closeText}>SKIP</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.title}>Study in 3 steps</Text>
+            <Text style={styles.subtitle}>
+              {index + 1}/{firstRunCards.length} — {current.title}. {current.body}
+            </Text>
+          </LinearGradient>
+          <View style={styles.actions}>
+            <TouchableOpacity
+              style={[styles.secondaryBtn, index === 0 && styles.secondaryBtnDisabled]}
+              disabled={index === 0}
+              onPress={() => setIndex((value) => Math.max(0, value - 1))}
+            >
+              <Text style={[styles.secondaryText, index === 0 && styles.secondaryTextDisabled]}>Back</Text>
+            </TouchableOpacity>
+            {!isLast ? (
+              <TouchableOpacity style={styles.primaryBtn} onPress={() => setIndex((v) => v + 1)}>
+                <Text style={styles.primaryText}>Next</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity style={styles.primaryBtn} onPress={go}>
+                <Text style={styles.primaryText}>{current.cta}</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+          <TouchableOpacity onPress={go} style={{ alignItems: 'center', paddingBottom: 14 }}>
+            <Text style={[styles.secondaryText, { color: '#0F766E' }]}>{isLast ? 'Or explore on my own' : current.cta + ' now'}</Text>
+          </TouchableOpacity>
         </View>
       </View>
     </Modal>
