@@ -270,6 +270,21 @@ export default function StudyHubScreen() {
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>GUIDED LEARNING</Text>
             <Text style={[styles.toolHint, { color: palette.muted }]}>Socratic study sessions</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (!requireAuth('Deep research')) return; router.push('/deep-research'); }} activeOpacity={0.8}>
+            <IconSymbol name="magnifyingglass" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>DEEP RESEARCH</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Multi-source investigation</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (!requireAuth('Diagnostics')) return; router.push('/diagnostic'); }} activeOpacity={0.8}>
+            <IconSymbol name="stethoscope" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>DIAGNOSTIC</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Find knowledge gaps</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (!requireAuth('Study documents')) return; router.push('/study-documents'); }} activeOpacity={0.8}>
+            <IconSymbol name="folder.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>STUDY DOCS</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Chat with documents</Text>
+          </TouchableOpacity>
           {/* STREAKS hidden (Nov 5): duplicate of MY PROGRESS — both pushed /progress.
               Route kept, card hidden to reduce choice overload. Delete later if metrics confirm. */}
           {/* <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/progress')} activeOpacity={0.8}>

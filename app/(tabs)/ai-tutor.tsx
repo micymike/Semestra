@@ -14,6 +14,7 @@ import { FlashcardService } from "@/services/flashcard.service";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { supabase } from "@/lib/supabase-client";
+import { ImageService } from '@/lib/image-service';
 import { storage } from "@/lib/storage";
 import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
 import { useAuth } from "@/contexts/auth-context";
@@ -142,7 +143,7 @@ function buildGuestTutorResponse(content: string) {
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report';
+type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 'image';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -363,6 +364,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setInput(`Let's study ${topic.slice(0, 80)}`);
         setTimeout(() => inputRef.current?.focus(), 300);
       }
+    } else if (selectedTool === 'image') {
+      setCurrentAIMode('image');
     } else if (selectedTool) {
       setInput(selectedTool + ' ');
       setCurrentAIMode(selectedTool as AIMode);
@@ -1241,6 +1244,43 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const streamControl = createStreamControl();
     streamControlRef.current = streamControl;
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+
+    // ── Image mode: generate a visual instead of streaming text ─────────────
+    if (currentAIMode === 'image' && !hasImage) {
+      if (isGuest) {
+        Alert.alert('Sign in required', 'Image generation needs an account so your gallery saves across devices.', [
+          { text: 'Not now', style: 'cancel' },
+          { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+        ]);
+        setIsLoading(false);
+        return;
+      }
+      try {
+        const gen = await ImageService.generate(userText.slice(0, 500), '1024x1024');
+        const aiMsg: Message = {
+          role: 'ai',
+          content: `Here's your image for "${userText.slice(0, 80)}". Tweak the description and ask again for variations.`,
+          timestamp: new Date(),
+          imageUri: gen.imageUrl,
+        };
+        setMessages((prev) => [...prev, aiMsg]);
+        await saveMessageToSupabase('ai', aiMsg.content, activeConvoId, aiMsg.imageUri);
+        maybeUpdateSummary([...summaryHistory, aiMsg], activeConvoId);
+      } catch (e: any) {
+        const aiMsg: Message = {
+          role: 'ai',
+          content: `I couldn't generate that image: ${e?.message || 'please try again.'}`,
+          timestamp: new Date(),
+        };
+        setMessages((prev) => [...prev, aiMsg]);
+        setIsLoading(false);
+        setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+        return;
+      }
+      setIsLoading(false);
+      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+      return;
+    }
 
     // ── Wait for intent classification (non-blocking for most cases) ──────────
     if (intentPromise) {
@@ -3017,6 +3057,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       currentAIMode === 'thinking' ? 'brain.head.profile' :
                       currentAIMode === 'human' ? 'person.fill' :
                       currentAIMode === 'essay' ? 'doc.text.fill' :
+                      currentAIMode === 'image' ? 'photo.fill' :
                       'sparkles'
                     }
                     size={12}
@@ -3029,7 +3070,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   ]}>
                     {currentAIMode === 'normal' ? 'Mode' :
                      currentAIMode === 'thinking' ? 'Deep' :
-                     currentAIMode === 'essay' ? 'Essay' : 'Human'}
+                     currentAIMode === 'essay' ? 'Essay' :
+                     currentAIMode === 'image' ? 'Image' : 'Human'}
                   </Text>
                 </TouchableOpacity>
               )}
@@ -3053,6 +3095,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <View style={[modePickerStyles.picker, { backgroundColor: palette.card, borderColor: palette.border }, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
+                    { key: 'image' as AIMode, label: 'Image', desc: 'Generate diagrams & visuals' },
                     { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' + (entitlements.isFree ? ' (3/day preview)' : '') },
                     { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' + (entitlements.isFree ? ' (Pro)' : '') },
                     { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' + (!entitlements.isPremium ? ' (Premium)' : '') },
