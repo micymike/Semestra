@@ -7,6 +7,9 @@ import {
   mapIntentToTutor,
   buildTutorContextFromQuery,
   buildEducationalSummaryPrompt,
+  buildCheckpointUpdatePrompt,
+  validateCheckpoint,
+  checkpointNudge,
   isExplicitQuizRequest,
   quizInstructions,
   extractRequestedCount,
@@ -435,11 +438,30 @@ export function trimContext(context: QueryContext): QueryContext {
       tokenCount += msgTokens;
     }
 
+    // Minimum tail: the last 2 exchanges ride along verbatim even over
+    // budget (each capped) — the model always sees how the chat stands now.
+    // kept already holds the newest turns, so replacing with the capped tail
+    // can't duplicate: kept is always a suffix of it.
+    const MIN_TAIL = 4;
+    if (kept.length < Math.min(MIN_TAIL, history.length)) {
+      const tail = history.slice(-MIN_TAIL).map((m) => ({
+        ...m,
+        content:
+          m.content.length > 2000 ? m.content.slice(0, 2000) + '\n[...truncated]' : m.content,
+      }));
+      kept.length = 0;
+      kept.push(...tail);
+    }
+
     if (kept.length < history.length) {
       const droppedCount = history.length - kept.length;
+      // Only promise a summary that actually exists.
+      const summaryLine = trimmed.conversationSummary?.trim()
+        ? ' The AI has access to a summary below — use it for anything earlier.'
+        : '';
       kept.unshift({
         role: 'system',
-        content: `[Note: ${droppedCount} earlier message(s) in this conversation are not shown here, but the AI has access to a summary below. Continue naturally.]`,
+        content: `[Note: ${droppedCount} earlier message(s) not shown.${summaryLine} Continue naturally.]`,
       });
     }
 
@@ -465,25 +487,42 @@ export function trimContext(context: QueryContext): QueryContext {
 export async function generateConversationSummary(
   messages: ConversationTurn[],
   userId?: string,
+  prevSummary?: string | null,
 ): Promise<string> {
-  if (messages.length < 8) return '';
+  // Checkpoint update (OpenCode-style): only the turns NOT covered by the
+  // previous checkpoint go in, newest-first trimming keeps the prompt small,
+  // and the reply must match the template or it gets one nudge.
+  const newTurns = messages.slice(-30).map((m) => ({
+    role: m.role === 'user' ? 'user' : 'assistant',
+    content: m.content,
+  }));
+  if (newTurns.length < 4 && !prevSummary) return '';
+
+  const runOnce = async (prompt: string): Promise<string> => {
+    const result = await simpleFreeAI.chatCompletion(
+      [{ role: 'user', content: prompt }],
+      'general',
+      { maxTokens: 600, temperature: 0.3 },
+    );
+    return result?.choices?.[0]?.message?.content?.trim() || '';
+  };
 
   try {
-    const olderMessages = messages.slice(0, -15);
-    const summaryPrompt = buildEducationalSummaryPrompt(olderMessages);
-
-    const result = await simpleFreeAI.chatCompletion(
-      [
-        { role: 'system', content: 'You are a concise conversation summarizer. Output only the summary, nothing else.' },
-        { role: 'user', content: summaryPrompt },
-      ],
-      'general',
-      { maxTokens: 400, temperature: 0.3 },
-    );
-
-    return result?.choices?.[0]?.message?.content?.trim() || '';
+    const prompt = buildCheckpointUpdatePrompt(prevSummary ?? null, newTurns);
+    let out = await runOnce(prompt);
+    let missing = validateCheckpoint(out);
+    if (out && missing.length > 0) {
+      const retry = await runOnce(`${out}\n\n${checkpointNudge(missing)}`);
+      if (retry && validateCheckpoint(retry).length === 0) {
+        missing = [];
+        out = retry;
+      }
+    }
+    if (!out || missing.length > 0) return prevSummary || '';
+    return out;
   } catch {
-    return '';
+    // Never blank the checkpoint on failure — a stale checkpoint beats none.
+    return prevSummary || '';
   }
 }
 
