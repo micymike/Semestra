@@ -85,13 +85,11 @@ function TabItem({
   isActive,
   anim,
   onPress,
-  onMeasure,
 }: {
   tab: TabCfg;
   isActive: boolean;
   anim: Animated.Value;
   onPress: () => void;
-  onMeasure?: (name: string, centerX: number) => void;
 }) {
   const pressScale = useRef(new Animated.Value(1)).current;
 
@@ -118,10 +116,6 @@ function TabItem({
   return (
     <Animated.View
       style={[styles.tabWrap, { flex: tab.flex, opacity: itemOpacity }]}
-      onLayout={(e) => {
-        const { x, width } = e.nativeEvent.layout;
-        onMeasure?.(tab.name, x + width / 2);
-      }}
     >
       <Pressable
         onPress={onPress}
@@ -186,7 +180,6 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
   const activeRouteName = state.routes[state.index]?.name;
   const [barWidth, setBarWidth] = useState(0);
   const [notchX, setNotchX] = useState<number | null>(null);
-  const centers = useRef<Record<string, number>>({});
   const visibility = useRef(new Animated.Value(1)).current;
   const visibleTabs = isGuest
     ? TABS.filter((tab) => ['index', 'ai-tools', 'ai-tutor', 'settings'].includes(tab.name))
@@ -222,22 +215,20 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
     if (activeRouteName !== 'ai-tutor' && visible !== 'visible') setVisible('visible');
   }, [activeRouteName, setVisible, visible]);
 
-  const handleMeasure = useCallback((name: string, centerX: number) => {
-    centers.current[name] = centerX;
-    if (name === activeRouteName) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setNotchX(centerX);
-    }
-  }, [activeRouteName]);
-
-  // Slide the scoop when the active tab (or its position) changes.
+  // Scoop center from flex math — deterministic, no measurement needed.
+  // (Equal-flex tabs => positions are pure arithmetic from the bar width.)
   useEffect(() => {
-    const cx = centers.current[activeRouteName ?? ''];
-    if (cx !== undefined && cx !== notchX) {
-      LayoutAnimation.configureNext(LayoutAnimation.create(220, LayoutAnimation.Types.easeInEaseOut, LayoutAnimation.Properties.opacity));
+    const idx = visibleTabs.findIndex((t) => t.name === activeRouteName);
+    if (idx < 0 || barWidth <= 0) return;
+    const total = visibleTabs.reduce((s, t) => s + t.flex, 0);
+    const before = visibleTabs.slice(0, idx).reduce((s, t) => s + t.flex, 0);
+    const contentW = barWidth - PAD * 2;
+    const cx = PAD + (contentW * (before + visibleTabs[idx].flex / 2)) / total;
+    if (cx !== notchX) {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
       setNotchX(cx);
     }
-  }, [activeRouteName, visibleTabs, notchX]);
+  }, [activeRouteName, visibleTabs, barWidth, notchX]);
 
   const handlePress = (name: string) => {
     const route = state.routes.find((item: any) => item.name === name);
@@ -308,7 +299,6 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
               isActive={tab.name === activeRouteName}
               anim={anims.current[tab.name]}
               onPress={() => handlePress(tab.name)}
-              onMeasure={handleMeasure}
             />
           ))}
         </View>
