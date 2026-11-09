@@ -70,14 +70,16 @@ function TabItem({
     }).start();
 
   // Non-native interpolations (color, transform driven by JS-thread anim)
-  const { palette: _itemPalette, isDark: _itemDark } = useTheme();
-  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: [_itemDark ? '#16211F' : '#F3F4F6', 'rgba(20,184,166,0.13)'] });
-  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: [_itemPalette.border, 'rgba(20,184,166,0.38)'] });
+  const { palette: _itemPalette } = useTheme();
+  // Pop-out bubble: inactive = plain icon, active = circle that lifts above
+  // the bar's top edge (bar bg so it reads as one surface, shadow for lift).
+  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(20,184,166,0)', _itemPalette.card] });
+  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(20,184,166,0)', _itemPalette.tintBorder as string] });
   const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: [_itemPalette.muted, EM] });
   const itemOpacity= anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
-  const iconScale  = anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1.12] });
-  const iconTransY = anim.interpolate({ inputRange: [0, 1], outputRange: [2, -1] });
-  const dashWidth  = anim.interpolate({ inputRange: [0, 1], outputRange: [4, 14] });
+  const bubbleLift = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -18] });
+  const bubbleSize = anim.interpolate({ inputRange: [0, 1], outputRange: [36, 54] });
+  const bubbleRadius = anim.interpolate({ inputRange: [0, 1], outputRange: [11, 27] });
 
   return (
     <Animated.View
@@ -93,29 +95,31 @@ function TabItem({
         {/* Outer scale wrapper — uses native driver for press feedback */}
         <Animated.View style={[styles.tabInner, { transform: [{ scale: pressScale }] }]}>
 
-          {/* Icon bubble with spring scale + lift + emerald glow */}
+          {/* Icon bubble — pops out above the bar when active */}
           <Animated.View
             style={[
               styles.iconBubble,
               {
                 backgroundColor: iconBg,
-                borderColor:     iconBorder,
+                borderColor: iconBorder,
+                width: bubbleSize,
+                height: bubbleSize,
+                borderRadius: bubbleRadius,
                 transform: [
-                  { scale:      iconScale  },
-                  { translateY: iconTransY },
+                  { translateY: bubbleLift },
                 ],
-                shadowColor:   EM,
-                shadowOffset:  { width: 0, height: 0 },
-                shadowOpacity: isActive ? 0.55 : 0,
-                shadowRadius:  10,
-                elevation:     isActive ? 6 : 0,
+                shadowColor: '#000',
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: isActive ? 0.28 : 0,
+                shadowRadius: 10,
+                elevation: isActive ? 8 : 0,
               },
             ]}
           >
-            <View style={{ width: 17, height: 17, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
               <Ionicons
                 name={tab.icon}
-                size={18}
+                size={isActive ? 23 : 18}
                 color={isActive ? EM : _itemPalette.muted}
               />
             </View>
@@ -125,11 +129,6 @@ function TabItem({
           <Animated.Text style={[styles.label, { color: labelColor }]}>
             {tab.label}
           </Animated.Text>
-
-          {/* Active dash — width expands from dot to bar */}
-          <Animated.View
-            style={[styles.activeDash, { width: dashWidth, opacity: anim }]}
-          />
 
         </Animated.View>
       </Pressable>
@@ -400,7 +399,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     marginHorizontal: 12,
-    marginTop: 10,
+    marginTop: 18,
     marginBottom: 4,
     height: PILL_H,
     backgroundColor: '#FFFFFF',
@@ -439,9 +438,6 @@ const styles = StyleSheet.create({
   },
 
   iconBubble: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
@@ -458,10 +454,4 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
 
-  // Animated dash — expands from 4px dot to 14px bar when active
-  activeDash: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: EM,
-  },
 });
