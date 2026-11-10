@@ -60,6 +60,14 @@ function notchPath(W: number, H: number, R: number, cx: number | null): string {
   ].join(' ');
 }
 
+// Expo Router resolves the bare `/(tabs)` group (root redirect, deep links)
+// to its *route-node* initial route — which ONLY comes from this export.
+// The <Tabs initialRouteName> prop alone does not change link resolution,
+// which is why Home kept winning on cold start.
+export const unstable_settings = {
+  initialRouteName: 'ai-tools',
+};
+
 type TabCfg = {
   name:  string;
   label: string;
