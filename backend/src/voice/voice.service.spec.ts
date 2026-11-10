@@ -152,7 +152,8 @@ describe('VoiceService', () => {
 
   it('transcribes via the dedicated Gemini model by default', async () => {
     const { service } = buildService({ ...GEMINI_ENV, ...MAI_ENV });
-    mockFetchOnce(200, { candidates: [{ content: { parts: [{ text: 'What is photosynthesis?' }] } }] });
+    // Real gemini-3.5-transcribe shape: transcript lives under audioTranscription.
+    mockFetchOnce(200, { candidates: [{ content: { parts: [{ audioTranscription: { text: 'What is photosynthesis?' } }] } }] });
 
     const res = await service.transcribe('u1', Buffer.from([1, 2, 3]), 'audio/webm;codecs=opus');
     expect(res).toEqual({ text: 'What is photosynthesis?' });
@@ -163,6 +164,15 @@ describe('VoiceService', () => {
     expect(init.headers['x-goog-api-key']).toBe('gk');
     const body = JSON.parse(init.body);
     expect(body.contents[0].parts[1].inlineData.mimeType).toBe('audio/webm');
+  });
+
+  it('still reads the classic parts[].text shape', async () => {
+    const { service } = buildService({ ...GEMINI_ENV, ...MAI_ENV });
+    mockFetchOnce(200, { candidates: [{ content: { parts: [{ text: 'Hello there.' }] } }] });
+
+    const res = await service.transcribe('u1', Buffer.from([1, 2, 3]), 'audio/wav');
+    expect(res).toEqual({ text: 'Hello there.' });
+    expect(global.fetch).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to MAI fast-transcription when Gemini fails', async () => {

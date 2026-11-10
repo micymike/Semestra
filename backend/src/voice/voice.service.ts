@@ -143,8 +143,12 @@ export class VoiceService {
     );
     if (!res.ok) throw new Error(`Gemini STT ${res.status}: ${(await res.text()).slice(0, 150)}`);
     const data = (await res.json()) as any;
+    // Dedicated Transcribe models return the transcript under
+    // parts[].audioTranscription.text (classic models use parts[].text).
     const text = String(
-      data?.candidates?.[0]?.content?.parts?.map((part: any) => part?.text || '').join('') || '',
+      data?.candidates?.[0]?.content?.parts
+        ?.map((part: any) => part?.text || part?.audioTranscription?.text || '')
+        .join('') || '',
     ).trim();
     return text;
   }
