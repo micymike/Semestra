@@ -2,12 +2,11 @@ jest.mock('@/lib/supabase-client', () => ({
   supabase: { auth: { getSession: jest.fn() } },
 }));
 
-jest.mock('expo-file-system', () => ({
-  uploadAsync: jest.fn(),
-}));
+
 
 jest.mock('expo-file-system/legacy', () => ({
   writeAsStringAsync: jest.fn(),
+  uploadAsync: jest.fn(),
   deleteAsync: jest.fn().mockResolvedValue(undefined),
   cacheDirectory: 'file:///cache/',
   EncodingType: { Base64: 'base64' },
@@ -24,7 +23,6 @@ jest.mock('expo-av', () => ({
 }));
 
 import { Platform } from 'react-native';
-import * as FileSystem from 'expo-file-system';
 import * as FileSystemLegacy from 'expo-file-system/legacy';
 import { Audio } from 'expo-av';
 import { supabase } from '@/lib/supabase-client';
@@ -39,7 +37,7 @@ import {
 import { BACKEND_URL } from '@/lib/api-config';
 
 const mockedGetSession = supabase.auth.getSession as unknown as jest.Mock;
-const mockedUploadAsync = FileSystem.uploadAsync as unknown as jest.Mock;
+const mockedUploadAsync = FileSystemLegacy.uploadAsync as unknown as jest.Mock;
 const mockedWrite = FileSystemLegacy.writeAsStringAsync as unknown as jest.Mock;
 const mockedDeleteLegacy = FileSystemLegacy.deleteAsync as unknown as jest.Mock;
 const mockedCreateSound = Audio.Sound.createAsync as unknown as jest.Mock;

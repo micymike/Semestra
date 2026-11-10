@@ -1,6 +1,5 @@
 import { Platform } from 'react-native';
 import { Audio } from 'expo-av';
-import * as FileSystem from 'expo-file-system';
 import * as FileSystemLegacy from 'expo-file-system/legacy';
 import { BACKEND_URL } from './api-config';
 import { supabase } from './supabase-client';
@@ -218,7 +217,7 @@ export const VoiceService = {
       const data = (await res.json()) as { text: string };
       return data.text;
     }
-    const res = await FileSystem.uploadAsync(url, asset.uri, {
+    const res = await FileSystemLegacy.uploadAsync(url, asset.uri, {
       httpMethod: 'POST',
       uploadType: UPLOAD_TYPE_MULTIPART as any,
       fieldName: 'audio',
