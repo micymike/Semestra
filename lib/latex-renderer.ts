@@ -287,7 +287,13 @@ function parseSequence(
       st.i = save;
     }
 
-    if (c === '\\') { out += parseCommand(st); continue; }
+    if (c === '\\') {
+      const r = parseCommand(st);
+      // Commands like \pmod emit a leading space; the source usually has one
+      // too ("b \pmod{6}"). Swallow one side so prose never gets "5  (mod 6)".
+      out += (r.startsWith(' ') && out.endsWith(' ') ? r.slice(1) : r);
+      continue;
+    }
 
     if (c === '{') {
       if (st.bare) { out += c; st.i++; continue; }
@@ -413,6 +419,9 @@ function applyCommand(st: State, name: string): string {
   // --- plain symbols ----------------------------------------------------
   if (GREEK[name] !== undefined) return GREEK[name];
   if (SYMBOLS[name] !== undefined) return SYMBOLS[name];
+  // \bmod is the binary "mod" operator — LaTeX typesets it as "mod",
+  // so returning the literal name would show students "bmod".
+  if (name === 'bmod') return 'mod';
   if (FUNCTIONS.has(name)) return name;
 
   // --- unknown command ---------------------------------------------------

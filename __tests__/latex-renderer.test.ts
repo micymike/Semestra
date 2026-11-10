@@ -112,3 +112,25 @@ describe('modulus / absolute-value regression', () => {
     expect(pipe('Set \\{x \\mid x > 0\\}.')).toBe('Set {x ∣ x > 0}.');
   });
 });
+
+describe('congruence / modular arithmetic regression', () => {
+  const pipe = (s: string) => renderLatex(mathNormalise(s));
+
+  it('renders \\equiv as the three-bar sign in math and prose', () => {
+    expect(pipe('We have $a \\equiv b \\pmod{7}$.')).toBe('We have a ≡ b (mod 7).');
+    expect(pipe('Since 17 \\equiv 5 \\pmod{6}, done.')).toBe('Since 17 ≡ 5 (mod 6), done.');
+  });
+
+  it('combines subscripts with congruence and pmod', () => {
+    expect(pipe('Note $x_1 \\equiv x_2 \\pmod{n}$.')).toBe('Note x₁ ≡ x₂ (mod n).');
+  });
+
+  it('renders \\bmod as "mod", never the literal name', () => {
+    expect(pipe('Compute 17 \\bmod 5.')).toBe('Compute 17 mod 5.');
+    expect(pipe('Compute 17 \\bmod 5.')).not.toContain('bmod');
+  });
+
+  it('never leaves a double space before (mod ...)', () => {
+    expect(pipe('Since 17 \\equiv 5 \\pmod{6}, done.')).not.toContain('  ');
+  });
+});
