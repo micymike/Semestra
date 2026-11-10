@@ -73,7 +73,9 @@ const SYMBOLS: Record<string, string> = {
   // dots & misc
   ldots: '…', dots: '…', cdots: '⋯', vdots: '⋮', ddots: '⋱',
   langle: '⟨', rangle: '⟩', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉',
-  lVert: '‖', rVert: '‖', Vert: '‖', vert: '|', backslash: '\\',
+  lVert: '‖', rVert: '‖', Vert: '‖', vert: '|',
+  lvert: '|', rvert: '|',
+  backslash: '\\',
   textbackslash: '\\', S: '§', P: '¶', copyright: '©', pounds: '£',
   cdotp: '·', colon: ':', quad: '  ', qquad: '    ', space: ' ', enspace: ' ',
   thinspace: ' ', nobreakspace: ' ',

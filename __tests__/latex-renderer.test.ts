@@ -90,3 +90,25 @@ describe('physics prose regression (Oct 2026 screenshots)', () => {
     expect(pipe('Force F_y and F_z here.')).not.toMatch(/(^|[^_(])_[a-z]/);
   });
 });
+
+describe('modulus / absolute-value regression', () => {
+  const pipe = (s: string) => renderLatex(mathNormalise(s));
+
+  it('renders \\lvert \\rvert in bare prose instead of leaking raw commands', () => {
+    expect(pipe('Magnitude \\lvert F_x \\rvert = 5N.')).toBe('Magnitude | Fₓ | = 5N.');
+  });
+
+  it('renders \\lvert \\rvert inside math instead of literal words', () => {
+    expect(pipe('Magnitude $\\lvert F_x \\rvert = 5N$.')).toBe('Magnitude | Fₓ | = 5N.');
+  });
+
+  it('keeps plain bars with subscripts intact', () => {
+    expect(pipe('Value $|F_x| = 3$.')).toBe('Value |Fₓ| = 3.');
+    expect(pipe('Result $\\left|F_x\\right| = 3$.')).toBe('Result |Fₓ| = 3.');
+  });
+
+  it('renders norms and set-builder bars', () => {
+    expect(pipe('Norm $\\Vert A \\Vert = 5$.')).toBe('Norm ‖ A ‖ = 5.');
+    expect(pipe('Set \\{x \\mid x > 0\\}.')).toBe('Set {x ∣ x > 0}.');
+  });
+});
