@@ -224,10 +224,10 @@ export const GoogleDriveService = {
   },
 
   /**
-   * Downloads one Drive file and uploads it into the unit vault.
-   * Native downloads on the native thread (never through the JS bridge).
+   * Downloads one Drive file for local use (personal notes path).
+   * Web returns a Blob; native returns a cache-file uri the caller must clean up.
    */
-  async importFile(unitId: string, file: DriveFile): Promise<void> {
+  async fetchBytes(file: DriveFile): Promise<{ uri?: string; blob?: Blob; name: string; mime: string; cleanup: () => void }> {
     if (file.tooLarge) throw new Error('This file is over 100MB — too large to import.');
     const token = await this.accessToken();
     const url = this.downloadUrl(file);
@@ -235,29 +235,34 @@ export const GoogleDriveService = {
       const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
       if (!res.ok) throw new Error(`Could not download "${file.name}".`);
       const blob = await res.blob();
-      await r2FileUploadService.uploadFile(blob, {
-        unitId,
-        fileName: file.importName,
-        contentType: file.importMime,
-        category: 'NOTES',
-        description: 'Imported from Google Drive',
-      });
-      return;
+      return { blob, name: file.importName, mime: file.importMime, cleanup: () => {} };
     }
     const dest = `${FileSystemLegacy.cacheDirectory}drive_${file.id}_${Date.now()}`;
     const dl = await FileSystemLegacy.downloadAsync(url, dest, {
       headers: { Authorization: `Bearer ${token}` },
     });
+    return {
+      uri: dl.uri, name: file.importName, mime: file.importMime,
+      cleanup: () => { FileSystemLegacy.deleteAsync(dest, { idempotent: true }).catch(() => {}); },
+    };
+  },
+
+  /**
+   * Downloads one Drive file and uploads it into the unit vault.
+   * Native downloads on the native thread (never through the JS bridge).
+   */
+  async importFile(unitId: string, file: DriveFile): Promise<void> {
+    const got = await this.fetchBytes(file);
     try {
-      await r2FileUploadService.uploadFile(dl.uri, {
+      await r2FileUploadService.uploadFile(got.blob ?? got.uri!, {
         unitId,
-        fileName: file.importName,
-        contentType: file.importMime,
+        fileName: got.name,
+        contentType: got.mime,
         category: 'NOTES',
         description: 'Imported from Google Drive',
       });
     } finally {
-      FileSystemLegacy.deleteAsync(dest, { idempotent: true }).catch(() => {});
+      got.cleanup();
     }
   },
 };

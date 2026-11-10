@@ -209,7 +209,20 @@ export default function StudyDocumentsScreen() {
         </View>
         <TouchableOpacity
           style={[styles.uploadBtn, { backgroundColor: palette.primary }]}
-          onPress={handleUpload}
+          onPress={() => {
+            if (!user) {
+              Alert.alert('Sign in required', 'Study documents need an account so your library syncs across devices.', [
+                { text: 'Not now', style: 'cancel' },
+                { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+              ]);
+              return;
+            }
+            Alert.alert('Add a document', 'Upload a file or pull one straight from Google Drive.', [
+              { text: 'Cancel', style: 'cancel' },
+              { text: 'Upload file', onPress: () => handleUpload() },
+              { text: 'Google Drive', onPress: () => router.push({ pathname: '/google-drive', params: { mode: 'studydocs' } }) },
+            ]);
+          }}
           disabled={uploading}
         >
           {uploading ? (

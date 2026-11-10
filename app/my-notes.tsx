@@ -26,6 +26,18 @@ export default function MyNotesScreen() {
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <TouchableOpacity
+          style={[styles.driveBtn, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}
+          onPress={() => router.push('/google-drive')}
+          activeOpacity={0.85}
+        >
+          <IconSymbol name="logo-google" size={20} color={palette.primary} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.driveTitle, { color: palette.text }]}>Import from Google Drive</Text>
+            <Text style={[styles.driveSub, { color: palette.muted }]}>Pull in Docs, PDFs and slides</Text>
+          </View>
+          <Text style={[styles.driveGo, { color: palette.primary }]}>›</Text>
+        </TouchableOpacity>
         <NotesOrganizer isGuest={isGuest} />
       </ScrollView>
     </View>
@@ -58,6 +70,13 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 9, color: '#0F766E', letterSpacing: 2, fontWeight: '700' },
   headerTitle: { fontSize: 20, fontWeight: '800', color: '#11181C' },
   headerSub: { fontSize: 12, color: '#4B5563', marginTop: 2 },
+  driveBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 12,
+    borderWidth: 1.5, borderRadius: 14, padding: 14, marginBottom: 14,
+  },
+  driveTitle: { fontSize: 15, fontWeight: '800' },
+  driveSub: { fontSize: 12, marginTop: 2 },
+  driveGo: { fontSize: 22, fontWeight: '800' },
   scroll: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 32 },
 });

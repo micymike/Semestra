@@ -13,6 +13,12 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useTheme } from '@/contexts/theme-context';
 import { GoogleDriveService, type DriveFile } from '@/lib/google-drive-service';
+import { StudyDocsService } from '@/lib/study-docs-service';
+import { NoteOrganizerService } from '@/lib/note-organizer-service';
+import { BACKEND_URL } from '@/lib/api-config';
+import { appendFileToFormData } from '@/lib/form-data-file';
+import { useAuth } from '@/contexts/auth-context';
+import { useEntitlements } from '@/hooks/use-entitlements';
 
 function formatSize(bytes: number): string {
   if (!bytes) return 'Google Doc';
@@ -27,7 +33,10 @@ function formatSize(bytes: number): string {
  */
 export default function GoogleDriveScreen() {
   const { palette } = useTheme();
-  const { unitId, unitName } = useLocalSearchParams<{ unitId: string; unitName: string }>();
+  const { user } = useAuth();
+  const entitlements = useEntitlements(user?.id);
+  const { unitId, unitName, mode } = useLocalSearchParams<{ unitId: string; unitName: string; mode: string }>();
+  const studyDocsMode = mode === 'studydocs';
   const [email, setEmail] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
   const [connecting, setConnecting] = useState(false);
@@ -111,11 +120,88 @@ export default function GoogleDriveScreen() {
     ]);
   };
 
+  const extractDriveText = async (uri: string | undefined, blob: Blob | undefined, name: string, mime: string): Promise<string> => {
+    const formData = new FormData();
+    if (blob) {
+      await appendFileToFormData(formData, 'file', blob as any, name, mime);
+    } else if (uri) {
+      await appendFileToFormData(formData, 'file', uri, name, mime);
+    } else {
+      throw new Error('Nothing to extract.');
+    }
+    const res = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, { method: 'POST', body: formData });
+    if (!res.ok) throw new Error('Could not read text from this file.');
+    const payload = await res.json().catch(() => ({}));
+    const text = String(payload?.data?.extractedText || '').trim();
+    if (text.length < 80) throw new Error('Could not read enough text from this file.');
+    return text;
+  };
+
+  const importToPersonalNotes = async (file: DriveFile) => {
+    const got = await GoogleDriveService.fetchBytes(file);
+    try {
+      const text = await extractDriveText(got.uri, got.blob, got.name, got.mime);
+      const note = NoteOrganizerService.organizeFromText({
+        title: got.name.replace(/\.(pdf|docx?)$/i, '') || 'Drive note',
+        body: text,
+        folder: 'General',
+        label: 'Study',
+        tags: ['google-drive'],
+        source: 'device',
+        uploadType: 'text',
+      });
+      const savedList = await NoteOrganizerService.saveLocalNote(note);
+      const saved = Array.isArray(savedList) ? savedList[0] : savedList;
+      if (user?.id && entitlements.isPro) {
+        await NoteOrganizerService.syncNoteToCloud(saved, user.id).catch(() => {});
+      }
+    } finally {
+      got.cleanup();
+    }
+  };
+
   const handleImport = async (file: DriveFile) => {
-    if (!unitId || importingId) return;
+    if (importingId) return;
     setImportingId(file.id);
     try {
-      await GoogleDriveService.importFile(unitId, file);
+      if (studyDocsMode) {
+        if (!user) {
+          Alert.alert('Sign in required', 'Study documents need an account so your library syncs across devices.', [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+          ]);
+          return;
+        }
+        const got = await GoogleDriveService.fetchBytes(file);
+        try {
+          await StudyDocsService.ingest({
+            uri: got.uri ?? '',
+            name: got.name,
+            mimeType: got.mime,
+            file: (got.blob as any) ?? null,
+          });
+        } finally {
+          got.cleanup();
+        }
+        Alert.alert('Added to Study Documents', `"${file.name}" is ready — open Study Documents to chat with it.`, [
+          { text: 'Open it', onPress: () => router.back() },
+        ]);
+        setImportedIds((prev) => new Set(prev).add(file.id));
+        return;
+      }
+      if (unitId) {
+        await GoogleDriveService.importFile(unitId, file);
+      } else {
+        if (!user) {
+          Alert.alert('Sign in required', 'Personal notes need an account so they follow you across devices.', [
+            { text: 'Not now', style: 'cancel' },
+            { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
+          ]);
+          return;
+        }
+        await importToPersonalNotes(file);
+        Alert.alert('Saved', `"${file.name}" is now in your notes.`);
+      }
       setImportedIds((prev) => new Set(prev).add(file.id));
     } catch (e: any) {
       Alert.alert('Import failed', e?.message || 'Please try again.');
@@ -174,7 +260,7 @@ export default function GoogleDriveScreen() {
         <View style={styles.headerText}>
           <Text style={[styles.title, { color: palette.text }]}>Google Drive</Text>
           <Text style={[styles.subtitle, { color: palette.muted }]} numberOfLines={1}>
-            {unitName ? `Importing into ${unitName}` : 'Import course material'}
+            {unitName ? `Importing into ${unitName}` : mode === 'studydocs' ? 'For chatting in Study Documents' : 'For your personal notes'}
           </Text>
         </View>
       </View>

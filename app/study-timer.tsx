@@ -19,6 +19,7 @@ import {
   Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme } from '@/contexts/theme-context';
 
 const { width } = Dimensions.get('window');
 const EM = '#14B8A6';
@@ -52,6 +53,7 @@ type TimerMode = 'work' | 'break' | 'longBreak';
 export default function StudyTimerScreen() {
   const { user } = useAuth();
   const router = useRouter();
+  const { palette, isDark } = useTheme();
 
   const [units, setUnits] = useState<UnitInfo[]>([]);
   const [selectedUnit, setSelectedUnit] = useState<UnitInfo | null>(null);
@@ -379,14 +381,14 @@ export default function StudyTimerScreen() {
   const timerSize = Math.min(width - 80, 260);
 
   return (
-    <SafeAreaView style={s.container}>
-      <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
+    <SafeAreaView style={[s.container, { backgroundColor: palette.bg }]}>
+      <LinearGradient colors={isDark ? ['#0B1413', '#071210', '#0B1413'] : ['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
-          <TouchableOpacity onPress={() => router.back()} style={s.backBtn}>
-            <Ionicons name="chevron-back" size={22} color="#11181C" />
+          <TouchableOpacity onPress={() => router.back()} style={[s.backBtn, { backgroundColor: palette.card, borderColor: palette.border }]}>
+            <Ionicons name="chevron-back" size={22} color={palette.text} />
           </TouchableOpacity>
-          <Text style={s.headerTitle}>Study Timer</Text>
+          <Text style={[s.headerTitle, { color: palette.text }]}>Study Timer</Text>
           <View style={{ width: 40 }} />
         </View>
 
@@ -394,9 +396,9 @@ export default function StudyTimerScreen() {
           <Animated.View style={{ opacity: fadeAnim }}>
             {/* Today's stats */}
             <View style={s.statsRow}>
-              <View style={s.statBox}>
-                <Text style={s.statNum}>{completedRounds}</Text>
-                <Text style={s.statLbl}>Rounds Today</Text>
+              <View style={[s.statBox, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                <Text style={[s.statNum, { color: palette.text }]}>{completedRounds}</Text>
+                <Text style={[s.statLbl, { color: palette.muted }]}>Rounds Today</Text>
               </View>
               <View style={s.statBox}>
                 <Text style={s.statNum}>{todayFocusMin}</Text>
@@ -411,22 +413,22 @@ export default function StudyTimerScreen() {
             {/* Alarm banner */}
             {alarmPlaying && (
               <TouchableOpacity style={s.alarmBanner} onPress={dismissAlarm} activeOpacity={0.8}>
-                <Ionicons name="alarm" size={24} color="#11181C" />
+                <Ionicons name="alarm" size={24} color="#FFFFFF" />
                 <View style={s.alarmTextWrap}>
-                  <Text style={s.alarmTitle}>
+                  <Text style={[s.alarmTitle, { color: '#FFFFFF' }]}>
                     {completedMode === 'work' ? 'Focus session complete!' : 'Break over!'}
                   </Text>
-                  <Text style={s.alarmSub}>Tap to dismiss</Text>
+                  <Text style={[s.alarmSub, { color: 'rgba(255,255,255,0.85)' }]}>Tap to dismiss</Text>
                 </View>
-                <Ionicons name="close-circle" size={28} color="#11181C" />
+                <Ionicons name="close-circle" size={28} color="#FFFFFF" />
               </TouchableOpacity>
             )}
 
             {/* Unit selector */}
             <View style={s.section}>
-              <Text style={s.sectionTitle}>STUDYING</Text>
+              <Text style={[s.sectionTitle, { color: palette.muted }]}>STUDYING</Text>
               <TouchableOpacity
-                style={s.unitSelector}
+                style={[s.unitSelector, { backgroundColor: palette.card, borderColor: palette.border }]}
                 onPress={() => {
                   if (units.length === 0) return;
                   const currentIndex = selectedUnit
@@ -437,44 +439,44 @@ export default function StudyTimerScreen() {
                 }}
               >
                 <Ionicons name="book-outline" size={18} color={EM} />
-                <Text style={s.unitSelectorText} numberOfLines={1}>
+                <Text style={[s.unitSelectorText, { color: palette.text }]} numberOfLines={1}>
                   {selectedUnit ? `${selectedUnit.unit_code} — ${selectedUnit.unit_name}` : 'General Study'}
                 </Text>
-                {units.length > 0 && <Ionicons name="swap-horizontal" size={16} color="#4B5563" />}
+                {units.length > 0 && <Ionicons name="swap-horizontal" size={16} color={palette.muted} />}
               </TouchableOpacity>
             </View>
 
             {/* Session lengths — yours, not forced 25/5. Applies now when idle, next phase when running. */}
             <View style={s.section}>
-              <Text style={s.sectionTitle}>SESSION LENGTH</Text>
-              <Text style={s.lengthLabel}>Focus</Text>
+              <Text style={[s.sectionTitle, { color: palette.muted }]}>SESSION LENGTH</Text>
+              <Text style={[s.lengthLabel, { color: palette.muted }]}>Focus</Text>
               <View style={s.chipRow}>
                 {FOCUS_PRESETS.map((m) => {
                   const active = durations.work === m * 60;
                   return (
                     <TouchableOpacity
                       key={m}
-                      style={[s.chip, active && s.chipActive]}
+                      style={[s.chip, { backgroundColor: palette.card, borderColor: palette.border }, active && s.chipActive]}
                       onPress={() => changeLength('work', m * 60)}
                       activeOpacity={0.8}
                     >
-                      <Text style={[s.chipText, active && s.chipTextActive]}>{m}m</Text>
+                      <Text style={[s.chipText, { color: palette.muted }, active && s.chipTextActive]}>{m}m</Text>
                     </TouchableOpacity>
                   );
                 })}
               </View>
-              <Text style={[s.lengthLabel, { marginTop: 8 }]}>Break</Text>
+              <Text style={[s.lengthLabel, { color: palette.muted, marginTop: 8 }]}>Break</Text>
               <View style={s.chipRow}>
                 {BREAK_PRESETS.map((m) => {
                   const active = durations.break === m * 60;
                   return (
                     <TouchableOpacity
-                      key={m}
-                      style={[s.chip, active && s.chipActive]}
+                    key={m}
+                    style={[s.chip, { backgroundColor: palette.card, borderColor: palette.border }, active && s.chipActive]}
                       onPress={() => changeLength('break', m * 60)}
                       activeOpacity={0.8}
                     >
-                      <Text style={[s.chipText, active && s.chipTextActive]}>{m}m</Text>
+                      <Text style={[s.chipText, { color: palette.muted }, active && s.chipTextActive]}>{m}m</Text>
                     </TouchableOpacity>
                   );
                 })}
@@ -507,8 +509,8 @@ export default function StudyTimerScreen() {
                 />
                 <View style={s.timerInner}>
                   <Text style={[s.timerMode, { color: modeColor }]}>{modeLabel}</Text>
-                  <Text style={s.timerText}>{formatTime(secondsLeft)}</Text>
-                  <Text style={s.timerHint}>
+                  <Text style={[s.timerText, { color: palette.text }]}>{formatTime(secondsLeft)}</Text>
+                  <Text style={[s.timerHint, { color: palette.muted }]}>
                     {running ? 'Stay focused!' : secondsLeft === 0 ? 'Ready to start?' : 'Paused'}
                   </Text>
                 </View>
@@ -517,8 +519,8 @@ export default function StudyTimerScreen() {
 
             {/* Controls */}
             <View style={s.controls}>
-              <TouchableOpacity style={s.ctrlBtnSecondary} onPress={handleReset}>
-                <Ionicons name="refresh-outline" size={20} color="#4B5563" />
+              <TouchableOpacity style={[s.ctrlBtnSecondary, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={handleReset}>
+                <Ionicons name="refresh-outline" size={20} color={palette.muted} />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -526,11 +528,11 @@ export default function StudyTimerScreen() {
                 onPress={handleStartPause}
                 activeOpacity={0.8}
               >
-                <Ionicons name={running ? 'pause' : 'play'} size={28} color="#11181C" />
+                <Ionicons name={running ? 'pause' : 'play'} size={28} color="#FFFFFF" />
               </TouchableOpacity>
 
               <TouchableOpacity style={s.ctrlBtnSecondary} onPress={handleSkip}>
-                <Ionicons name="play-skip-forward-outline" size={20} color="#4B5563" />
+                <Ionicons name="play-skip-forward-outline" size={20} color={palette.muted} />
               </TouchableOpacity>
             </View>
 
@@ -547,7 +549,7 @@ export default function StudyTimerScreen() {
                           ? modeColor
                           : (round - 1) % ROUNDS_BEFORE_LONG_BREAK > i
                           ? `${EM}80`
-                          : '#E5E7EB',
+                          : palette.border,
                     },
                   ]}
                 />
@@ -557,7 +559,7 @@ export default function StudyTimerScreen() {
             {/* Session info */}
             {totalFocusSec > 0 && (
               <View style={s.sessionInfo}>
-                <Text style={s.sessionInfoText}>
+                <Text style={[s.sessionInfoText, { color: palette.muted }]}>
                   Total focus time: {Math.floor(totalFocusSec / 60)} min
                 </Text>
               </View>
