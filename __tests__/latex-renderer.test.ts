@@ -57,3 +57,36 @@ describe('math expression detection', () => {
     expect(renderLatex('It costs $5 and $10 depending on size.')).toBe('It costs $5 and $10 depending on size.');
   });
 });
+
+describe('physics prose regression (Oct 2026 screenshots)', () => {
+  const pipe = (s: string) => renderLatex(mathNormalise(s));
+
+  it('converts EVERY bare subscript, not just the first', () => {
+    expect(pipe('Cartesian form: F = F_x i + F_y j + F_z k.')).toBe(
+      'Cartesian form: F = Fₓ i + F_(y) j + F_(z) k.',
+    );
+  });
+
+  it('handles markdown-escaped subscripts from the model', () => {
+    expect(pipe('Cartesian form: F = F\\_x i + F\\_y j.')).toBe(
+      'Cartesian form: F = Fₓ i + F_(y) j.',
+    );
+  });
+
+  it('keeps chained scripts as separate subscripts', () => {
+    expect(pipe('Dot product: A_xB_y done.')).toBe('Dot product: AₓB_(y) done.');
+  });
+
+  it('does not garble sqrt args wrapped by the normalizer', () => {
+    const out = pipe('Magnitude: F = \\sqrt{F_x^2 + F_y^2}.');
+    expect(out).not.toContain('√()');
+    expect(out).not.toContain('}');
+    expect(out).toBe('Magnitude: F = √(Fₓ² + F_(y)²).');
+  });
+
+  it('never emits a bare _subscript markdown can eat as emphasis', () => {
+    // y/z have no Unicode subscript glyphs: fallback must parenthesize.
+    expect(pipe('Force F_y and F_z here.')).toBe('Force F_(y) and F_(z) here.');
+    expect(pipe('Force F_y and F_z here.')).not.toMatch(/(^|[^_(])_[a-z]/);
+  });
+});

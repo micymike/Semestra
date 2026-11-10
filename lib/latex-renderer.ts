@@ -502,8 +502,10 @@ function script(kind: '^' | '_', inner: string): string {
   }
   if (ok) return mapped;
 
-  // Fallbacks that stay unambiguous
-  if (chars.length === 1) return `${kind}${inner}`;
+  // Fallback: always parenthesize, even single chars. Unicode simply has no
+  // subscript glyph for letters like y or z ("F_y" -> "F_(y)"). Emitting a
+  // bare "_y" would let downstream Markdown read it as an emphasis marker
+  // and garble the line — which is exactly the bug in the screenshots.
   return `${kind}(${inner})`;
 }
 
@@ -621,6 +623,23 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
     convert();
   };
 
+  // Brace depth at every index (unescaped { / } only). A $ opener inside
+  // a command argument (e.g. \sqrt{$F_x$}) must NOT split the command —
+  // the whole \command{...} stays one plain segment so parseArg (bare=false)
+  // strips the dollars itself. Without this, \sqrt{$B$} splits into three
+  // emits and the arg parses as empty -> "√()B}".
+  const depthAt = new Array<number>(text.length + 1).fill(0);
+  {
+    let d = 0;
+    for (let k = 0; k < text.length; k++) {
+      depthAt[k] = d;
+      if (text[k] === '\\') { k++; continue; }
+      if (text[k] === '{') d++;
+      else if (text[k] === '}' && d > 0) d--;
+    }
+    depthAt[text.length] = d;
+  }
+
   while (i < text.length) {
     // --- \[ ... \] ---------------------------------------------------
     if (text.startsWith('\\[', i)) {
@@ -668,8 +687,13 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
     }
 
     // --- $$ ... $$ ----------------------------------------------------
-    if (text.startsWith('$$', i)) {
-      const end = text.indexOf('$$', i + 2);
+    // Only at brace depth 0 (see depthAt above): never split a command arg.
+    if (text.startsWith('$$', i) && depthAt[i] === 0) {
+      let end = -1;
+      for (let j = i + 2; j < text.length - 1; j++) {
+        if (text[j] === '\\') { j++; continue; }
+        if (text.startsWith('$$', j) && depthAt[j] === 0) { end = j; break; }
+      }
       if (end !== -1) {
         flushPlain(i);
         emitDelimited(text.slice(i, end + 2), () => emitDisplay(text.slice(i + 2, end)));
@@ -680,11 +704,12 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
     }
 
     // --- $ ... $ -------------------------------------------------------
-    if (text[i] === '$') {
+    // Only at brace depth 0 (see depthAt above): never split a command arg.
+    if (text[i] === '$' && depthAt[i] === 0) {
       let end = -1;
       for (let j = i + 1; j < text.length; j++) {
         if (text[j] === '\\') { j++; continue; }
-        if (text[j] === '$') { end = j; break; }
+        if (text[j] === '$' && depthAt[j] === 0) { end = j; break; }
       }
       if (end !== -1) {
         const body = text.slice(i + 1, end);

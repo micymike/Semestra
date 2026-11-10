@@ -239,7 +239,16 @@ function convertSegment(segment: string): string {
 }
 
 const SCRIPT_BODY = String.raw`(?:[A-Za-z0-9,+*/=.-]|\\[A-Za-z]+){1,24}`;
-const BARE_SCRIPT_ATOM = `(?:\\([^)\\n]+\\)\\^\\{${SCRIPT_BODY}\\}|[A-Za-z](?:_\\{[A-Za-z0-9,+-]{1,16}\\}|_[A-Za-z0-9]{1,16})(?:\\^\\{${SCRIPT_BODY}\\}|\\^[A-Za-z0-9+-]{1,16})?|[A-Za-z]\\^\\{${SCRIPT_BODY}\\})`;
+// A script "part": an optional markdown-escape backslash + _ or ^,
+// followed by a braced group or 1-16 bare chars. Models emit F_x, F\_x,
+// F_{x} interchangeably; all mean the same thing.
+// NOTE: no lookbehind here — Hermes (React Native) doesn't support it,
+// so we use a consumable prefix group like the original code did.
+const SCRIPT_PART = String.raw`(?:\\?[_^](?:\{(?:[A-Za-z0-9,+*/=.-]|\\[A-Za-z]+){1,16}\}|[A-Za-z0-9]{1,16}))`;
+// A mid-token letter that starts another script, e.g. the B in A_xB_y.
+// Zero-width lookahead (supported on Hermes): must be followed by a script opener.
+const MID_LETTER = String.raw`[A-Za-z](?=\\?[_^])`;
+const BARE_SCRIPT_ATOM = `(?:\\([^)\\n]+\\)\\^\\{${SCRIPT_BODY}\\}|[A-Za-z](?:${SCRIPT_PART}|${MID_LETTER})+|[A-Za-z]\\^\\{${SCRIPT_BODY}\\})`;
 const BARE_SCRIPT_TOKEN = new RegExp(
   `(^|[^\\w$])(${BARE_SCRIPT_ATOM})(?![\\w$])`,
   'g',
@@ -263,8 +272,15 @@ function isEscapedAt(text: string, index: number): boolean {
  * preserved (apart from bracing unambiguous multi-character subscripts).
  */
 function normalizeBareScriptNotation(segment: string): string {
-  const renderProse = (plain: string) => plain.replace(BARE_SCRIPT_TOKEN, (_match, prefix: string, token: string) => {
-    const withBracedSubscript = token.replace(/^([A-Za-z])_([A-Za-z0-9]{2,16})/, '$1_{$2}');
+  const renderProse = (plain: string) => plain.replace(BARE_SCRIPT_TOKEN, (_match: string, prefix: string, token: string) => {
+    // Strip markdown-escape backslashes: F\_x means F_x, F\_{x} means F_{x}.
+    const clean = token.replace(/\\([_^])/g, '$1');
+    // Brace ALL unbraced multi-char subscripts globally (A_xB_y -> A_{x}B_{y}),
+    // but leave already-braced _{..} alone (next char is {, not alnum).
+    // Trailing (?![\w]) is load-bearing: without it, A_xB_y braces as A_{xB},
+    // merging two scripts into one subscript. _ is \w so this also blocks
+    // runs that continue into another _script.
+    const withBracedSubscript = clean.replace(/([A-Za-z])_([A-Za-z0-9]{2,16})(?![\w])/g, '$1_{$2}');
     return `${prefix}$${withBracedSubscript}$`;
   });
 
