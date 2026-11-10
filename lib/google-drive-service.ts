@@ -20,6 +20,10 @@ import { r2FileUploadService } from './r2-file-upload';
 const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const DRIVE_URL = 'https://www.googleapis.com/drive/v3';
 const REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
+// Kill switch while Drive is under verification — one flag hides every
+// entry point (My Notes, Study Documents, Vault) and blocks the service.
+// Flip back to true to re-enable, no other changes needed.
+export const GOOGLE_DRIVE_ENABLED = false;
 const TOKEN_TS_KEY = '@semestra_google_drive_token_at';
 // Google access tokens live ~1h; reconnect a little early.
 const TOKEN_TTL_MS = 55 * 60 * 1000;
@@ -126,9 +130,16 @@ async function tokenFresh(): Promise<boolean> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+function assertDriveEnabled(): void {
+  if (!GOOGLE_DRIVE_ENABLED) {
+    throw new Error('Google Drive is temporarily unavailable while we verify the integration.');
+  }
+}
+
 export const GoogleDriveService = {
   /** Connected account, or null when never connected / token expired. */
   async status(): Promise<{ email?: string } | null> {
+    if (!GOOGLE_DRIVE_ENABLED) return null;
     const found = await providerToken();
     if (!found || !(await tokenFresh())) return null;
     return { email: found.email };
@@ -143,6 +154,7 @@ export const GoogleDriveService = {
     pollMs?: number;
     maxPolls?: number;
   }): Promise<{ email?: string } | { redirecting: true }> {
+    assertDriveEnabled();
     const { data, error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
@@ -199,6 +211,7 @@ export const GoogleDriveService = {
   },
 
   async listFiles(): Promise<DriveFile[]> {
+    assertDriveEnabled();
     const token = await this.accessToken();
     const params = new URLSearchParams({
       q: 'trashed = false',
@@ -228,6 +241,7 @@ export const GoogleDriveService = {
    * Web returns a Blob; native returns a cache-file uri the caller must clean up.
    */
   async fetchBytes(file: DriveFile): Promise<{ uri?: string; blob?: Blob; name: string; mime: string; cleanup: () => void }> {
+    assertDriveEnabled();
     if (file.tooLarge) throw new Error('This file is over 100MB — too large to import.');
     const token = await this.accessToken();
     const url = this.downloadUrl(file);

@@ -2,6 +2,7 @@ import { NotesOrganizer } from '@/components/notes/notes-organizer';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { GOOGLE_DRIVE_ENABLED } from '@/lib/google-drive-service';
 import { router } from 'expo-router';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,6 +27,7 @@ export default function MyNotesScreen() {
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+{GOOGLE_DRIVE_ENABLED && (
         <TouchableOpacity
           style={[styles.driveBtn, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}
           onPress={() => router.push('/google-drive')}
@@ -38,6 +40,7 @@ export default function MyNotesScreen() {
           </View>
           <Text style={[styles.driveGo, { color: palette.primary }]}>›</Text>
         </TouchableOpacity>
+        )}
         <NotesOrganizer isGuest={isGuest} />
       </ScrollView>
     </View>

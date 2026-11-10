@@ -15,6 +15,7 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useTheme } from '@/contexts/theme-context';
 import { useAuth } from '@/contexts/auth-context';
 import { StudyDocsService, type StudyDocument } from '@/lib/study-docs-service';
+import { GOOGLE_DRIVE_ENABLED } from '@/lib/google-drive-service';
 
 /**
  * Study Documents library: upload textbooks/notes once, then chat with them
@@ -220,7 +221,9 @@ export default function StudyDocumentsScreen() {
             Alert.alert('Add a document', 'Upload a file or pull one straight from Google Drive.', [
               { text: 'Cancel', style: 'cancel' },
               { text: 'Upload file', onPress: () => handleUpload() },
-              { text: 'Google Drive', onPress: () => router.push({ pathname: '/google-drive', params: { mode: 'studydocs' } }) },
+              ...(GOOGLE_DRIVE_ENABLED
+                ? [{ text: 'Google Drive', onPress: () => router.push({ pathname: '/google-drive', params: { mode: 'studydocs' } }) } as const]
+                : []),
             ]);
           }}
           disabled={uploading}

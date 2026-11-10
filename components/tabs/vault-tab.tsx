@@ -8,6 +8,7 @@ import BaasService from "@/lib/baas-service";
 import { GUEST_LEARNING_FEATURES } from "@/lib/guest-learning-features";
 import { sendDocumentUploadNotification } from "@/lib/notification-service";
 import { r2FileUploadService } from "@/lib/r2-file-upload";
+import { GOOGLE_DRIVE_ENABLED } from '@/lib/google-drive-service';
 import { formatFileName } from "@/lib/format-file-name";
 import { storage } from "@/lib/storage";
 import { supabase } from "@/lib/supabase-client";
@@ -2750,7 +2751,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               </Text>
             </TouchableOpacity>
 
-            {/* Google Drive import */}
+            {GOOGLE_DRIVE_ENABLED && (
             <TouchableOpacity
               style={[styles.filePicker, { marginTop: 10 }]}
               onPress={() => {
@@ -2765,6 +2766,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                 PDFs, Word, Slides — straight into this vault
               </Text>
             </TouchableOpacity>
+            )}
 
             {/* Title input */}
             <View style={styles.inputWrapper}>
