@@ -17,12 +17,18 @@ export interface PersistedTimer {
 
 const TIMER_KEY = '@semestra_focus_timer';
 const CHANNEL_ID = 'study-timer';
+// Progress channel: silent, no vibration — the sticky countdown re-posts
+// here so it never buzzes. LOUD alarms stay on CHANNEL_ID.
+const PROGRESS_CHANNEL_ID = 'study-timer-progress';
 // Stable id for the running-timer notification. Android uses it as the
 // notification tag and Web as the Notification tag, so re-posting with the
 // same id updates the single sticky notification in place instead of
 // stacking a fresh one on every update.
 const STICKY_ID = 'semestra-timer-sticky';
-const UPDATE_THROTTLE_MS = 5_000;
+// Sticky progress reposts: 5s buzzed the shade on every tick. 15s keeps the
+// text bar visibly moving without the distraction. (Web title still ticks.)
+const UPDATE_THROTTLE_MS = 15_000;
+const WEB_THROTTLE_MS = 5_000;
 let lastStickyUpdate = 0;
 
 /**
@@ -63,7 +69,7 @@ async function scheduleNotifications(state: PersistedTimer): Promise<{
           priority: Notifications.AndroidNotificationPriority.MAX,
           data: { type: 'timer-complete', mode: state.mode },
         },
-        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(state.endsAt) },
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(state.endsAt), channelId: CHANNEL_ID },
       });
 
       // Sticky/ongoing timer notification is Android-only. On iOS there is
@@ -79,7 +85,7 @@ async function scheduleNotifications(state: PersistedTimer): Promise<{
             priority: Notifications.AndroidNotificationPriority.LOW,
             data: { type: 'timer-running' },
           },
-          trigger: null,
+          trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 1, channelId: PROGRESS_CHANNEL_ID },
         }).catch(() => undefined);
       }
       lastStickyUpdate = Date.now();
@@ -91,14 +97,18 @@ async function scheduleNotifications(state: PersistedTimer): Promise<{
 }
 
 async function ensureChannel() {
-  if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-      name: 'Study Timer',
-      importance: Notifications.AndroidImportance.MAX,
-      vibrationPattern: [0, 400, 200, 400, 200, 800],
-      description: 'Focus session alarms',
-    });
-  }
+  if (Platform.OS !== 'android') return;
+  await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
+    name: 'Study Timer',
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 400, 200, 400, 200, 800],
+    description: 'Focus session alarms',
+  });
+  await Notifications.setNotificationChannelAsync(PROGRESS_CHANNEL_ID, {
+    name: 'Study Timer Progress',
+    importance: Notifications.AndroidImportance.LOW,
+    description: 'Silent countdown bar while you focus',
+  }).catch(() => {});
 }
 
 async function bestEffortPermission(): Promise<boolean> {
@@ -225,18 +235,17 @@ export const StudyTimerService = {
 
   async updateSticky(remainingSec: number, totalSec: number, mode: FocusTimerMode, unitName: string): Promise<void> {
     if (Platform.OS === 'web') {
-      // Tab title repaints every tick; the notification itself is throttled.
+      // Tab title repaints every tick; the web notification keeps its own cadence.
       webUpdateTitle(remainingSec, mode);
+      if (Date.now() - lastStickyUpdate < WEB_THROTTLE_MS) return;
+      lastStickyUpdate = Date.now();
+      webShowSticky(remainingSec, totalSec, mode, unitName);
+      return;
     }
 
     const now = Date.now();
     if (now - lastStickyUpdate < UPDATE_THROTTLE_MS) return;
     lastStickyUpdate = now;
-
-    if (Platform.OS === 'web') {
-      webShowSticky(remainingSec, totalSec, mode, unitName);
-      return;
-    }
 
     // iOS has no sticky/ongoing notifications — re-posting here would spam
     // a banner every 10s. The completion alarm scheduled in start() is enough.
@@ -255,7 +264,7 @@ export const StudyTimerService = {
           priority: Notifications.AndroidNotificationPriority.LOW,
           data: { type: 'timer-running' },
         },
-        trigger: null,
+        trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 1, channelId: PROGRESS_CHANNEL_ID },
       });
     } catch {
       // ignore

@@ -25,9 +25,10 @@ const EM = '#14B8A6';
 const RED = '#ef4444';
 const BLUE = '#3b82f6';
 
-const WORK_DURATION = 25 * 60;
-const SHORT_BREAK = 5 * 60;
-const LONG_BREAK = 15 * 60;
+const DEFAULT_DURATIONS = { work: 25 * 60, break: 5 * 60, longBreak: 15 * 60 };
+const DURATIONS_KEY = '@semestra_timer_lengths_v1';
+const FOCUS_PRESETS = [15, 25, 45, 60, 90];
+const BREAK_PRESETS = [5, 10, 15, 20];
 const ROUNDS_BEFORE_LONG_BREAK = 4;
 
 const TIMER_LOG_KEY = '@semestra_study_timer_logs';
@@ -55,7 +56,8 @@ export default function StudyTimerScreen() {
   const [units, setUnits] = useState<UnitInfo[]>([]);
   const [selectedUnit, setSelectedUnit] = useState<UnitInfo | null>(null);
   const [mode, setMode] = useState<TimerMode>('work');
-  const [secondsLeft, setSecondsLeft] = useState(WORK_DURATION);
+  const [secondsLeft, setSecondsLeft] = useState(DEFAULT_DURATIONS.work);
+  const [durations, setDurations] = useState(DEFAULT_DURATIONS);
   const [running, setRunning] = useState(false);
   const [round, setRound] = useState(1);
   const [totalFocusSec, setTotalFocusSec] = useState(0);
@@ -76,8 +78,7 @@ export default function StudyTimerScreen() {
   const modeRef = useRef<TimerMode>(mode);
   const roundRef = useRef(round);
   const selectedUnitRef = useRef<UnitInfo | null>(null);
-  const durationsRef = useRef<Record<TimerMode, number>>({ work: 25 * 60, break: 5 * 60, longBreak: 15 * 60 });
-  const completedForEndsAt = useRef<number | null>(null);
+  const durationsRef = useRef<Record<TimerMode, number>>(DEFAULT_DURATIONS);  const completedForEndsAt = useRef<number | null>(null);
   // The 1000ms interval and AppState listener are mounted once ([] deps), so
   // they capture render-0 closures. Route completion through a ref so they
   // always invoke the CURRENT handler (unit, round, mode all read live).
@@ -89,14 +90,18 @@ export default function StudyTimerScreen() {
   selectedUnitRef.current = selectedUnit;
   unitNameRef.current = selectedUnit?.unit_name || 'General Study';
 
-  const durations: Record<TimerMode, number> = {
-    work: WORK_DURATION,
-    break: SHORT_BREAK,
-    longBreak: LONG_BREAK,
-  };
   durationsRef.current = durations;
 
   useEffect(() => {
+    storage.getRawData<Record<TimerMode, number>>(DURATIONS_KEY).then((saved) => {
+      if (saved && saved.work > 0 && saved.break > 0) {
+        const workM = Math.min(180, Math.max(1, Math.round(saved.work / 60)));
+        const breakM = Math.min(60, Math.max(1, Math.round(saved.break / 60)));
+        const clean = { work: workM * 60, break: breakM * 60, longBreak: breakM * 3 * 60 };
+        setDurations(clean);
+        setSecondsLeft((s) => s);
+      }
+    }).catch(() => {});
     loadUnits();
     loadTodayStats();
     Animated.timing(fadeAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
@@ -246,16 +251,16 @@ export default function StudyTimerScreen() {
     const r = roundNum ?? roundRef.current;
     if (r % ROUNDS_BEFORE_LONG_BREAK === 0) {
       setMode('longBreak');
-      setSecondsLeft(LONG_BREAK);
+      setSecondsLeft(durations.longBreak);
     } else {
       setMode('break');
-      setSecondsLeft(SHORT_BREAK);
+      setSecondsLeft(durations.break);
     }
   };
 
   const advanceAfterBreak = (roundNum?: number) => {
     setMode('work');
-    setSecondsLeft(WORK_DURATION);
+    setSecondsLeft(durations.work);
     setRound((roundNum ?? roundRef.current) + 1);
   };
 
@@ -272,8 +277,9 @@ export default function StudyTimerScreen() {
     Vibration.vibrate([400, 200, 400]);
 
     if (finished === 'work') {
-      setTotalFocusSec((s) => s + WORK_DURATION);
-      logSession(WORK_DURATION);
+      const full = durationsRef.current.work;
+      setTotalFocusSec((s) => s + full);
+      logSession(full);
       advanceAfterWork();
     } else {
       advanceAfterBreak();
@@ -298,7 +304,7 @@ export default function StudyTimerScreen() {
     }
     const full = durations[modeRef.current];
     const fresh = secondsLeft === 0;
-    const useSecs = fresh ? WORK_DURATION : secondsLeft > 0 && secondsLeft < full ? secondsLeft : full;
+    const useSecs = fresh ? durations.work : secondsLeft > 0 && secondsLeft < full ? secondsLeft : full;
     const useMode = fresh ? 'work' : modeRef.current;
     if (fresh) {
       setMode('work');
@@ -324,8 +330,21 @@ export default function StudyTimerScreen() {
     setRunning(false);
     setEndsAt(null);
     setMode('work');
-    setSecondsLeft(WORK_DURATION);
+    setSecondsLeft(durations.work);
     setRound(1);
+  };
+
+  const changeLength = (kind: 'work' | 'break', secs: number) => {
+    // Long break is always 3x the short break (classic ratio, default 15 = 3x5).
+    const next = kind === 'work'
+      ? { ...durations, work: secs }
+      : { ...durations, break: secs, longBreak: secs * 3 };
+    setDurations(next);
+    storage.saveRawData(DURATIONS_KEY, next).catch(() => {});
+    // Idle timer jumps straight to the new length; a running one picks it up next phase.
+    if (!running && ((kind === 'work' && mode === 'work') || (kind === 'break' && mode !== 'work'))) {
+      setSecondsLeft(secs);
+    }
   };
 
   const handleSkip = () => {
@@ -336,14 +355,14 @@ export default function StudyTimerScreen() {
     if (mode === 'work') {
       if (round % ROUNDS_BEFORE_LONG_BREAK === 0) {
         setMode('longBreak');
-        setSecondsLeft(LONG_BREAK);
+        setSecondsLeft(durations.longBreak);
       } else {
         setMode('break');
-        setSecondsLeft(SHORT_BREAK);
+        setSecondsLeft(durations.break);
       }
     } else {
       setMode('work');
-      setSecondsLeft(WORK_DURATION);
+      setSecondsLeft(durations.work);
       setRound((r) => r + 1);
     }
   };
@@ -356,7 +375,7 @@ export default function StudyTimerScreen() {
 
   const modeLabel = mode === 'work' ? 'FOCUS' : mode === 'break' ? 'SHORT BREAK' : 'LONG BREAK';
   const modeColor = mode === 'work' ? EM : BLUE;
-  const progress = 1 - secondsLeft / (mode === 'work' ? WORK_DURATION : mode === 'break' ? SHORT_BREAK : LONG_BREAK);
+  const progress = 1 - secondsLeft / (mode === 'work' ? durations.work : mode === 'break' ? durations.break : durations.longBreak);
   const timerSize = Math.min(width - 80, 260);
 
   return (
@@ -423,6 +442,43 @@ export default function StudyTimerScreen() {
                 </Text>
                 {units.length > 0 && <Ionicons name="swap-horizontal" size={16} color="#4B5563" />}
               </TouchableOpacity>
+            </View>
+
+            {/* Session lengths — yours, not forced 25/5. Applies now when idle, next phase when running. */}
+            <View style={s.section}>
+              <Text style={s.sectionTitle}>SESSION LENGTH</Text>
+              <Text style={s.lengthLabel}>Focus</Text>
+              <View style={s.chipRow}>
+                {FOCUS_PRESETS.map((m) => {
+                  const active = durations.work === m * 60;
+                  return (
+                    <TouchableOpacity
+                      key={m}
+                      style={[s.chip, active && s.chipActive]}
+                      onPress={() => changeLength('work', m * 60)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[s.chipText, active && s.chipTextActive]}>{m}m</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <Text style={[s.lengthLabel, { marginTop: 8 }]}>Break</Text>
+              <View style={s.chipRow}>
+                {BREAK_PRESETS.map((m) => {
+                  const active = durations.break === m * 60;
+                  return (
+                    <TouchableOpacity
+                      key={m}
+                      style={[s.chip, active && s.chipActive]}
+                      onPress={() => changeLength('break', m * 60)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[s.chipText, active && s.chipTextActive]}>{m}m</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
 
             {/* Timer circle */}
@@ -567,6 +623,15 @@ const s = StyleSheet.create({
     paddingVertical: 12,
   },
   unitSelectorText: { color: '#11181C', fontSize: 14, fontWeight: '600', flex: 1 },
+  lengthLabel: { color: '#4B5563', fontSize: 12, fontWeight: '700', marginLeft: 4, marginBottom: 6 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#F9FAFB',
+    borderRadius: 999, paddingVertical: 9, paddingHorizontal: 16,
+  },
+  chipActive: { backgroundColor: '#0F766E', borderColor: '#0F766E' },
+  chipText: { color: '#4B5563', fontSize: 13, fontWeight: '700' },
+  chipTextActive: { color: '#FFFFFF' },
   timerWrap: { alignItems: 'center', marginTop: 30, marginBottom: 30 },
   timerCircle: {
     borderWidth: 3,

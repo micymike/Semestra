@@ -171,7 +171,7 @@ export default function ClassCreationScreen() {
 
         // Otherwise, redirect to main app (fully set up)
         console.log('User fully enrolled and set up, redirecting to main app');
-        router.replace('/(tabs)');
+        router.replace('/(tabs)/ai-tools');
         return;
       }
     } catch (error) {

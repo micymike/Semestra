@@ -375,7 +375,7 @@ export default function ProgressScreen() {
       <LinearGradient colors={['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
-          <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)'); }} style={[s.backBtn, { backgroundColor: palette.card, borderColor: palette.border, borderWidth: 1 }]}>
+          <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/ai-tools'); }} style={[s.backBtn, { backgroundColor: palette.card, borderColor: palette.border, borderWidth: 1 }]}>
             <Ionicons name="chevron-back" size={22} color="#11181C" />
           </TouchableOpacity>
           <Text style={[s.headerTitle, { color: palette.text }]}>My Progress</Text>

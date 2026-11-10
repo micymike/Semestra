@@ -46,6 +46,6 @@ export default function AuthCallbackScreen() {
   }, []);
 
   if (loading || !sessionChecked) return null;
-  if (user) return <Redirect href="/(tabs)" />;
+  if (user) return <Redirect href="/(tabs)/ai-tools" />;
   return <Redirect href="/auth" />;
 }

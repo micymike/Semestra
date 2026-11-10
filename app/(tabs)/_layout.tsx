@@ -60,10 +60,9 @@ function notchPath(W: number, H: number, R: number, cx: number | null): string {
   ].join(' ');
 }
 
-// Expo Router resolves the bare `/(tabs)` group (root redirect, deep links)
-// to its *route-node* initial route — which ONLY comes from this export.
-// The <Tabs initialRouteName> prop alone does not change link resolution,
-// which is why Home kept winning on cold start.
+// Keep Study Hub as the navigator's initial tab. Redirects that must land
+// here use its explicit route because the bare `/(tabs)` path can resolve
+// to the Home screen.
 export const unstable_settings = {
   initialRouteName: 'ai-tools',
 };

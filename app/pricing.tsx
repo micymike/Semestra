@@ -21,7 +21,7 @@ export default function PricingScreen() {
           style={styles.backBtn}
           onPress={() => {
             if (router.canGoBack()) router.back();
-            else router.replace('/(tabs)');
+            else router.replace('/(tabs)/ai-tools');
           }}
           hitSlop={10}
         >

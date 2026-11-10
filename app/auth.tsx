@@ -16,7 +16,7 @@ export default function AuthScreen() {
   // If user is already authenticated, go straight to the app.
   if (user && !loading) {
     console.log('Redirecting to main app - user already authenticated');
-    return <Redirect href="/(tabs)" />;
+    return <Redirect href="/(tabs)/ai-tools" />;
   }
 
   // Show login screen
