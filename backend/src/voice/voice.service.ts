@@ -76,6 +76,34 @@ export function resolveSpeechConfig(config: ConfigService): SpeechConfig {
   return { key, sttUrl, ttsUrl, voice };
 }
 
+export interface MaiConfig {
+  key: string;
+  resource: string;
+  model: string;
+}
+
+/**
+ * Resolves Azure fast-transcription (MAI) credentials — the same endpoint
+ * Mimo uses. The legacy short-audio STT URL 404s on these resources, so it
+ * is no longer used; this is the only Azure STT path. The multi-service
+ * embedding key authorizes Speech too, and billing stays on our own
+ * `semestra` resource (proven live with a 415 probe).
+ */
+export function resolveMaiConfig(config: ConfigService): MaiConfig {
+  const pick = (name: string) => config.get<string>(name) || process.env[name] || '';
+  const key = pick('AZURE_MAI_KEY') || pick('AZURE_SPEECH_KEY') || pick('AZURE_EMBEDDING_API_KEY');
+  const endpoint = pick('AZURE_SPEECH_ENDPOINT') || pick('AZURE_EMBEDDING_ENDPOINT');
+  const host = endpoint.includes('//') ? endpoint.split('//')[1].split('/')[0] : '';
+  const resource = pick('AZURE_MAI_RESOURCE') || pick('AZURE_SPEECH_RESOURCE') || (host ? host.split('.')[0] : '');
+  const model = pick('AZURE_MAI_MODEL') || 'MAI-Transcribe-2';
+  if (!key || !resource) {
+    throw new BadRequestException(
+      'Voice is not set up yet. Add AZURE_EMBEDDING_API_KEY (or AZURE_MAI_KEY) to the server .env.',
+    );
+  }
+  return { key, resource, model };
+}
+
 function escapeSsml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -93,7 +121,7 @@ export class VoiceService {
   private async transcribeViaGemini(buffer: Buffer, mimeType: string): Promise<string> {
     const apiKey = this.config.get<string>('GEMINI_API_KEY') || process.env.GEMINI_API_KEY || '';
     if (!apiKey) throw new Error('GEMINI_API_KEY missing');
-    const model = this.config.get<string>('GEMINI_STT_MODEL') || process.env.GEMINI_STT_MODEL || 'gemini-2.0-flash';
+    const model = this.config.get<string>('GEMINI_STT_MODEL') || process.env.GEMINI_STT_MODEL || 'gemini-3.5-transcribe';
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
       {
@@ -121,6 +149,66 @@ export class VoiceService {
     return text;
   }
 
+  /**
+   * Azure fast-transcription fallback (MAI-Transcribe-2) — the same endpoint
+   * Mimo uses. Multipart shape mirrors apps/voice-orb/server.js; single-user
+   * voice notes get no speaker prefixes (unlike Mimo's rooms).
+   */
+  private async transcribeViaMai(buffer: Buffer, contentType: string, mai: MaiConfig): Promise<string> {
+    const ext =
+      contentType.includes('mpeg') || contentType.includes('mp3') ? 'mp3'
+      : contentType.includes('webm') ? 'webm'
+      : contentType.includes('ogg') || contentType.includes('opus') ? 'ogg'
+      : contentType.includes('mp4') || contentType.includes('m4a') ? 'm4a'
+      : contentType.includes('flac') ? 'flac'
+      : 'wav';
+    const boundary = `----semestra${Math.random().toString(16).slice(2)}`;
+    const definition = Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="definition"\r\n\r\n` +
+        JSON.stringify({
+          locales: ['en-US'],
+          profanityFilterMode: 'Masked',
+          enhancedMode: { enabled: true, model: mai.model },
+        }) +
+        '\r\n',
+    );
+    const head = Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="audio"; filename="audio.${ext}"\r\nContent-Type: ${contentType}\r\n\r\n`,
+    );
+    const tail = Buffer.from(`\r\n--${boundary}--\r\n`);
+    let res: Response;
+    try {
+      res = await fetch(
+        `https://${mai.resource}.cognitiveservices.azure.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15`,
+        {
+          method: 'POST',
+          headers: {
+            'Ocp-Apim-Subscription-Key': mai.key,
+            'Content-Type': `multipart/form-data; boundary=${boundary}`,
+          },
+          body: new Uint8Array(Buffer.concat([definition, head, buffer, tail])),
+        },
+      );
+    } catch (e: any) {
+      this.logger.error(`MAI STT request failed: ${e?.message || e}`);
+      throw new BadRequestException('Voice service is unreachable. Please type your question instead.');
+    }
+    if (!res.ok) {
+      this.logger.warn(`MAI STT rejected (${res.status}) for ${contentType}`);
+      const err = new Error(`MAI STT ${res.status}`) as any;
+      err.status = res.status;
+      throw err;
+    }
+    const data = (await res.json()) as any;
+    const phrases = data?.phrases || data?.combinedPhrases || [];
+    const text = phrases
+      .map((p: any) => String(p?.text || '').trim())
+      .filter(Boolean)
+      .join(' ')
+      .trim() || String(data?.text || '').trim();
+    return text;
+  }
+
   async transcribe(userId: string, buffer: Buffer, mimeType: string): Promise<{ text: string }> {
     if (!buffer?.length) throw new BadRequestException('Attach an audio recording.');
     if (buffer.length > MAX_TRANSCRIBE_BYTES) {
@@ -134,43 +222,27 @@ export class VoiceService {
       );
     }
     const contentType = (mimeType || '').split(';')[0].trim() || 'audio/wav';
-    // Primary: Gemini (same key family as TTS — no new credentials). The
-    // legacy Azure short-audio URL 404s on this resource (zero successes);
-    // Azure stays as fallback only.
+    // Primary: dedicated Gemini transcription model (GA, 2.6% WER) — same
+    // key family as TTS, no new credentials.
     try {
       const text = await this.transcribeViaGemini(buffer, contentType);
       if (text) return { text };
       throw new BadRequestException('I could not hear anything in that recording. Try again, closer to the mic.');
     } catch (e: any) {
       if (e instanceof BadRequestException && /could not hear/i.test(e.message)) throw e;
-      this.logger.warn(`Gemini STT failed (${e?.message || e}), trying Azure fallback`);
+      this.logger.warn(`Gemini STT failed (${e?.message || e}), trying MAI fallback`);
     }
-    const speech = resolveSpeechConfig(this.config);
-    let res: Response;
+    // Fallback: Azure fast-transcription (MAI) — the endpoint Mimo uses.
+    // The legacy short-audio STT URL is retired (404s), so it is gone.
+    let text = '';
     try {
-      res = await fetch(speech.sttUrl, {
-        method: 'POST',
-        headers: {
-          'Ocp-Apim-Subscription-Key': speech.key,
-          'Content-Type': contentType,
-          Accept: 'application/json',
-        },
-        body: new Uint8Array(buffer),
-      });
+      text = await this.transcribeViaMai(buffer, contentType, resolveMaiConfig(this.config));
     } catch (e: any) {
-      this.logger.error(`STT request failed: ${e?.message || e}`);
-      throw new BadRequestException('Voice service is unreachable. Please type your question instead.');
+      if (e?.status === 401 || e?.status === 403) {
+        throw new BadRequestException('Voice key is invalid. Please type your question instead.');
+      }
+      throw new BadRequestException('Could not transcribe that recording. Please type your question instead.');
     }
-    if (!res.ok) {
-      this.logger.warn(`STT rejected (${res.status}) for ${contentType}`);
-      throw new BadRequestException(
-        res.status === 401 || res.status === 403
-          ? 'Voice key is invalid. Please type your question instead.'
-          : 'Could not transcribe that recording. Please type your question instead.',
-      );
-    }
-    const data = (await res.json()) as any;
-    const text = String(data?.DisplayText || '').trim();
     if (!text) {
       throw new BadRequestException('I could not hear anything in that recording. Try again, closer to the mic.');
     }

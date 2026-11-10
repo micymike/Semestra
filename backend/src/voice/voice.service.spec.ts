@@ -1,5 +1,5 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
-import { VoiceService, resolveSpeechConfig } from './voice.service';
+import { VoiceService, resolveSpeechConfig, resolveMaiConfig } from './voice.service';
 
 const REAL_FETCH = global.fetch;
 
@@ -23,6 +23,7 @@ function mockFetchOnce(status: number, body: any, binary = false) {
     ok: status >= 200 && status < 300,
     status,
     json: async () => body,
+    text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
     arrayBuffer: async () => new Uint8Array(binary ? (body as Buffer) : Buffer.from('')).buffer,
   });
 }
@@ -75,6 +76,48 @@ describe('resolveSpeechConfig', () => {
   });
 });
 
+describe('resolveMaiConfig', () => {
+  const MAI_ENV_KEYS = ['AZURE_MAI_KEY', 'AZURE_MAI_RESOURCE', 'AZURE_MAI_MODEL', 'AZURE_SPEECH_KEY', 'AZURE_SPEECH_RESOURCE', 'AZURE_SPEECH_ENDPOINT', 'AZURE_EMBEDDING_API_KEY', 'AZURE_EMBEDDING_ENDPOINT'];
+  let saved: Record<string, string | undefined>;
+
+  beforeEach(() => {
+    saved = {};
+    for (const k of MAI_ENV_KEYS) {
+      saved[k] = process.env[k];
+      delete process.env[k];
+    }
+  });
+
+  afterEach(() => {
+    for (const k of MAI_ENV_KEYS) {
+      if (saved[k] === undefined) delete process.env[k];
+      else process.env[k] = saved[k];
+    }
+  });
+
+  it('prefers dedicated MAI key, resource and model', () => {
+    const cfg = resolveMaiConfig(
+      configWith({ AZURE_MAI_KEY: 'mk', AZURE_MAI_RESOURCE: 'myres', AZURE_MAI_MODEL: 'Custom-Model' }),
+    );
+    expect(cfg).toEqual({ key: 'mk', resource: 'myres', model: 'Custom-Model' });
+  });
+
+  it('derives the resource from the embedding endpoint and defaults the model', () => {
+    const cfg = resolveMaiConfig(
+      configWith({
+        AZURE_EMBEDDING_API_KEY: 'ek',
+        AZURE_EMBEDDING_ENDPOINT: 'https://semestra.cognitiveservices.azure.com/openai/v1/',
+      }),
+    );
+    expect(cfg).toEqual({ key: 'ek', resource: 'semestra', model: 'MAI-Transcribe-2' });
+  });
+
+  it('throws a setup error when key or resource is missing', () => {
+    expect(() => resolveMaiConfig(configWith({}))).toThrow(/not set up/);
+    expect(() => resolveMaiConfig(configWith({ AZURE_EMBEDDING_API_KEY: 'ek' }))).toThrow(/not set up/);
+  });
+});
+
 describe('VoiceService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -85,13 +128,14 @@ describe('VoiceService', () => {
     global.fetch = REAL_FETCH;
   });
 
-  const SPEECH_ENV = {
-    AZURE_SPEECH_KEY: 'sk',
-    AZURE_SPEECH_REGION: 'westeurope',
+  const GEMINI_ENV = { GEMINI_API_KEY: 'gk' };
+  const MAI_ENV = {
+    AZURE_EMBEDDING_API_KEY: 'ek',
+    AZURE_EMBEDDING_ENDPOINT: 'https://semestra.cognitiveservices.azure.com/openai/v1/',
   };
 
   it('rejects empty and oversized audio before any network', async () => {
-    const { service } = buildService(SPEECH_ENV);
+    const { service } = buildService({ ...GEMINI_ENV, ...MAI_ENV });
     await expect(service.transcribe('u1', Buffer.alloc(0), 'audio/wav')).rejects.toThrow(BadRequestException);
     await expect(
       service.transcribe('u1', Buffer.alloc(11 * 1024 * 1024), 'audio/wav'),
@@ -100,41 +144,64 @@ describe('VoiceService', () => {
   });
 
   it('rate-limits transcription bursts', async () => {
-    const { service, incrementRateLimit } = buildService(SPEECH_ENV);
+    const { service, incrementRateLimit } = buildService({ ...GEMINI_ENV, ...MAI_ENV });
     incrementRateLimit.mockResolvedValueOnce(21);
     await expect(service.transcribe('u1', Buffer.from([1, 2]), 'audio/wav')).rejects.toThrow(HttpException);
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('transcribes by forwarding bytes with the key header', async () => {
-    const { service } = buildService(SPEECH_ENV);
-    mockFetchOnce(200, { RecognitionStatus: 'Success', DisplayText: 'What is photosynthesis?' });
+  it('transcribes via the dedicated Gemini model by default', async () => {
+    const { service } = buildService({ ...GEMINI_ENV, ...MAI_ENV });
+    mockFetchOnce(200, { candidates: [{ content: { parts: [{ text: 'What is photosynthesis?' }] } }] });
 
     const res = await service.transcribe('u1', Buffer.from([1, 2, 3]), 'audio/webm;codecs=opus');
     expect(res).toEqual({ text: 'What is photosynthesis?' });
 
     const [url, init] = (global.fetch as jest.Mock).mock.calls[0];
-    expect(url).toContain('stt.speech.microsoft.com');
+    expect(url).toContain('models/gemini-3.5-transcribe:generateContent');
     expect(init.method).toBe('POST');
-    expect(init.headers['Ocp-Apim-Subscription-Key']).toBe('sk');
-    expect(init.headers['Content-Type']).toBe('audio/webm');
+    expect(init.headers['x-goog-api-key']).toBe('gk');
+    const body = JSON.parse(init.body);
+    expect(body.contents[0].parts[1].inlineData.mimeType).toBe('audio/webm');
+  });
+
+  it('falls back to MAI fast-transcription when Gemini fails', async () => {
+    const { service } = buildService({ ...GEMINI_ENV, ...MAI_ENV });
+    // Gemini retired-model style 404, then MAI success with diarized phrases.
+    mockFetchOnce(404, { error: { code: 404, message: 'model is no longer available' } });
+    mockFetchOnce(200, { phrases: [{ text: 'Hello world', speaker: 0 }, { text: 'how are you?' }] });
+
+    const res = await service.transcribe('u1', Buffer.from([1, 2, 3]), 'audio/mpeg');
+    expect(res).toEqual({ text: 'Hello world how are you?' });
+
+    const [url2, init2] = (global.fetch as jest.Mock).mock.calls[1];
+    expect(url2).toContain('semestra.cognitiveservices.azure.com/speechtotext/transcriptions:transcribe');
+    expect(init2.headers['Ocp-Apim-Subscription-Key']).toBe('ek');
+    expect(init2.headers['Content-Type']).toMatch(/multipart\/form-data; boundary=/);
+    expect(Buffer.from(init2.body).toString()).toContain('filename="audio.mp3"');
   });
 
   it('transcribe failures always offer the typed fallback', async () => {
-    const { service } = buildService(SPEECH_ENV);
+    const { service } = buildService({ ...GEMINI_ENV, ...MAI_ENV });
 
+    // Gemini down + MAI auth failure -> invalid-key message.
+    mockFetchOnce(500, { error: 'boom' });
     mockFetchOnce(401, {});
     await expect(service.transcribe('u1', Buffer.from([1]), 'audio/wav')).rejects.toThrow(/invalid/);
 
-    mockFetchOnce(200, { RecognitionStatus: 'NoMatch' });
+    // Gemini down + MAI empty result -> could-not-hear message.
+    mockFetchOnce(500, { error: 'boom' });
+    mockFetchOnce(200, { phrases: [] });
     await expect(service.transcribe('u1', Buffer.from([1]), 'audio/wav')).rejects.toThrow(/could not hear/i);
 
+    // Gemini down + MAI unreachable -> generic typed-fallback message.
+    mockFetchOnce(500, { error: 'boom' });
     (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('socket hangup'));
     await expect(service.transcribe('u1', Buffer.from([1]), 'audio/wav')).rejects.toThrow(/type your question/);
   });
 
   it('speak uses the Gemini tutor voice first', async () => {
-    const { service, speak } = buildService(SPEECH_ENV);
+    const { service, speak } = buildService({ AZURE_SPEECH_KEY: 'sk', AZURE_SPEECH_REGION: 'westeurope' });
     speak.mockResolvedValue({ audioUrl: 'https://r2/x.wav', key: 'k', seconds: 5 });
 
     const res = await service.speak('u1', 'Hello **there**!');
@@ -144,7 +211,7 @@ describe('VoiceService', () => {
   });
 
   it('speak falls back to Azure TTS with inline base64 when Gemini is down', async () => {
-    const { service, speak } = buildService(SPEECH_ENV);
+    const { service, speak } = buildService({ AZURE_SPEECH_KEY: 'sk', AZURE_SPEECH_REGION: 'westeurope' });
     speak.mockRejectedValue(new Error('GEMINI_API_KEY is missing'));
     mockFetchOnce(200, Buffer.from([0x49, 0x44, 0x33]), true);
 
@@ -160,7 +227,7 @@ describe('VoiceService', () => {
   });
 
   it('speak rejects empty and overlong text', async () => {
-    const { service, speak } = buildService(SPEECH_ENV);
+    const { service, speak } = buildService({ AZURE_SPEECH_KEY: 'sk', AZURE_SPEECH_REGION: 'westeurope' });
     await expect(service.speak('u1', '   ')).rejects.toThrow(BadRequestException);
     await expect(service.speak('u1', 'x'.repeat(2001))).rejects.toThrow(/too long/);
     expect(speak).not.toHaveBeenCalled();
