@@ -265,9 +265,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Drop concurrent calls - mutex
+    // Mutex: never silently drop a sign-in. INITIAL_SESSION (null) can be
+    // in-flight while SIGNED_IN (user) arrives; dropping SIGNED_IN leaves
+    // the app in guest mode forever. Queue a retry instead.
     if (isHandlingAuthRef.current) {
-      log(`Already handling, dropping (${source})`);
+      const important = source === 'SIGNED_IN' || source === 'deep-link-code' || source === 'deep-link-tokens' || source === 'manual-refresh';
+      log(`Already handling, ${important ? 'queueing retry' : 'dropping'} (${source})`);
+      if (important) {
+        // Retry once the mutex clears — without this, Google login on
+        // Android silently stays in guest mode (verified in GoTrue logs:
+        // server login succeeds but client never stores the session).
+        setTimeout(() => {
+          if (mountedRef.current) {
+            handleAuthChange(sessionUser, source + '-retry', true).catch(() => {});
+          }
+        }, 300);
+      }
       return;
     }
 
@@ -522,9 +535,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       warn('No valid code or tokens in callback URL');
       safeSetState(setLoading, false);
-    } catch (err) {
+      Alert.alert(
+        'Sign-in incomplete',
+        'Google approved you but the app didn\'t receive the sign-in. This is a known deep-link issue — please try again.',
+        [{ text: 'OK' }],
+      );
+    } catch (err: any) {
       logError('Deep link handling failed:', err);
       safeSetState(setLoading, false);
+      Alert.alert(
+        'Sign-in failed',
+        err?.message || 'Could not complete Google sign-in. Please try again.',
+        [{ text: 'OK' }],
+      );
     } finally {
       processingOAuthRef.current = false;
     }
@@ -822,8 +845,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     );
 
     // Set a timeout to ensure loading state is cleared if no auth event comes
+    // (loading dep removed — resubscribing on every loading flip dropped
+    // SIGNED_IN events in the churn gap and is a classic guest-mode trap)
     const loadingTimeout = setTimeout(() => {
-      if (mountedRef.current && loading) {
+      if (mountedRef.current) {
         log('Auth timeout - clearing loading state due to possible network issues');
         safeSetState(setLoading, false);
         initialLoadDoneRef.current = true;
@@ -835,7 +860,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.unsubscribe();
       clearTimeout(loadingTimeout);
     };
-  }, [handleAuthChange, loading]);
+  }, [handleAuthChange]);
 
 
 

@@ -10,7 +10,15 @@ export default function AuthCallbackScreen() {
 
   useEffect(() => {
     if (Platform.OS !== 'web') {
-      setSessionChecked(true);
+      // Native deep link is handled by AuthContext's Linking listener.
+      // Wait for it to finish (loading true -> false with user set) instead
+      // of instantly falling back to /auth — that instant redirect is what
+      // turned a slow exchange into silent guest mode on Android.
+      if (user) setSessionChecked(true);
+      else {
+        const t = setTimeout(() => setSessionChecked(true), 3000);
+        return () => clearTimeout(t);
+      }
       return;
     }
 
@@ -43,7 +51,7 @@ export default function AuthCallbackScreen() {
     checkSession();
 
     return () => { cancelled = true; };
-  }, []);
+  }, [user]);
 
   if (loading || !sessionChecked) return null;
   if (user) return <Redirect href="/(tabs)/ai-tools" />;
