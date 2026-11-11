@@ -40,12 +40,35 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const runCheck = () => {
-    checkConnectivity().then(setIsConnected);
+    void checkConnectivity().then((online) => {
+      // Only update state on change to avoid render thrash during startup.
+      setIsConnected((prev) => (prev === online ? prev : online));
+    });
   };
 
   useEffect(() => {
-    runCheck();
-    timerRef.current = setInterval(runCheck, CHECK_INTERVAL);
+    // Deferred: firing two generate_204 probes on mount raced OTA + auth +
+    // active-course for the radio/socket budget during cold start. Wait until
+    // the first navigation settles; user sees isConnected=true optimistically
+    // (matches prior default).
+    let cancelled = false;
+    const firstTimer = setTimeout(() => {
+      if (cancelled) return;
+      // eslint-disable-next-line global-require
+      void (async () => {
+        const { InteractionManager } = await import('react-native');
+        if (cancelled) return;
+        InteractionManager.runAfterInteractions(() => {
+          if (!cancelled) runCheck();
+        });
+      })();
+    }, 3000);
+
+    // Polling starts after the first check so we never stack probes.
+    const startPollingTimer = setTimeout(() => {
+      if (cancelled) return;
+      timerRef.current = setInterval(runCheck, CHECK_INTERVAL);
+    }, 8000);
 
     const appSub = AppState.addEventListener("change", (next: AppStateStatus) => {
       if (appStateRef.current.match(/inactive|background/) && next === "active") {
@@ -55,6 +78,9 @@ export function NetworkProvider({ children }: { children: React.ReactNode }) {
     });
 
     return () => {
+      cancelled = true;
+      clearTimeout(firstTimer);
+      clearTimeout(startPollingTimer);
       if (timerRef.current) clearInterval(timerRef.current);
       appSub.remove();
     };

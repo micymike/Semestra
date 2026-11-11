@@ -26,7 +26,7 @@ export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.6',
+    version: '1.0.7',
     scheme: 'semestra',
     icon: './assets/images/new_icon.png',
     splash: {
@@ -35,6 +35,40 @@ export default {
       backgroundColor: '#000000'
     },
     plugins: [
+      // R8 code + resource shrinking for release builds (Play DEX obfuscation).
+      // Without this, `expo prebuild` emits minifyEnabled=false / shrinkResources=false
+      // and Play reports ~1% obfuscation (needs ≥25%). expo-build-properties is the
+      // SDK 54 way to do this in managed projects — eas.json has NO minify fields,
+      // the plugin rewrites android/app/build.gradle + gradle.properties at prebuild.
+      // enableShrinkResources REQUIRES enableMinify (plugin throws otherwise).
+      [
+        'expo-build-properties',
+        {
+          android: {
+            enableMinifyInReleaseBuilds: true,
+            enableShrinkResourcesInReleaseBuilds: true,
+            // Appended to the prebuild-generated android/app/proguard-rules.pro.
+            // Library rules (expo-modules-core, React Native, notifications…)
+            // are shipped by those packages and merged by AGP automatically —
+            // only app-level entry points need explicit keeps here.
+            extraProguardRules: [
+              '# Play DEX obfuscation (R8) — keep app entry point',
+              '-keepclasseswithmembers class com.semestra.app.MainApplication { *; }',
+              '',
+              '# React Native JS-engine bridges (JNI entry points must survive)',
+              '-keepclasseswithmembers class * { native <methods>; }',
+              '-keep,includedescriptorclasses class com.facebook.react.bridge.** { *; }',
+              '-keep,includedescriptorclasses class com.facebook.react.turbomodule.core.** { *; }',
+              '-keep,includedescriptorclasses class com.facebook.react.internal.turbomodule.core.** { *; }',
+              '-keep class com.facebook.react.bridge.JavaScriptModule { *; }',
+              '-keep class com.facebook.react.bridge.NativeModule { *; }',
+              '',
+              '# Hermes engine',
+              '-keep class com.facebook.jni.** { *; }',
+            ].join('\n'),
+          },
+        },
+      ],
       'expo-asset',
       [
         'expo-notifications',
@@ -46,6 +80,15 @@ export default {
       ],
       // Camera + photo-library usage descriptions (iOS) — needed for the
       // AI Tutor's "Take Photo" button and profile photo picking.
+      // expo-camera (native support for the AAB rebuild) adds the Android
+      // CAMERA permission at prebuild; expo-image-picker keeps the photo
+      // library strings below.
+      [
+        'expo-camera',
+        {
+          cameraPermission: 'Allow Semestra to use the camera so you can take a photo for the AI Tutor.',
+        },
+      ],
       [
         'expo-image-picker',
         {
@@ -94,7 +137,7 @@ export default {
     },
     ios: {
       bundleIdentifier: 'com.micymike.semestra',
-      buildNumber: '1.0.4'
+      buildNumber: '1.0.7'
     },
     web: {
       bundler: 'metro',
@@ -120,8 +163,14 @@ export default {
     },
     updates: {
       url: 'https://u.expo.dev/6bf7392a-75b1-45ea-a5bc-11c11b59038b',
-      checkAutomatically: 'ON_LOAD',
-      fallbackToCacheTimeout: 5,
+      // ANR fix: native ON_LOAD check held the app at the splash while it
+      // fetched the manifest — on slow mobile data that alone exceeded the
+      // 5s Play ANR budget. Switch to error-recovery-only at the native
+      // layer and let the JS poll (app/_layout.tsx, deferred 2.5s after
+      // first paint) do the check fire-and-forget. Updates still deliver;
+      // they just never block cold start. Fallback tightened 5s → 2s.
+      checkAutomatically: 'ON_ERROR_RECOVERY',
+      fallbackToCacheTimeout: 2,
     },
     runtimeVersion: {
       policy: 'appVersion'

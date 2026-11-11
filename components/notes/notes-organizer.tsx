@@ -7,7 +7,7 @@ import { useEntitlements } from '@/hooks/use-entitlements';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
-import { storage } from '@/lib/storage';
+import { storage, safeParseJSON } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import { getMemoryContext } from '@/lib/ai-memory-import';
@@ -322,7 +322,9 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
   const loadQuizHistory = async () => {
     try {
       const raw = await AsyncStorage.getItem('@semestra_quiz_scores');
-      if (raw) setQuizHistory(JSON.parse(raw));
+      if (!raw) return;
+      const parsed = await safeParseJSON<unknown>(raw, 'data:@semestra_quiz_scores');
+      if (Array.isArray(parsed)) setQuizHistory(parsed as typeof quizHistory);
     } catch {}
   };
 

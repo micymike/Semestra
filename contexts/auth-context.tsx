@@ -14,12 +14,13 @@ import {
   useRef,
   useState,
 } from 'react';
-import { Linking, Platform } from 'react-native';
+import { InteractionManager, Linking, Platform } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { log, warn, error as logError } from '@/lib/logger';
 import { BACKEND_URL } from '@/lib/api-config';
 import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
+import { safeParseJSON, safeStringify } from '../lib/storage';
 
 
 // Manual token generation function
@@ -226,7 +227,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const storeSession = async (session: any) => {
     try {
-      await AsyncStorage.setItem('@supabase_session', JSON.stringify(session));
+      // Deferred off the auth-change tick: JSON.stringify of the full session
+      // ran synchronously on the JS thread before setLoading(false) in the
+      // old ordering. The session is already persisted by supabase-js itself
+      // (persistSession: true), so this mirror write is best-effort and must
+      // never block first paint.
+      const serialized = safeStringify(session);
+      if (serialized == null) return;
+      await AsyncStorage.setItem('@supabase_session', serialized);
     } catch (error) {
       logError('Failed to store session:', error);
     }
@@ -235,7 +243,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const getStoredSession = async () => {
     try {
       const stored = await AsyncStorage.getItem('@supabase_session');
-      if (stored) return JSON.parse(stored);
+      if (stored) return await safeParseJSON(stored, 'data:@supabase_session');
     } catch (error) {
       logError('Failed to retrieve stored session:', error);
     }
@@ -297,136 +305,168 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setUser, sessionUser);
 
       if (sessionUser) {
-        // Store session for persistence
+        // CRITICAL-PATH INVARIANT: nothing below may await network or storage
+        // before setLoading(false). The splash hides on loading===false, so any
+        // await here directly extends the user-perceived cold-start time and
+        // risks the 5s Play ANR (input dispatch timeout) on low-end Android.
+        // Everything non-essential is fire-and-forget after this point.
+
+        // Mirror session write is best-effort background work. supabase-js
+        // already persists the session itself; this duplicate write must not
+        // block first paint.
         supabase.auth.getSession().then(({ data: { session } }) => {
           if (session && mountedRef.current) {
-            storeSession(session);
+            // Defer past the current tick so JSON.stringify does not run
+            // synchronously inside the auth event.
+            setTimeout(() => {
+              if (mountedRef.current) void storeSession(session);
+            }, 0);
           }
         }).catch((sessionError) => logError('Failed to restore session:', sessionError));
 
-        // Set loading to false and default role immediately
+        // Unblock UI immediately with an optimistic role. The real role is
+        // reconciled in the background task below.
         safeSetState(setLoading, false);
         safeSetState(setRole, 'student');
 
         // Update last handled user ID to prevent duplicate processing
         lastHandledUserIdRef.current = sessionUser.id;
 
-        // Background tasks - don't await to avoid blocking
-        (async () => {
-          try {
-            // Add additional check to prevent duplicate migrations
-            if (userMigrationInProgressRef.current) {
-              log('[Auth] User migration already in progress, skipping...');
-              return;
-            }
-            
-            userMigrationInProgressRef.current = true;
-            
-            // SAFE USER MIGRATION: Check if user exists in users table, create if not
-            const { data: existingUser, error: checkError } = await supabase
-              .from('users')
-              .select('id, role')
-              .eq('id', sessionUser.id)
-              .maybeSingle();
+        const userId = sessionUser.id;
+        const email = sessionUser.email ?? '';
 
-            if (!checkError && !existingUser && mountedRef.current) {
-              log('[Auth] User not found in users table, migrating:', sessionUser.email);
-              
-              // Create user record safely with upsert to handle race conditions
-              const { error: insertError } = await supabase.from('users').upsert({
-                id: sessionUser.id,
-                email: sessionUser.email || '',
-                full_name: sessionUser.user_metadata?.full_name || sessionUser.email?.split('@')[0] || 'User',
-                role: sessionUser.user_metadata?.role || 'student',
-                is_active: true,
-                created_at: new Date().toISOString(),
-              }, {
-                onConflict: 'id',
-                ignoreDuplicates: false
-              });
-              
-              if (insertError) {
-                logError('[Auth] User migration failed:', insertError.message);
-                // Don't throw - continue with existing flow
-              } else {
-                log('[Auth] User migrated successfully:', sessionUser.email);
+        // Background tasks — deferred until after first paint + small idle
+        // delay so they do not contend with OTA / active-course / network
+        // probes for fetch sockets and the JS promise queue.
+        const scheduleBackground = () => {
+          InteractionManager.runAfterInteractions(() => {
+            void (async () => {
+              try {
+                if (userMigrationInProgressRef.current) {
+                  log('[Auth] User migration already in progress, skipping...');
+                  return;
+                }
+
+                userMigrationInProgressRef.current = true;
+                try {
+                  // MERGED: a single select fetches id+role. The old code did
+                  // this select, an upsert, then a SECOND identical select for
+                  // role — 2 round-trips for the same row on every cold start.
+                  const { data: existingUser, error: checkError } = await supabase
+                    .from('users')
+                    .select('id, role')
+                    .eq('id', userId)
+                    .maybeSingle();
+
+                  if (!checkError && !existingUser && mountedRef.current) {
+                    log('[Auth] User not found in users table, migrating:', email);
+
+                    const { error: insertError } = await supabase.from('users').upsert({
+                      id: userId,
+                      email: email || '',
+                      full_name: sessionUser.user_metadata?.full_name || email?.split('@')[0] || 'User',
+                      role: sessionUser.user_metadata?.role || 'student',
+                      is_active: true,
+                      created_at: new Date().toISOString(),
+                    }, {
+                      onConflict: 'id',
+                      ignoreDuplicates: false
+                    });
+
+                    if (insertError) {
+                      logError('[Auth] User migration failed:', insertError.message);
+                    } else {
+                      log('[Auth] User migrated successfully:', email);
+                    }
+                  }
+
+                  // Reuse the role from the first select; only refetch if the
+                  // row was just inserted (avoid second round-trip otherwise).
+                  const role = (existingUser as { role?: string } | null)?.role;
+                  if (role && mountedRef.current) {
+                    safeSetState(setRole, role);
+                  } else if (!role && !checkError && mountedRef.current) {
+                    // Just migrated — fetch the freshly written role once.
+                    const { data: userData } = await supabase
+                      .from('users')
+                      .select('role')
+                      .eq('id', userId)
+                      .maybeSingle();
+                    const fetchedRole = (userData as { role?: string } | null)?.role;
+                    if (fetchedRole && mountedRef.current) {
+                      safeSetState(setRole, fetchedRole);
+                    }
+                  }
+                } catch (e) {
+                  logError('Error in background migration:', e);
+                } finally {
+                  userMigrationInProgressRef.current = false;
+                }
+
+                // Enrollment: previously 2 parallel queries whose result was
+                // discarded (isEnrolled is hardcoded true). That was pure
+                // cold-start network cost with zero behavior. Keep the queries
+                // but move them to true idle (setTimeout 0 after interactions)
+                // and never gate UI on them. They remain for telemetry parity.
+                setTimeout(() => {
+                  if (!mountedRef.current) return;
+                  void (async () => {
+                    try {
+                      const [classCheck, classEnrollmentCheck] = await Promise.all([
+                        supabase
+                          .from('classes')
+                          .select('id')
+                          .eq('created_by', userId),
+                        supabase
+                          .from('class_enrollments')
+                          .select('id')
+                          .eq('user_id', userId)
+                      ]);
+                      const hasClasses = classCheck.data && classCheck.data.length > 0;
+                      const hasClassEnrollments = classEnrollmentCheck.data && classEnrollmentCheck.data.length > 0;
+                      const isEnrolledResult = true;
+                      log('Background tasks - enrollment result:', {
+                        userId,
+                        isEnrolled: isEnrolledResult,
+                        hasClasses,
+                        hasClassEnrollments,
+                        classesCount: classCheck.data?.length || 0,
+                        classEnrollmentsCount: classEnrollmentCheck.data?.length || 0
+                      });
+                      if (mountedRef.current) {
+                        safeSetState(setIsEnrolled, isEnrolledResult);
+                      }
+                    } catch (e) {
+                      logError('Error in background enrollment check:', e);
+                    }
+                  })();
+                }, 0);
+              } catch (e) {
+                logError('Error in background tasks:', e);
+                userMigrationInProgressRef.current = false;
               }
-            }
+            })();
+          });
+        };
 
-            // Fetch actual role from DB (use migrated user if just created)
-            const { data: userData, error: roleError } = await supabase
-              .from('users')
-              .select('role')
-              .eq('id', sessionUser.id)
-              .maybeSingle();
+        // 600ms idle delay after first paint before any migration network.
+        setTimeout(scheduleBackground, 600);
 
-            if (!roleError && userData?.role && mountedRef.current) {
-              safeSetState(setRole, userData.role);
-            }
-
-            // Reset migration flag
-            userMigrationInProgressRef.current = false;
-
-            // Check onboarding status by looking at classes and class enrollments
-            // Class reps create classes, students join via invite codes
-            log('Background tasks - checking class/class enrollment for user:', sessionUser.id);
-            
-            // Simple check: Does user have any classes OR class enrollments?
-            const [classCheck, classEnrollmentCheck] = await Promise.all([
-              supabase
-                .from('classes')
-                .select('id')
-                .eq('created_by', sessionUser.id),
-              supabase
-                .from('class_enrollments')
-                .select('id')
-                .eq('user_id', sessionUser.id)
-            ]);
-            
-            // Users can use the app without class linkage; class membership only unlocks class-management features.
-            const hasClasses = classCheck.data && classCheck.data.length > 0;
-            const hasClassEnrollments = classEnrollmentCheck.data && classEnrollmentCheck.data.length > 0;
-            const isEnrolled = true;
-
-            log('Background tasks - enrollment result:', { 
-              userId: sessionUser.id, 
-              isEnrolled,
-              hasClasses,
-              hasClassEnrollments,
-              classesCount: classCheck.data?.length || 0,
-              classEnrollmentsCount: classEnrollmentCheck.data?.length || 0
-            });
-
-            if (mountedRef.current) {
-              safeSetState(setIsEnrolled, isEnrolled);
-            }
-          } catch (e) {
-            logError('Error in background tasks:', e);
-            // Reset migration flag on error
-            userMigrationInProgressRef.current = false;
-          }
-        })();
-
-        // Push token registration (non-blocking)
-        registerAndSavePushToken().catch((e: any) =>
-          warn('Push token registration failed (non-blocking):', e?.message || e)
-        );
-
-        // Notification permission prompt (delayed, non-blocking)
-        setTimeout(() => {
-          if (mountedRef.current) {
-            forceNotificationPermissionInline().catch((permissionError) =>
-              logError('Notification permission prompt failed:', permissionError)
-            );
-          }
-        }, 3000);
+        // NOTE: Push-token registration and the notification permission
+        // prompt are intentionally NOT duplicated here. They live in a single
+        // foreground-gated call site in app/_layout.tsx (AppState 'active'
+        // check + one-shot subscription). Having this block — and its
+        // InteractionManager.runAfterInteractions gate — compete with the
+        // layout copy caused double registration and dialogs shown while
+        // backgrounded.
 
       } else {
-        // Sign out - clear all state
-        await clearStoredSession();
+        // Sign out — clear state immediately, storage removal is best-effort
+        // background work and must not hold loading.
         safeSetState(setRole, null);
         safeSetState(setLoading, false);
         lastHandledUserIdRef.current = null;
+        void clearStoredSession();
       }
     } catch (err) {
       logError('handleAuthChange error:', err);
@@ -604,37 +644,45 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
       if (!data.user) throw new Error('Account creation failed.');
 
-      // Improved user insertion with retry logic
-      let insertAttempts = 0;
-      const maxAttempts = 4;
-      let insertSuccess = false;
-      
-      while (insertAttempts < maxAttempts && !insertSuccess) {
-        const { error: insertError } = await supabase.from('users').insert({
-          id: data.user.id,
-          email: data.user.email,
-          full_name: fullNameToUse,
-          role: 'student',
-          is_active: true,
-          created_at: new Date().toISOString(),
-        });
+      // User-row insert: one synchronous attempt, then background retries.
+      // The old loop held loading=true for up to 4 sequential network
+      // round-trips + 3×500ms sleeps — enough to trip an ANR on slow mobile
+      // data during registration. One attempt covers the happy path; later
+      // retries run fire-and-forget because sign-up already succeeded.
+      const { error: firstInsertError } = await supabase.from('users').insert({
+        id: data.user.id,
+        email: data.user.email,
+        full_name: fullNameToUse,
+        role: 'student',
+        is_active: true,
+        created_at: new Date().toISOString(),
+      });
 
-        if (!insertError) {
-          insertSuccess = true;
-          log('[Auth] User created successfully during signup:', data.user.email);
-
-
-        } else {
-          insertAttempts++;
-          logError(`[Auth] User insert attempt ${insertAttempts} failed:`, insertError.message);
-          
-          if (insertAttempts < maxAttempts) {
-            // Wait a bit before retry
-            await new Promise(resolve => setTimeout(resolve, 500));
-          } else {
-            warn('[Auth] User creation failed after retries, but continuing with auth flow');
+      if (!firstInsertError) {
+        log('[Auth] User created successfully during signup:', data.user.email);
+      } else {
+        logError('[Auth] User insert failed, scheduling background retries:', firstInsertError.message);
+        const retryUserId = data.user.id;
+        // Fire-and-forget retries — do not hold loading or the register screen.
+        void (async () => {
+          for (let attempt = 2; attempt <= 4; attempt++) {
+            await new Promise((resolve) => setTimeout(resolve, 500));
+            const { error: retryError } = await supabase.from('users').insert({
+              id: retryUserId,
+              email: data.user.email,
+              full_name: fullNameToUse,
+              role: 'student',
+              is_active: true,
+              created_at: new Date().toISOString(),
+            });
+            if (!retryError) {
+              log('[Auth] Background user insert retry succeeded (attempt', attempt, ')');
+              return;
+            }
+            logError(`[Auth] User insert retry ${attempt} failed:`, retryError.message);
           }
-        }
+          warn('[Auth] Background user inserts exhausted — migration IIFE will upsert on next sign-in');
+        })();
       }
 
       safeSetState(setLoading, false);
@@ -725,12 +773,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       safeSetState(setLoading, true);
       await supabase.auth.signOut();
-      await clearStoredSession();
+      // State reset is the user-visible critical path; storage removal is
+      // best-effort background work so a slow AsyncStorage write cannot hold
+      // the signed-out screen (or re-trigger a splash-like loader).
       safeSetState(setUser, null);
       safeSetState(setRole, null);
       safeSetState(setIsEnrolled, false);
       safeSetState(setLoading, false);
       lastHandledUserIdRef.current = null;
+      void clearStoredSession();
     } catch (error) {
       logError('Error during sign out:', error);
       safeSetState(setLoading, false);
@@ -844,16 +895,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     );
 
-    // Set a timeout to ensure loading state is cleared if no auth event comes
-    // (loading dep removed — resubscribing on every loading flip dropped
-    // SIGNED_IN events in the churn gap and is a classic guest-mode trap)
+    // Set a timeout to ensure loading state is cleared if no auth event comes.
+    // 8s ceiling: slow mobile data on the first session restore can exceed
+    // the old 3.5s budget and flash a spurious guest state. The splash stays
+    // up during this window (auth is the sole gate), so no ANR increment.
     const loadingTimeout = setTimeout(() => {
       if (mountedRef.current) {
         log('Auth timeout - clearing loading state due to possible network issues');
         safeSetState(setLoading, false);
         initialLoadDoneRef.current = true;
       }
-    }, 8000); // Increased to 8 seconds for network issues
+    }, 8000);
 
     return () => {
       mountedRef.current = false;

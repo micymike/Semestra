@@ -41,6 +41,7 @@ export default function AccountScreen() {
   const [referralRewardPaid, setReferralRewardPaid] = useState<boolean>(false);
 
   const loadAvatarUrl = async () => {
+    if (!user?.id) return;
     try {
       const { data } = await supabase
         .from('users')
@@ -59,6 +60,7 @@ export default function AccountScreen() {
   };
 
   const loadReferralInfo = async () => {
+    if (!user?.id) return;
     try {
       const { data, error: fetchError } = await supabase
         .from('users')

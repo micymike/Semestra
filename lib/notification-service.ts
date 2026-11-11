@@ -4,19 +4,35 @@ import { Platform } from 'react-native';
 import { registerAndSavePureExpoToken } from './pure-expo-push';
 import { supabase } from './supabase-client';
 
-// Configure how the app behaves when a notification is received while the app is
-// open. expo-notifications has no handler support on web and would only log its
-// "not yet fully supported" warning on every load, so skip it there.
-if (Platform.OS !== 'web') {
-  Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-      shouldShowAlert: true,
-      shouldPlaySound: true,
-      shouldSetBadge: true,
-      shouldShowBanner: true,
-      shouldShowList: true,
-    }),
-  });
+// Handler is set lazily (see initNotificationHandler) so importing this
+// module during cold start does not touch the notifications bridge before
+// the splash hides. Calling setNotificationHandler at module scope was one
+// of the native-module inits that pushed first frame past the 5s ANR budget
+// on low-end Android.
+let handlerInstalled = false;
+
+export function initNotificationHandler(): void {
+  if (handlerInstalled) return;
+  if (Platform.OS === 'web') return;
+  try {
+    // expo-notifications has no handler support on web
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowAlert: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+        shouldShowBanner: true,
+        shouldShowList: true,
+      }),
+    });
+    handlerInstalled = true;
+  } catch (error) {
+    // Missing native module / bridge mismatch on older binaries must not
+    // mark the handler installed — a tap during startup would otherwise
+    // fall through with no bridge. Retry on next call stays possible and
+    // the throw is logged, not silently swallowed as installed.
+    console.error('[Semestra-Notify] setNotificationHandler failed:', error);
+  }
 }
 
 /**

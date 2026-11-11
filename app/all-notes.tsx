@@ -14,6 +14,7 @@ import {
 import { useRouter } from 'expo-router';
 import { useTheme } from '@/contexts/theme-context';
 import { supabase } from '@/lib/supabase-client';
+import { safeParseJSON } from '@/lib/storage';
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import { getMemoryContext } from '@/lib/ai-memory-import';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
@@ -101,7 +102,9 @@ export default function AllNotesScreen() {
     const loadLiked = async () => {
       try {
         const raw = await AsyncStorage.getItem('@guest_liked_notes');
-        if (raw) setLikedIds(new Set(JSON.parse(raw)));
+        if (!raw) return;
+        const arr = await safeParseJSON<unknown>(raw, 'data:@guest_liked_notes');
+        if (Array.isArray(arr)) setLikedIds(new Set(arr as string[]));
       } catch {}
     };
     loadLiked();
@@ -218,7 +221,9 @@ export default function AllNotesScreen() {
     (async () => {
       try {
         const raw = await AsyncStorage.getItem('@semestra_quiz_scores');
-        if (raw) setQuizHistory(JSON.parse(raw));
+        if (!raw) return;
+        const parsed = await safeParseJSON<unknown>(raw, 'data:@semestra_quiz_scores');
+        if (Array.isArray(parsed)) setQuizHistory(parsed as typeof quizHistory);
       } catch {}
     })();
   }, []);

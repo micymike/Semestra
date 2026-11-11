@@ -1,7 +1,7 @@
 {
   "name": "semestra",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.0.7",
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "start": "expo start",
@@ -40,6 +40,8 @@
     "expo-background-fetch": "~14.0.9",
     "expo-background-task": "~1.0.10",
     "expo-blur": "~15.0.8",
+    "expo-build-properties": "~1.0.10",
+    "expo-camera": "~17.0.10",
     "expo-clipboard": "~8.0.8",
     "expo-constants": "~18.0.13",
     "expo-dev-client": "~6.0.20",

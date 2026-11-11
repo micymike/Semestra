@@ -24,11 +24,16 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>('light');
 
   useEffect(() => {
+    let cancelled = false;
     storage.getRawData<Theme>(THEME_STORAGE_KEY).then((saved) => {
+      if (cancelled) return;
       if (saved === 'light' || saved === 'dark' || saved === 'system') {
         setThemeState(saved);
       }
     }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const setTheme = (t: Theme) => {

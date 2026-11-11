@@ -24,7 +24,6 @@ import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
-import * as ImagePicker from "expo-image-picker";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
 import { Alert } from '@/lib/alert';
@@ -49,6 +48,7 @@ import { getMemoryContext } from "@/lib/ai-memory-import";
 import { TUTOR_AI_MODELS, IMAGE_CREATOR_ID, getTutorModelLabel, loadSelectedTutorModel, saveSelectedTutorModel } from "@/lib/ai-models";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { uploadTutorImage } from "@/lib/tutor-image-upload";
+import { takePhotoWithCamera } from "@/lib/take-photo";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
 import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
@@ -789,70 +789,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Take a photo on the spot (camera) ─────────────────────────────────────
+  // Thin wrapper over lib/take-photo: request camera permission + launch the
+  // camera, then feed the result into the SAME pendingImage state the
+  // gallery path uses — so the existing sendMessage → uploadTutorImage →
+  // queryAIStream(imageData) flow handles it 1:1.
   const takePhoto = async () => {
     if (!requireAuth("Taking photos", router, isGuest)) return;
-
-    // Web has no native camera module — drive the device camera through a
-    // hidden <input capture>. Browsers that ignore `capture` (desktop) simply
-    // fall back to the regular file picker.
-    if (Platform.OS === "web") {
-      try {
-        const fileInput = document.createElement("input");
-        fileInput.type = "file";
-        fileInput.accept = "image/*";
-        fileInput.capture = "environment";
-        fileInput.style.display = "none";
-        const handleFile = () => {
-          const file = fileInput.files?.[0];
-          fileInput.remove();
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            if (typeof reader.result === "string") {
-              setPendingImage({
-                uri: reader.result,
-                name: file.name || `photo_${Date.now()}.jpg`,
-                size: file.size || 0,
-                mimeType: file.type || "image/jpeg",
-              });
-              setTimeout(() => inputRef.current?.focus(), 300);
-            }
-          };
-          reader.readAsDataURL(file);
-        };
-        fileInput.addEventListener("change", handleFile);
-        fileInput.addEventListener("cancel", handleFile);
-        document.body.appendChild(fileInput);
-        fileInput.click();
-      } catch {
-        Alert.alert("Error", "Couldn't open the camera. Try attaching a photo instead.");
-      }
-      return;
-    }
-
     try {
-      const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      if (status !== "granted") {
-        Alert.alert(
-          "Camera Access Needed",
-          "Allow camera access so you can snap a photo for your tutor.",
-        );
-        return;
-      }
-      const result = await ImagePicker.launchCameraAsync({
-        mediaTypes: ["images"],
-        quality: 0.8,
+      const photo = await takePhotoWithCamera();
+      if (!photo) return;
+      setPendingImage({
+        uri: photo.uri,
+        name: photo.fileName,
+        size: photo.size,
+        mimeType: photo.mimeType,
       });
-      if (!result.canceled && result.assets?.[0]) {
-        const asset = result.assets[0];
-        setPendingImage({
-          uri: asset.uri,
-          name: `photo_${Date.now()}.jpg`,
-          size: asset.fileSize || 0,
-          mimeType: asset.mimeType || "image/jpeg",
-        });
-        setTimeout(() => inputRef.current?.focus(), 300);
-      }
+      setTimeout(() => inputRef.current?.focus(), 300);
     } catch {
       Alert.alert("Error", "Couldn't open the camera. Please try again.");
     }
@@ -2928,6 +2880,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </Text>
             </TouchableOpacity>
             <View style={[styles.inputShell, { backgroundColor: palette.card, borderColor: palette.border }, inputFocused && { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
+              {/* Camera button — snap a photo straight into the same
+                  pendingImage attachment as the gallery picker. */}
+              <TouchableOpacity
+                style={[styles.attachPlusBtn, isLoading && styles.sendBtnOff]}
+                onPress={takePhoto}
+                disabled={isLoading}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityLabel="Take a photo"
+                accessibilityHint="Open the camera and attach the photo to your message"
+              >
+                <IconSymbol
+                  name="camera"
+                  size={16}
+                  color={isLoading ? palette.muted : "#9ca3af"}
+                />
+              </TouchableOpacity>
               {/* Paperclip attach button — opens the menu; when an
                   attachment is pending it becomes "×" to remove it fast. */}
               <TouchableOpacity

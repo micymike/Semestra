@@ -2,8 +2,30 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { createClient } from "@supabase/supabase-js";
 import { Platform } from "react-native";
 
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL!;
-export const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!;
+const rawSupabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const rawSupabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+// createClient at module scope throws synchronously when url/key are
+// missing (e.g. an EAS profile that missed env injection). A module-scope
+// throw kills the whole bundle before any ErrorBoundary can catch it, so a
+// missing env var looks exactly like the 51-user startup
+// `reportException` cluster in Play. Fall back to a placeholder so the app
+// boots, the misconfiguration logs loudly, and auth calls fail gracefully
+// (caught) instead of the app never launching. Prod builds with env set
+// are unchanged.
+const PLACEHOLDER_URL = 'https://placeholder.supabase.co';
+const PLACEHOLDER_KEY = 'placeholder-anon-key';
+const supabaseUrl = rawSupabaseUrl && rawSupabaseUrl.length > 0 ? rawSupabaseUrl : PLACEHOLDER_URL;
+export const supabaseAnonKey =
+  rawSupabaseAnonKey && rawSupabaseAnonKey.length > 0 ? rawSupabaseAnonKey : PLACEHOLDER_KEY;
+
+if (!rawSupabaseUrl || !rawSupabaseAnonKey) {
+  // console.error (not the silenced log) so misconfiguration is visible in
+  // logcat in release builds too.
+  console.error(
+    '[Supabase] EXPO_PUBLIC_SUPABASE_URL / EXPO_PUBLIC_SUPABASE_ANON_KEY missing — using placeholder. Check eas.json env profile.',
+  );
+}
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {

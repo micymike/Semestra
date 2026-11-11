@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { safeParseJSON, safeStringify } from './storage';
 
 const CACHE_KEYS = {
   USER_DATA: '@cache_user_data',
@@ -18,7 +19,12 @@ export class DataCache {
     try {
       const data = await AsyncStorage.getItem(key);
       if (DEBUG && data) console.log(`[Cache] Hit: ${key}`);
-      return data ? JSON.parse(data) : null;
+      // safeParseJSON already swallows corrupt-blob JSON.parse throws
+      // (returns null) and yields before parsing large payloads so the
+      // JS thread does not stall into the Play ANR window. The outer
+      // try/catch covers only the AsyncStorage read itself.
+      if (!data) return null;
+      return await safeParseJSON<T>(data, `cache:${key}`);
     } catch (error) {
       console.error(`[Cache] Error reading ${key}:`, error);
       return null;
@@ -27,7 +33,9 @@ export class DataCache {
 
   static async setCachedData<T>(key: string, data: T): Promise<void> {
     try {
-      await AsyncStorage.setItem(key, JSON.stringify(data));
+      const serialized = safeStringify(data);
+      if (serialized == null) return;
+      await AsyncStorage.setItem(key, serialized);
       await AsyncStorage.setItem(CACHE_KEYS.CACHE_TIMESTAMP, new Date().toISOString());
       if (DEBUG) console.log(`[Cache] Set: ${key}`);
     } catch (error) {

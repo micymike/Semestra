@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { reportFatal } from '@/lib/logger';
 
 interface Props {
   children: React.ReactNode;
@@ -22,10 +23,11 @@ export class ErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    // Log error to crash reporting service in production
-    if (__DEV__) {
-      console.error('[ErrorBoundary] Caught error:', error, errorInfo);
-    }
+    // Always log, including production. The old __DEV__-only guard meant
+    // release render throws vanished silently and Play only saw the bare
+    // reportException signature with no local log. reportFatal forwards to
+    // the same deduped reporter as lib/global-error-handler.
+    reportFatal('[ErrorBoundary] Caught error:', error, errorInfo?.componentStack ?? '');
   }
 
   handleRetry = () => {

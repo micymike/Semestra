@@ -3,7 +3,7 @@ import { useAuth } from '@/contexts/auth-context';
 import { ArchiveMode, ArchiveModeService } from '@/lib/archive-mode-service';
 import HomeDataService from '@/lib/home-data-service';
 import { SupabaseHelper, supabase } from '@/lib/supabase-client';
-import { storage } from '@/lib/storage';
+import { storage, safeParseJSON } from '@/lib/storage';
 import { useDataWithCache } from '@/lib/use-data-with-cache';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
@@ -1222,10 +1222,12 @@ export default function HomeScreen() {
     const loadLiked = async () => {
       try {
         const raw = await AsyncStorage.getItem('@guest_liked_notes');
-        if (raw) {
-          const arr = JSON.parse(raw) as string[];
-          setGuestLikedIds(new Set(arr));
-        }
+        if (!raw) return;
+        // safeParseJSON swallows corrupt-blob throws (returns null);
+        // Array.isArray guards valid-but-wrong-shape JSON (e.g. "{}" or
+        // "123") that would otherwise throw at `new Set(...)` in render.
+        const arr = await safeParseJSON<unknown>(raw, 'data:@guest_liked_notes');
+        if (Array.isArray(arr)) setGuestLikedIds(new Set(arr as string[]));
       } catch {}
     };
     if (isGuest) loadLiked();
