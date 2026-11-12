@@ -487,6 +487,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     processingOAuthRef.current = true;
     safeSetState(setLoading, true);
 
+    // CAP: never sit on the white Loader for more than ~3.5s on a cold
+    // deep-link return. If the network exchange is slow, unblock the UI
+    // (lets app/auth/callback.tsx render its visible waiting / retry UI)
+    // while the exchange continues in the background — a late success
+    // still sets the user via handleAuthChange.
+    const CAP_MS = 3500;
+    const capTimer: ReturnType<typeof setTimeout> = setTimeout(() => {
+      if (processingOAuthRef.current && mountedRef.current) {
+        log('Deep link loading cap reached — unblocking UI while exchange continues');
+        safeSetState(setLoading, false);
+      }
+    }, CAP_MS);
+
+    const clearCap = () => {
+      try {
+        clearTimeout(capTimer);
+      } catch {
+        /* ignore */
+      }
+    };
+
     try {
       log('Deep link received:', url);
       const parsed = ExpoLinking.parse(url);
@@ -497,33 +518,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.auth.exchangeCodeForSession(code);
         if (error) throw error;
         if (data.session?.user) {
-          // SAFE OAUTH USER MIGRATION
-          try {
-            const { data: existingUser } = await supabase
-              .from('users')
-              .select('id')
-              .eq('id', data.session.user.id)
-              .maybeSingle();
-            
-            if (!existingUser) {
-              log('[Auth] OAuth user migration needed:', data.session.user.email);
-              await supabase.from('users').insert({
-                id: data.session.user.id,
-                email: data.session.user.email || '',
-                full_name: data.session.user.user_metadata?.full_name || data.session.user.email?.split('@')[0] || 'OAuth User',
-                role: 'student',
-                is_active: true,
-                created_at: new Date().toISOString(),
-              });
-              log('[Auth] OAuth user migrated successfully');
-            }
-          } catch (error) {
-            logError('[Auth] OAuth migration failed (non-blocking):', error);
-            // Continue anyway - don't break OAuth flow
-          }
-          
+          const sessionUser = data.session.user;
           lastHandledUserIdRef.current = null;
-          await handleAuthChange(data.session.user, 'deep-link-code', true);
+          // Unblock UI first — the migration writes below are NOT on the
+          // critical path. The old order (exchange -> select -> insert ->
+          // handleAuthChange) held loading=true for 3 round-trips, which
+          // on mobile data reads as a white freeze.
+          await handleAuthChange(sessionUser, 'deep-link-code', true);
+          clearCap();
+          // Fire-and-forget migration (Mirrors handleAuthChange's
+          // background task; never blocks the deep-link return).
+          void (async () => {
+            try {
+              const { data: existingUser } = await supabase
+                .from('users')
+                .select('id')
+                .eq('id', sessionUser.id)
+                .maybeSingle();
+              if (!existingUser) {
+                log('[Auth] OAuth user migration needed:', sessionUser.email);
+                await supabase.from('users').insert({
+                  id: sessionUser.id,
+                  email: sessionUser.email || '',
+                  full_name: sessionUser.user_metadata?.full_name || sessionUser.email?.split('@')[0] || 'OAuth User',
+                  role: 'student',
+                  is_active: true,
+                  created_at: new Date().toISOString(),
+                });
+                log('[Auth] OAuth user migrated successfully');
+              }
+            } catch (error) {
+              logError('[Auth] OAuth migration failed (non-blocking):', error);
+            }
+          })();
           return;
         }
       }
@@ -542,33 +569,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.auth.setSession({ access_token, refresh_token });
         if (error) throw error;
         if (data.session?.user) {
-          // SAFE TOKEN OAUTH USER MIGRATION
-          try {
-            const { data: existingUser } = await supabase
-              .from('users')
-              .select('id')
-              .eq('id', data.session.user.id)
-              .maybeSingle();
-            
-            if (!existingUser) {
-              log('[Auth] Token OAuth user migration needed:', data.session.user.email);
-              await supabase.from('users').insert({
-                id: data.session.user.id,
-                email: data.session.user.email || '',
-                full_name: data.session.user.user_metadata?.full_name || data.session.user.email?.split('@')[0] || 'OAuth User',
-                role: 'student',
-                is_active: true,
-                created_at: new Date().toISOString(),
-              });
-              log('[Auth] Token OAuth user migrated successfully');
-            }
-          } catch (error) {
-            logError('[Auth] Token OAuth migration failed (non-blocking):', error);
-            // Continue anyway - don't break OAuth flow
-          }
-          
+          const sessionUser = data.session.user;
           lastHandledUserIdRef.current = null;
-          await handleAuthChange(data.session.user, 'deep-link-tokens', true);
+          await handleAuthChange(sessionUser, 'deep-link-tokens', true);
+          clearCap();
+          void (async () => {
+            try {
+              const { data: existingUser } = await supabase
+                .from('users')
+                .select('id')
+                .eq('id', sessionUser.id)
+                .maybeSingle();
+              if (!existingUser) {
+                log('[Auth] Token OAuth user migration needed:', sessionUser.email);
+                await supabase.from('users').insert({
+                  id: sessionUser.id,
+                  email: sessionUser.email || '',
+                  full_name: sessionUser.user_metadata?.full_name || sessionUser.email?.split('@')[0] || 'OAuth User',
+                  role: 'student',
+                  is_active: true,
+                  created_at: new Date().toISOString(),
+                });
+                log('[Auth] Token OAuth user migrated successfully');
+              }
+            } catch (error) {
+              logError('[Auth] Token OAuth migration failed (non-blocking):', error);
+            }
+          })();
           return;
         }
       }
@@ -589,6 +616,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         [{ text: 'OK' }],
       );
     } finally {
+      clearCap();
       processingOAuthRef.current = false;
     }
   }, [handleAuthChange, safeSetState]);
