@@ -1,6 +1,7 @@
 import { Alert, Linking, Platform } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Camera } from "expo-camera";
+import { error as logError, log } from "./logger";
 
 /**
  * Take-a-Photo helper for the AI Tutor.
@@ -69,8 +70,17 @@ export async function takePhotoWithCamera(): Promise<TakePhotoResult | null> {
     return takePhotoOnWeb();
   }
 
-  const { status } = await Camera.requestCameraPermissionsAsync();
-  if (status !== "granted") {
+  let permStatus: string;
+  try {
+    const perm = await Camera.requestCameraPermissionsAsync();
+    permStatus = perm.status;
+    log("[takePhoto] camera permission:", permStatus);
+  } catch (e) {
+    logError("[takePhoto] Camera.requestCameraPermissionsAsync failed:", e);
+    return null;
+  }
+
+  if (permStatus !== "granted") {
     Alert.alert(
       "Camera Access Needed",
       "Allow Semestra to use the camera so you can take a photo for the AI Tutor.",
@@ -82,20 +92,44 @@ export async function takePhotoWithCamera(): Promise<TakePhotoResult | null> {
     return null;
   }
 
-  const result = await ImagePicker.launchCameraAsync({
-    mediaTypes: ["images"],
-    allowsEditing: false,
-    quality: 0.8,
-  });
+  let result: Awaited<ReturnType<typeof ImagePicker.launchCameraAsync>> | null = null;
+  try {
+    result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      allowsEditing: false,
+      quality: 0.8,
+    });
+  } catch (e) {
+    logError("[takePhoto] ImagePicker.launchCameraAsync failed:", e);
+    return null;
+  }
+
+  if (!result || typeof result !== "object") {
+    logError("[takePhoto] launchCameraAsync returned invalid result");
+    return null;
+  }
+
   if (result.canceled || !result.assets?.[0]) {
     return null;
   }
 
-  const asset = result.assets[0];
+  const asset = result.assets[0] as {
+    uri?: unknown;
+    mimeType?: string | null;
+    fileSize?: number | null;
+  } | undefined;
+  const uri = typeof asset?.uri === "string" ? asset.uri : "";
+  if (!uri || uri.length === 0) {
+    log("[takePhoto] camera result has empty uri, ignoring");
+    return null;
+  }
+
+  log("[takePhoto] camera result uri length", uri.length, "mimeType", asset?.mimeType ?? null);
+
   return {
-    uri: asset.uri,
-    mimeType: asset.mimeType || "image/jpeg",
+    uri,
+    mimeType: asset?.mimeType || "image/jpeg",
     fileName: `photo_${Date.now()}.jpg`,
-    size: asset.fileSize || 0,
+    size: (asset?.fileSize as number | undefined) || 0,
   };
 }

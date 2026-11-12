@@ -49,6 +49,7 @@ import { TUTOR_AI_MODELS, IMAGE_CREATOR_ID, getTutorModelLabel, loadSelectedTuto
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { uploadTutorImage } from "@/lib/tutor-image-upload";
 import { takePhotoWithCamera } from "@/lib/take-photo";
+import { log, error as logError } from "@/lib/logger";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
 import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
@@ -798,6 +799,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     try {
       const photo = await takePhotoWithCamera();
       if (!photo) return;
+      log("[AITutor] takePhoto result uri length", photo.uri?.length ?? 0, "mimeType", photo.mimeType ?? null);
+      if (!photo.uri || typeof photo.uri !== "string" || photo.uri.length === 0) {
+        logError("[AITutor] takePhoto result has empty uri, ignoring");
+        return;
+      }
       setPendingImage({
         uri: photo.uri,
         name: photo.fileName,
@@ -805,7 +811,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         mimeType: photo.mimeType,
       });
       setTimeout(() => inputRef.current?.focus(), 300);
-    } catch {
+    } catch (e) {
+      logError("[AITutor] takePhoto failed:", e);
       Alert.alert("Error", "Couldn't open the camera. Please try again.");
     }
   };
