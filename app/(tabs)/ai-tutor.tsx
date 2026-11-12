@@ -24,7 +24,7 @@ import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -227,6 +227,333 @@ async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality 
   return uriToBase64DataUrl(uri, 'image/jpeg');
 }
 
+// ── Memoized message row ──────────────────────────────────────────────────────
+// Extracted from the inline messages.map so typing in the composer (which
+// lives in the same component) does NOT re-run parseTutorOutputSegments /
+// parseMCQ / MathMarkdownText (KaTeX) for every historic message. React.memo
+// skips the row when its props are unchanged (msg identity + a few flags).
+type MessageRowProps = {
+  msg: Message;
+  index: number;
+  palette: any;
+  isLoading: boolean;
+  isEditing: boolean;
+  editDraft: string;
+  isRetryMenuOpen: boolean;
+  aiTextColor: string;
+  aiFontFamily: string | undefined;
+  userFontFamily: string | undefined;
+  boldFontFamily: string | undefined;
+  robotoLoaded: boolean;
+  onEditStart: (idx: number) => void;
+  onEditChange: (t: string) => void;
+  onEditCancel: () => void;
+  onEditSave: (idx: number) => void;
+  onCopy: (content: string) => void;
+  onRetry: (idx: number, modifier?: "longer" | "shorter" | "think") => void;
+  onToggleFeedback: (idx: number, value: AIFeedback) => void;
+  onRetryMenuToggle: (idx: number) => void;
+  onArtifactOpen: (a: Artifact) => void;
+  onSendText: (text: string) => void;
+  onOpenAsk: (quote: string) => void;
+};
+
+const MessageRow = memo(function MessageRow(p: MessageRowProps) {
+  const { msg, index: i, palette, isLoading, isEditing, editDraft, isRetryMenuOpen, aiTextColor, aiFontFamily, userFontFamily, boldFontFamily, robotoLoaded, onEditStart, onEditChange, onEditCancel, onEditSave, onCopy, onRetry, onToggleFeedback, onRetryMenuToggle, onArtifactOpen, onSendText, onOpenAsk } = p;
+  // Skip empty streaming placeholders (rendered by the status indicators instead)
+  if (msg.role === "ai" && !msg.content?.trim() && !msg.imageUri && !msg.videos?.length) return null;
+  return (
+    <View
+      style={[
+        styles.msgRow,
+        msg.role === "user" ? styles.msgRowUser : styles.msgRowAI,
+        msg.role === "user" && msg.imageUri && styles.msgRowWithImage,
+      ]}
+    >
+      {msg.role === "user" && msg.imageUri && (
+        <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
+      )}
+      <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI} testID={msg.role === "ai" ? "ai-msg-bubble" : undefined}>
+        {msg.role === "ai" && <View style={styles.msgAccent} />}
+        <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
+          {msg.role === "ai" && msg.content?.trim() && (
+            <Text style={{ fontSize: 10, color: "#0F766E", fontWeight: "600", marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
+          )}
+          {isEditing && msg.role === "user" ? (
+            <View style={[styles.editBox, { backgroundColor: palette.card }]}>
+              <TextInput
+                style={[styles.editInput, { color: palette.text }, robotoLoaded && { fontFamily: "Roboto_400Regular" }]}
+                value={editDraft}
+                onChangeText={onEditChange}
+                multiline
+                autoFocus
+                placeholder="Edit your prompt…"
+                placeholderTextColor={palette.muted}
+              />
+              <View style={styles.editBtnRow}>
+                <TouchableOpacity
+                  style={styles.editCancelBtn}
+                  onPress={onEditCancel}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <Text style={[styles.editCancelText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.editSaveBtn, !editDraft.trim() && styles.editSaveBtnOff]}
+                  onPress={() => onEditSave(i)}
+                  disabled={!editDraft.trim()}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <Text style={[styles.editSaveText, robotoLoaded && { fontFamily: "Roboto_700Bold", fontWeight: undefined }]}>Save</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            (() => {
+              if (msg.role === "ai") {
+                const outputSegments = parseTutorOutputSegments(msg.content);
+                return (
+                  <View>
+                    {outputSegments.map((seg, si) => {
+                      if (seg.type === "document") {
+                        return (
+                          <ArtifactCard
+                            key={si}
+                            artifact={msg.artifact ?? makeArtifact("document", seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
+                            onOpen={onArtifactOpen}
+                          />
+                        );
+                      }
+                      if (seg.type === "visual") {
+                        return <TutorVisualCard key={si} visual={seg.visual} />;
+                      }
+                      if (seg.type === "marking") {
+                        return <MarkingResult key={si} marking={seg.marking} />;
+                      }
+                      if (seg.type === "challenge") {
+                        return (
+                          <ChallengeBlock
+                            key={si}
+                            challenge={seg.challenge}
+                            onSubmit={(answer) => onSendText(`My attempt:\n\n${answer}`)}
+                          />
+                        );
+                      }
+                      if (seg.type === "answerInput") {
+                        return (
+                          <View key={si}>
+                            <AskableText quote={seg.question} onAsk={onOpenAsk}>
+                              <MathMarkdownText
+                                text={seg.question}
+                                fontSize={15.5}
+                                color={aiTextColor}
+                                lineHeight={27}
+                                fontWeight="400"
+                                fontFamily={aiFontFamily}
+                                boldFontFamily={boldFontFamily}
+                              />
+                            </AskableText>
+                            <QuizAnswerInput
+                              onSubmit={(answer) => onSendText(`My answers:\nFree response: ${answer}`)}
+                            />
+                          </View>
+                        );
+                      }
+
+                      const questions = parseMCQ(seg.text, quizBatchSize(seg.text));
+                      if (questions?.length) {
+                        const preText = getMCQPreamble(seg.text);
+                        return (
+                          <View key={si}>
+                            {preText ? (
+                              <AskableText quote={preText} onAsk={onOpenAsk}>
+                                <MathMarkdownText
+                                  text={preText}
+                                  fontSize={15.5}
+                                  color={aiTextColor}
+                                  lineHeight={27}
+                                  fontWeight="400"
+                                  fontFamily={aiFontFamily}
+                                  boldFontFamily={boldFontFamily}
+                                />
+                              </AskableText>
+                            ) : null}
+                            <MCQBlock
+                              questions={questions}
+                              onAllAnswered={(answers) => onSendText(`My answers:\n${answers.join("\n")}`)}
+                            />
+                          </View>
+                        );
+                      }
+
+                      return (
+                        <AskableText quote={seg.text} onAsk={onOpenAsk}>
+                          <MathMarkdownText
+                            key={si}
+                            text={seg.text}
+                            fontSize={15.5}
+                            color={aiTextColor}
+                            lineHeight={27}
+                            fontWeight="400"
+                            fontFamily={aiFontFamily}
+                            boldFontFamily={boldFontFamily}
+                          />
+                        </AskableText>
+                      );
+                    })}
+                  </View>
+                );
+              }
+              return (
+                <MathMarkdownText
+                  text={msg.content}
+                  fontSize={14.5}
+                  color="#11181C"
+                  lineHeight={22}
+                  fontWeight="500"
+                  fontFamily={userFontFamily}
+                  boldFontFamily={boldFontFamily}
+                />
+              );
+            })()
+          )}
+          {!isEditing && msg.videos && msg.videos.length > 0 && (
+            <View style={styles.videoSuggestions}>
+              <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+              {msg.videos.map((video, vi) => (
+                <TouchableOpacity
+                  key={vi}
+                  style={styles.videoCard}
+                  onPress={() => {
+                    if (Platform.OS === "web") {
+                      window.open(video.url, "_blank");
+                    } else {
+                      const { Linking } = require("react-native");
+                      Linking.openURL(video.url);
+                    }
+                  }}
+                >
+                  {video.thumbnail ? (
+                    <Image
+                      source={{ uri: video.thumbnail }}
+                      style={styles.videoThumb}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <View style={[styles.videoThumb, { alignItems: "center", justifyContent: "center" }]}>
+                      <IconSymbol name="play.rectangle" size={20} color="#0F766E" />
+                    </View>
+                  )}
+                  <View style={styles.videoInfo}>
+                    <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
+                    <Text style={[styles.videoChannel, { color: palette.muted }]}>{video.channel}{video.duration ? ` · ${video.duration}` : ""}</Text>
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+          <Text style={[styles.msgTime, { color: palette.muted }, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
+            {formatTime(msg.timestamp)}
+          </Text>
+          {msg.role === "ai" && (msg as Message).failed && !isLoading && (
+            <TouchableOpacity
+              style={[styles.msgActionBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6, alignSelf: "flex-start" }]}
+              onPress={() => onRetry(i)}
+              activeOpacity={0.8}
+              accessibilityLabel="Retry failed message"
+            >
+              <IconSymbol name="arrow.clockwise" size={12} color={palette.primary} />
+              <Text style={[styles.msgActionText, { color: palette.primary, fontWeight: "700" }]}>Message failed — tap to retry</Text>
+            </TouchableOpacity>
+          )}
+          {msg.role === "user" && !isEditing && !isLoading && (
+            <View style={[styles.msgActions, styles.msgActionsUser]}>
+              <TouchableOpacity
+                style={styles.msgActionBtn}
+                onPress={() => onEditStart(i)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <IconSymbol name="pencil" size={11} color="#11181C" />
+                <Text style={[styles.msgActionText, styles.msgActionTextUser, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Edit</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+          {msg.role === "ai" && msg.content?.trim() && !isLoading && (
+            <View style={styles.msgActions}>
+              <TouchableOpacity
+                style={styles.msgActionBtn}
+                onPress={() => onRetryMenuToggle(i)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <IconSymbol name="arrow.clockwise" size={11} color={palette.muted} />
+                <Text style={[styles.msgActionText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Retry</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.msgActionBtn}
+                onPress={() => onCopy(msg.content)}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <IconSymbol name="doc.on.doc" size={11} color={palette.muted} />
+                <Text style={[styles.msgActionText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.msgActionBtn}
+                onPress={() => onToggleFeedback(i, "up")}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityLabel="Good answer"
+              >
+                <IconSymbol
+                  name={msg.feedback === "up" ? "hand.thumbsup.fill" : "hand.thumbsup"}
+                  size={11}
+                  color={msg.feedback === "up" ? palette.primary : palette.muted}
+                />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.msgActionBtn}
+                onPress={() => onToggleFeedback(i, "down")}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                accessibilityLabel="Bad answer"
+              >
+                <IconSymbol
+                  name={msg.feedback === "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown"}
+                  size={11}
+                  color={msg.feedback === "down" ? "#f59e0b" : palette.muted}
+                />
+              </TouchableOpacity>
+            </View>
+          )}
+          {isRetryMenuOpen && (
+            <View style={styles.retryMenu}>
+              {([
+                { label: "Retry", icon: "arrow.clockwise", action: () => onRetry(i) },
+                { label: "Longer", icon: "text.increase", action: () => onRetry(i, "longer") },
+                { label: "Shorter", icon: "text.decrease", action: () => onRetry(i, "shorter") },
+                { label: "Think more", icon: "brain.head.profile", action: () => onRetry(i, "think") },
+              ] as const).map((opt) => (
+                <TouchableOpacity
+                  key={opt.label}
+                  style={styles.retryMenuItem}
+                  onPress={opt.action}
+                >
+                  <IconSymbol name={opt.icon as any} size={13} color="#0F766E" />
+                  <Text style={[styles.retryMenuText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>{opt.label}</Text>
+                </TouchableOpacity>
+              ))}
+              <TouchableOpacity
+                style={styles.retryMenuItem}
+                onPress={() => onRetryMenuToggle(i)}
+              >
+                <IconSymbol name="xmark" size={13} color={palette.muted} />
+                <Text style={[styles.retryMenuText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </View>
+    </View>
+  );
+});
+
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AITutorScreen(props: AITutorScreenProps) {
   const { user } = useAuth();
@@ -256,6 +583,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [streamReasoning, setStreamReasoning] = useState<string | null>(null);
   const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const suggestionsRef = useRef<string[]>([]);
+  const suggestionsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pendingImage, setPendingImage] = useState<UploadedFile | null>(null);
   const [pendingFile, setPendingFile] = useState<UploadedFile | null>(null);
   const [showPDFOptions, setShowPDFOptions] = useState(false);
@@ -336,6 +665,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
+  const sendMessageRef = useRef<((text?: string, opts?: any) => Promise<void>) | null>(null);
   const { setMode: setTabBarMode } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
@@ -541,22 +871,48 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   }, []);
 
   // ── @ Mentions ────────────────────────────────────────────────────────────
-  const updateSuggestions = (text: string) => {
-    const atIndex = text.lastIndexOf("@");
-    setSuggestions(
-      atIndex !== -1
-        ? userFiles
-            .filter(opt => opt.label.toLowerCase().includes(text.slice(atIndex + 1).toLowerCase()))
-            .map(opt => opt.label)
-            .slice(0, 5)
-        : [],
-    );
-  };
+  // Debounced (120ms) so typing doesn't run filter/map on every keystroke,
+  // and shallow-compared so unchanged lists don't create a new array /
+  // trigger a re-render. Also early-returns when there's no "@" and the
+  // list is already empty (the common case while typing normal text).
+  const updateSuggestions = useCallback((text: string) => {
+    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
+    suggestionsTimerRef.current = setTimeout(() => {
+      const atIndex = text.lastIndexOf("@");
+      if (atIndex === -1) {
+        if (suggestionsRef.current.length === 0) return;
+        suggestionsRef.current = [];
+        setSuggestions([]);
+        return;
+      }
+      const next = userFiles
+        .filter(opt => opt.label.toLowerCase().includes(text.slice(atIndex + 1).toLowerCase()))
+        .map(opt => opt.label)
+        .slice(0, 5);
+      const prev = suggestionsRef.current;
+      if (next.length === prev.length && next.every((v, i) => v === prev[i])) return;
+      suggestionsRef.current = next;
+      setSuggestions(next);
+    }, 120);
+  }, [userFiles]);
 
-  const applySuggestion = (suggestion: string) => {
-    setInput(input.slice(0, input.lastIndexOf("@")) + suggestion + " ");
+  // Input handler: setInput is synchronous (keeps keystrokes 1:1),
+  // suggestions are debounced off the critical path.
+  const handleInputChange = useCallback((text: string) => {
+    setInput(text);
+    updateSuggestions(text);
+  }, [updateSuggestions]);
+
+  useEffect(() => () => {
+    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
+  }, []);
+
+  const applySuggestion = useCallback((suggestion: string) => {
+    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
+    suggestionsRef.current = [];
+    setInput(prev => prev.slice(0, prev.lastIndexOf("@")) + suggestion + " ");
     setSuggestions([]);
-  };
+  }, []);
 
   // ── Clear ─────────────────────────────────────────────────────────────────
   const clearHistory = async () => {
@@ -635,9 +991,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const messageKey = (m: Message): string => m.id ?? `ts:${m.timestamp.getTime()}`;
 
   // ── Answer feedback (thumbs up/down, tap again to clear) ────────────────
-  const toggleFeedback = async (index: number, value: AIFeedback) => {
+  const toggleFeedback = useCallback(async (index: number, value: AIFeedback) => {
     const msg = messages[index];
-    if (!msg || msg.role !== 'ai') return;
+    if (!msg || msg.role !== "ai") return;
     const next = msg.feedback === value ? null : value;
     setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, feedback: next } : m)));
     try {
@@ -645,9 +1001,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         await setMessageFeedback(conversationId, messageKey(msg), user.id, next, msg.id);
       }
     } catch (e) {
-      console.error('[AITutor] Failed to save feedback:', e);
+      console.error("[AITutor] Failed to save feedback:", e);
     }
-  };
+  }, [messages, conversationId, user?.id]);
 
   // ── Stop the in-flight generation (keeps partial text) ───────────────────
   const stopGeneration = () => {
@@ -1035,12 +1391,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // ── Send ──────────────────────────────────────────────────────────────────
   // ── Highlight-to-ask ("Ask Semestra") ──────────────────────────────────
-  const openAsk = (quote: string, x = 0, y = 0) => {
+  const openAsk = useCallback((quote: string, x = 0, y = 0) => {
     const q = truncateQuote(quote);
     if (!q) return;
     setAskDraft("");
     setAskPopup({ quote: q, x, y });
-  };
+  }, []);
 
   const sendAsk = (question: string) => {
     if (!askPopup || !question.trim() || isLoading) return;
@@ -1170,6 +1526,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     // In the skip path (essay confirm) the user message is already in `messages`
     const summaryHistory = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
     setInput("");
+    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
+    suggestionsRef.current = [];
     setSuggestions([]);
 
     // ── Persist user message to Supabase ──────────────────────────────────────
@@ -1595,6 +1953,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
     }
   };
+  // Keep ref in sync so memo rows can call the latest sendMessage without
+  // capturing input in their deps (stable callbacks during typing).
+  sendMessageRef.current = sendMessage;
 
   // ── Canvas generation: slides / report → artifact + Canvas auto-open ────
   // One-shot modes: the user bubble is already appended; this appends a
@@ -1662,13 +2023,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
-  const retryAIMessage = (aiMessageIndex: number, modifier?: 'longer' | 'shorter' | 'think') => {
+  const retryAIMessage = useCallback((aiMessageIndex: number, modifier?: "longer" | "shorter" | "think") => {
     if (isLoading) return;
     setRetryMenuIndex(null);
-    let userText = '';
+    let userText = "";
     let imageUri: string | undefined;
     for (let j = aiMessageIndex - 1; j >= 0; j--) {
-      if (messages[j].role === 'user') {
+      if (messages[j].role === "user") {
         userText = messages[j].content;
         imageUri = messages[j].imageUri;
         break;
@@ -1676,19 +2037,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
     if (!userText) return;
     const suffix =
-      modifier === 'longer' ? '\n\n[Give a more detailed, in-depth response.]' :
-      modifier === 'shorter' ? '\n\n[Give a shorter, more concise response.]' :
-      modifier === 'think' ? '\n\n[Think step by step and give a thorough, well-reasoned response.]' :
-      '';
+      modifier === "longer" ? "\n\n[Give a more detailed, in-depth response.]" :
+      modifier === "shorter" ? "\n\n[Give a shorter, more concise response.]" :
+      modifier === "think" ? "\n\n[Think step by step and give a thorough, well-reasoned response.]" :
+      "";
     const base = sliceBefore(messages, aiMessageIndex);
     setMessages(base);
-    sendMessage(userText + suffix, {
+    sendMessageRef.current?.(userText + suffix, {
       skipUserMessage: true,
       retryMessageIndex: aiMessageIndex,
       imageUri,
       historyOverride: base,
     });
-  };
+  }, [isLoading, messages]);
 
   // ── Dangling-message retry: history ends on the student's own message
   // (no AI bubble after it). Resends without duplicating the user bubble —
@@ -1712,13 +2073,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Edit prompt (ChatGPT-style): rewrite + resubmit as a new branch ──────
-  const startEditPrompt = (idx: number) => {
+  const startEditPrompt = useCallback((idx: number) => {
     if (isLoading) return;
     setEditingIndex(idx);
-    setEditDraft(messages[idx]?.content ?? '');
-  };
+    setEditDraft(messages[idx]?.content ?? "");
+  }, [isLoading, messages]);
 
-  const saveEditedPrompt = (idx: number) => {
+  const saveEditedPrompt = useCallback((idx: number) => {
     const newText = editDraft.trim();
     if (!newText || isLoading) return;
     // Replace the prompt, drop everything after it, and resend without
@@ -1727,10 +2088,26 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const base = replaceMessageAt(messages, idx, newText);
     if (base === messages) return;
     setEditingIndex(null);
-    setEditDraft('');
+    setEditDraft("");
     setMessages(base);
-    sendMessage(newText, { skipUserMessage: true, historyOverride: base, forceSaveUser: true });
-  };
+    sendMessageRef.current?.(newText, { skipUserMessage: true, historyOverride: base, forceSaveUser: true });
+  }, [editDraft, isLoading, messages]);
+
+  const handleEditCancel = useCallback(() => {
+    setEditingIndex(null);
+    setEditDraft("");
+  }, []);
+
+  const handleRetryMenuToggle = useCallback((idx: number) => {
+    setRetryMenuIndex(prev => (prev === idx ? null : idx));
+  }, []);
+
+  // Stable wrapper for message-row answer submissions (MCQ/challenge) —
+  // delegates to latest sendMessage via ref, so typing doesn't invalidate it.
+  const stableSendText = useCallback((text: string) => {
+    sendMessageRef.current?.(text);
+  }, []);
+
 
   // ── Open a finished essay in Canvas (replaces the old essay modal) ──────
   const openEssayInCanvas = (text: string, topic: string) => {
@@ -1742,14 +2119,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     );
   };
 
-  const copyAIMessage = async (content: string) => {
+  const copyAIMessage = useCallback(async (content: string) => {
     try {
       await Clipboard.setStringAsync(content);
-      Alert.alert('Copied', 'Response copied to clipboard.');
+      Alert.alert("Copied", "Response copied to clipboard.");
     } catch {
-      Alert.alert('Copy Failed', 'Could not copy to clipboard.');
+      Alert.alert("Copy Failed", "Could not copy to clipboard.");
     }
-  };
+  }, []);
 
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
@@ -1887,6 +2264,63 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // "thinking" row once real content replaces it.
   const lastRenderMessage = messages[messages.length - 1];
   const answerStreaming = isLoading && lastRenderMessage?.role === "ai" && !!lastRenderMessage?.content;
+
+  // Memoized message list — recreated only when history or row chrome changes,
+  // NOT when the composer input changes. Individual rows are also React.memo'd,
+  // so typing skips KaTeX entirely for everything already on screen.
+  const messagesContent = useMemo(
+    () =>
+      messages.map((msg, i) => (
+        <MessageRow
+          key={i}
+          msg={msg}
+          index={i}
+          palette={palette}
+          isLoading={isLoading}
+          isEditing={editingIndex === i}
+          editDraft={editDraft}
+          isRetryMenuOpen={retryMenuIndex === i}
+          aiTextColor={aiTextColor}
+          aiFontFamily={aiFontFamily}
+          userFontFamily={userFontFamily}
+          boldFontFamily={boldFontFamily}
+          robotoLoaded={robotoLoaded}
+          onEditStart={startEditPrompt}
+          onEditChange={setEditDraft}
+          onEditCancel={handleEditCancel}
+          onEditSave={saveEditedPrompt}
+          onCopy={copyAIMessage}
+          onRetry={retryAIMessage}
+          onToggleFeedback={toggleFeedback}
+          onRetryMenuToggle={handleRetryMenuToggle}
+          onArtifactOpen={setCanvasArtifact}
+          onSendText={stableSendText}
+          onOpenAsk={openAsk}
+        />
+      )),
+    [
+      messages,
+      palette,
+      isLoading,
+      editingIndex,
+      editDraft,
+      retryMenuIndex,
+      aiTextColor,
+      aiFontFamily,
+      userFontFamily,
+      boldFontFamily,
+      robotoLoaded,
+      startEditPrompt,
+      saveEditedPrompt,
+      handleEditCancel,
+      copyAIMessage,
+      retryAIMessage,
+      toggleFeedback,
+      handleRetryMenuToggle,
+      stableSendText,
+      openAsk,
+    ],
+  );
 
   return (
       <View style={[styles.root, { backgroundColor: palette.bg }]}>
@@ -2341,302 +2775,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </View>
             )}
 
-            {/* Messages */}
-            {messages.map((msg, i) => {
-              // Skip empty streaming placeholders (rendered by the status indicators below instead)
-              if (msg.role === "ai" && !msg.content?.trim() && !msg.imageUri && !msg.videos?.length) return null;
-              return (
-              <View
-                key={i}
-                style={[
-                  styles.msgRow,
-                  msg.role === "user" ? styles.msgRowUser : styles.msgRowAI,
-                  msg.role === "user" && msg.imageUri && styles.msgRowWithImage,
-                ]}
-              >
-                {msg.role === "user" && msg.imageUri && (
-                  <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
-                )}
-                <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI} testID={msg.role === "ai" ? "ai-msg-bubble" : undefined}>
-                  {msg.role === "ai" && <View style={styles.msgAccent} />}
-                  <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
-                    {msg.role === "ai" && msg.content?.trim() && (
-                      <Text style={{ fontSize: 10, color: '#0F766E', fontWeight: '600', marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
-                    )}
-                    {editingIndex === i && msg.role === "user" ? (
-                      <View style={[styles.editBox, { backgroundColor: palette.card }]}>
-                        <TextInput
-                          style={[styles.editInput, { color: palette.text }, robotoLoaded && { fontFamily: "Roboto_400Regular" }]}
-                          value={editDraft}
-                          onChangeText={setEditDraft}
-                          multiline
-                          autoFocus
-                          placeholder="Edit your prompt…"
-                          placeholderTextColor={palette.muted}
-                        />
-                        <View style={styles.editBtnRow}>
-                          <TouchableOpacity
-                            style={styles.editCancelBtn}
-                            onPress={() => { setEditingIndex(null); setEditDraft(""); }}
-                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                          >
-                            <Text style={[styles.editCancelText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.editSaveBtn, !editDraft.trim() && styles.editSaveBtnOff]}
-                            onPress={() => saveEditedPrompt(i)}
-                            disabled={!editDraft.trim()}
-                            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                          >
-                            <Text style={[styles.editSaveText, robotoLoaded && { fontFamily: "Roboto_700Bold", fontWeight: undefined }]}>Save</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ) : (
-                    (() => {
-                      if (msg.role === "ai") {
-                        const outputSegments = parseTutorOutputSegments(msg.content);
-                        return (
-                          <View>
-                            {outputSegments.map((seg, i) => {
-                              if (seg.type === "document") {
-                                return (
-                                  <ArtifactCard
-                                    key={i}
-                                    artifact={msg.artifact ?? makeArtifact('document', seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
-                                    onOpen={setCanvasArtifact}
-                                  />
-                                );
-                              }
-                              if (seg.type === "visual") {
-                                return <TutorVisualCard key={i} visual={seg.visual} />;
-                              }
-                              if (seg.type === "marking") {
-                                return <MarkingResult key={i} marking={seg.marking} />;
-                              }
-                              if (seg.type === "challenge") {
-                                return (
-                                  <ChallengeBlock
-                                    key={i}
-                                    challenge={seg.challenge}
-                                    onSubmit={(answer) => sendMessage(`My attempt:\n\n${answer}`)}
-                                  />
-                                );
-                              }
-                              if (seg.type === "answerInput") {
-                                return (
-                                  <View key={i}>
-                                    <AskableText quote={seg.question} onAsk={openAsk}>
-                                      <MathMarkdownText
-                                        text={seg.question}
-                                        fontSize={15.5}
-                                        color={aiTextColor}
-                                        lineHeight={27}
-                                        fontWeight="400"
-                                        fontFamily={aiFontFamily}
-                                        boldFontFamily={boldFontFamily}
-                                      />
-                                    </AskableText>
-                                    <QuizAnswerInput
-                                      onSubmit={(answer) => sendMessage(`My answers:\nFree response: ${answer}`)}
-                                    />
-                                  </View>
-                                );
-                              }
-
-                              const questions = parseMCQ(seg.text, quizBatchSize(seg.text));
-                              if (questions?.length) {
-                                const preText = getMCQPreamble(seg.text);
-                                return (
-                                  <View key={i}>
-                                    {preText ? (
-                                      <AskableText quote={preText} onAsk={openAsk}>
-                                        <MathMarkdownText
-                                          text={preText}
-                                          fontSize={15.5}
-                                          color={aiTextColor}
-                                          lineHeight={27}
-                                          fontWeight="400"
-                                          fontFamily={aiFontFamily}
-                                          boldFontFamily={boldFontFamily}
-                                        />
-                                      </AskableText>
-                                    ) : null}
-                                    <MCQBlock
-                                      questions={questions}
-                                      onAllAnswered={(answers) => sendMessage(`My answers:\n${answers.join('\n')}`)}
-                                    />
-                                  </View>
-                                );
-                              }
-
-                              return (
-                                <AskableText quote={seg.text} onAsk={openAsk}>
-                                  <MathMarkdownText
-                                    key={i}
-                                    text={seg.text}
-                                    fontSize={15.5}
-                                    color={aiTextColor}
-                                    lineHeight={27}
-                                    fontWeight="400"
-                                    fontFamily={aiFontFamily}
-                                    boldFontFamily={boldFontFamily}
-                                  />
-                                </AskableText>
-                              );
-                            })}
-                          </View>
-                        );
-                      }
-                      return (
-                        <MathMarkdownText
-                          text={msg.content}
-                          fontSize={14.5}
-                          color="#11181C"
-                          lineHeight={22}
-                          fontWeight="500"
-                          fontFamily={userFontFamily}
-                          boldFontFamily={boldFontFamily}
-                        />
-                      );
-                    })()
-                    )}
-                    {editingIndex !== i && msg.videos && msg.videos.length > 0 && (
-                      <View style={styles.videoSuggestions}>
-                        <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
-                        {msg.videos.map((video, vi) => (
-                          <TouchableOpacity
-                            key={vi}
-                            style={styles.videoCard}
-                            onPress={() => {
-                              if (Platform.OS === "web") {
-                                window.open(video.url, "_blank");
-                              } else {
-                                const { Linking } = require("react-native");
-                                Linking.openURL(video.url);
-                              }
-                            }}
-                          >
-                            {video.thumbnail ? (
-                              <Image
-                                source={{ uri: video.thumbnail }}
-                                style={styles.videoThumb}
-                                resizeMode="cover"
-                              />
-                            ) : (
-                              <View style={[styles.videoThumb, { alignItems: "center", justifyContent: "center" }]}>
-                                <IconSymbol name="play.rectangle" size={20} color="#0F766E" />
-                              </View>
-                            )}
-                            <View style={styles.videoInfo}>
-                              <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
-                              <Text style={[styles.videoChannel, { color: palette.muted }]}>{video.channel}{video.duration ? ` · ${video.duration}` : ""}</Text>
-                            </View>
-                          </TouchableOpacity>
-                        ))}
-                      </View>
-                    )}
-                    <Text style={[styles.msgTime, { color: palette.muted }, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
-                      {formatTime(msg.timestamp)}
-                    </Text>
-                    {msg.role === "ai" && (msg as Message).failed && !isLoading && (
-                      <TouchableOpacity
-                        style={[styles.msgActionBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6, alignSelf: 'flex-start' }]}
-                        onPress={() => retryAIMessage(i)}
-                        activeOpacity={0.8}
-                        accessibilityLabel="Retry failed message"
-                      >
-                        <IconSymbol name="arrow.clockwise" size={12} color={palette.primary} />
-                        <Text style={[styles.msgActionText, { color: palette.primary, fontWeight: '700' }]}>Message failed — tap to retry</Text>
-                      </TouchableOpacity>
-                    )}
-                    {msg.role === "user" && editingIndex !== i && !isLoading && (
-                      <View style={[styles.msgActions, styles.msgActionsUser]}>
-                        <TouchableOpacity
-                          style={styles.msgActionBtn}
-                          onPress={() => startEditPrompt(i)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <IconSymbol name="pencil" size={11} color="#11181C" />
-                          <Text style={[styles.msgActionText, styles.msgActionTextUser, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Edit</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                    {msg.role === "ai" && msg.content?.trim() && !isLoading && (
-                      <View style={styles.msgActions}>
-                        <TouchableOpacity
-                          style={styles.msgActionBtn}
-                          onPress={() => setRetryMenuIndex(retryMenuIndex === i ? null : i)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <IconSymbol name="arrow.clockwise" size={11} color={palette.muted} />
-                          <Text style={[styles.msgActionText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Retry</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.msgActionBtn}
-                          onPress={() => copyAIMessage(msg.content)}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                        >
-                          <IconSymbol name="doc.on.doc" size={11} color={palette.muted} />
-                          <Text style={[styles.msgActionText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.msgActionBtn}
-                          onPress={() => toggleFeedback(i, 'up')}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                          accessibilityLabel="Good answer"
-                        >
-                          <IconSymbol
-                            name={msg.feedback === 'up' ? "hand.thumbsup.fill" : "hand.thumbsup"}
-                            size={11}
-                            color={msg.feedback === 'up' ? palette.primary : palette.muted}
-                          />
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.msgActionBtn}
-                          onPress={() => toggleFeedback(i, 'down')}
-                          hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                          accessibilityLabel="Bad answer"
-                        >
-                          <IconSymbol
-                            name={msg.feedback === 'down' ? "hand.thumbsdown.fill" : "hand.thumbsdown"}
-                            size={11}
-                            color={msg.feedback === 'down' ? "#f59e0b" : palette.muted}
-                          />
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                    {retryMenuIndex === i && (
-                      <View style={styles.retryMenu}>
-                        {([
-                          { label: 'Retry', icon: 'arrow.clockwise', action: () => retryAIMessage(i) },
-                          { label: 'Longer', icon: 'text.increase', action: () => retryAIMessage(i, 'longer') },
-                          { label: 'Shorter', icon: 'text.decrease', action: () => retryAIMessage(i, 'shorter') },
-                          { label: 'Think more', icon: 'brain.head.profile', action: () => retryAIMessage(i, 'think') },
-                        ] as const).map((opt) => (
-                          <TouchableOpacity
-                            key={opt.label}
-                            style={styles.retryMenuItem}
-                            onPress={opt.action}
-                          >
-                            <IconSymbol name={opt.icon as any} size={13} color="#0F766E" />
-                            <Text style={[styles.retryMenuText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>{opt.label}</Text>
-                          </TouchableOpacity>
-                        ))}
-                        <TouchableOpacity
-                          style={styles.retryMenuItem}
-                          onPress={() => setRetryMenuIndex(null)}
-                        >
-                          <IconSymbol name="xmark" size={13} color={palette.muted} />
-                          <Text style={[styles.retryMenuText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
-                        </TouchableOpacity>
-                      </View>
-                    )}
-                  </View>
-                </View>
-              </View>
-              );
-            })}
+            {/* Messages — memoized, typing-stable */}
+            {messagesContent}
 
             {isLoading && !isEssayStreaming && !answerStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
@@ -2941,7 +3081,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 }
                 placeholderTextColor={palette.muted}
                 value={input}
-                onChangeText={text => { setInput(text); updateSuggestions(text); }}
+                onChangeText={handleInputChange}
                 onFocus={() => {
                   setInputFocused(true);
                   setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
@@ -2984,7 +3124,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 }} : {})}
               />
               {input.length > 0 && (
-                <TouchableOpacity onPress={() => setInput("")} style={styles.inputClear}>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
+                    suggestionsRef.current = [];
+                    setInput("");
+                    setSuggestions([]);
+                  }}
+                  style={styles.inputClear}
+                >
                   <IconSymbol name="xmark.circle" size={16} color={palette.muted} />
                 </TouchableOpacity>
               )}
