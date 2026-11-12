@@ -26,7 +26,7 @@ export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.7',
+    version: '1.0.8',
     scheme: 'semestra',
     icon: './assets/images/new_icon.png',
     splash: {
@@ -141,7 +141,7 @@ export default {
     },
     ios: {
       bundleIdentifier: 'com.micymike.semestra',
-      buildNumber: '1.0.7'
+      buildNumber: '1.0.8'
     },
     web: {
       bundler: 'metro',
