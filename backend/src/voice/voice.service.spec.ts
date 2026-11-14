@@ -73,7 +73,7 @@ describe('resolveSpeechConfig', () => {
     expect(cfg.sttUrl).toBe(
       'https://semestra.cognitiveservices.azure.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US',
     );
-    expect(cfg.ttsUrl).toBe('https://semestra.cognitiveservices.azure.com/cognitiveservices/v1');
+    expect(cfg.ttsUrl).toBe('https://semestra.cognitiveservices.azure.com/tts/cognitiveservices/v1');
   });
 
   it('throws a setup error when key or endpoint is missing', () => {

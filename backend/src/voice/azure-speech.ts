@@ -144,7 +144,12 @@ export function resolveSpeechConfig(config: ConfigService): SpeechConfig {
   } else if (endpoint) {
     const origin = endpoint.replace(/\/+$/, '').replace(/\/openai\/v\d+\/?$/, '');
     sttUrl = `${origin}/speech/recognition/conversation/cognitiveservices/v1?language=en-US`;
-    ttsUrl = `${origin}/cognitiveservices/v1`;
+    // Newer AI Services resources (OpenAI-style endpoint on a cognitiveservices
+    // host) serve TTS under /tts/ — the bare /cognitiveservices/v1 route there
+    // 404s "Resource not found" (verified live against the semestra resource:
+    // /cognitiveservices/v1 404, /tts/cognitiveservices/v1 200). Regional
+    // {region}.tts.speech.microsoft.com hosts need no prefix (branch above).
+    ttsUrl = `${origin}/tts/cognitiveservices/v1`;
   } else {
     throw new BadRequestException(
       'Voice is not set up yet. Add AZURE_SPEECH_REGION or AZURE_SPEECH_ENDPOINT to the server .env.',
