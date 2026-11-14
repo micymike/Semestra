@@ -32,9 +32,15 @@ export class VoiceController {
   }
 
   @Post('speak')
-  @ApiOperation({ summary: 'Read text aloud (Gemini voice, Azure fallback)' })
-  async speak(@Body() body: { text: string }, @Headers('authorization') auth: string) {
+  @ApiOperation({ summary: 'Read text aloud (Gemini voice, Azure fallback; roast preset forces Azure prosody)' })
+  async speak(
+    @Body() body: { text: string; preset?: 'tutor' | 'roast' | string; prosody?: { rate?: number; pitch?: number; volume?: number } },
+    @Headers('authorization') auth: string,
+  ) {
     const user = await this.supabaseService.getCurrentUser(auth);
-    return this.voiceService.speak(user.id, body.text);
+    // Opts are optional and numeric-only; backend clamps + owns the SSML.
+    // General tutor callers send { text } only — delivery unchanged.
+    const opts = body?.preset || body?.prosody ? { preset: body.preset, prosody: body.prosody } : undefined;
+    return this.voiceService.speak(user.id, body.text, opts);
   }
 }

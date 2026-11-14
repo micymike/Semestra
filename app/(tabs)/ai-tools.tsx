@@ -14,6 +14,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
+import { QuizSourcePicker } from '@/components/study-hub/quiz-source-picker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
@@ -24,6 +25,7 @@ export default function StudyHubScreen() {
   const entitlements = useEntitlements(user?.id);
   const [showExamPicker, setShowExamPicker] = useState(false);
   const [showNotesSummaryPicker, setShowNotesSummaryPicker] = useState(false);
+  const [showQuizPicker, setShowQuizPicker] = useState(false);
   const [showMoreTools, setShowMoreTools] = useState(false);
   const [dueCount, setDueCount] = useState(0);
   const [deckCount, setDeckCount] = useState(0);
@@ -179,27 +181,32 @@ export default function StudyHubScreen() {
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]} onPress={() => router.push('/flashcards')} activeOpacity={0.8}>
             <IconSymbol name="rectangle.stack.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>FLASHCARDS</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>{dueCount > 0 ? `${dueCount} due` : "Review + create"}</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>{dueCount > 0 ? `${dueCount} due` : "Turn notes into flashcards to review and remember"}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity testID="quiz-tool-card" style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setShowQuizPicker(true)} activeOpacity={0.8}>
+            <IconSymbol name="questionmark.circle.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>QUIZ</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Upload your notes to generate quizzes</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setShowExamPicker(true)} activeOpacity={0.8}>
             <IconSymbol name="graduationcap.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>MOCK EXAM{entitlements.isFree ? ' • 1/MO' : ''}</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>Timed practice exams</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Upload material to generate timed practice exams</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => setShowNotesSummaryPicker(true)} activeOpacity={0.8}>
             <IconSymbol name="doc.text.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>NOTES SUMMARY</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>Summarize to any length</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Upload notes to summarize to any length</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]} onPress={() => router.push('/ai-tutor')} activeOpacity={0.8}>
             <IconSymbol name="sparkles" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>✦ AI TUTOR</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>Ask, revise, understand</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Ask questions and get explained answers</Text>
           </TouchableOpacity>
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (!requireAuth("Image generation")) return; router.push('/course-visuals'); }} activeOpacity={0.8}>
             <IconSymbol name="photo.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>VISUALS</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>AI images for study</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Generate AI images to help you study</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -298,6 +305,7 @@ export default function StudyHubScreen() {
 
       <ExamSourcePicker visible={showExamPicker} onClose={() => setShowExamPicker(false)} />
       <NotesSummaryPicker visible={showNotesSummaryPicker} onClose={() => setShowNotesSummaryPicker(false)} />
+      <QuizSourcePicker visible={showQuizPicker} onClose={() => setShowQuizPicker(false)} />
 
       </ScrollView>
       {/* Scroll-down nudge — floats until the user starts scrolling */}

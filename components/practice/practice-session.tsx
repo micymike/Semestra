@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { PracticeService, PracticeProblem, ProblemType, DifficultyLevel, GenerationConfig } from '@/lib/practice-service';
 import { MarkdownText } from '@/components/markdown-text';
@@ -8,6 +8,9 @@ import { GoalTrackerService } from '@/lib/goal-tracker-service';
 import { AnimatedProgressBar } from '@/components/ui/animated-progress-bar';
 import { FeedbackToast } from '@/components/ui/feedback-toast';
 import { answerForProblem, isTextEntryProblem } from '@/lib/practice-problem-utils';
+import { getRoastForWrong, recordRight, getTier, TIER_NAMES, toSpokenRoastLine } from '@/lib/frustration';
+import { VoiceService, playVoiceUri, stopVoicePlayback, ROAST_SPEAK_OPTIONS } from '@/lib/voice-service';
+import { storage } from '@/lib/storage';
 
 interface PracticeSessionProps {
   visible: boolean;
@@ -15,6 +18,12 @@ interface PracticeSessionProps {
   sourceId: string;
   sourceTitle: string;
   sourceContent: string;
+}
+
+export const ROAST_VOICE_MUTE_KEY = '@semestra_roast_voice_muted';
+
+function topicsFromSource(sourceTitle: string): string {
+  return (sourceTitle || 'this topic').trim() || 'this topic';
 }
 
 export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourceContent }: PracticeSessionProps) {
@@ -36,7 +45,109 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   const [bestStreak, setBestStreak] = useState(0);
   const [points, setPoints] = useState(0);
   const [quizFeedback, setQuizFeedback] = useState('');
+  const [roastLine, setRoastLine] = useState('');
+  const [roastTier, setRoastTier] = useState<0 | 1 | 2 | 3>(0);
+  const [roastMeter, setRoastMeter] = useState(0);
+  const [backgroundNote, setBackgroundNote] = useState('');
+  const [roastMuted, setRoastMuted] = useState(false); // default ON (roast is meant to be heard)
+  const [speakingRoast, setSpeakingRoast] = useState(false);
   const sessionStart = useRef<number | null>(null);
+  // Generation token cancels background AI/TTS if user taps Next quickly.
+  const backgroundTokenRef = useRef(0);
+  const backgroundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Voice cancel generation — mirrors AI Tutor's `readRun` in ai-tutor.tsx:581-582.
+  // Incrementing + stopVoicePlayback() aborts an in-flight fetch AND cuts audio.
+  const roastVoiceRunRef = useRef(0);
+  // Sync mirror of roastMuted so fire-and-forget speakRoast() never reads stale state.
+  const roastMutedRef = useRef(false);
+
+  // Persisted mute (AsyncStorage via storage wrapper). Default ON — text shows either way.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const saved = await storage.getRawData<boolean>(ROAST_VOICE_MUTE_KEY);
+        if (cancelled) return;
+        if (typeof saved === 'boolean') {
+          roastMutedRef.current = saved;
+          setRoastMuted(saved);
+        }
+      } catch {
+        /* unreadable store — keep default ON */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  const cancelRoastVoice = () => {
+    roastVoiceRunRef.current += 1;
+    setSpeakingRoast(false);
+    void stopVoicePlayback().catch(() => {});
+  };
+
+  // Fire-and-forget roast read-aloud — reuses the AI Tutor voice path
+  // (VoiceService.speakToUri -> playVoiceUri, same stop mechanism) but with
+  // the ROAST preset: frustrated-peer delivery (backend forces the Azure
+  // SSML path with rate 112% / pitch -5% / volume 95% — see
+  // voice.service.ts isRoastSpeak). The general tutor read-aloud in
+  // ai-tutor.tsx passes no options and keeps its calm Gemini delivery.
+  // Never awaited by handleSubmit: text renders sync, voice follows.
+  // Every wrong speaks Roast energy immediately (lib/frustration
+  // servedTierForMeter) — the spoken line is short by construction
+  // (≤2 sentences); toSpokenRoastLine() keeps it inside the ≤200-char
+  // TTS budget by stripping the analogy clause first when it would overflow.
+  // DISABLED: roast TTS playback removed — roast is text-only now.
+  // Text path (setRoastLine -> roastBox) is untouched and still instant.
+  // To re-enable voice, delete the `return;` guard and the /* ... */ wrapper.
+  const speakRoast = (line: string, backgroundToken: number) => {
+    return; // TTS off: no /voice/speak fetch, no playback. Text roast still shows.
+    /* --- original TTS body (disabled) ---
+    if (roastMutedRef.current) return;
+    const text = (line || '').trim();
+    if (!text) return;
+    const run = ++roastVoiceRunRef.current;
+    // Rapid wrong submits: kill the previous utterance before fetching the new one.
+    void stopVoicePlayback().catch(() => {});
+    setSpeakingRoast(true);
+    (async () => {
+      try {
+        const uri = await VoiceService.speakToUri(toSpokenRoastLine(text), ROAST_SPEAK_OPTIONS);
+        // Superseded by a newer wrong / Next / close / mute, or background retired?
+        if (roastVoiceRunRef.current !== run) return;
+        if (backgroundTokenRef.current !== backgroundToken) return;
+        if (roastMutedRef.current) return;
+        await playVoiceUri(uri, () => {
+          if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
+        });
+      } catch {
+        // No voice permission / no session / TTS down — skip silently, text already shown.
+        if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
+      }
+    })();
+    --- end disabled TTS body --- */
+  };
+
+  // Roast voice is disabled (speakRoast above is a no-op): the toggle only
+  // flips + persists the mute preference. Tapping is harmless — nothing to
+  // speak, nothing to stop. Kept so re-enabling voice is a one-line revert.
+  const toggleRoastMute = () => {
+    const next = !roastMutedRef.current;
+    roastMutedRef.current = next;
+    setRoastMuted(next);
+    void storage.saveRawData(ROAST_VOICE_MUTE_KEY, next).catch(() => {});
+    if (next) cancelRoastVoice(); // no-op while TTS disabled; stops a live roast if restored
+  };
+
+  // Cancel any background roast explanation when moving to next question or unmounting.
+  useEffect(() => {
+    return () => {
+      backgroundTokenRef.current++;
+      if (backgroundTimerRef.current) clearTimeout(backgroundTimerRef.current);
+      // Quiz exit: stop any in-flight / playing roast utterance.
+      roastVoiceRunRef.current += 1;
+      void stopVoicePlayback().catch(() => {});
+    };
+  }, []);
 
   const toggleType = (t: ProblemType) => {
     setTypes(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);
@@ -74,38 +185,129 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
     }
   };
 
-  const handleSubmit = async () => {
+  /**
+   * INSTANT submit — latency critical path (see lib/frustration.ts header).
+   * Wrong feedback never waits for network:
+   *  1) gradeAnswerLocal() is pure string match (sync, no fetch).
+   *  2) Roast line is a local template lookup (sync, no LLM).
+   *  3) Both render on the same frame as the tap.
+   * Background work (proof AI grade, TTS/AI explanation) streams AFTER,
+   * is cancelable via backgroundTokenRef, and can never delay step 1-3.
+   */
+  const handleSubmit = () => {
     const problem = problems[currentIdx];
     const answer = answerForProblem(problem.type, problem.options, selectedOption, userAnswer);
     if (!answer) return;
 
-    setLoading(true);
-    const { correct, feedback: fb } = await PracticeService.gradeAnswer(problem, answer);
-    setLoading(false);
+    const topicId = problem.topic || sourceId;
 
-    setResults(prev => ({ ...prev, [problem.id]: correct }));
+    // (a) Local grade — synchronous, no network.
+    const { correct, feedback: fb } = PracticeService.gradeAnswerLocal(problem, answer);
+
+    // Invalidate any prior background task (cancelable).
+    backgroundTokenRef.current++;
+    const token = backgroundTokenRef.current;
+    if (backgroundTimerRef.current) clearTimeout(backgroundTimerRef.current);
+    setBackgroundNote('');
+
+    setResults((prev) => {
+      const next = { ...prev, [problem.id]: correct };
+      return next;
+    });
     setFeedback(fb);
     setShowSolution(true);
-    await GoalTrackerService.onCardStudied(sourceId, correct ? 3 : 0);
 
-    if (correct) {
+    const wasCorrect = correct;
+
+    if (wasCorrect) {
+      // Reset frustration on right — sync, persist in background.
+      const { meter, tier } = recordRight(topicId);
+      setRoastMeter(meter);
+      setRoastTier(tier);
+      setRoastLine('');
+      // No roast to speak — a lingering prior roast voice must not outlive a right answer.
+      cancelRoastVoice();
+    } else {
+      // (b) Roast is local template + meter — sync, no LLM on critical path.
+      // Pass the actual wrong pick so the roast reads "The answer is X. You picked Y."
+      const { meter, tier, roastLine: line } = getRoastForWrong({
+        topicId,
+        topicLabel: problem.topic || topicsFromSource(sourceTitle),
+        correctAnswer: problem.correctAnswer,
+        workedSolution: problem.workedSolution,
+        hint: problem.hints?.[0],
+        userAnswer: answer,
+      });
+      setRoastMeter(meter);
+      setRoastTier(tier);
+      setRoastLine(line);
+      // Voice follows text (fire-and-forget, cancelable) — never blocks the render above.
+      speakRoast(line, token);
+    }
+
+    // Streak / toast — unchanged behavior, but now after instant render.
+    if (wasCorrect) {
       const nextStreak = streak + 1;
       const earned = 10 + streak * 2;
       setStreak(nextStreak);
-      setBestStreak(b => Math.max(b, nextStreak));
-      setPoints(p => p + earned);
-      if (nextStreak >= 5) setQuizFeedback(`🔥🔥🔥 On fire! +${earned} pts`);
-      else if (nextStreak >= 3) setQuizFeedback(`🔥🔥 ${nextStreak} streak! +${earned} pts`);
-      else if (nextStreak === 2) setQuizFeedback(`🔥 2 in a row! +${earned} pts`);
-      else setQuizFeedback(`✅ Correct! +${earned} pts`);
+      setBestStreak((b) => Math.max(b, nextStreak));
+      setPoints((p) => p + earned);
+      if (nextStreak >= 2) setQuizFeedback(`${nextStreak} in a row. +${earned} pts`);
+      else setQuizFeedback(`Correct. +${earned} pts`);
     } else {
-      if (streak >= 3) setQuizFeedback(`💔 Streak broken at ${streak}`);
-      else setQuizFeedback(`😅 Not quite — keep going!`);
+      if (streak >= 3) setQuizFeedback(`Streak ended at ${streak}.`);
+      else setQuizFeedback(`Nah, wrong.`);
       setStreak(0);
+    }
+
+    // Goal tracking — fire-and-forget, off the instant path.
+    GoalTrackerService.onCardStudied(sourceId, wasCorrect ? 3 : 0).catch(() => {});
+
+    // (c) Anything slow (proof AI grade) happens in the background AFTER instant
+    // feedback, cancelable if user hits Next. Roast TTS already fired above for the
+    // instant local verdict; the AI-verified roast below re-speaks its final wording.
+    if (problem.type === 'proof') {
+      backgroundTimerRef.current = setTimeout(() => {
+        if (backgroundTokenRef.current !== token) return;
+        setBackgroundNote('Grading proof in background…');
+        PracticeService.gradeAnswer(problem, answer)
+          .then(({ correct: aiCorrect, feedback: aiFeedback }) => {
+            if (backgroundTokenRef.current !== token) return; // user navigated away — dropped
+            setResults((prev) => ({ ...prev, [problem.id]: aiCorrect }));
+            setFeedback(aiFeedback);
+            setBackgroundNote('');
+            if (aiCorrect) {
+              recordRight(topicId);
+              setRoastLine('');
+              cancelRoastVoice();
+            } else {
+              const roast = getRoastForWrong({
+                topicId,
+                topicLabel: problem.topic,
+                correctAnswer: problem.correctAnswer,
+                workedSolution: problem.workedSolution,
+                userAnswer: answer,
+              });
+              setRoastMeter(roast.meter);
+              setRoastTier(roast.tier);
+              setRoastLine(roast.roastLine);
+              // Final roast wording — speak it (replaces the provisional instant one).
+              speakRoast(roast.roastLine, token);
+            }
+          })
+          .catch(() => {
+            if (backgroundTokenRef.current === token) setBackgroundNote('');
+          });
+      }, 400);
     }
   };
 
   const handleNext = () => {
+    // Cancel any background grade/TTS from the prior question.
+    backgroundTokenRef.current++;
+    if (backgroundTimerRef.current) clearTimeout(backgroundTimerRef.current);
+    cancelRoastVoice();
+    setBackgroundNote('');
     if (currentIdx < problems.length - 1) {
       setCurrentIdx(i => i + 1);
       setUserAnswer('');
@@ -114,12 +316,19 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       setShowHint(0);
       setFeedback('');
       setQuizFeedback('');
+      setRoastLine('');
+      setRoastTier(0);
+      setRoastMeter(0);
     } else {
       setPhase('done');
     }
   };
 
   const handleClose = () => {
+    backgroundTokenRef.current++;
+    if (backgroundTimerRef.current) clearTimeout(backgroundTimerRef.current);
+    cancelRoastVoice();
+    setBackgroundNote('');
     if (sessionStart.current) {
       const minutes = Math.max(1, Math.round((Date.now() - sessionStart.current) / 60000));
       GoalTrackerService.onMinutesStudied(minutes, sourceId).catch(() => {});
@@ -134,6 +343,9 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
     setResults({});
     setFeedback('');
     setError('');
+    setRoastLine('');
+    setRoastTier(0);
+    setRoastMeter(0);
     onClose();
   };
 
@@ -225,6 +437,12 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
               streak={streak}
               points={points}
               quizFeedback={quizFeedback}
+              roastLine={roastLine}
+              roastTier={roastTier}
+              roastMuted={roastMuted}
+              speakingRoast={speakingRoast}
+              onToggleRoastMute={toggleRoastMute}
+              backgroundNote={backgroundNote}
               progress={(currentIdx + (showSolution ? 1 : 0)) / problems.length}
               onSubmit={handleSubmit}
               onNext={handleNext}
@@ -236,7 +454,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
           {phase === 'done' && (
             <View style={styles.centerContent}>
               <IconSymbol name="checkmark.circle.fill" size={48} color="#0F766E" />
-              <Text style={styles.doneTitle}>Session Complete!</Text>
+              <Text style={styles.doneTitle}>Session complete.</Text>
               <Text style={styles.doneScore}>{correctCount} / {problems.length} correct</Text>
               <Text style={styles.donePct}>{Math.round((correctCount / problems.length) * 100)}%</Text>
               <View style={styles.doneStatsRow}>
@@ -245,15 +463,15 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
                   <Text style={styles.doneStatLabel}>Points</Text>
                 </View>
                 <View style={styles.doneStat}>
-                  <Text style={styles.doneStatValue}>🔥 {bestStreak}</Text>
+                  <Text style={styles.doneStatValue}>{bestStreak}</Text>
                   <Text style={styles.doneStatLabel}>Best Streak</Text>
                 </View>
               </View>
               <Text style={styles.donePerfLabel}>
-                {correctCount === problems.length ? '🏆 Perfect score!'
-                  : correctCount / problems.length >= 0.8 ? '🔥 Excellent!'
-                  : correctCount / problems.length >= 0.6 ? '💪 Great effort!'
-                  : '📚 Keep practicing!'}
+                {correctCount === problems.length ? 'Perfect score.'
+                  : correctCount / problems.length >= 0.8 ? 'Good result.'
+                  : correctCount / problems.length >= 0.6 ? 'Decent result.'
+                  : 'Needs more practice.'}
               </Text>
               <TouchableOpacity style={styles.startBtn} onPress={handleGenerate}>
                 <Text style={styles.startBtnText}>Generate More</Text>
@@ -269,7 +487,9 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   );
 }
 
-function PracticeView({ problem, index, total, correctCount, userAnswer, setUserAnswer, selectedOption, setSelectedOption, showSolution, showHint, feedback, loading, results, streak, points, quizFeedback, progress, onSubmit, onNext, onHint, onClose }: any) {
+function PracticeView({ problem, index, total, correctCount, userAnswer, setUserAnswer, selectedOption, setSelectedOption, showSolution, showHint, feedback, loading, results, streak, points, quizFeedback, roastLine, roastTier, roastMuted, speakingRoast, onToggleRoastMute, backgroundNote, progress, onSubmit, onNext, onHint, onClose }: any) {
+  const tierName = roastTier !== undefined ? TIER_NAMES[roastTier as 0 | 1 | 2 | 3] : 'Teach';
+  const tierColor = roastTier === 0 ? '#0F766E' : roastTier === 1 ? '#f59e0b' : roastTier === 2 ? '#f97316' : '#ef4444';
   return (
     <View style={styles.practiceRoot}>
       <AnimatedProgressBar progress={progress || 0} />
@@ -277,7 +497,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
         <TouchableOpacity onPress={onClose}>
           <IconSymbol name="xmark.circle.fill" size={22} color="#4B5563" />
         </TouchableOpacity>
-        <Text style={styles.counterText}>{index + 1} / {total} • {correctCount} correct{streak >= 2 ? ` • 🔥${streak}` : ''}</Text>
+        <Text style={styles.counterText}>{index + 1} / {total} • {correctCount} correct{streak >= 2 ? ` • ${streak} in a row` : ''}</Text>
         <View style={[styles.diffBadge, { backgroundColor: PracticeService.getDifficultyColor(problem.difficulty) + '20', borderColor: PracticeService.getDifficultyColor(problem.difficulty) + '40' }]}>
           <Text style={[styles.diffBadgeText, { color: PracticeService.getDifficultyColor(problem.difficulty) }]}>
             {problem.difficulty}
@@ -336,7 +556,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
 
         {showHint > 0 && problem.hints && (
           <View style={styles.hintBox}>
-            <Text style={styles.hintLabel}>💡 Hint {showHint}</Text>
+            <Text style={styles.hintLabel}>Hint {showHint}</Text>
             <Text style={styles.hintText}>{renderLatex(problem.hints[showHint - 1])}</Text>
           </View>
         )}
@@ -346,8 +566,33 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
             <Text style={[styles.solutionLabel, { color: results?.[problem.id] ? '#14B8A6' : '#ef4444' }]}>
               {feedback}
             </Text>
+            {!!roastLine && !results?.[problem.id] && (
+              <View style={[styles.roastBox, { borderColor: tierColor + '55', backgroundColor: tierColor + '12' }]}>
+                <View style={styles.roastHeaderRow}>
+                  <Text style={[styles.roastBadge, { color: tierColor }]}>{tierName} level</Text>
+                  <TouchableOpacity
+                    onPress={onToggleRoastMute}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityLabel={roastMuted ? 'Unmute roast voice' : 'Mute roast voice'}
+                    accessibilityHint={roastMuted ? 'Roast voice is off. Tap to hear future roasts.' : 'Roast is spoken aloud. Tap to mute.'}
+                    accessibilityRole="button"
+                    style={styles.roastMuteBtn}
+                  >
+                    <IconSymbol
+                      name={roastMuted ? 'speaker.slash.fill' : speakingRoast ? 'stop.fill' : 'speaker.wave.2.fill'}
+                      size={16}
+                      color={roastMuted ? '#6B7280' : speakingRoast ? '#ef4444' : tierColor}
+                    />
+                  </TouchableOpacity>
+                </View>
+                <Text style={styles.roastText}>{roastLine}</Text>
+                {!!speakingRoast && !roastMuted && <Text style={styles.speakingNote}>Speaking…</Text>}
+                {!!backgroundNote && <Text style={styles.backgroundNote}>{backgroundNote}</Text>}
+              </View>
+            )}
             <Text style={styles.solutionTitle}>Worked Solution:</Text>
             <MarkdownText text={renderLatex(problem.workedSolution)} fontSize={12} color="#4B5563" lineHeight={18} />
+            {!!backgroundNote && !roastLine && <Text style={styles.backgroundNote}>{backgroundNote}</Text>}
           </View>
         )}
       </ScrollView>
@@ -357,7 +602,7 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
           <>
             {problem.hints?.length > 0 && showHint < problem.hints.length && (
               <TouchableOpacity style={styles.hintBtn} onPress={onHint}>
-                <Text style={styles.hintBtnText}>💡 Hint</Text>
+                <Text style={styles.hintBtnText}>Hint</Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity
@@ -446,6 +691,13 @@ const styles = StyleSheet.create({
   solutionBox: { backgroundColor: 'rgba(20,184,166,0.06)', borderWidth: 1, borderColor: '#99F6E4', borderRadius: 10, padding: 14, marginBottom: 12 },
   solutionLabel: { fontSize: 14, fontWeight: '700', marginBottom: 8 },
   solutionTitle: { fontSize: 11, color: '#4B5563', fontWeight: '700', letterSpacing: 1, marginBottom: 6 },
+  roastBox: { borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 10, marginTop: 4 },
+  roastHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  roastBadge: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
+  roastMuteBtn: { padding: 6, borderRadius: 6 },
+  roastText: { fontSize: 13, color: '#11181C', lineHeight: 19, fontWeight: '600' },
+  speakingNote: { fontSize: 11, color: '#6B7280', marginTop: 4 },
+  backgroundNote: { fontSize: 11, color: '#6B7280', marginTop: 6, fontStyle: 'italic' },
   examActions: { marginTop: 8, flexShrink: 0, width: '100%' },
   nextBtn: { paddingVertical: 14, borderRadius: 12, backgroundColor: '#14B8A6', alignItems: 'center' },
   nextBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },

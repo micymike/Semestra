@@ -8,13 +8,17 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { AudioService } from '../audio/audio.service';
 import { RedisService } from '../common/redis/redis.service';
+import { buildAzureSpeakSsml, resolveSpeechConfig } from './azure-speech';
 
-export interface SpeechConfig {
-  key: string;
-  sttUrl: string;
-  ttsUrl: string;
-  voice: string;
-}
+// Re-exported so existing importers (voice.service.spec.ts, any external
+// callers) keep working after the move to azure-speech.ts.
+export {
+  buildAzureSpeakSsml,
+  resolveSpeechConfig,
+  parseDialogueTurns,
+  buildAzureDialogueSsml,
+} from './azure-speech';
+export type { SpeechConfig, DialogueTurn } from './azure-speech';
 
 export interface SpeakResult {
   engine: 'gemini' | 'azure';
@@ -24,57 +28,67 @@ export interface SpeakResult {
   seconds: number;
 }
 
+/**
+ * Optional delivery for read-aloud (mirrors lib/voice-service.ts SpeakOptions).
+ * Numeric only — validated/clamped into SSML below, never concatenated raw.
+ */
+export interface SpeakProsody {
+  rate?: number;
+  pitch?: number;
+  volume?: number;
+}
+
+export interface SpeakOptions {
+  preset?: 'tutor' | 'roast' | string;
+  prosody?: SpeakProsody;
+}
+
+/**
+ * Frustrated-peer preset for the practice roast ONLY.
+ *  - rate 1.12x — brisk and fed-up, never the slow childish default.
+ *    Clamped to 1.10–1.15 for roast so a stray 0.97 can't sneak back in.
+ *  - pitch -5% — slight drop for authority; clamped ≤ 0 (never sing-song up).
+ *  - volume 95 — flat, slightly under, not a shout.
+ * Tutor read-aloud sends no opts and is untouched (Gemini warm path).
+ */
+export const ROAST_PROSODY = { rate: 1.12, pitch: -5, volume: 95 } as const;
+export const TUTOR_PROSODY = { rate: 1.0, pitch: 0, volume: 100 } as const;
+
+export function isRoastSpeak(opts?: SpeakOptions): boolean {
+  return (opts?.preset || '').toString().toLowerCase() === 'roast';
+}
+
+function clampNum(n: number, min: number, max: number): number {
+  if (!Number.isFinite(n)) return min;
+  return Math.min(max, Math.max(min, n));
+}
+
+/**
+ * Resolve the effective prosody for one speak call. Roast clamps are
+ * deliberately tight (rate 1.10–1.15, pitch ≤ 0) so a client bug can't
+ * reproduce the slow/upward childish delivery.
+ */
+export function resolveSpeakProsody(opts?: SpeakOptions): { rate: number; pitch: number; volume: number } {
+  const roast = isRoastSpeak(opts);
+  const bar = opts?.prosody || {};
+  if (roast) {
+    return {
+      rate: clampNum(typeof bar.rate === 'number' ? bar.rate : ROAST_PROSODY.rate, 1.1, 1.15),
+      pitch: clampNum(typeof bar.pitch === 'number' ? bar.pitch : ROAST_PROSODY.pitch, -20, 0),
+      volume: clampNum(typeof bar.volume === 'number' ? bar.volume : ROAST_PROSODY.volume, 50, 100),
+    };
+  }
+  return {
+    rate: clampNum(typeof bar.rate === 'number' ? bar.rate : TUTOR_PROSODY.rate, 0.5, 2.0),
+    pitch: clampNum(typeof bar.pitch === 'number' ? bar.pitch : TUTOR_PROSODY.pitch, -50, 50),
+    volume: clampNum(typeof bar.volume === 'number' ? bar.volume : TUTOR_PROSODY.volume, 0, 100),
+  };
+}
+
 const MAX_TRANSCRIBE_BYTES = 10 * 1024 * 1024;
 const MAX_SPEAK_CHARS = 2000;
 // STT is pricier per call than chat: 20 transcriptions per rate window.
 const MAX_TRANSCRIBE_PER_WINDOW = 20;
-
-/**
- * Resolves Azure Speech credentials. Dedicated AZURE_SPEECH_KEY/ENDPOINT win;
- * otherwise the Azure AI Services key already in .env is reused (it
- * authorizes Speech too when the resource is multi-service). Throws a
- * student-safe error when neither is configured.
- */
-export function resolveSpeechConfig(config: ConfigService): SpeechConfig {
-  const key =
-    config.get<string>('AZURE_SPEECH_KEY') ||
-    process.env.AZURE_SPEECH_KEY ||
-    config.get<string>('AZURE_EMBEDDING_API_KEY') ||
-    process.env.AZURE_EMBEDDING_API_KEY ||
-    '';
-  const endpoint =
-    config.get<string>('AZURE_SPEECH_ENDPOINT') ||
-    process.env.AZURE_SPEECH_ENDPOINT ||
-    config.get<string>('AZURE_EMBEDDING_ENDPOINT') ||
-    process.env.AZURE_EMBEDDING_ENDPOINT ||
-    '';
-  const region = config.get<string>('AZURE_SPEECH_REGION') || process.env.AZURE_SPEECH_REGION || '';
-  const voice =
-    config.get<string>('AZURE_SPEECH_VOICE') ||
-    process.env.AZURE_SPEECH_VOICE ||
-    'en-US-JennyNeural';
-
-  if (!key) {
-    throw new BadRequestException(
-      'Voice is not set up yet. Add AZURE_SPEECH_KEY (or a multi-service Azure key) to the server .env.',
-    );
-  }
-  let sttUrl = '';
-  let ttsUrl = '';
-  if (region) {
-    sttUrl = `https://${region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=en-US`;
-    ttsUrl = `https://${region}.tts.speech.microsoft.com/cognitiveservices/v1`;
-  } else if (endpoint) {
-    const origin = endpoint.replace(/\/+$/, '').replace(/\/openai\/v\d+\/?$/, '');
-    sttUrl = `${origin}/speech/recognition/conversation/cognitiveservices/v1?language=en-US`;
-    ttsUrl = `${origin}/cognitiveservices/v1`;
-  } else {
-    throw new BadRequestException(
-      'Voice is not set up yet. Add AZURE_SPEECH_REGION or AZURE_SPEECH_ENDPOINT to the server .env.',
-    );
-  }
-  return { key, sttUrl, ttsUrl, voice };
-}
 
 export interface MaiConfig {
   key: string;
@@ -102,10 +116,6 @@ export function resolveMaiConfig(config: ConfigService): MaiConfig {
     );
   }
   return { key, resource, model };
-}
-
-function escapeSsml(text: string): string {
-  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
 @Injectable()
@@ -253,7 +263,7 @@ export class VoiceService {
     return { text };
   }
 
-  async speak(userId: string | null, text: string): Promise<SpeakResult> {
+  async speak(userId: string | null, text: string, opts?: SpeakOptions): Promise<SpeakResult> {
     // Strip markdown that sounds wrong read aloud, but keep > so math like
     // x > 5 survives (SSML-escaping below makes it safe).
     const clean = (text || '').replace(/[#*`_|]/g, '').replace(/\s+/g, ' ').trim();
@@ -261,19 +271,37 @@ export class VoiceService {
     if (clean.length > MAX_SPEAK_CHARS) {
       throw new BadRequestException('Reply too long to read aloud — ask for a shorter summary first.');
     }
-    // Primary: the warm Gemini tutor voice (already styled + R2-hosted).
-    try {
-      const g = await this.audio.speak({ text: clean.slice(0, 4000), userId });
-      return { engine: 'gemini', audioUrl: g.audioUrl, seconds: g.seconds };
-    } catch (e: any) {
-      this.logger.warn(`Gemini TTS unavailable, falling back to Azure: ${e?.message || e}`);
+    const roast = isRoastSpeak(opts);
+    const prosody = resolveSpeakProsody(opts);
+    // Primary (tutor only): the warm Gemini tutor voice (already styled + R2-hosted).
+    //
+    // ROAST ROUTES STRAIGHT TO AZURE — deliberately. Gemini's speaking
+    // voice is `Sulafat` (audio.service.ts) under a fixed "warm, cheerful,
+    // natural tone, like a friendly Kenyan tutor" prompt with no rate/pitch
+    // controls. That timbre + style IS the reported childish-slow delivery;
+    // a style-prompt variant alone can't deterministically make it a dry
+    // frustrated peer (and no drier Gemini voice is configured in env).
+    // Azure SSML <prosody rate/pitch> is the only path where "faster +
+    // pitch-down, no warmth lift" is exact and testable. Roast audio is
+    // ephemeral too, so the inline base64 reply (no R2 write/quota burn)
+    // is the right shape. General tutor read-aloud is untouched.
+    if (!roast) {
+      try {
+        const g = await this.audio.speak({ text: clean.slice(0, 4000), userId });
+        return { engine: 'gemini', audioUrl: g.audioUrl, seconds: g.seconds };
+      } catch (e: any) {
+        this.logger.warn(`Gemini TTS unavailable, falling back to Azure: ${e?.message || e}`);
+      }
+    } else {
+      this.logger.log(
+        `roast speak → Azure prosody rate=${Math.round(prosody.rate * 100)}% pitch=${prosody.pitch}% volume=${prosody.volume}% voice=${this.config.get<string>('AZURE_SPEECH_VOICE') || process.env.AZURE_SPEECH_VOICE || 'en-US-JennyNeural'}`,
+      );
     }
-    // Fallback: Azure Speech TTS, returned inline (voice replies are
-    // ephemeral — no R2 write, no quota burn).
+    // Azure Speech TTS, returned inline (voice replies are
+    // ephemeral — no R2 write, no quota burn). SSML carries the prosody
+    // for roast; tutor fallback gets the identical plain SSML as before.
     const speech = resolveSpeechConfig(this.config);
-    const ssml =
-      `<speak version='1.0' xml:lang='en-US'><voice name='${speech.voice}'>` +
-      `${escapeSsml(clean)}</voice></speak>`;
+    const ssml = buildAzureSpeakSsml(speech.voice, clean, prosody);
     let res: Response;
     try {
       res = await fetch(speech.ttsUrl, {

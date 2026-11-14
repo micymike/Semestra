@@ -1,0 +1,372 @@
+/**
+ * Frustration meter tier transitions + bile/gallbladder fridge example.
+ * Spec (immediate roast): the meter still maps 0: teach (0-30), 31: light
+ * (31-60), 61: roast (61-90), 91: savage (91-100) for logging, but
+ * getRoastForWrong serves Roast energy on the FIRST wrong (servedTierForMeter).
+ * Roast the ANSWER not the person, ≤2 sentences / ≤200 chars for TTS,
+ * campus peer voice, bans: "moron", slurs, personal attacks.
+ * Fridge analogy appears ONLY for bile/gallbladder workedSolutions —
+ * never hardcoded in banks, never on non-biology topics.
+ */
+jest.mock('@/lib/storage', () => {
+  const store: Record<string, string> = {};
+  return {
+    storage: {
+      saveRawData: jest.fn(async (k: string, v: unknown) => { store[k] = JSON.stringify(v); }),
+      getRawData: jest.fn(async (k: string) => {
+        const raw = store[k];
+        return raw ? JSON.parse(raw) : null;
+      }),
+      __store: store,
+    },
+  };
+});
+
+import {
+  getTier,
+  recordWrong,
+  recordRight,
+  getRoastForWrong,
+  pickLine,
+  buildAnalogy,
+  isSafeLine,
+  toSpokenRoastLine,
+  FRUSTRATION_BANKS,
+  clearMetersForTest,
+} from '@/lib/frustration';
+
+const TOPIC = 'bile-where-made';
+
+beforeEach(async () => {
+  await clearMetersForTest();
+  jest.clearAllMocks();
+});
+
+describe('frustration tier transitions', () => {
+  it('maps meter 0-30 to TEACH (0), 31-60 to LIGHT (1), 61-90 to ROAST (2), 91-100 to SAVAGE (3)', () => {
+    expect(getTier(0)).toBe(0);
+    expect(getTier(15)).toBe(0);
+    expect(getTier(30)).toBe(0);
+    expect(getTier(31)).toBe(1);
+    expect(getTier(45)).toBe(1);
+    expect(getTier(60)).toBe(1);
+    expect(getTier(61)).toBe(2);
+    expect(getTier(75)).toBe(2);
+    expect(getTier(90)).toBe(2);
+    expect(getTier(91)).toBe(3);
+    expect(getTier(100)).toBe(3);
+  });
+
+  it('increments +15 per wrong and caps at 100, resets on right', () => {
+    const r1 = recordWrong(TOPIC, 15);
+    expect(r1.meter).toBe(15);
+    expect(r1.tier).toBe(0);
+
+    const r2 = recordWrong(TOPIC, 15);
+    expect(r2.meter).toBe(30);
+    expect(r2.tier).toBe(0);
+
+    const r3 = recordWrong(TOPIC, 15);
+    expect(r3.meter).toBe(45);
+    expect(r3.tier).toBe(1); // crossed 31
+
+    const r4 = recordWrong(TOPIC, 15);
+    expect(r4.meter).toBe(60);
+    expect(r4.tier).toBe(1);
+
+    const r5 = recordWrong(TOPIC, 15);
+    expect(r5.meter).toBe(75);
+    expect(r5.tier).toBe(2); // crossed 61
+
+    const r6 = recordWrong(TOPIC, 15);
+    expect(r6.meter).toBe(90);
+    expect(r6.tier).toBe(2);
+
+    const r7 = recordWrong(TOPIC, 15);
+    expect(r7.meter).toBe(100); // 105 capped
+    expect(r7.tier).toBe(3);
+
+    const reset = recordRight(TOPIC);
+    expect(reset.meter).toBe(0);
+    expect(reset.tier).toBe(0);
+  });
+
+  it('per-topic isolation: meter stays per-topic, served tier is always Roast+', () => {
+    recordWrong('topic-A', 15);
+    recordWrong('topic-A', 15);
+    const a = getRoastForWrong({ topicId: 'topic-A', topicLabel: 'A', correctAnswer: 'x' });
+    const b = getRoastForWrong({ topicId: 'topic-B', topicLabel: 'B', correctAnswer: 'y' });
+    // topic-A has 30+15=45, topic-B has 15 — meters differ (logging)
+    expect(a.meter).toBe(45);
+    expect(b.meter).toBe(15);
+    // but the SERVED tier is Roast on the first wrong for both
+    expect(a.tier).toBe(2);
+    expect(b.tier).toBe(2);
+  });
+});
+
+describe('line banks — safe, analogy-first, answer-focused', () => {
+  it('provides ~8 lines per tier (7-9 allowed)', () => {
+    for (const tier of [0, 1, 2, 3] as const) {
+      const bank = FRUSTRATION_BANKS[tier];
+      expect(bank.length).toBeGreaterThanOrEqual(7);
+      expect(bank.length).toBeLessThanOrEqual(9);
+      for (const line of bank) {
+        expect(isSafeLine(line)).toBe(true);
+        expect(line.toLowerCase()).not.toContain('moron');
+      }
+    }
+  });
+
+  it('tier 0 is gentle teach (no roast verbs)', () => {
+    const line = pickLine(0, 'Photosynthesis', 'chlorophyll');
+    expect(line.toLowerCase()).toContain('chlorophyll');
+    expect(line.toLowerCase()).not.toContain('again?');
+    expect(line.toLowerCase()).not.toContain('savage');
+  });
+
+  it('tiers 1-3 are campus-voiced, safe, answer-focused, within TTS budget (no hardcoded fridge)', () => {
+    const bileWorked = 'Bile is made in the liver and stored in the gallbladder.';
+    const light = pickLine(1, 'Bile', 'liver', bileWorked, undefined);
+    const roast = pickLine(2, 'Bile', 'liver', bileWorked, undefined, 'gallbladder');
+    const savage = pickLine(3, 'Bile', 'liver', bileWorked, undefined, 'gallbladder');
+    const all = [light, roast, savage];
+    for (const line of all) {
+      expect(line.length).toBeGreaterThan(0);
+      expect(line.length).toBeLessThanOrEqual(200);
+      expect(line.split(/[.!?]+/).filter(s => s.trim().length > 0).length).toBeLessThanOrEqual(2);
+      expect(isSafeLine(line)).toBe(true);
+      expect(line.toLowerCase()).toContain('liver');
+      // bans — never personal
+      expect(line.toLowerCase()).not.toContain('moron');
+      expect(line.toLowerCase()).not.toContain('idiot');
+      expect(line.toLowerCase()).not.toContain('dumb');
+      expect(line.toLowerCase()).not.toContain('stupid');
+    }
+    // bile topic with bile workedSolution DOES carry the fridge analogy
+    for (const line of [roast, savage, light]) {
+      expect(line.toLowerCase()).toContain('fridge');
+    }
+    // first-person peer voice in roast/savage (never flat read, never kindergarten)
+    expect(roast.toLowerCase()).toMatch(/\b(i|we|i'm|we're|i've)\b/);
+    expect(savage.toLowerCase()).toMatch(/\b(i|we|i'm|we're|i've)\b/);
+  });
+
+  it('generic topic with NO workedSolution gets NO fridge/liver (topic-neutral fallback)', () => {
+    for (const tier of [1, 2, 3] as const) {
+      const line = pickLine(tier, 'Photosynthesis', 'chlorophyll');
+      const lower = line.toLowerCase();
+      expect(line.length).toBeLessThanOrEqual(200);
+      expect(line.split(/[.!?]+/).filter(s => s.trim().length > 0).length).toBeLessThanOrEqual(2);
+      expect(lower).toContain('chlorophyll');
+      expect(lower).not.toContain('fridge');
+      expect(lower).not.toContain('liver');
+      expect(isSafeLine(line)).toBe(true);
+    }
+  });
+
+  it('buildAnalogy extracts first sentence of workedSolution (teach fallback)', () => {
+    const analogy = buildAnalogy('Bile is made in the liver and stored in the gallbladder. Extra sentence here.', undefined);
+    expect(analogy.toLowerCase()).toContain('liver');
+    // stays short (first sentence only)
+    expect(analogy).not.toContain('Extra sentence');
+  });
+});
+
+/**
+ * DOCUMENTED UNIT TEST — bile/gallbladder fridge example (required).
+ * Q: Where is bile made? User: "Gallbladder." (the fridge)
+ * Correct: LIVER (the kitchen).
+ * Roast must roast the ANSWER, contain "fridge" + "liver" + "cook",
+ * reference the wrong pick, ≤2 sentences, ≤200 chars for TTS.
+ */
+describe('bile/gallbladder fridge example (documented)', () => {
+  const workedSolution = 'Bile is made in the liver and stored in the gallbladder, which is like a fridge storing lunchboxes the liver prepared in the kitchen.';
+  const correctAnswer = 'Liver';
+
+  it('a SINGLE wrong on a fresh topic is already a Roast-tier fridge/liver roast', async () => {
+    await clearMetersForTest();
+    const { meter, tier, roastLine } = getRoastForWrong({
+      topicId: TOPIC,
+      topicLabel: correctAnswer,
+      correctAnswer,
+      workedSolution,
+      hint: 'The gallbladder stores bile; it does not make it.',
+      userAnswer: 'Gallbladder',
+    });
+    expect(meter).toBe(15); // first wrong
+    expect(tier).toBe(2); // roast tier immediately, not Teach
+    const lower = roastLine.toLowerCase();
+    expect(lower).toContain('fridge');
+    expect(lower).toContain('liver');
+    expect(lower).toContain('cook'); // fridge/cook analogy in the spoken line
+    // references the actual wrong pick ("The answer is X. You picked Y.")
+    expect(lower).toContain('gallbladder');
+    expect(roastLine).toContain('Liver');
+    // spoken line: ≤2 sentences, ≤200 chars for TTS
+    const sentences = roastLine.split(/[.!?]+/).filter(s => s.trim().length > 0);
+    expect(sentences.length).toBeLessThanOrEqual(2);
+    expect(roastLine.length).toBeLessThanOrEqual(200);
+    // first-person peer voice, not a flat read, not kindergarten
+    expect(lower).toMatch(/\b(i|we|i'm|we're)\b/);
+    expect(lower).not.toContain("we're at the fridge again");
+    expect(lower).not.toContain('keep going');
+    expect(isSafeLine(roastLine)).toBe(true);
+    // bans
+    expect(lower).not.toContain('moron');
+  });
+
+  it('light tier already uses fridge analogy with "liver" correction', () => {
+    const line = pickLine(1, 'Liver', correctAnswer, workedSolution, 'stores vs makes', 'Gallbladder');
+    expect(line.toLowerCase()).toContain('fridge');
+    expect(line.toLowerCase()).toContain('liver');
+    // analogy format from workedSolution is used (kitchen vs fridge)
+    expect(buildAnalogy(workedSolution).toLowerCase()).toContain('fridge');
+  });
+
+  it('correct answer resets the meter (served roast stays immediate)', () => {
+    for (let i = 0; i < 3; i++) recordWrong(TOPIC, 15); // 45
+    const reset = recordRight(TOPIC);
+    expect(reset.meter).toBe(0);
+    expect(reset.tier).toBe(0);
+    // meter cleared, but next wrong is Roast energy again — not Teach
+    const next = getRoastForWrong({ topicId: TOPIC, topicLabel: 'Liver', correctAnswer, workedSolution, userAnswer: 'Gallbladder' });
+    expect(next.meter).toBe(15);
+    expect(next.tier).toBe(2);
+    expect(next.roastLine.toLowerCase()).toContain('fridge');
+  });
+});
+
+/**
+ * ANALOGY RULE — fridge applies ONLY to bile topics.
+ * Assembly (and any non-biology topic) must NEVER contain "liver"/"fridge",
+ * even when the user picks a compiler-related wrong answer (screenshot case).
+ */
+describe('analogy rule — fridge only for bile (assembly screenshot case)', () => {
+  it('banks (tiers 1-3) never hardcode liver/fridge — analogy comes from workedSolution only', () => {
+    for (const tier of [1, 2, 3] as const) {
+      for (const line of FRUSTRATION_BANKS[tier]) {
+        expect(line.toLowerCase()).not.toContain('fridge');
+        expect(line.toLowerCase()).not.toContain('liver');
+        // no sing-song markers from the old banks
+        expect(line.toLowerCase()).not.toContain("we're at the fridge again");
+        expect(line.toLowerCase()).not.toContain('keep going');
+      }
+    }
+  });
+
+  it('assembly topic NEVER contains liver/fridge and references the actual wrong pick', async () => {
+    await clearMetersForTest();
+    const workedSolution = 'It uses mnemonic codes that correspond one-to-one with machine instructions.';
+    const correctAnswer = 'It uses mnemonic codes that correspond one-to-one with machine instructions';
+    const userAnswer = 'It requires a high-level compiler to translate the code';
+    const { meter, tier, roastLine } = getRoastForWrong({
+      topicId: 'assembly-language',
+      topicLabel: 'Assembly language',
+      correctAnswer,
+      workedSolution,
+      userAnswer,
+    });
+    expect(meter).toBe(15);
+    expect(tier).toBe(2);
+    const lower = roastLine.toLowerCase();
+    expect(lower).not.toContain('liver');
+    expect(lower).not.toContain('fridge');
+    expect(lower).not.toContain('gallbladder');
+    // analogy is about assembly (from workedSolution), not bile
+    expect(lower).toMatch(/mnemonic|machine|binary|instruction/);
+    // "The answer is X. You picked Y." — references the actual wrong choice
+    expect(roastLine.toLowerCase()).toMatch(/picked|pick was/);
+    expect(lower).toContain('compiler');
+    // correct answer is stated (truncated form still contains the key phrase)
+    expect(lower).toContain('mnemonic');
+    const sentences = roastLine.split(/[.!?]+/).filter(s => s.trim().length > 0);
+    expect(sentences.length).toBeLessThanOrEqual(2);
+    expect(roastLine.length).toBeLessThanOrEqual(200);
+    expect(isSafeLine(roastLine)).toBe(true);
+  });
+
+  it('assembly pickLine (all served tiers) NEVER contains liver/fridge', () => {
+    const workedSolution = 'It uses mnemonic codes that correspond one-to-one with machine instructions.';
+    const correctAnswer = 'It uses mnemonic codes that correspond one-to-one with machine instructions';
+    const userAnswer = 'It requires a high-level compiler to translate the code';
+    for (const tier of [1, 2, 3] as const) {
+      const line = pickLine(tier, 'Assembly language', correctAnswer, workedSolution, undefined, userAnswer);
+      const lower = line.toLowerCase();
+      expect(lower).not.toContain('liver');
+      expect(lower).not.toContain('fridge');
+      expect(line.length).toBeLessThanOrEqual(200);
+      expect(line.split(/[.!?]+/).filter(s => s.trim().length > 0).length).toBeLessThanOrEqual(2);
+      expect(isSafeLine(line)).toBe(true);
+    }
+  });
+
+  it('bile topic DOES contain fridge+liver (with workedSolution)', async () => {
+    await clearMetersForTest();
+    const workedSolution = 'Bile is made in the liver and stored in the gallbladder.';
+    const { roastLine } = getRoastForWrong({
+      topicId: 'bile-where-made-2',
+      topicLabel: 'Liver & bile',
+      correctAnswer: 'Liver',
+      workedSolution,
+      userAnswer: 'Gallbladder',
+    });
+    const lower = roastLine.toLowerCase();
+    expect(lower).toContain('fridge');
+    expect(lower).toContain('liver');
+    expect(lower).toContain('cook');
+  });
+
+  it('without userAnswer the roast falls back to generic "that" (never crashes, never bile on CS)', () => {
+    const line = pickLine(2, 'Assembly language', 'MOV', 'MOV moves data between registers; ADD does arithmetic.');
+    const lower = line.toLowerCase();
+    expect(lower).not.toContain('fridge');
+    expect(lower).not.toContain('liver');
+    expect(line.length).toBeLessThanOrEqual(200);
+  });
+});
+
+/**
+ * FROZEN golden lines — campus-voice tone lock (one per SERVED tier).
+ *
+ * Served tiers are Roast (2, the immediate tier) and Savage (3, meter >= 91).
+ * These exact strings pin the banks' tone: dry peer voice, first-person,
+ * no kindergarten markers ("keep going", exclamation stacks, emojis).
+ * If a bank template changes and this fails, read the new line against the
+ * campus-voice bar before updating the golden — never update it to make a
+ * childish line pass.
+ * Context (same for both tiers): bile topic, correct "Liver",
+ * wrong pick "Gallbladder" (fridge analogy from workedSolution).
+ */
+describe('frozen campus-voice golden lines', () => {
+  const GOLDEN = {
+    2: "Man, I'm over this one — it's Liver. You picked Gallbladder — the gallbladder is just the fridge, LIVER cooks.",
+    3: "I'm gonna be real — it's Liver. You picked Gallbladder — the gallbladder is just the fridge, LIVER cooks.",
+  } as const;
+  const worked = 'Bile is made in the liver and stored in the gallbladder.';
+
+  it.each([2, 3] as const)('tier %i matches the golden line exactly', (tier) => {
+    expect(pickLine(tier, 'Liver & bile', 'Liver', worked, undefined, 'Gallbladder')).toBe(GOLDEN[tier]);
+  });
+
+  it('golden lines stay in the campus bar: dry, peer-voiced, no kindergarten markers', () => {
+    for (const golden of Object.values(GOLDEN)) {
+      expect(isSafeLine(golden)).toBe(true);
+      expect(golden.length).toBeLessThanOrEqual(200);
+      expect(golden).not.toContain('keep going');
+      expect(golden).not.toContain('!');
+      expect(golden).not.toMatch(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u);
+      expect(golden.toLowerCase()).toMatch(/\b(i|we|i'm|we're)\b/);
+    }
+  });
+
+  it('toSpokenRoastLine strips the analogy clause only when over the TTS budget', () => {
+    expect(toSpokenRoastLine(GOLDEN[2])).toBe(GOLDEN[2]); // already ≤200
+    const longLine = GOLDEN[2] + ' ' + 'x'.repeat(120);
+    expect(longLine.length).toBeGreaterThan(200);
+    const tight = toSpokenRoastLine(longLine);
+    expect(tight.length).toBeLessThanOrEqual(200);
+    expect(tight).not.toContain('fridge'); // analogy clause gone
+    expect(tight).toContain('Liver');
+  });
+});

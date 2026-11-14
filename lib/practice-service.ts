@@ -123,6 +123,40 @@ export const PracticeService = {
     return (await storage.getRawData<string[]>(SEEN_PROBLEMS_KEY)) ?? [];
   },
 
+  /**
+   * LOCAL synchronous grading — NO network, NO LLM. This is the latency-critical
+   * path for wrong-answer feedback (see lib/frustration.ts header).
+   * Pure string match: case-insensitive trim + acceptableAnswers.
+   * For 'proof' this is a placeholder (always incorrect); the real AI grade
+   * arrives in the background via gradeAnswer() / gradeProofBackground().
+   * Never await this — call it synchronously inside handleSubmit so the
+   * roast can render on the same frame.
+   */
+  gradeAnswerLocal(problem: PracticeProblem, userAnswer: string): { correct: boolean; feedback: string } {
+    const userStr = userAnswer.toLowerCase().trim();
+    const correctStr = problem.correctAnswer.toLowerCase().trim();
+
+    if (problem.type === 'mcq' || problem.type === 'true-false') {
+      const correct = userStr === correctStr;
+      return { correct, feedback: correct ? 'Correct.' : `Incorrect. The answer is ${problem.correctAnswer}` };
+    }
+
+    if (problem.type === 'proof') {
+      // Proof needs AI grading — local verdict is provisional.
+      // PracticeSession shows the instant roast using this placeholder
+      // and streams the real grade in the background.
+      return { correct: false, feedback: `Incorrect. The answer is ${problem.correctAnswer}` };
+    }
+
+    if (userStr === correctStr) {
+      return { correct: true, feedback: 'Correct.' };
+    }
+    if (problem.acceptableAnswers?.some(a => a.toLowerCase().trim() === userStr)) {
+      return { correct: true, feedback: 'Correct.' };
+    }
+    return { correct: false, feedback: `Incorrect. The answer is ${problem.correctAnswer}` };
+  },
+
   async gradeAnswer(problem: PracticeProblem, userAnswer: string): Promise<{ correct: boolean; feedback: string }> {
     if (problem.type === 'proof') {
       const headers = await getAuthHeaders();
@@ -136,21 +170,12 @@ export const PracticeService = {
       return { correct: data.correct, feedback: data.feedback };
     }
 
-    const userStr = userAnswer.toLowerCase().trim();
-    const correctStr = problem.correctAnswer.toLowerCase().trim();
+    return this.gradeAnswerLocal(problem, userAnswer);
+  },
 
-    if (problem.type === 'mcq' || problem.type === 'true-false') {
-      const correct = userStr === correctStr;
-      return { correct, feedback: correct ? 'Correct!' : `Incorrect. The answer is: ${problem.correctAnswer}` };
-    }
-
-    if (userStr === correctStr) {
-      return { correct: true, feedback: 'Correct!' };
-    }
-    if (problem.acceptableAnswers?.some(a => a.toLowerCase().trim() === userStr)) {
-      return { correct: true, feedback: 'Correct!' };
-    }
-    return { correct: false, feedback: `Incorrect. The answer is: ${problem.correctAnswer}` };
+  // Kept in sync with gradeAnswerLocal for external callers that need local grading.
+  gradeAnswerLocalSync(problem: PracticeProblem, userAnswer: string): { correct: boolean; feedback: string } {
+    return this.gradeAnswerLocal(problem, userAnswer);
   },
 
   adjustDifficulty(current: DifficultyLevel, recentResults: boolean[]): DifficultyLevel {

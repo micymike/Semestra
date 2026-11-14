@@ -20,6 +20,7 @@ import { DeepResearchModule } from './deep-research/deep-research.module';
 import { VoiceModule } from './voice/voice.module';
 import { ImageModule } from './image/image.module';
 import { DiagnosticModule } from './diagnostic/diagnostic.module';
+import { MemoriesModule } from './memories/memories.module';
 
 
 @Module({
@@ -50,6 +51,7 @@ import { DiagnosticModule } from './diagnostic/diagnostic.module';
     VoiceModule,
     ImageModule,
     DiagnosticModule,
+    MemoriesModule,
 
   ],
   providers: [

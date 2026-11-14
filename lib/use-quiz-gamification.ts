@@ -20,13 +20,11 @@ export function useQuizGamification() {
       setBestStreak((b) => Math.max(b, nextStreak));
       setPoints((p) => p + earned);
       setFeedbackCorrect(true);
-      if (nextStreak >= 5) setFeedback(`🔥🔥🔥 On fire! +${earned} pts`);
-      else if (nextStreak >= 3) setFeedback(`🔥🔥 ${nextStreak} streak! +${earned} pts`);
-      else if (nextStreak === 2) setFeedback(`🔥 2 in a row! +${earned} pts`);
-      else setFeedback(`✅ Correct! +${earned} pts`);
+      if (nextStreak >= 2) setFeedback(`${nextStreak} in a row. +${earned} pts`);
+      else setFeedback(`Correct. +${earned} pts`);
     } else {
-      if (streakRef.current >= 3) setFeedback(`💔 Streak broken at ${streakRef.current}`);
-      else setFeedback(`😅 Not quite — keep going!`);
+      if (streakRef.current >= 3) setFeedback(`Streak ended at ${streakRef.current}.`);
+      else setFeedback(`Nah, wrong.`);
       streakRef.current = 0;
       setStreak(0);
       setFeedbackCorrect(false);
@@ -59,10 +57,10 @@ export function useQuizGamification() {
   }, [streak]);
 
   const getPerformanceLabel = (correctCount: number, total: number) => {
-    if (correctCount === total) return '🏆 Perfect score!';
-    if (correctCount / total >= 0.8) return '🔥 Excellent!';
-    if (correctCount / total >= 0.6) return '💪 Great effort!';
-    return '📚 Keep practicing!';
+    if (correctCount === total) return 'Perfect score.';
+    if (correctCount / total >= 0.8) return 'Good result.';
+    if (correctCount / total >= 0.6) return 'Decent result.';
+    return 'Needs more practice.';
   };
 
   return {

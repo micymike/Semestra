@@ -1,7 +1,12 @@
-import { Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, MaxLength } from 'class-validator';
-import { AudioService } from './audio.service';
+import {
+  AudioService,
+  countPodcastWords,
+  PODCAST_MAX_WORDS,
+  overCapPodcastMessage,
+} from './audio.service';
 import { safePublicMessage } from '../common/safe-error';
 
 class SpeakDto {
@@ -72,9 +77,17 @@ export class AudioController {
   }
 
   @Post('podcast')
-  @ApiOperation({ summary: 'BETA: 2-speaker study podcast, 10 min max, one at a time per user' })
+  @ApiOperation({ summary: 'BETA: 2-speaker study podcast (Azure TTS), 10 min max (~1600 words), one at a time per user' })
   @ApiResponse({ status: 200, description: 'Podcast ready' })
   async podcast(@Body() dto: PodcastDto) {
+    // 10-min word cap at the controller layer (the picker enforces it too;
+    // the service re-checks the generated script after AI drafting).
+    if (dto.text) {
+      const words = countPodcastWords(dto.text);
+      if (words > PODCAST_MAX_WORDS) {
+        throw new BadRequestException(overCapPodcastMessage(words));
+      }
+    }
     try {
       const result = await this.audioService.podcastBeta(dto);
       return { success: true, message: 'Podcast ready 🎙️', data: result };

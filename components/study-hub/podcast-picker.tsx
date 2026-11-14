@@ -26,6 +26,28 @@ import { EpisodePlayer } from '@/components/audio/episode-player';
 const AUDIO_BASE_URL = BACKEND_URL;
 
 const MAX_CHARS = 15000;
+// Study Hub podcast is cooked with Azure TTS (backend audio.service).
+// 10-min user cap by words: clear talk-podcast speech ≈ 150–160 wpm, so
+// 1,600 words at 160 wpm ≈ 10 minutes. Mirrors the backend cap — the
+// picker rejects over-cap notes before cooking, the controller re-checks.
+const PODCAST_WORDS_PER_MINUTE = 160;
+const PODCAST_MAX_WORDS = 1600;
+const PODCAST_OVER_CAP_MESSAGE = 'Keep it under ~1600 words for 10 minutes.';
+
+const countPodcastWords = (text: string): number => {
+  const trimmed = (text || '').trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+};
+
+const overCapMessage = (words: number): string =>
+  `This would run about ${Math.max(1, Math.round(words / PODCAST_WORDS_PER_MINUTE))} minutes (${words} words). ${PODCAST_OVER_CAP_MESSAGE}`;
+
+/** True when over the 10-min cap (and alerts). False when OK to cook. */
+const rejectOverCap = (words: number): boolean => {
+  if (words <= PODCAST_MAX_WORDS) return false;
+  Alert.alert('Episode too long', overCapMessage(words), [{ text: 'OK' }]);
+  return true;
+};
 
 interface PodcastPickerProps {
   visible: boolean;
@@ -247,6 +269,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
         Alert.alert('No content', 'Could not extract text from this file.', [{ text: 'OK' }]);
         return;
       }
+      if (rejectOverCap(countPodcastWords(content))) return;
       cook({ content, title: fileName });
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to upload file.', [{ text: 'OK' }]);
@@ -297,11 +320,15 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
       ]);
       return;
     }
+    if (rejectOverCap(countPodcastWords(content))) return;
     cook({ content, title: source.title });
   };
 
   const cook = async (input: { content?: string; fileId?: string; title: string }) => {
     if (!user) { promptGuest(); return; }
+    // Over-cap body text is rejected here (before cooking); fileId sources
+    // are word-counted by the backend after extraction and rejected there.
+    if (input.content && rejectOverCap(countPodcastWords(input.content))) return;
     setPhase('cooking');
     setStatusLine(`Cooking “${input.title.slice(0, 40)}”… (script + voices — give it a few minutes)`);
     try {
@@ -324,6 +351,12 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           Alert.alert('Daily limit reached', '2 episodes per day in beta — failed cooks never count. Come back tomorrow.', [
             { text: 'OK' },
           ]);
+        } else if (res.status === 400) {
+          Alert.alert(
+            'Episode too long',
+            apiErrorMessage(JSON.stringify(json), res.status, 'Could not cook your podcast. Try again.'),
+            [{ text: 'OK' }],
+          );
         } else {
           Alert.alert(
             'Podcast failed',

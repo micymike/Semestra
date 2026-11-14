@@ -57,6 +57,8 @@ const MAPPING = {
   'hand.thumbsdown': 'thumb-down-off-alt',
   'hand.thumbsdown.fill': 'thumb-down',
   'stop.fill': 'stop',
+  'speaker.slash.fill': 'volume-off',
+  'speaker.wave.2.fill': 'volume-up',
   'arrow.clockwise': 'refresh',
   'gearshape': 'settings',
   'line.3.horizontal': 'menu',

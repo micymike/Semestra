@@ -19,6 +19,37 @@ export interface SpeakResponse {
   seconds: number;
 }
 
+/**
+ * Optional delivery for read-aloud. Numeric (not SSML strings) so callers
+ * can't inject markup — the backend validates/clamps into SSML.
+ *  - rate:  multiplier, 1.0 = normal speech. Roast = 1.12 (never the
+ *    childish slow default; Gemini warm prompt alone can't guarantee this).
+ *  - pitch: percent offset, -5 = slight drop for frustrated authority.
+ *    Roast never goes above 0 (no sing-song lift).
+ *  - volume: percent, 100 = normal; roast slightly under (flat, not shouty).
+ */
+export interface SpeakProsody {
+  rate?: number;
+  pitch?: number;
+  volume?: number;
+}
+
+export interface SpeakOptions {
+  preset?: 'tutor' | 'roast';
+  prosody?: SpeakProsody;
+}
+
+/**
+ * Frustrated-peer preset — PRACTICE ROAST ONLY. The general tutor
+ * read-aloud passes no options and keeps its current calm delivery.
+ * Backend (voice.service.ts) clamps roast to rate 1.10–1.15, pitch ≤ 0
+ * and forces the Azure SSML path for roast (see there for why).
+ */
+export const ROAST_SPEAK_OPTIONS: SpeakOptions = {
+  preset: 'roast',
+  prosody: { rate: 1.12, pitch: -5, volume: 95 },
+};
+
 // expo-file-system v19: FileSystemUploadType enum is not re-exported at the
 // package root. MULTIPART = 1 is a stable native contract.
 const UPLOAD_TYPE_MULTIPART = 1;
@@ -232,13 +263,23 @@ export const VoiceService = {
   /**
    * Reads text aloud. Returns a playable URI: remote URL when the Gemini
    * voice served it, otherwise a cache file written from inline base64.
+   *
+   * Optional delivery presets (backend honours them):
+   *  - default (no opts) = calm tutor read-aloud (Gemini warm, unchanged).
+   *  - ROAST_SPEAK_OPTIONS = frustrated peer for practice roasts only.
+   *    Backend routes roast straight to Azure SSML prosody (see
+   *    voice.service.ts isRoastSpeak) so rate/pitch are deterministic
+   *    rather than hoping Gemini's fixed warm prompt sounds dry.
    */
-  async speakToUri(text: string): Promise<string> {
+  async speakToUri(text: string, opts?: SpeakOptions): Promise<string> {
     const headers = await authHeaders();
+    const body: Record<string, unknown> = { text };
+    if (opts?.preset) body.preset = opts.preset;
+    if (opts?.prosody) body.prosody = opts.prosody;
     const res = await fetch(`${BACKEND_URL}/voice/speak`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify(body),
     });
     if (!res.ok) throw new Error(apiMessage(await res.text(), res.status, 'Read-aloud failed'));
     const data = (await res.json()) as SpeakResponse;

@@ -1,5 +1,11 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
-import { VoiceService, resolveSpeechConfig, resolveMaiConfig } from './voice.service';
+import {
+  VoiceService,
+  resolveSpeechConfig,
+  resolveMaiConfig,
+  parseDialogueTurns,
+  buildAzureDialogueSsml,
+} from './voice.service';
 
 const REAL_FETCH = global.fetch;
 
@@ -115,6 +121,53 @@ describe('resolveMaiConfig', () => {
   it('throws a setup error when key or resource is missing', () => {
     expect(() => resolveMaiConfig(configWith({}))).toThrow(/not set up/);
     expect(() => resolveMaiConfig(configWith({ AZURE_EMBEDDING_API_KEY: 'ek' }))).toThrow(/not set up/);
+  });
+});
+
+describe('parseDialogueTurns', () => {
+  it('maps Host:/Tutor: lines to speakers', () => {
+    expect(parseDialogueTurns('Host: Welcome!\nTutor: Cells are small.')).toEqual([
+      { speaker: 'host', text: 'Welcome!' },
+      { speaker: 'tutor', text: 'Cells are small.' },
+    ]);
+  });
+
+  it('attributes unprefixed lines to the host', () => {
+    expect(parseDialogueTurns('Welcome back, class.')).toEqual([
+      { speaker: 'host', text: 'Welcome back, class.' },
+    ]);
+  });
+
+  it('skips blank lines and empty turns', () => {
+    expect(parseDialogueTurns('\nHost: \n\nTutor: Hello.\n')).toEqual([
+      { speaker: 'tutor', text: 'Hello.' },
+    ]);
+  });
+});
+
+describe('buildAzureDialogueSsml', () => {
+  it('embeds host and tutor voices in one document', () => {
+    const ssml = buildAzureDialogueSsml('en-US-JennyNeural', 'en-US-GuyNeural', [
+      { speaker: 'host', text: 'Welcome!' },
+      { speaker: 'tutor', text: 'Cells are small.' },
+    ]);
+    expect(ssml).toContain(`<voice name='en-US-JennyNeural'>Welcome!</voice>`);
+    expect(ssml).toContain(`<voice name='en-US-GuyNeural'>Cells are small.</voice>`);
+    expect(ssml.startsWith(`<speak version='1.0' xml:lang='en-US'>`)).toBe(true);
+    expect(ssml.endsWith('</speak>')).toBe(true);
+  });
+
+  it('escapes markup in utterance text', () => {
+    const ssml = buildAzureDialogueSsml('en-US-JennyNeural', 'en-US-GuyNeural', [
+      { speaker: 'host', text: 'x > 5 & y < 10' },
+    ]);
+    expect(ssml).toContain('x &gt; 5 &amp; y &lt; 10');
+    expect(ssml).not.toContain('x > 5');
+  });
+
+  it('returns an empty speak document for no turns', () => {
+    const ssml = buildAzureDialogueSsml('en-US-JennyNeural', 'en-US-GuyNeural', []);
+    expect(ssml).toContain(`<voice name='en-US-JennyNeural'></voice>`);
   });
 });
 

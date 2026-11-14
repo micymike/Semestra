@@ -4,20 +4,68 @@ import { estimateCostKes } from '../ai/model-pricing';
 import { SupabaseService } from '../supabase/supabase.service';
 import { R2Service } from '../storage/r2.service';
 import { AiGatewayService } from '../ai/ai-gateway.service';
+import {
+  resolveSpeechConfig,
+  buildAzureDialogueSsml,
+  parseDialogueTurns,
+  type SpeechConfig,
+} from '../voice/azure-speech';
 
 /**
- * Audio generation (Oct 10) — Gemini TTS behind a provider seam.
+ * Audio generation — Azure TTS for podcasts, Gemini for single-voice /speak.
  *
- * Beta rules (user's call): one podcast at a time per user, 15 min max,
+ * Podcast engine (2026): Azure long-form synthesis (en-US-JennyNeural host
+ * path, the same engine Mimo's roast uses) — Gemini's per-call output cap
+ * (~8k tokens) stalled episodes at ~4 minutes, while Azure returns full
+ * chunks with no such wall. Gemini dialogue synthesis is kept behind
+ * PODCAST_TTS_ENGINE=gemini for rollback; /speak single-voice is untouched
+ * (Gemini warm tutor).
+ *
+ * Beta rules (user's call): one podcast at a time per user, 10 min max,
  * natural multi-speaker delivery. Single-voice /speak is uncapped except by
  * input length. Everything lands in R2 + ai_usage_logs (attributed — the
- * embedding NULL-user lesson).
+ * embedding NULL-user lesson). R2 keys are unchanged (units/audio/...).
  *
- * Cost: Flash Preview TTS $0.50/$10.00 per 1M tokens, audio ≈ 25 tok/sec,
- * so a 15-min podcast ≈ 23k output tokens ≈ $0.23 (chunked into ~5 requests
- * because Gemini caps output at ~8k tokens ≈ 6 min per call). Free-tier key
- * covers testing; paid key before real student data (training-use rule).
+ * 10-min cap by words: clear talk-podcast speech runs ~150–160 wpm, so the
+ * cap is 1,600 words at 160 wpm (10 min). Enforced in the picker, the
+ * podcast controller, and here (source + generated script) — over-cap
+ * requests are REJECTED, never truncated into a silent shorter episode.
  */
+
+/** Clear talk-podcast pace: 160 words/min (upper end of the 150–160 reality). */
+export const PODCAST_WORDS_PER_MINUTE = 160;
+export const PODCAST_MAX_MINUTES = 10;
+export const PODCAST_MAX_WORDS = PODCAST_WORDS_PER_MINUTE * PODCAST_MAX_MINUTES;
+export const PODCAST_MAX_SECONDS = PODCAST_MAX_MINUTES * 60;
+/** User-facing over-cap copy (must surface verbatim to students). */
+export const PODCAST_OVER_CAP_MESSAGE = 'Keep it under ~1600 words for 10 minutes.';
+
+/** Words in `text` (whitespace-split). Empty text counts as 0. */
+export function countPodcastWords(text: string): number {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return 0;
+  return trimmed.split(/\s+/).length;
+}
+
+/** Estimated spoken seconds at PODCAST_WORDS_PER_MINUTE. Minimum 1s. */
+export function estimatePodcastSeconds(text: string): number {
+  const words = countPodcastWords(text);
+  return Math.max(1, Math.round((words / PODCAST_WORDS_PER_MINUTE) * 60));
+}
+
+/** Student-safe over-cap message with the actual size + estimate. */
+export function overCapPodcastMessage(words: number): string {
+  const minutes = Math.max(1, Math.round(words / PODCAST_WORDS_PER_MINUTE));
+  return `This episode would run about ${minutes} minutes (${words} words). ${PODCAST_OVER_CAP_MESSAGE}`;
+}
+
+/** Throw a student-safe 400 when `text` exceeds the 10-min word cap. */
+export function assertPodcastWithinCap(text: string): void {
+  const words = countPodcastWords(text);
+  if (words > PODCAST_MAX_WORDS) {
+    throw new BadRequestException(overCapPodcastMessage(words));
+  }
+}
 @Injectable()
 export class AudioService {
   private readonly logger = new Logger(AudioService.name);
@@ -26,6 +74,10 @@ export class AudioService {
   private readonly speakVoice: string;
   private readonly hostVoice: string;
   private readonly tutorVoice: string;
+  /** Podcast TTS engine: 'azure' (default, long-form) or legacy 'gemini'. */
+  private readonly podcastEngine: 'azure' | 'gemini';
+  private readonly azureHostVoice: string;
+  private readonly azureTutorVoice: string;
 
   /** One podcast at a time per user (single instance; fine for beta). */
   private readonly podcastActive = new Set<string>();
@@ -63,9 +115,12 @@ export class AudioService {
     }
   }
 
-  /** ~850 chars/min spoken → 15 min ≈ 12,750 chars of script. Capped at
-   *  13,000 so a full episode lands at ~15 min without overrunning. */
+  /** Hard char ceiling on the generated script. The 10-min WORD cap
+   *  (PODCAST_MAX_WORDS) is the real limit — this only stops a pathological
+   *  script (e.g. one very long word) from ballooning SSML. */
   private static readonly MAX_PODCAST_SCRIPT_CHARS = 13000;
+  /** Transport mercy cap on the raw source. The word cap rejects over-cap
+   *  text long before this triggers. */
   private static readonly MAX_PODCAST_SOURCE_CHARS = 15000;
   /** Gemini TTS caps output at ~8,192 tokens ≈ 327s of audio per request
    *  (~4,650 spoken chars) — that was the hard ~6-minute wall. Kept well
@@ -93,6 +148,32 @@ export class AudioService {
     this.speakVoice = this.config.get<string>('GEMINI_TTS_VOICE') ?? 'Sulafat';
     this.hostVoice = this.config.get<string>('GEMINI_PODCAST_HOST_VOICE') ?? 'Laomedeia';
     this.tutorVoice = this.config.get<string>('GEMINI_PODCAST_TUTOR_VOICE') ?? 'Sulafat';
+
+    // Podcast engine: Azure by default (Mimo's Jenny path, long-form).
+    // PODCAST_TTS_ENGINE=gemini restores the legacy dialogue path. Azure
+    // voices default to Jenny (host, same as Mimo roast) + Guy (tutor).
+    const engineRaw = (
+      this.config.get<string>('PODCAST_TTS_ENGINE') ??
+      process.env.PODCAST_TTS_ENGINE ??
+      'azure'
+    )
+      .toString()
+      .toLowerCase()
+      .trim();
+    this.podcastEngine = engineRaw === 'gemini' ? 'gemini' : 'azure';
+    this.azureHostVoice =
+      this.config.get<string>('AZURE_PODCAST_HOST_VOICE') ??
+      process.env.AZURE_PODCAST_HOST_VOICE ??
+      this.config.get<string>('AZURE_SPEECH_VOICE') ??
+      process.env.AZURE_SPEECH_VOICE ??
+      'en-US-JennyNeural';
+    this.azureTutorVoice =
+      this.config.get<string>('AZURE_PODCAST_TUTOR_VOICE') ??
+      process.env.AZURE_PODCAST_TUTOR_VOICE ??
+      'en-US-GuyNeural';
+    this.logger.log(
+      `Podcast TTS engine "${this.podcastEngine}" (host "${this.azureHostVoice}", tutor "${this.azureTutorVoice}")`,
+    );
 
     if (!this.apiKey) {
       this.logger.error(
@@ -160,7 +241,7 @@ export class AudioService {
         'Your podcast is still cooking — one at a time in beta. Try again in a couple of minutes.',
       );
     }
-    this.assertConfigured();
+    this.assertPodcastConfigured();
     this.podcastActive.add(input.userId);
     const startTime = Date.now();
 
@@ -182,23 +263,26 @@ export class AudioService {
         }
       }
       if (!source) throw new BadRequestException('Provide text or a processed fileId');
+      // 10-min word cap FIRST (reject, never truncate — a truncated episode
+      // would teach only the first half of the notes).
+      assertPodcastWithinCap(source);
       if (source.length > AudioService.MAX_PODCAST_SOURCE_CHARS) {
         source = source.slice(0, AudioService.MAX_PODCAST_SOURCE_CHARS);
         this.logger.warn(
-          `Podcast source truncated to ${AudioService.MAX_PODCAST_SOURCE_CHARS} chars (15-min cap)`,
+          `Podcast source truncated to ${AudioService.MAX_PODCAST_SOURCE_CHARS} chars (transport mercy cap)`,
         );
       }
 
       // Script via the cheap text path (Groq first, Azure fallback — free tier).
       const script = await this.buildScript(input.userId, source);
+      // The generated script must also fit 10 min — reject if the model
+      // overshot instead of silently cooking a shorter/longer episode.
+      assertPodcastWithinCap(script);
       const scriptCapped =
         script.length > AudioService.MAX_PODCAST_SCRIPT_CHARS
           ? script.slice(0, AudioService.MAX_PODCAST_SCRIPT_CHARS)
           : script;
       const seconds = this.estimateSeconds(scriptCapped);
-      if (seconds > 960) {
-        this.logger.warn(`Podcast script estimates ${seconds}s — over the 15-min target, trimming`);
-      }
 
       const audio = await this.synthesizeDialogue(scriptCapped);
       const fileName = `podcast_${Date.now()}.wav`;
@@ -214,6 +298,11 @@ export class AudioService {
         outputTokens: seconds * 25,
         latencyMs: Date.now() - startTime,
         userId: input.userId,
+        provider: this.podcastEngine === 'azure' ? 'azure' : 'gemini',
+        model:
+          this.podcastEngine === 'azure'
+            ? `${this.azureHostVoice}+${this.azureTutorVoice}`
+            : this.ttsModel,
       });
 
       // Save to the library so the episode survives (beta keeps everything).
@@ -286,14 +375,14 @@ export class AudioService {
       'Rules: lines ONLY as "Host: ..." or "Tutor: ..." (nothing else), ' +
       'Host asks and reacts, Tutor explains with one concrete example per idea, ' +
       'end with a 3-point recap (no jokes in the recap). ' +
-      'Keep it tight — this must fit ~15 minutes spoken.\n\n' +
+      'Keep it tight — this must fit ~10 minutes spoken (under ~1600 words).\n\n' +
       `NOTES:\n${source}`;
     const res: any = await this.aiGateway.complete({
       userId,
       messages: [{ role: 'user', content: prompt }],
       action: 'podcast_script',
       feature: 'podcast_script',
-      options: { temperature: 0.7, maxTokens: 4000 },
+      options: { temperature: 0.7, maxTokens: 2400 },
     });
     const script: string =
       res?.choices?.[0]?.message?.content?.trim() ||
@@ -331,6 +420,20 @@ export class AudioService {
   }
 
   /**
+   * Podcast dialogue synthesis — engine dispatch. Azure by default
+   * (synthesizeDialogueAzure); PODCAST_TTS_ENGINE=gemini keeps the legacy
+   * Gemini chunked path for rollback.
+   */
+  private async synthesizeDialogue(
+    script: string,
+  ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number }> {
+    if (this.podcastEngine === 'gemini') {
+      return this.synthesizeDialogueGemini(script);
+    }
+    return this.synthesizeDialogueAzure(script);
+  }
+
+  /**
    * Multi-speaker synthesis, CHUNKED.
    *
    * Gemini TTS caps output at ~8,192 tokens ≈ 6 minutes per request — a
@@ -338,8 +441,9 @@ export class AudioService {
    * Host:/Tutor: line boundaries, synthesize sequentially (order = play
    * order), stitch the raw PCM pieces with a short silence gap, and wrap
    * ONE WAV at the end. Duration is bounded only by MAX_PODCAST_SCRIPT_CHARS.
+   * Legacy path — podcast default is now Azure (see below).
    */
-  private async synthesizeDialogue(
+  private async synthesizeDialogueGemini(
     script: string,
   ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number }> {
     const startTime = Date.now();
@@ -362,6 +466,103 @@ export class AudioService {
       mimeType: 'audio/wav',
       latencyMs: Date.now() - startTime,
     };
+  }
+
+  /**
+   * Azure long-form dialogue synthesis (podcast default). Same chunking /
+   * PCM-stitch contract as the Gemini path — one WAV, R2 key unchanged —
+   * but each chunk is synthesized with Azure Speech SSML through the
+   * voice.service builders (host = en-US-JennyNeural, tutor =
+   * en-US-GuyNeural). Azure has no ~8k-token per-call wall, so a 10-min
+   * episode fits without truncation. RIFF 24kHz output matches the 24kHz
+   * pcmToWav stitch, so chunks join with the same 350ms gap.
+   */
+  async synthesizeDialogueAzure(
+    script: string,
+  ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number }> {
+    const startTime = Date.now();
+    const chunks = AudioService.splitDialogueScript(script);
+    if (chunks.length === 0) throw new BadRequestException('Podcast script is empty.');
+
+    if (chunks.length > 1) {
+      this.logger.log(
+        `Podcast script split into ${chunks.length} Azure chunks (~${AudioService.DIALOGUE_CHUNK_CHARS} chars each)`,
+      );
+    }
+
+    const speech = resolveSpeechConfig(this.config);
+    const pcmPieces: Buffer[] = [];
+    for (let i = 0; i < chunks.length; i++) {
+      const turns = parseDialogueTurns(chunks[i]);
+      if (!turns.length) continue;
+      if (pcmPieces.length > 0) pcmPieces.push(Buffer.alloc(AudioService.CHUNK_GAP_BYTES));
+      const ssml = buildAzureDialogueSsml(this.azureHostVoice, this.azureTutorVoice, turns);
+      pcmPieces.push(await this.synthesizeAzureChunk(speech, ssml, i + 1, chunks.length));
+    }
+    if (!pcmPieces.length) throw new BadRequestException('Podcast script is empty.');
+
+    const merged = pcmPieces.length === 1 ? pcmPieces[0] : Buffer.concat(pcmPieces);
+    return {
+      buffer: this.pcmToWav(merged, 24000, 1, 16),
+      mimeType: 'audio/wav',
+      latencyMs: Date.now() - startTime,
+    };
+  }
+
+  /** One Azure SSML request → raw PCM (RIFF header stripped for stitching). */
+  private async synthesizeAzureChunk(
+    speech: SpeechConfig,
+    ssml: string,
+    index: number,
+    total: number,
+  ): Promise<Buffer> {
+    let res: Response;
+    try {
+      res = await fetch(speech.ttsUrl, {
+        method: 'POST',
+        headers: {
+          'Ocp-Apim-Subscription-Key': speech.key,
+          'Content-Type': 'application/ssml+xml',
+          'X-Microsoft-OutputFormat': 'riff-24khz-16bit-mono-pcm',
+        },
+        body: ssml,
+        signal: AbortSignal.timeout(300000),
+      });
+    } catch (e: any) {
+      this.logger.error(`Azure podcast TTS request failed (chunk ${index}/${total}): ${e?.message || e}`);
+      throw new BadRequestException(
+        `Podcast TTS failed on chunk ${index}/${total} — try again in a moment.`,
+      );
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => '');
+      throw new BadRequestException(
+        `Podcast TTS failed on chunk ${index}/${total} (${res.status}): ${body.slice(0, 200)}`,
+      );
+    }
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return this.extractAzurePcm(bytes, `chunk ${index}/${total}`);
+  }
+
+  /**
+   * Strip Azure RIFF output to raw PCM. Requested `riff-24khz-16bit-mono-pcm`
+   * returns a standard 44-byte-header WAV (same layout as Gemini's) so it
+   * stitches with the shared gap + pcmToWav. Raw PCM without a header is
+   * accepted as-is (identical 24kHz mono layout).
+   */
+  private extractAzurePcm(raw: Buffer, where: string): Buffer {
+    if (!raw.length) {
+      throw new BadRequestException(`TTS returned no audio (${where}) — try again in a moment.`);
+    }
+    if (
+      raw.length > 44 &&
+      raw.slice(0, 4).toString('ascii') === 'RIFF' &&
+      raw.slice(8, 12).toString('ascii') === 'WAVE'
+    ) {
+      return raw.slice(44);
+    }
+    this.logger.warn(`Azure TTS returned raw PCM without RIFF header (${where}) — stitching as 24kHz`);
+    return raw;
   }
 
   /** One request → raw PCM. Strict: stitching requires identical formats. */
@@ -532,9 +733,19 @@ export class AudioService {
     }
   }
 
-  /** ~850 chars/min spoken English. */
+  /** Podcast readiness: Azure speech config (default) or Gemini key. */
+  private assertPodcastConfigured(): void {
+    if (this.podcastEngine === 'azure') {
+      // Throws a setup error when Azure speech credentials are missing.
+      resolveSpeechConfig(this.config);
+      return;
+    }
+    this.assertConfigured();
+  }
+
+  /** ~160 words/min spoken English (talk-podcast pace). */
   private estimateSeconds(text: string): number {
-    return Math.max(1, Math.round((text.length / 850) * 60));
+    return estimatePodcastSeconds(text);
   }
 
   private async logUsage(params: {
@@ -543,12 +754,16 @@ export class AudioService {
     outputTokens: number;
     latencyMs: number;
     userId?: string | null;
+    provider?: string;
+    model?: string;
   }): Promise<void> {
     try {
       const total = params.inputTokens + params.outputTokens;
+      const provider = params.provider ?? 'gemini';
+      const model = params.model ?? this.ttsModel;
       const costKes = estimateCostKes({
-        provider: 'gemini',
-        model: this.ttsModel,
+        provider,
+        model,
         inputTokens: params.inputTokens,
         outputTokens: params.outputTokens,
       });
@@ -556,8 +771,8 @@ export class AudioService {
         user_id: params.userId ?? null,
         user_email: null,
         feature: params.feature,
-        model: this.ttsModel,
-        provider: 'gemini',
+        model,
+        provider,
         input_tokens: params.inputTokens,
         output_tokens: params.outputTokens,
         total_tokens: total,

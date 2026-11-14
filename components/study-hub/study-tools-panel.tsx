@@ -50,6 +50,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
   const [showNotesSummary, setShowNotesSummary] = useState(false);
   const [showExam, setShowExam] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
+  const [showQuiz, setShowQuiz] = useState(false);
 
   const promptGuest = () => {
     Alert.alert(
@@ -336,6 +337,11 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
   const handleNotesSummary = (source: StudySource) => { void openToolWithSource(source, setShowNotesSummary); };
   const handleExam = (source: StudySource) => { void openToolWithSource(source, setShowExam); };
   const handlePractice = (source: StudySource) => { void openToolWithSource(source, setShowPractice); };
+  // Quiz mirrors the flashcards file pipeline and reuses practice.service.ts generate()
+  // fed from the same extracted text (resolveSourceContent + file-extraction/extract-text
+  // + files.extracted_text reuse). It launches the same PracticeSession component so
+  // roast/grading behavior is identical — branded as "Quiz" for the Study Hub entry point.
+  const handleQuiz = (source: StudySource) => { void openToolWithSource(source, setShowQuiz); };
 
   const handleCram = async (source: StudySource, mode: CramMode) => {
     if (isGuest) { promptGuest(); return; }
@@ -434,6 +440,15 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
             <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
+          <TouchableOpacity testID="study-hub-quiz-entry" style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={loadMyNotes} disabled={loading}>
+            <IconSymbol name="questionmark.circle.fill" size={24} color="#3b82f6" />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.optionTitle, { color: palette.text }]}>Quiz</Text>
+              <Text style={[styles.optionSub, { color: palette.muted }]}>Quiz from notes, files, or decks — same PDF/DOCX pipeline as flashcards</Text>
+            </View>
+            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
+          </TouchableOpacity>
+
           <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (isGuest) { promptGuest(); return; } router.push('/diagnostic'); }} disabled={loading}>
             <IconSymbol name="chart.line.uptrend.xyaxis" size={24} color="#ef4444" />
             <View style={{ flex: 1 }}>
@@ -443,7 +458,7 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
             <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={loadDecks} disabled={loading}>
+          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={loadDecks} disabled={loading} >
             <IconSymbol name="rectangle.stack.fill" size={24} color="#8b5cf6" />
             <View style={{ flex: 1 }}>
               <Text style={[styles.optionTitle, { color: palette.text }]}>My Flashcard Decks</Text>
@@ -488,19 +503,23 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
                   <View style={styles.actionRow}>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleSummary(source)}>
                       <IconSymbol name="doc.text.fill" size={16} color="#0F766E" style={{ marginBottom: 4 }} />
-                      <Text style={styles.actionLabel}>Summary</Text>
+                      <Text style={styles.actionLabel}>Summarize</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleNotesSummary(source)}>
                       <IconSymbol name="doc.fill" size={16} color="#0F766E" style={{ marginBottom: 4 }} />
-                      <Text style={styles.actionLabel}>Notes</Text>
+                      <Text style={styles.actionLabel}>Save notes</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handleExam(source)}>
                       <IconSymbol name="graduationcap.fill" size={16} color="#0F766E" style={{ marginBottom: 4 }} />
-                      <Text style={styles.actionLabel}>Exam</Text>
+                      <Text style={styles.actionLabel}>Mock exam</Text>
                     </TouchableOpacity>
                     <TouchableOpacity style={styles.actionBtn} onPress={() => handlePractice(source)}>
                       <IconSymbol name="book.fill" size={16} color="#0F766E" style={{ marginBottom: 4 }} />
-                      <Text style={styles.actionLabel}>Practice</Text>
+                      <Text style={styles.actionLabel}>Practice Qs</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity testID="study-hub-quiz-action" style={styles.actionBtn} onPress={() => handleQuiz(source)}>
+                      <IconSymbol name="questionmark.circle.fill" size={16} color="#3b82f6" style={{ marginBottom: 4 }} />
+                      <Text style={styles.actionLabel}>Quiz</Text>
                     </TouchableOpacity>
                     {source.type === 'deck' && (
                       <TouchableOpacity
@@ -545,6 +564,13 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
           <PracticeSession
             visible={showPractice}
             onClose={() => setShowPractice(false)}
+            sourceId={selectedSource.id}
+            sourceTitle={selectedSource.title}
+            sourceContent={selectedSource.content}
+          />
+          <PracticeSession
+            visible={showQuiz}
+            onClose={() => setShowQuiz(false)}
             sourceId={selectedSource.id}
             sourceTitle={selectedSource.title}
             sourceContent={selectedSource.content}
