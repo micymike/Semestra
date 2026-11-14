@@ -423,16 +423,25 @@ export class AudioService {
   // ─── Script ────────────────────────────────────────────────────────────
 
   private async buildScript(userId: string, source: string): Promise<string> {
-    // Oct 10: jokes brief — one clean, campus-flavored aside per segment max.
-    // Never forced, never at the student's expense, never in the recap.
+    // Oct 10 brief was too dry ("at most one joke") — Oct/Nov feedback: a
+    // podcast is meant to be fun. NotebookLM-style banter now: Host reacts,
+    // interrupts and asks follow-ups, Tutor explains with everyday analogies,
+    // dry humor targets the MATERIAL, never the listener (roast-safe).
     const prompt =
-      'Turn these study notes into a natural 2-speaker podcast script (Host + Tutor), ' +
-      'cheerful Kenyan tutor energy, conversational, never robotic. ' +
-      'Humor: at most one short, clean, campus-flavored joke or playful aside per segment ' +
-      '(matatu, chama, exam-season life), reacting to the MATERIAL — never tease the listener, ' +
-      'never force it, keep every joke one line so teaching stays the point. ' +
+      'Turn these study notes into a FUN NotebookLM-style 2-host podcast script (Host + Tutor) — ' +
+      'a podcast should feel like two friends talking on a good day, never a dry robotic summary. ' +
+      'Host = curious co-learner + hype-man: reacts out loud ("Wait, so...?", "Okay, that\'s wild", "Hold on, actually..."), ' +
+      'asks follow-up questions, plays devil\'s advocate, and says what just clicked. ' +
+      'Tutor = the explainer who banter back: corrects gently, gives one concrete everyday analogy per idea ' +
+      '(matatu, chama, exam-season life, campus stuff) plus an example that lands. ' +
+      'Banter rules: every idea gets a mini exchange — reaction, explanation, follow-up — ' +
+      'short back-and-forth call-and-response lines, never a long lecture monologue. ' +
+      'Use natural talk fillers ("you know what I mean?", "right?", "actually"), occasional dry humor ' +
+      'that reacts to the MATERIAL, and warm commentary energy throughout. ' +
+      'Never read bullet points or the notes verbatim, never use markdown, headings, lists, or stage directions ("[laughs]"). ' +
+      'Safety: jokes punch at the idea/situation, never at the listener — no personal attacks, ' +
+      'no teasing anyone for not knowing, keep it kind. One light aside per segment max; teaching stays the point. ' +
       'Rules: lines ONLY as "Host: ..." or "Tutor: ..." (nothing else), ' +
-      'Host asks and reacts, Tutor explains with one concrete example per idea, ' +
       'end with a 3-point recap (no jokes in the recap). ' +
       'Keep it tight — this must fit ~10 minutes spoken (under ~1600 words).\n\n' +
       `NOTES:\n${source}`;
@@ -441,7 +450,7 @@ export class AudioService {
       messages: [{ role: 'user', content: prompt }],
       action: 'podcast_script',
       feature: 'podcast_script',
-      options: { temperature: 0.7, maxTokens: 2400 },
+      options: { temperature: 0.85, maxTokens: 2400 },
     });
     const script: string =
       res?.choices?.[0]?.message?.content?.trim() ||

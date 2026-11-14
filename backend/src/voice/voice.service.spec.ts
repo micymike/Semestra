@@ -151,10 +151,38 @@ describe('buildAzureDialogueSsml', () => {
       { speaker: 'host', text: 'Welcome!' },
       { speaker: 'tutor', text: 'Cells are small.' },
     ]);
-    expect(ssml).toContain(`<voice name='en-US-JennyNeural'>Welcome!</voice>`);
-    expect(ssml).toContain(`<voice name='en-US-GuyNeural'>Cells are small.</voice>`);
+    expect(ssml).toContain(`<voice name='en-US-JennyNeural'><prosody rate='108%' pitch='+5%'>Welcome!</prosody></voice>`);
+    expect(ssml).toContain(`<voice name='en-US-GuyNeural'><prosody rate='102%' pitch='+3%'>Cells are small.</prosody></voice>`);
     expect(ssml.startsWith(`<speak version='1.0' xml:lang='en-US'>`)).toBe(true);
     expect(ssml.endsWith('</speak>')).toBe(true);
+  });
+
+  it('gives the host more energy than the tutor and varies pitch per turn', () => {
+    const ssml = buildAzureDialogueSsml('en-US-JennyNeural', 'en-US-GuyNeural', [
+      { speaker: 'host', text: 'First point.' },
+      { speaker: 'tutor', text: 'Second point.' },
+      { speaker: 'host', text: 'Third point.' },
+    ]);
+    // Host rate 108% > tutor 102%; pitch cycles so consecutive turns differ.
+    expect(ssml).toContain(`rate='108%'`);
+    expect(ssml).toContain(`rate='102%'`);
+    const pitches = [...ssml.matchAll(/pitch='([^']+)'/g)].map((m) => m[1]);
+    expect(new Set(pitches).size).toBeGreaterThan(1);
+  });
+
+  it('inserts breaks at sentence punctuation and between turns', () => {
+    const ssml = buildAzureDialogueSsml('en-US-JennyNeural', 'en-US-GuyNeural', [
+      { speaker: 'host', text: 'Wait, really? That is wild. Explain please.' },
+      { speaker: 'tutor', text: 'Gladly. Here is why.' },
+    ]);
+    expect(ssml).toContain(`<break time='180ms'/>`);
+    expect(ssml).toContain(`<break time='220ms'/>`);
+    // Decimals survive (no fake break inside "3.14").
+    const dec = buildAzureDialogueSsml('en-US-JennyNeural', 'en-US-GuyNeural', [
+      { speaker: 'tutor', text: 'Pi is 3.14 exactly.' },
+    ]);
+    expect(dec).toContain('3.14 exactly');
+    expect(dec).not.toContain('3.<break');
   });
 
   it('escapes markup in utterance text', () => {

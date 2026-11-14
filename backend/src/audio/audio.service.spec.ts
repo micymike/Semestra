@@ -130,8 +130,11 @@ describe('AudioService.synthesizeDialogueAzure', () => {
     expect(url).toContain('tts.speech.microsoft.com');
     expect(init.headers['Content-Type']).toBe('application/ssml+xml');
     expect(init.headers['X-Microsoft-OutputFormat']).toBe('riff-24khz-16bit-mono-pcm');
-    expect(init.body).toContain(`<voice name='en-US-JennyNeural'>Welcome to biology.</voice>`);
-    expect(init.body).toContain(`<voice name='en-US-GuyNeural'>Cells are &lt;small&gt;.</voice>`);
+    // Lively delivery (was plain <voice>): host brighter/faster than tutor,
+    // pitch varies per turn, breaks at sentence punctuation + between turns.
+    expect(init.body).toContain(`<voice name='en-US-JennyNeural'><prosody rate='108%' pitch='+5%'>Welcome to biology.</prosody></voice>`);
+    expect(init.body).toContain(`<voice name='en-US-GuyNeural'><prosody rate='102%' pitch='+3%'>Cells are &lt;small&gt;.</prosody></voice>`);
+    expect(init.body).toContain(`<break time='220ms'/>`);
   });
 
   it('stitches long scripts across chunks with a silence gap', async () => {
@@ -317,5 +320,54 @@ describe('AudioService podcast auto-summarize (NotebookLM-style)', () => {
     await expect(service.podcastBeta({ userId: 'user-1', text: '   ' })).rejects.toThrow(BadRequestException);
     expect(gateway.complete).not.toHaveBeenCalled();
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('script prompt asks for fun NotebookLM-style banter, not a dry summary', async () => {
+    const { service, gateway } = buildHarness();
+    mockAzureWav(200);
+
+    await service.podcastBeta({ userId: 'user-1', text: Array(500).fill('shortword').join(' ') });
+
+    const scriptCall = gateway.complete.mock.calls.find((c: any) => c[0]?.action === 'podcast_script');
+    expect(scriptCall).toBeDefined();
+    const prompt = scriptCall[0].messages[0].content as string;
+    expect(prompt).toContain('FUN NotebookLM-style');
+    expect(prompt).toContain('reacts out loud'); // Host reaction markers
+    expect(prompt).toContain('follow-up');
+    expect(prompt).toContain('analogy'); // concrete analogies per idea
+    expect(prompt).toContain('dry humor');
+    expect(prompt).toContain('Never read bullet points');
+    expect(prompt).toContain('never at the listener'); // roast-safe
+    expect(prompt).toContain('1600 words'); // 10-min cap wording intact
+    expect(prompt).not.toContain('at most one short, clean, campus-flavored joke'); // old dry leash
+  });
+
+  it('fun banter script with reaction markers reaches TTS (not bullet markdown)', async () => {
+    const funScript =
+      `Host: Wait, so... that's actually the whole trick?\n` +
+      `Tutor: Right? You know what I mean — think of a matatu leaving town early.\n` +
+      `Host: Hold on, actually let me check I got that. So the driver is the mitochondria?\n` +
+      `Tutor: Exactly — dry humor aside, that engine is where the energy really comes from.\n` +
+      `Host: Okay, that's wild. So recap: one, two, three.`;
+    const { service } = buildHarness({ script: funScript });
+    mockAzureWav(200);
+
+    const result = await service.podcastBeta({ userId: 'user-1', text: Array(500).fill('shortword').join(' ') });
+    expect(result.audioUrl).toBe('https://r2.example.com/ep.wav');
+
+    // Script characters carry Host reaction markers + dialectic back-and-forth.
+    expect(funScript).toContain('Wait, so');
+    expect(funScript).toContain('actually');
+    expect(funScript).toContain('You know what I mean');
+    expect(funScript).not.toMatch(/^\s*[-*]\s/m); // no bullet markdown
+
+    // The spoken SSML carries the same words with lively delivery.
+    expect(global.fetch).toHaveBeenCalled();
+    const ssml = (global.fetch as jest.Mock).mock.calls[0][1].body as string;
+    expect(ssml).toContain('Wait, so...');
+    expect(ssml).toContain(`<prosody rate='108%'`); // host energy
+    expect(ssml).toContain(`<prosody rate='102%'`); // tutor energy
+    expect(ssml).toContain(`<break time='180ms'/>`); // pause at sentence punctuation
+    expect(ssml).not.toMatch(/<voice[^>]*>-\s/);
   });
 });

@@ -84,10 +84,16 @@ export function parseDialogueTurns(script: string): DialogueTurn[] {
 
 /**
  * Podcast SSML: alternating host/tutor <voice> elements in one document,
- * so one Azure request carries the whole chunk. Plain (no <prosody>
- * wrapper) — a 10-minute episode should sound like clear speech, not a
- * styled read-aloud. Utterance text is escaped; voice names are server-side
- * config, never user input.
+ * so one Azure request carries the whole chunk. Lively delivery by design
+ * (a boring monotone is what students complained about): each turn gets a
+ * <prosody> — host brighter/faster than tutor, pitch varying per turn so
+ * the episode never flatlines — a <break> inside each turn at sentence
+ * punctuation, and a short inter-turn break for natural back-and-forth.
+ * The roast read-aloud path (buildAzureSpeakSsml) is separate, untouched.
+ * Utterance text is escaped; voice names are server-side config, never
+ * user input. The `<break>` tags are injected AFTER escaping, and the
+ * sentence regex only touches `. ! ?` followed by whitespace, so escaped
+ * entities (`&gt;`, `&amp;`) and decimals (`3.14`) pass through intact.
  */
 export function buildAzureDialogueSsml(
   hostVoice: string,
@@ -98,11 +104,16 @@ export function buildAzureDialogueSsml(
     return `<speak version='1.0' xml:lang='en-US'><voice name='${hostVoice}'></voice></speak>`;
   }
   const parts = turns
-    .map((turn) => {
+    .map((turn, i) => {
       const voice = turn.speaker === 'tutor' ? tutorVoice : hostVoice;
-      return `<voice name='${voice}'>${escapeSsml(turn.text.trim())}</voice>`;
+      const escaped = escapeSsml(turn.text.trim());
+      const withBreaks = escaped.replace(/([.!?])(\s)/g, `$1<break time='180ms'/>$2`);
+      const isHost = turn.speaker !== 'tutor';
+      const rate = isHost ? '108%' : '102%';
+      const pitch = `+${(isHost ? 5 : 2) + (i % 3)}%`;
+      return `<voice name='${voice}'><prosody rate='${rate}' pitch='${pitch}'>${withBreaks}</prosody></voice>`;
     })
-    .join('');
+    .join(`<break time='220ms'/>`);
   return `<speak version='1.0' xml:lang='en-US'>${parts}</speak>`;
 }
 
