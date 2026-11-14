@@ -151,8 +151,8 @@ describe('buildAzureDialogueSsml', () => {
       { speaker: 'host', text: 'Welcome!' },
       { speaker: 'tutor', text: 'Cells are small.' },
     ]);
-    expect(ssml).toContain(`<voice name='en-US-JennyNeural'><prosody rate='108%' pitch='+5%'>Welcome!</prosody></voice>`);
-    expect(ssml).toContain(`<voice name='en-US-GuyNeural'><prosody rate='102%' pitch='+3%'>Cells are small.</prosody></voice>`);
+    expect(ssml).toContain(`<voice name='en-US-JennyNeural'><prosody rate='108%' pitch='+5%'>Welcome!</prosody><break time='220ms'/></voice>`);
+    expect(ssml).toContain(`<voice name='en-US-GuyNeural'><prosody rate='102%' pitch='+3%'>Cells are small.</prosody><break time='220ms'/></voice>`);
     expect(ssml.startsWith(`<speak version='1.0' xml:lang='en-US'>`)).toBe(true);
     expect(ssml.endsWith('</speak>')).toBe(true);
   });
@@ -176,7 +176,13 @@ describe('buildAzureDialogueSsml', () => {
       { speaker: 'tutor', text: 'Gladly. Here is why.' },
     ]);
     expect(ssml).toContain(`<break time='180ms'/>`);
-    expect(ssml).toContain(`<break time='220ms'/>`);
+    // Inter-turn pause INSIDE each <voice>: Azure 400s (empty body) on a
+    // <break> as a direct child of <speak>, so it must never sit between
+    // two </voice>/<voice> elements.
+    expect(ssml).toContain(`</prosody><break time='220ms'/></voice>`);
+    expect(ssml).not.toContain('</voice><break');
+    // One <voice> per turn.
+    expect(ssml.match(/<voice name=/g)?.length).toBe(2);
     // Decimals survive (no fake break inside "3.14").
     const dec = buildAzureDialogueSsml('en-US-JennyNeural', 'en-US-GuyNeural', [
       { speaker: 'tutor', text: 'Pi is 3.14 exactly.' },

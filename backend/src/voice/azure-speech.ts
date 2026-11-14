@@ -89,6 +89,8 @@ export function parseDialogueTurns(script: string): DialogueTurn[] {
  * <prosody> — host brighter/faster than tutor, pitch varying per turn so
  * the episode never flatlines — a <break> inside each turn at sentence
  * punctuation, and a short inter-turn break for natural back-and-forth.
+ * The inter-turn break lives INSIDE each <voice> (trailing child): Azure
+ * rejects a <break> as a direct child of <speak> with an empty-body 400.
  * The roast read-aloud path (buildAzureSpeakSsml) is separate, untouched.
  * Utterance text is escaped; voice names are server-side config, never
  * user input. The `<break>` tags are injected AFTER escaping, and the
@@ -111,9 +113,9 @@ export function buildAzureDialogueSsml(
       const isHost = turn.speaker !== 'tutor';
       const rate = isHost ? '108%' : '102%';
       const pitch = `+${(isHost ? 5 : 2) + (i % 3)}%`;
-      return `<voice name='${voice}'><prosody rate='${rate}' pitch='${pitch}'>${withBreaks}</prosody></voice>`;
+      return `<voice name='${voice}'><prosody rate='${rate}' pitch='${pitch}'>${withBreaks}</prosody><break time='220ms'/></voice>`;
     })
-    .join(`<break time='220ms'/>`);
+    .join('');
   return `<speak version='1.0' xml:lang='en-US'>${parts}</speak>`;
 }
 

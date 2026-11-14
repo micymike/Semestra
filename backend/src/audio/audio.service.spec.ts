@@ -132,9 +132,12 @@ describe('AudioService.synthesizeDialogueAzure', () => {
     expect(init.headers['X-Microsoft-OutputFormat']).toBe('riff-24khz-16bit-mono-pcm');
     // Lively delivery (was plain <voice>): host brighter/faster than tutor,
     // pitch varies per turn, breaks at sentence punctuation + between turns.
-    expect(init.body).toContain(`<voice name='en-US-JennyNeural'><prosody rate='108%' pitch='+5%'>Welcome to biology.</prosody></voice>`);
-    expect(init.body).toContain(`<voice name='en-US-GuyNeural'><prosody rate='102%' pitch='+3%'>Cells are &lt;small&gt;.</prosody></voice>`);
-    expect(init.body).toContain(`<break time='220ms'/>`);
+    // The 220ms inter-turn pause is INSIDE each <voice> — Azure rejects a
+    // <break> between <voice> elements (direct child of <speak>) with 400.
+    expect(init.body).toContain(`<voice name='en-US-JennyNeural'><prosody rate='108%' pitch='+5%'>Welcome to biology.</prosody><break time='220ms'/></voice>`);
+    expect(init.body).toContain(`<voice name='en-US-GuyNeural'><prosody rate='102%' pitch='+3%'>Cells are &lt;small&gt;.</prosody><break time='220ms'/></voice>`);
+    expect(init.body).toContain(`</prosody><break time='220ms'/></voice>`);
+    expect(init.body).not.toContain('</voice><break');
   });
 
   it('stitches long scripts across chunks with a silence gap', async () => {
