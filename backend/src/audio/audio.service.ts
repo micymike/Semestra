@@ -27,9 +27,10 @@ import {
  * embedding NULL-user lesson). R2 keys are unchanged (units/audio/...).
  *
  * 10-min cap by words: clear talk-podcast speech runs ~150–160 wpm, so the
- * cap is 1,600 words at 160 wpm (10 min). Enforced in the picker, the
- * podcast controller, and here (source + generated script) — over-cap
- * requests are REJECTED, never truncated into a silent shorter episode.
+ * cap is 1,600 words at 160 wpm (10 min). Long sources are AUTO-SUMMARIZED
+ * (NotebookLM-style) down to ~1400 words before scripting — never rejected
+ * for length, never silently truncated. The generated script is still
+ * validated against the cap.
  */
 
 /** Clear talk-podcast pace: 160 words/min (upper end of the 150–160 reality). */
@@ -37,6 +38,8 @@ export const PODCAST_WORDS_PER_MINUTE = 160;
 export const PODCAST_MAX_MINUTES = 10;
 export const PODCAST_MAX_WORDS = PODCAST_WORDS_PER_MINUTE * PODCAST_MAX_MINUTES;
 export const PODCAST_MAX_SECONDS = PODCAST_MAX_MINUTES * 60;
+/** NotebookLM-style summary target for long sources (leaves headroom under the 1600-word script budget). */
+export const PODCAST_SUMMARY_TARGET_WORDS = 1400;
 /** User-facing over-cap copy (must surface verbatim to students). */
 export const PODCAST_OVER_CAP_MESSAGE = 'Keep it under ~1600 words for 10 minutes.';
 
@@ -119,9 +122,10 @@ export class AudioService {
    *  (PODCAST_MAX_WORDS) is the real limit — this only stops a pathological
    *  script (e.g. one very long word) from ballooning SSML. */
   private static readonly MAX_PODCAST_SCRIPT_CHARS = 13000;
-  /** Transport mercy cap on the raw source. The word cap rejects over-cap
-   *  text long before this triggers. */
-  private static readonly MAX_PODCAST_SOURCE_CHARS = 15000;
+  /** Transport mercy cap on the raw source. Long sources are summarized
+   *  first (see summarizeSourceForPodcast), so this only bounds pathological
+   *  inputs after summarization. */
+  private static readonly MAX_PODCAST_SOURCE_CHARS = 200000;
   /** Gemini TTS caps output at ~8,192 tokens ≈ 327s of audio per request
    *  (~4,650 spoken chars) — that was the hard ~6-minute wall. Kept well
    *  under it so /speak never truncates the tail. */
@@ -231,7 +235,7 @@ export class AudioService {
     fileId?: string;
     unitId?: string;
     title?: string;
-  }): Promise<{ audioUrl: string; key: string; seconds: number; scriptChars: number; id: string }> {
+  }): Promise<{ audioUrl: string; key: string; seconds: number; scriptChars: number; id: string; sourceSummary: boolean }> {
     if (!input.userId) throw new BadRequestException('userId is required (beta tracks one podcast per user)');
     // Quota first (cheap DB check), then the concurrency lock. Only `ready`
     // rows count — a failed cook writes nothing, so it costs nothing.
@@ -263,18 +267,28 @@ export class AudioService {
         }
       }
       if (!source) throw new BadRequestException('Provide text or a processed fileId');
-      // 10-min word cap FIRST (reject, never truncate — a truncated episode
-      // would teach only the first half of the notes).
-      assertPodcastWithinCap(source);
-      if (source.length > AudioService.MAX_PODCAST_SOURCE_CHARS) {
-        source = source.slice(0, AudioService.MAX_PODCAST_SOURCE_CHARS);
+      // NotebookLM-style auto-summarize (never reject for length): a source
+      // over the 10-min budget is condensed to PODCAST_SUMMARY_TARGET_WORDS
+      // preserving lecture order, then scripted from the summary.
+      let effectiveSource = source;
+      let sourceSummary = false;
+      const sourceWords = countPodcastWords(source);
+      if (sourceWords > PODCAST_MAX_WORDS) {
+        this.logger.log(
+          `Podcast source ${sourceWords} words > ${PODCAST_MAX_WORDS} — summarizing to ~${PODCAST_SUMMARY_TARGET_WORDS} words`,
+        );
+        effectiveSource = await this.summarizeSourceForPodcast(input.userId, source);
+        sourceSummary = true;
+      }
+      if (effectiveSource.length > AudioService.MAX_PODCAST_SOURCE_CHARS) {
+        effectiveSource = effectiveSource.slice(0, AudioService.MAX_PODCAST_SOURCE_CHARS);
         this.logger.warn(
           `Podcast source truncated to ${AudioService.MAX_PODCAST_SOURCE_CHARS} chars (transport mercy cap)`,
         );
       }
 
       // Script via the cheap text path (Groq first, Azure fallback — free tier).
-      const script = await this.buildScript(input.userId, source);
+      const script = await this.buildScript(input.userId, effectiveSource);
       // The generated script must also fit 10 min — reject if the model
       // overshot instead of silently cooking a shorter/longer episode.
       assertPodcastWithinCap(script);
@@ -294,7 +308,7 @@ export class AudioService {
 
       await this.logUsage({
         feature: 'podcast_beta',
-        inputTokens: Math.ceil((source.length + scriptCapped.length) / 4),
+        inputTokens: Math.ceil((effectiveSource.length + scriptCapped.length) / 4),
         outputTokens: seconds * 25,
         latencyMs: Date.now() - startTime,
         userId: input.userId,
@@ -329,7 +343,7 @@ export class AudioService {
         this.logger.warn(`podcast library save failed (non-critical): ${err}`);
       }
 
-      return { audioUrl: uploaded.publicUrl, key: uploaded.key, seconds, scriptChars: scriptCapped.length, id: savedId };
+      return { audioUrl: uploaded.publicUrl, key: uploaded.key, seconds, scriptChars: scriptCapped.length, id: savedId, sourceSummary };
     } finally {
       this.podcastActive.delete(input.userId);
     }
@@ -359,6 +373,51 @@ export class AudioService {
       .eq('id', id)
       .eq('user_id', userId);
     if (error) throw new BadRequestException('Could not delete that episode.');
+  }
+
+  // ─── NotebookLM-style auto-summarize ────────────────────────────────────
+
+  /**
+   * Condense an over-budget source to PODCAST_SUMMARY_TARGET_WORDS (~1400)
+   * preserving lecture flow and order — the podcast is then scripted from
+   * this summary. Called only when the source exceeds PODCAST_MAX_WORDS;
+   * short sources skip it entirely (sourceSummary stays false).
+   */
+  async summarizeSourceForPodcast(userId: string, text: string): Promise<string> {
+    const source = (text || '').trim();
+    if (!source) throw new BadRequestException('Provide text or a processed fileId');
+    const prompt =
+      `Condense these study notes to ~${PODCAST_SUMMARY_TARGET_WORDS} words for a 10-minute podcast (NotebookLM-style). ` +
+      'Preserve lecture flow and order: keep the same structure and headings in sequence, ' +
+      'all key terms, precise definitions, formulas, steps, and one concrete example per idea. ' +
+      'Drop filler, repetition, introductions, and meta-commentary. ' +
+      'Write in clear, podcast-friendly prose that a Host + Tutor can voice naturally — ' +
+      'no greetings, no "in this episode", no stage directions, no invented facts. ' +
+      'If the source is longer, compress relentlessly to fit the target; every section must stay represented in order.\n\n' +
+      `NOTES:\n${source}`;
+    const res: any = await this.aiGateway.complete({
+      userId,
+      messages: [{ role: 'user', content: prompt }],
+      action: 'podcast_summarize',
+      feature: 'podcast_summarize',
+      options: { temperature: 0.3, maxTokens: 2400 },
+    });
+    const summary: string =
+      res?.choices?.[0]?.message?.content?.trim() ||
+      res?.response?.trim() ||
+      '';
+    if (!summary) throw new BadRequestException('Could not summarize your source — try again in a moment.');
+    // Safety net: the target leaves headroom, but a verbose model could still
+    // overshoot the hard cap — trim on a word boundary so scripting never
+    // has to reject a summarized source.
+    const words = countPodcastWords(summary);
+    if (words > PODCAST_MAX_WORDS) {
+      this.logger.warn(
+        `Podcast summary ${words} words still over cap ${PODCAST_MAX_WORDS} — trimming to fit`,
+      );
+      return summary.split(/\s+/).slice(0, PODCAST_MAX_WORDS).join(' ');
+    }
+    return summary;
   }
 
   // ─── Script ────────────────────────────────────────────────────────────

@@ -25,29 +25,23 @@ import { EpisodePlayer } from '@/components/audio/episode-player';
 // Beta talks to the same backend as every other tool (prod-ready).
 const AUDIO_BASE_URL = BACKEND_URL;
 
-const MAX_CHARS = 15000;
+const MAX_CHARS = 200000;
 // Study Hub podcast is cooked with Azure TTS (backend audio.service).
-// 10-min user cap by words: clear talk-podcast speech ≈ 150–160 wpm, so
-// 1,600 words at 160 wpm ≈ 10 minutes. Mirrors the backend cap — the
-// picker rejects over-cap notes before cooking, the controller re-checks.
+// 10-min cap by words: clear talk-podcast speech ≈ 150–160 wpm, so
+// 1,600 words at 160 wpm ≈ 10 minutes. Long sources are AUTO-SUMMARIZED
+// by the backend (NotebookLM-style) — the picker never rejects for length,
+// it just shows an inline notice while the backend condenses to ~10 minutes.
 const PODCAST_WORDS_PER_MINUTE = 160;
 const PODCAST_MAX_WORDS = 1600;
-const PODCAST_OVER_CAP_MESSAGE = 'Keep it under ~1600 words for 10 minutes.';
 
 const countPodcastWords = (text: string): number => {
   const trimmed = (text || '').trim();
   return trimmed ? trimmed.split(/\s+/).length : 0;
 };
 
-const overCapMessage = (words: number): string =>
-  `This would run about ${Math.max(1, Math.round(words / PODCAST_WORDS_PER_MINUTE))} minutes (${words} words). ${PODCAST_OVER_CAP_MESSAGE}`;
-
-/** True when over the 10-min cap (and alerts). False when OK to cook. */
-const rejectOverCap = (words: number): boolean => {
-  if (words <= PODCAST_MAX_WORDS) return false;
-  Alert.alert('Episode too long', overCapMessage(words), [{ text: 'OK' }]);
-  return true;
-};
+/** True when over the 10-min budget (backend will summarize it down). */
+const isLongSource = (text: string): boolean =>
+  countPodcastWords(text) > PODCAST_MAX_WORDS;
 
 interface PodcastPickerProps {
   visible: boolean;
@@ -86,6 +80,9 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [statusLine, setStatusLine] = useState('');
+  // Long sources: backend summarizes to ~10 min (NotebookLM-style).
+  const [longNotice, setLongNotice] = useState(false);
+  const [sourceSummary, setSourceSummary] = useState(false);
 
 
   const promptGuest = () => {
@@ -269,7 +266,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
         Alert.alert('No content', 'Could not extract text from this file.', [{ text: 'OK' }]);
         return;
       }
-      if (rejectOverCap(countPodcastWords(content))) return;
+      setLongNotice(isLongSource(content));
       cook({ content, title: fileName });
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to upload file.', [{ text: 'OK' }]);
@@ -320,15 +317,20 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
       ]);
       return;
     }
-    if (rejectOverCap(countPodcastWords(content))) return;
+    setLongNotice(isLongSource(content));
     cook({ content, title: source.title });
   };
 
   const cook = async (input: { content?: string; fileId?: string; title: string }) => {
     if (!user) { promptGuest(); return; }
-    // Over-cap body text is rejected here (before cooking); fileId sources
-    // are word-counted by the backend after extraction and rejected there.
-    if (input.content && rejectOverCap(countPodcastWords(input.content))) return;
+    // Long body text is summarized by the backend (NotebookLM-style) —
+    // the picker only flags the inline notice, never rejects for length.
+    if (input.content) {
+      setLongNotice(isLongSource(input.content));
+    } else {
+      // fileId length is unknown client-side — the backend flag confirms it.
+      setLongNotice(false);
+    }
     setPhase('cooking');
     setStatusLine(`Cooking “${input.title.slice(0, 40)}”… (script + voices — give it a few minutes)`);
     try {
@@ -352,8 +354,9 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
             { text: 'OK' },
           ]);
         } else if (res.status === 400) {
+          // Only empty/invalid input lands here — long sources never 400.
           Alert.alert(
-            'Episode too long',
+            'Could not cook your podcast',
             apiErrorMessage(JSON.stringify(json), res.status, 'Could not cook your podcast. Try again.'),
             [{ text: 'OK' }],
           );
@@ -369,6 +372,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
       }
       setAudioUrl(json.data.audioUrl);
       setSeconds(json.data.seconds ?? 0);
+      setSourceSummary(json.data.sourceSummary === true);
       setPhase('ready');
     } catch {
       Alert.alert('Network error', 'Is the local backend running on :3001?', [{ text: 'OK' }]);
@@ -381,6 +385,8 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
     setSources([]);
     setAudioUrl(null);
     setStatusLine('');
+    setLongNotice(false);
+    setSourceSummary(false);
     onClose();
   };
 
@@ -501,6 +507,9 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
               <ActivityIndicator size="large" color="#0F766E" />
               <Text style={styles.cookTitle}>Cooking your episode…</Text>
               <Text style={styles.cookHint}>{statusLine}</Text>
+              {longNotice && (
+                <Text style={styles.longNotice}>We'll summarize this to ~10 minutes automatically.</Text>
+              )}
               <Text style={styles.cookHint}>Script → two voices → mix. Keep this open.</Text>
             </View>
           )}
@@ -510,6 +519,9 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
               <IconSymbol name="mic.fill" size={44} color="#0F766E" />
               <Text style={styles.cookTitle}>Your episode is ready</Text>
               <Text style={styles.cookHint}>~{mins}:{String(secs).padStart(2, '0')} • Host + Tutor</Text>
+              {sourceSummary && (
+                <Text style={styles.longNotice}>Summarized your notes to 10 minutes.</Text>
+              )}
               {!!audioUrl && <EpisodePlayer url={audioUrl} />}
               {!!statusLine && <Text style={styles.cookHint}>{statusLine}</Text>}
               <TouchableOpacity style={styles.ghost} onPress={() => setPhase('options')}>
@@ -574,6 +586,7 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', paddingVertical: 24 },
   cookTitle: { color: '#11181C', fontSize: 17, fontWeight: '800', marginTop: 12 },
   cookHint: { color: '#4B5563', fontSize: 12, marginTop: 6, textAlign: 'center' },
+  longNotice: { color: '#0F766E', fontSize: 12, fontWeight: '700', marginTop: 6, textAlign: 'center' },
   ghost: { marginTop: 12, padding: 10, alignItems: 'center' },
   ghostText: { color: '#0F766E', fontWeight: '700', fontSize: 14 },
 });

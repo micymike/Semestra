@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, HttpStatus, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, InternalServerErrorException, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import axios from 'axios';
 import { createHash } from 'crypto';
@@ -8,8 +8,102 @@ import { REDIS_KEYS, REDIS_TTL } from '../common/redis/redis.constants';
 import { selectStudyDenseContent } from '../common/study-content';
 import { SupabaseService } from '../supabase/supabase.service';
 import { estimateCostKes } from './model-pricing';
+import { MemoriesService } from '../memories/memories.service';
+import { WRITE_MEMORY_TOOL, executeWriteMemory } from '../memories/write-memory.tool';
 
-type AiMessage = { role: 'system' | 'user' | 'assistant'; content: unknown };
+type AiToolCall = { id: string; type?: string; function?: { name?: string; arguments?: string | Record<string, unknown> } };
+type AiMessage = {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: unknown;
+  tool_call_id?: string;
+  tool_calls?: AiToolCall[];
+};
+
+const STUDENT_MEMORY_MARKER = 'STUDENT MEMORY (durable, user-curated facts';
+const REMEMBER_SIGNAL_RE = /\b(remember|don['’]t forget|dont forget|do not forget|never forget|keep in mind|note that|save that|add to memory|save to memory)\b/i;
+
+/** Last user turn as plain text, whichever content shape the client sent. */
+function lastUserText(messages: AiMessage[]): string {
+  const lastUser = [...messages].reverse().find((m) => m.role === 'user');
+  if (!lastUser) return '';
+  if (typeof lastUser.content === 'string') return lastUser.content;
+  if (Array.isArray(lastUser.content)) {
+    return (lastUser.content as Array<Record<string, unknown>>)
+      .filter((p) => p?.type === 'text' && typeof p.text === 'string')
+      .map((p) => p.text as string)
+      .join('\n');
+  }
+  return String(lastUser.content ?? '');
+}
+
+/** Server-derived remember signal — the model's own flags are never trusted. */
+export function hasRememberSignal(messages: AiMessage[]): boolean {
+  return REMEMBER_SIGNAL_RE.test(lastUserText(messages));
+}
+
+export interface NormalizedToolCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+
+function parseToolArgs(raw: unknown): Record<string, unknown> {
+  if (!raw) return {};
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+}
+
+/** OpenAI/Groq/Azure shape, or the Anthropic-normalized shape callAnthropic returns. */
+export function extractToolCalls(result: any): NormalizedToolCall[] {
+  if (!result) return [];
+  const calls: NormalizedToolCall[] = [];
+  if (Array.isArray(result.choices)) {
+    for (const choice of result.choices) {
+      const toolCalls = choice?.message?.tool_calls;
+      if (Array.isArray(toolCalls)) {
+        for (const tc of toolCalls) {
+          if (tc?.function?.name) {
+            calls.push({
+              id: tc.id || 'call_memory',
+              name: tc.function.name,
+              args: parseToolArgs(tc.function.arguments),
+            });
+          }
+        }
+      }
+    }
+  }
+  if (Array.isArray(result.toolUseBlocks)) {
+    for (const block of result.toolUseBlocks) {
+      if (block?.type === 'tool_use' && block?.name) {
+        calls.push({
+          id: block.id || 'call_memory',
+          name: block.name,
+          args: parseToolArgs(block.input),
+        });
+      }
+    }
+  }
+  return calls;
+}
+
+/** Anthropic Messages API tool shape for write_memory, derived from the shared definition. */
+function anthropicToolDefs(): Array<Record<string, unknown>> {
+  return [
+    {
+      name: WRITE_MEMORY_TOOL.function.name,
+      description: WRITE_MEMORY_TOOL.function.description,
+      input_schema: WRITE_MEMORY_TOOL.function.parameters,
+    },
+  ];
+}
 
 type ContentPart = { type: string };
 
@@ -89,7 +183,35 @@ export class AiGatewayService {
     private readonly config: ConfigService,
     private readonly redis: RedisService,
     private readonly supabaseService: SupabaseService,
+    @Optional() @Inject(MemoriesService) private readonly memories?: MemoriesService,
   ) {}
+
+  /**
+   * Prepend the row-level STUDENT MEMORY block so the model treats it as
+   * durable background. Fail-soft: a missing service or store error leaves
+   * the prompt untouched (the legacy textarea still rides along client-side).
+   * Idempotent — a second call never stacks the block twice.
+   */
+  async withStudentMemoryBlock(userId: string, messages: AiMessage[]): Promise<AiMessage[]> {
+    if (!this.memories || !userId || !messages.length) return messages;
+    try {
+      const block = await this.memories.buildStudentMemoryBlock(userId, 1200);
+      if (!block?.trim()) return messages;
+      const systemIdx = messages.findIndex((m) => m.role === 'system');
+      if (systemIdx >= 0) {
+        const sys = messages[systemIdx];
+        const content = typeof sys.content === 'string' ? sys.content : JSON.stringify(sys.content ?? '');
+        if (content.includes(STUDENT_MEMORY_MARKER)) return messages;
+        const next = [...messages];
+        next[systemIdx] = { ...sys, content: `${block}\n\n${content}` };
+        return next;
+      }
+      return [{ role: 'system' as const, content: block }, ...messages];
+    } catch (err) {
+      this.logger.debug(`Student memory block injection skipped (non-critical): ${err instanceof Error ? err.message : err}`);
+      return messages;
+    }
+  }
 
   async complete(input: {
     userId: string;
@@ -124,6 +246,12 @@ export class AiGatewayService {
         }
         return m;
       });
+    }
+
+    // Row-level student memory: server-side block so new facts take effect
+    // without a client release (the legacy textarea still rides along).
+    if ((input.action || 'ai_chat') === 'ai_chat') {
+      messages = await this.withStudentMemoryBlock(input.userId, messages);
     }
 
     // --- Redis cache check (skip for vision requests) ---
@@ -173,70 +301,132 @@ export class AiGatewayService {
       ? provider !== tutorProvider
       : provider === 'azure');
 
-    if (!hasImages && action === 'ai_chat') {
-      // Tutor: default model → Groq (default → qwen) → Azure default (DeepSeek).
-      try {
-        if (tutorProvider === 'anthropic') {
-          result = await this.callAnthropic(messages, input.options, tutorModel);
-          provider = 'anthropic';
-        } else {
-          result = await this.callAzure(messages, input.options, tutorModel);
-          provider = 'azure';
-        }
-        modelUsed = result?.model || tutorModel;
-      } catch (err: any) {
-        this.logger.warn(
-          `Tutor primary call (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Groq`,
-        );
-      }
+    const runOnce = async (currentMessages: AiMessage[], withTools: boolean): Promise<{ result: any; provider: string; modelUsed: string }> => {
+      let runResult: any;
+      let runProvider = 'azure';
+      let runModelUsed = '';
 
-      if (!result && groqConfigured) {
+      if (!hasImages && action === 'ai_chat') {
+        // Tutor: default model → Groq (default → qwen) → Azure default (DeepSeek).
         try {
-          result = await this.callGroq(messages, input.options, input.model);
-          provider = 'groq';
-          modelUsed = result?.model || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
+          if (tutorProvider === 'anthropic') {
+            runResult = await this.callAnthropic(currentMessages, input.options, tutorModel, withTools);
+            runProvider = 'anthropic';
+          } else {
+            runResult = await this.callAzure(currentMessages, input.options, tutorModel, withTools);
+            runProvider = 'azure';
+          }
+          runModelUsed = runResult?.model || tutorModel;
         } catch (err: any) {
           this.logger.warn(
-            `Groq call failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure default`,
+            `Tutor primary call (${tutorModel}) failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Groq`,
+          );
+        }
+
+        if (!runResult && groqConfigured) {
+          try {
+            runResult = await this.callGroq(currentMessages, input.options, input.model, withTools);
+            runProvider = 'groq';
+            runModelUsed = runResult?.model || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
+          } catch (err: any) {
+            this.logger.warn(
+              `Groq call failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure default`,
+            );
+          }
+        }
+      } else if (!hasImages && groqConfigured) {
+        try {
+          runResult = await this.callGroq(currentMessages, input.options, input.model);
+          runProvider = 'groq';
+          runModelUsed = runResult?.model || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
+        } catch (err: any) {
+          this.logger.warn(
+            `Groq call failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure`,
           );
         }
       }
-    } else if (!hasImages && groqConfigured) {
-      try {
-        result = await this.callGroq(messages, input.options, input.model);
-        provider = 'groq';
-        modelUsed = result?.model || this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b';
-      } catch (err: any) {
-        this.logger.warn(
-          `Groq call failed (${err?.response?.status ?? err?.message ?? 'error'}); falling back to Azure`,
-        );
-      }
-    }
 
-    if (!result) {
-      try {
-        result = await this.callAzure(messages, input.options);
-        provider = 'azure';
-        modelUsed = result?.model || runningAzureDefault;
-      } catch (err: any) {
-        success = false;
-        // Failures used to vanish from ai_usage_logs — log them so success
-        // rate and request counts reflect reality.
-        this.logUsage(
-          input.userId,
-          feature,
-          provider,
-          modelUsed,
-          0,
-          0,
-          0,
-          Date.now() - startTime,
-          false,
-          0,
-          err?.message || 'provider call failed',
-          true, // every provider on the chain failed — nothing served on a primary
-        ).catch(() => {});
-        throw err;
+      if (!runResult) {
+        try {
+          runResult = await this.callAzure(currentMessages, input.options);
+          runProvider = 'azure';
+          runModelUsed = runResult?.model || runningAzureDefault;
+        } catch (err: any) {
+          success = false;
+          // Failures used to vanish from ai_usage_logs — log them so success
+          // rate and request counts reflect reality.
+          this.logUsage(
+            input.userId,
+            feature,
+            runProvider,
+            runModelUsed,
+            0,
+            0,
+            0,
+            Date.now() - startTime,
+            false,
+            0,
+            err?.message || 'provider call failed',
+            true, // every provider on the chain failed — nothing served on a primary
+          ).catch(() => {});
+          throw err;
+        }
+      }
+
+      return { result: runResult, provider: runProvider, modelUsed: runModelUsed };
+    };
+
+    // write_memory tool loop (tutor text turns only): first pass may emit a
+    // tool call, which we execute server-side and feed back so the model can
+    // acknowledge it. Capped at 2 tool rounds; userId is always the JWT user.
+    const toolsEnabled = !!this.memories && action === 'ai_chat' && !hasImages;
+    if (!toolsEnabled) {
+      const once = await runOnce(messages, false);
+      result = once.result;
+      provider = once.provider;
+      modelUsed = once.modelUsed;
+    } else {
+      let currentMessages = messages;
+      let toolRounds = 0;
+      while (true) {
+        const once = await runOnce(currentMessages, toolRounds === 0);
+        result = once.result;
+        provider = once.provider;
+        modelUsed = once.modelUsed;
+
+        const toolCalls = extractToolCalls(result);
+        if (!toolCalls.length || toolRounds >= 2) break;
+
+        const rememberSignal = hasRememberSignal(messages);
+        const toolMessages: AiMessage[] = [];
+        for (const call of toolCalls) {
+          let toolResult: string;
+          if (call.name !== WRITE_MEMORY_TOOL.function.name) {
+            toolResult = JSON.stringify({ saved: false, reason: `Unknown tool: ${call.name}` });
+          } else {
+            toolResult = await executeWriteMemory(this.memories!, input.userId, {
+              text: typeof call.args.text === 'string' ? call.args.text : '',
+              kind: typeof call.args.kind === 'string' ? call.args.kind : undefined,
+              source_conversation_id:
+                typeof call.args.source_conversation_id === 'string' ? call.args.source_conversation_id : undefined,
+              rememberSignal,
+              sourceIsDocument: false,
+            });
+          }
+          toolMessages.push({ role: 'tool' as const, content: toolResult, tool_call_id: call.id });
+        }
+
+        const assistantMessage: AiMessage = {
+          role: 'assistant' as const,
+          content: result?.choices?.[0]?.message?.content ?? null,
+          tool_calls: toolCalls.map((c) => ({
+            id: c.id,
+            type: 'function',
+            function: { name: c.name, arguments: JSON.stringify(c.args) },
+          })),
+        };
+        currentMessages = [...currentMessages, assistantMessage, ...toolMessages];
+        toolRounds += 1;
       }
     }
 
@@ -281,6 +471,8 @@ export class AiGatewayService {
 
     return new Observable((observer: Observer<{ data: string; done: boolean; reasoning?: boolean; truncated?: boolean }>) => {
       void (async () => {
+        // Row-level student memory: makes streamed tutor turns memory-aware.
+        const streamMessages = await this.withStudentMemoryBlock(input.userId, input.messages);
         const hasImages = input.messages.some((m) => containsImagePart(m.content));
         let chunksEmitted = false;
         let provider = 'azure';
@@ -320,6 +512,31 @@ export class AiGatewayService {
         };
 
         try {
+          // Explicit remember turns go through the non-streaming tool path so
+          // write_memory can actually execute (streaming tool deltas are not
+          // consumed by this gateway). Emitted as one chunk, contract intact.
+          if (!hasImages && !!this.memories && hasRememberSignal(streamMessages)) {
+            try {
+              const result = await this.complete({
+                userId: input.userId,
+                messages: streamMessages,
+                action: 'ai_chat',
+                feature: input.feature,
+                options: input.options,
+                model: input.model,
+              });
+              const content = result?.choices?.[0]?.message?.content ?? '';
+              const finishReason = result?.choices?.[0]?.finish_reason;
+              trackingObserver.next({ data: content, done: false });
+              trackingObserver.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
+              return;
+            } catch (err) {
+              this.logger.warn(
+                `Streaming write_memory delegate failed (${err instanceof Error ? err.message : err}); falling back to stream`,
+              );
+            }
+          }
+
           // Tutor chat: gpt/o-series tutor models stream on the RESPONSES API
           // so the app gets live reasoning summaries before the answer.
           // Failures fall back to the chat chain (primary → Groq → DeepSeek).
@@ -344,7 +561,7 @@ export class AiGatewayService {
               provider = 'azure';
               modelUsed = tutorModel;
               realUsage = await this.streamTutorResponses(
-                input.messages,
+                streamMessages,
                 input.options,
                 trackingObserver,
                 (tokens) => { realUsage = tokens; },
@@ -371,9 +588,9 @@ export class AiGatewayService {
               provider = AZURE_CHAT_DEPLOYMENTS[primaryChat]?.provider === 'anthropic' ? 'anthropic' : 'azure';
               modelUsed = primaryChat;
               if (provider === 'anthropic') {
-                await this.streamAnthropic(input.messages, input.options, trackingObserver, primaryChat);
+                await this.streamAnthropic(streamMessages, input.options, trackingObserver, primaryChat);
               } else {
-                await this.streamAzure(input.messages, input.options, trackingObserver, primaryChat);
+                await this.streamAzure(streamMessages, input.options, trackingObserver, primaryChat);
               }
               return;
             } catch (err: any) {
@@ -391,7 +608,7 @@ export class AiGatewayService {
           if (!hasImages && !selectedModel && this.config.get<string>('GROQ_API_KEY')) {
             try {
               provider = 'groq';
-              modelUsed = await this.streamGroq(input.messages, input.options, trackingObserver);
+              modelUsed = await this.streamGroq(streamMessages, input.options, trackingObserver);
               return;
             } catch (err: any) {
               this.logger.warn(
@@ -411,7 +628,7 @@ export class AiGatewayService {
           try {
             provider = 'azure';
             modelUsed = this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
-            await this.streamAzure(input.messages, input.options, trackingObserver);
+            await this.streamAzure(streamMessages, input.options, trackingObserver);
             return;
           } catch (err: any) {
             this.logger.warn(
@@ -420,7 +637,7 @@ export class AiGatewayService {
           }
 
           // Last resort: Azure non-streaming emitted as a single chunk
-          const result = await this.callAzure(input.messages, input.options);
+          const result = await this.callAzure(streamMessages, input.options);
           const content = result?.choices?.[0]?.message?.content ?? '';
           provider = 'azure';
           modelUsed = result?.model || this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME') || 'unknown';
@@ -928,8 +1145,32 @@ export class AiGatewayService {
     const converted: Array<{ role: 'user' | 'assistant'; content: unknown[] }> = [];
     for (const m of messages) {
       if (m.role === 'system') continue;
-      const role = m.role === 'assistant' ? 'assistant' : 'user';
       const blocks: unknown[] = [];
+
+      // write_memory round-trip: convert OpenAI tool_calls/tool messages to
+      // Anthropic tool_use/tool_result blocks so the next Anthropic call can
+      // see the outcome.
+      if (m.role === 'assistant' && Array.isArray(m.tool_calls) && m.tool_calls.length) {
+        const text = typeof m.content === 'string' && m.content ? m.content : '';
+        if (text) blocks.push({ type: 'text', text });
+        for (const tc of m.tool_calls) {
+          if (tc.function?.name) {
+            const args = parseToolArgs(tc.function.arguments);
+            blocks.push({ type: 'tool_use', id: tc.id || 'call_memory', name: tc.function.name, input: args });
+          }
+        }
+        if (blocks.length === 0) continue;
+        converted.push({ role: 'assistant', content: blocks });
+        continue;
+      }
+      if (m.role === 'tool') {
+        const content = typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '');
+        blocks.push({ type: 'tool_result', tool_use_id: m.tool_call_id || 'call_memory', content });
+        converted.push({ role: 'user', content: blocks });
+        continue;
+      }
+
+      const role = m.role === 'assistant' ? 'assistant' : 'user';
       const parts = typeof m.content === 'string' ? [{ type: 'text', text: m.content }] : ((m.content as any[]) || []);
       for (const p of parts as any[]) {
         if (p?.type === 'text' && p.text) blocks.push({ type: 'text', text: p.text });
@@ -1030,7 +1271,7 @@ export class AiGatewayService {
    * OpenAI-shaped result so usage logging, caching, and controllers work
    * unchanged. Thinking blocks are dropped — only text is surfaced.
    */
-  private async callAnthropic(messages: AiMessage[], options: { temperature?: number; maxTokens?: number } | undefined, deployment: string) {
+  private async callAnthropic(messages: AiMessage[], options: { temperature?: number; maxTokens?: number } | undefined, deployment: string, withTools = false) {
     const baseUrl = (this.config.get<string>('ANTHROPIC_BASE_URL') ||
       'https://sasapay-ai.services.ai.azure.com/anthropic').replace(/\/$/, '');
     const apiKey = this.config.get<string>('ANTHROPIC_API_KEY') || this.config.get<string>('AZURE_API_KEY');
@@ -1041,38 +1282,53 @@ export class AiGatewayService {
       max_tokens: options?.maxTokens ?? 8000,
     };
     if (system) body.system = system;
+    if (withTools) {
+      body.tools = anthropicToolDefs();
+      body.tool_choice = { type: 'auto' };
+    }
     // No temperature: Foundry rejects it for this model family.
     const res = await axios.post(baseUrl + '/v1/messages', body, {
       headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
       timeout: 90000,
     });
     const data = res.data ?? {};
-    const text = ((data.content as any[]) || [])
+    const blocks = (data.content as any[]) || [];
+    const toolUseBlocks = blocks.filter((b) => b && b.type === 'tool_use');
+    const text = blocks
       .filter((b) => b && b.type === 'text' && b.text)
       .map((b) => b.text)
       .join('\n');
-    if (!text) {
+    if (!text && toolUseBlocks.length === 0) {
       // Empty-200 diagnostics (Nov 9: ~13% of tutor primaries): log the shape
       // so we learn WHY instead of just falling back blind.
-      const blk = ((data.content as any[]) || []).map((b: any) => `${b?.type}:${(b?.text || '').length}`).join(',');
+      const blk = blocks.map((b: any) => `${b?.type}:${(b?.text || '').length}`).join(',');
       const chars = converted.reduce((n, m) => n + JSON.stringify(m.content).length, 0);
       this.logger.warn(
         `Anthropic empty (model=${data.model || deployment}, stop=${data.stop_reason}, blocks=[${blk}], turns=${converted.length}, chars=${chars})`,
       );
       throw new InternalServerErrorException('Anthropic returned an empty response');
     }
+    const message: Record<string, unknown> = { content: text || null };
+    if (toolUseBlocks.length) {
+      message.tool_calls = toolUseBlocks.map((b: any) => ({
+        id: b.id || 'call_memory',
+        type: 'function',
+        function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) },
+      }));
+    }
     return {
       model: data.model || deployment,
-      choices: [{ message: { content: text }, finish_reason: data.stop_reason === 'max_tokens' ? 'length' : 'stop' }],
+      choices: [{ message, finish_reason: data.stop_reason === 'max_tokens' ? 'length' : 'stop' }],
       usage: {
         prompt_tokens: data.usage?.input_tokens || 0,
         completion_tokens: data.usage?.output_tokens || 0,
         total_tokens: (data.usage?.input_tokens || 0) + (data.usage?.output_tokens || 0),
       },
+      ...(toolUseBlocks.length ? { toolUseBlocks } : {}),
     };
   }
 
-  private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, modelOverride?: string) {
+  private async callGroq(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, modelOverride?: string, withTools = false) {
     const apiKey = this.config.get<string>('GROQ_API_KEY');
 
     let lastErr: any = new InternalServerErrorException('Groq request failed on all models');
@@ -1090,6 +1346,10 @@ export class AiGatewayService {
       } else {
         body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
       }
+      if (withTools) {
+        body.tools = [WRITE_MEMORY_TOOL];
+        body.tool_choice = 'auto';
+      }
 
       try {
         const res = await axios.post('https://api.groq.com/openai/v1/chat/completions', body, {
@@ -1097,7 +1357,7 @@ export class AiGatewayService {
           timeout: 60000,
         });
 
-        if (!res.data?.choices?.[0]?.message?.content) {
+        if (!res.data?.choices?.[0]?.message?.content && !(res.data?.choices?.[0]?.message?.tool_calls?.length)) {
           const ch = res.data?.choices?.[0] || {};
           this.logger.warn(
             `Groq empty (model=${model}, finish=${ch.finish_reason}, keys=[${Object.keys(ch.message || {}).join(',')}], reason_len=${((ch.message as any)?.reasoning_content || '').length})`,
@@ -1117,7 +1377,7 @@ export class AiGatewayService {
     throw lastErr;
   }
 
-  private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, deploymentOverride?: string) {
+  private async callAzure(messages: AiMessage[], options?: { temperature?: number; maxTokens?: number }, deploymentOverride?: string, withTools = false) {
     const apiKey = this.config.get<string>('AZURE_API_KEY') || this.config.get<string>('EXPO_PUBLIC_AZURE_API_KEY');
     const baseUrl = this.config.get<string>('AZURE_BASE_URL') || this.config.get<string>('EXPO_PUBLIC_AZURE_BASE_URL');
     const deployment = this.config.get<string>('AZURE_DEPLOYMENT_NAME') || this.config.get<string>('EXPO_PUBLIC_AZURE_DEPLOYMENT_NAME');
@@ -1164,6 +1424,10 @@ export class AiGatewayService {
     if (!isNewModelFamily) {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
     }
+    if (withTools) {
+      body.tools = [WRITE_MEMORY_TOOL];
+      body.tool_choice = 'auto';
+    }
 
     const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
 
@@ -1200,7 +1464,7 @@ export class AiGatewayService {
 
     if (!data) throw lastError ?? new Error('Azure call failed');
 
-    if (!data?.choices?.[0]?.message?.content) {
+    if (!data?.choices?.[0]?.message?.content && !(data?.choices?.[0]?.message?.tool_calls?.length)) {
       const choice = data?.choices?.[0];
       throw new InternalServerErrorException(
         `Azure OpenAI returned an empty response (model=${model}, finish_reason=${

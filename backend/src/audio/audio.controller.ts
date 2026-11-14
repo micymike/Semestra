@@ -1,12 +1,7 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, MaxLength } from 'class-validator';
-import {
-  AudioService,
-  countPodcastWords,
-  PODCAST_MAX_WORDS,
-  overCapPodcastMessage,
-} from './audio.service';
+import { AudioService } from './audio.service';
 import { safePublicMessage } from '../common/safe-error';
 
 class SpeakDto {
@@ -35,7 +30,7 @@ class PodcastDto {
 
   @IsString()
   @IsOptional()
-  @MaxLength(15000)
+  @MaxLength(200000)
   text?: string;
 
   @IsString()
@@ -77,17 +72,11 @@ export class AudioController {
   }
 
   @Post('podcast')
-  @ApiOperation({ summary: 'BETA: 2-speaker study podcast (Azure TTS), 10 min max (~1600 words), one at a time per user' })
-  @ApiResponse({ status: 200, description: 'Podcast ready' })
+  @ApiOperation({ summary: 'BETA: 2-speaker study podcast (Azure TTS), ~10 min — long sources auto-summarized, one at a time per user' })
+  @ApiResponse({ status: 200, description: 'Podcast ready (data.sourceSummary=true when the source was summarized to fit 10 minutes)' })
   async podcast(@Body() dto: PodcastDto) {
-    // 10-min word cap at the controller layer (the picker enforces it too;
-    // the service re-checks the generated script after AI drafting).
-    if (dto.text) {
-      const words = countPodcastWords(dto.text);
-      if (words > PODCAST_MAX_WORDS) {
-        throw new BadRequestException(overCapPodcastMessage(words));
-      }
-    }
+    // No over-cap 400 here: long sources are auto-summarized in the service
+    // (NotebookLM-style). Only empty/invalid input fails (service 400s).
     try {
       const result = await this.audioService.podcastBeta(dto);
       return { success: true, message: 'Podcast ready 🎙️', data: result };
