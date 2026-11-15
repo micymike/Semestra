@@ -1,9 +1,10 @@
-jest.mock('expo-file-system', () => ({
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }), { virtual: true });
+jest.mock('expo-file-system/legacy', () => ({
   uploadAsync: jest.fn(),
   createUploadTask: jest.fn(),
 }));
 
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { routeSmartUploadFiles } from '@/lib/smart-upload-service';
 
 const mockedFS = FileSystem as unknown as {

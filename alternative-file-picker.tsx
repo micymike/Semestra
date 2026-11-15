@@ -1,5 +1,5 @@
 // Alternative file picker using expo-file-system and native sharing
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
 // This approach doesn't require READ_MEDIA_* permissions

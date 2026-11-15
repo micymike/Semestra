@@ -1,13 +1,14 @@
+jest.mock('react-native', () => ({ Platform: { OS: 'android' } }), { virtual: true });
 jest.mock('@/lib/supabase-client', () => ({
   supabase: { auth: { getSession: jest.fn() } },
 }));
 
-jest.mock('expo-file-system', () => ({
+jest.mock('expo-file-system/legacy', () => ({
   uploadAsync: jest.fn(),
 }));
 
 import { Platform } from 'react-native';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { supabase } from '@/lib/supabase-client';
 import { StudyDocsService } from '@/lib/study-docs-service';
 import { BACKEND_URL } from '@/lib/api-config';

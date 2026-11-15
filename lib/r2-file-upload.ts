@@ -4,7 +4,7 @@
 import { BACKEND_URL } from './api-config';
 import { supabase, SupabaseHelper } from './supabase-client';
 import { Platform } from 'react-native';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 
 // Common category types for both services
 export type FileCategory = 
@@ -57,10 +57,10 @@ export interface R2FileInfo {
   };
 }
 
-// expo-file-system v19 re-exports uploadAsync at the package root but NOT the
-// FileSystemUploadType enum (legacy). MULTIPART = 1 is a stable native
-// contract (BINARY_CONTENT = 0); passing undefined would send BINARY and the
-// server would see no file at all.
+// Legacy FileSystem API (uploadAsync/downloadAsync live here, not on the
+// v19 package root). MULTIPART = 1 is a stable native contract
+// (BINARY_CONTENT = 0); passing undefined would send BINARY and the server
+// would see no file at all.
 const UPLOAD_TYPE_MULTIPART = 1;
 
 class R2FileUploadService {

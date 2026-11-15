@@ -559,9 +559,18 @@ export class AiGatewayService {
         let streamMessages = await this.withStudentMemoryBlock(input.userId, input.messages);
         // Server-side vision: resolve stored-image refs before routing, so
         // the provider choice below sees the real multimodal request.
+        // resolveImageRefs THROWS on unresolvable refs — catch it here and
+        // forward as an SSE error. An uncaught throw escapes as an unhandled
+        // rejection and takes down the whole Node process (seen in prod:
+        // restart loop). The client falls back to local bytes on this error.
         if (input.imageRefs?.length) {
-          const parts = await this.resolveImageRefs(input.userId, input.imageRefs);
-          streamMessages = this.attachImageParts(streamMessages, parts);
+          try {
+            const parts = await this.resolveImageRefs(input.userId, input.imageRefs);
+            streamMessages = this.attachImageParts(streamMessages, parts);
+          } catch (err) {
+            observer.error(err);
+            return;
+          }
         }
         const hasImages = streamMessages.some((m) => containsImagePart(m.content));
         let chunksEmitted = false;
