@@ -42,6 +42,15 @@ export class AiCompleteDto {
   @IsString()
   @MaxLength(100)
   model?: string;
+
+  /**
+   * Stored-image references the gateway resolves server-side
+   * ({bucket, path} pairs under the caller's own chat-images/ prefix).
+   * Lets retries send zero bytes: no CORS, no edge cache involved.
+   */
+  @IsOptional()
+  @IsArray()
+  imageRefs?: { bucket: string; path: string }[];
 }
 
 export class EssayResearchDto {

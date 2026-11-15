@@ -34,7 +34,8 @@ import { exportEssayPdf } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
 import { isExplicitQuizRequest } from "@/lib/tutor-context";
-import { simpleFreeAI, createStreamControl, type EssayResearchSource, type StreamControl } from "@/lib/simple-free-ai";
+import { simpleFreeAI, createStreamControl, isImageUnresolvedError, type EssayResearchSource, type StreamControl } from "@/lib/simple-free-ai";
+import { classifyAIError } from "@/lib/ai-errors";
 import { checkAndIncrementUsage } from "@/lib/ai-usage-guard";
 import { getConversationFeedback, setMessageFeedback, type AIFeedback } from "@/lib/ai-feedback";
 import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse, countQuestionHeaders } from "@/components/ai/mcq-block";
@@ -50,6 +51,8 @@ import { AIConversationService, AIConversation } from "@/lib/ai-conversation-ser
 import { uploadTutorImage } from "@/lib/tutor-image-upload";
 import { withStaleEdgeBypass } from "@/lib/tutor-image";
 import { takePhotoWithCamera } from "@/lib/take-photo";
+import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
+import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
@@ -1459,9 +1462,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       retryMessageIndex?: number;
       imageUri?: string;
       imageDataUrl?: string;
+      /** Pre-resolved vision bytes (CAS / fallback resend) — skips fetching. */
+      imageDataOverride?: string;
+      /** Server-side image refs — the gateway resolves bytes itself. */
+      imageRefs?: { bucket: string; path: string }[];
       historyOverride?: Message[];
       forceSaveUser?: boolean;
       forceSend?: boolean;
+      /** Fallback resend after IMAGE_UNRESOLVED: usage already counted. */
+      skipUsageCheck?: boolean;
+      /** Internal: prevents fallback recursion. */
+      __imageFallback?: boolean;
     },
   ) => {
     const gen = convoGenRef.current;
@@ -1495,7 +1506,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
 
     // Daily abuse caps (signed-in only — guests never reach the API).
-    if (!isGuest && user?.id) {
+    // Skipped on the IMAGE_UNRESOLVED fallback resend: that retry replaces a
+    // round trip the server rejected before any model ran, so counting it
+    // would double-charge one logical send.
+    if (!opts?.skipUsageCheck && !isGuest && user?.id) {
       const msgGuard = await checkAndIncrementUsage(user.id, 'message');
       if (!msgGuard.allowed) {
         sendLockRef.current = false;
@@ -1660,6 +1674,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       || isExplicitQuizRequest(userText)
       || userText.toLowerCase().startsWith('my answers:');
 
+    // Vision routing for this send. Declared outside try so the catch block
+    // can see whether we attempted a server-side ref (for CAS fallback).
+    let imageData: string | undefined;
+    let imageRefsToSend: { bucket: string; path: string }[] | undefined;
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -1872,32 +1890,40 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           ...extraContext,
         };
 
-        let imageData: string | undefined;
+        imageData = undefined;
+        imageRefsToSend = undefined;
         if (imageSnapshot) {
           // A "successful" fetch can still be junk: evicted cache files and
           // error pages (e.g. R2 XML) encode to tiny-but-truthy data URLs that
           // sail through as image/jpeg while containing zero image — the
           // model then sees nothing and asks for "a bit more to go on".
           // Real compressed photos are hundreds of KB; anything under ~2KB
-          // of payload is garbage. Validate before trusting any source.
-          const isUsableImageDataUrl = (s: string | undefined): s is string => {
-            if (typeof s !== 'string') return false;
-            const m = /^data:image\/[a-zA-Z+.-]+;base64,([A-Za-z0-9+/=]+)$/.exec(s.trim());
-            return !!m && m[1].length > 2048;
-          };
+          // of payload is garbage. Validator lives in lib/tutor-image so the
+          // CAS layer shares the exact same check.
           const cached = imageDataCacheRef.current;
-          if (opts?.imageDataUrl && isUsableImageDataUrl(opts.imageDataUrl)) {
-            // Retry carries the exact bytes from the original send — no fetch.
+          const storedRef = refFromPublicUrl(opts?.imageUri);
+          if (opts?.imageDataOverride && isUsableImageDataUrl(opts.imageDataOverride)) {
+            // A-fallback resend: verified local bytes, skip every fetch.
+            imageData = opts.imageDataOverride;
+          } else if (storedRef && !opts?.__imageFallback) {
+            // B-primary: server resolves the stored bytes itself. No client
+            // download, no CORS, no edge cache involved at all.
+            imageRefsToSend = [storedRef];
+          } else if (opts?.imageDataUrl && isUsableImageDataUrl(opts.imageDataUrl)) {
+            // Legacy retry path: exact bytes from the original send — no fetch.
             imageData = opts.imageDataUrl;
             imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: imageData };
+            void casPutFromDataUrl(imageSnapshot.uri, imageData);
           } else if (cached && cached.uri === imageSnapshot.uri && isUsableImageDataUrl(cached.dataUrl)) {
             imageData = cached.dataUrl;
+            void casPutFromDataUrl(imageSnapshot.uri, imageData);
           } else {
             try {
               const built = await compressImageToDataUrl(imageSnapshot.uri);
               if (isUsableImageDataUrl(built)) {
                 imageData = built;
                 imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: built };
+                void casPutFromDataUrl(imageSnapshot.uri, built);
               } else {
                 console.warn('[AITutor] Image payload unusable (empty/junk bytes) for uri:', imageSnapshot.uri);
               }
@@ -1914,10 +1940,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
         }
 
-        // Never answer blind: an image send without vision bytes used to go
-        // out text-only and the model confidently answered the wrong thing
-        // ("I need a bit more to go on"). Fail loudly instead.
-        if (hasImage && !imageData) {
+        // Never answer blind: an image send with neither server ref nor
+        // vision bytes used to go out text-only and the model confidently
+        // answered the wrong thing ("I need a bit more to go on").
+        if (hasImage && !imageData && !imageRefsToSend) {
           setIsLoading(false);
           sendLockRef.current = false;
           setMessages(prev => [...prev, { role: "ai", content: "I couldn't reload your attached image for this send — please attach it again and resend.", timestamp: new Date(), failed: true }]);
@@ -1965,7 +1991,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
             }
           }
-        }, imageData, classifiedIntent, streamControl);
+        }, imageData, classifiedIntent, streamControl, imageRefsToSend);
 
         const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest, quizBatchSize(aiResponse));
         // Add videos to the final message
@@ -2004,7 +2030,26 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           const partialId = await saveMessageToSupabase('ai', stoppedContent, activeConvoId);
           attachIdToLastAi(partialId, gen);
         }
-      } else {
+      } else if (
+        !opts?.__imageFallback &&
+        imageRefsToSend?.length &&
+        (isImageUnresolvedError(error) || classifyAIError(error) === 'network' || classifyAIError(error) === 'timeout')
+      ) {
+        // Server-side ref resolution failed (deleted/moved object) or the
+        // request never left the device (offline) — fall back to verified
+        // local bytes once. Usage already counted; skip the guards on resend.
+        const cached = await casGet(imageRefsToSend[0].bucket, imageRefsToSend[0].path);
+        if (cached && isUsableImageDataUrl(cached)) {
+          console.log('[AITutor] Image ref unresolvable, retrying with local bytes');
+          sendLockRef.current = false;
+          setIsLoading(false);
+          return sendMessage(overrideText, {
+            ...opts,
+            skipUsageCheck: true,
+            __imageFallback: true,
+            imageDataOverride: cached,
+          });
+        }
         console.error("[AITutor] AI request failed:", error);
         const errorText = "Sorry, I encountered an error. Please try again.";
         setMessages(prev => {         const updated = [...prev];

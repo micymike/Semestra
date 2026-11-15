@@ -23,11 +23,27 @@ type IntentType =
   | "math"
   | "general";
 
+export interface ImageRef {
+  bucket: string;
+  path: string;
+}
+
 type CompletionOptions = {
   temperature?: number;
   maxTokens?: number;
   action?: "ai_chat" | "ai_transcription";
+  /** Stored images for the gateway to resolve server-side (no client fetch). */
+  imageRefs?: ImageRef[];
 };
+
+/** Backend marker when a referenced image can't be resolved server-side.
+ *  The caller should fall back to verified local bytes, then fail loudly. */
+export const IMAGE_UNRESOLVED_MARKER = 'IMAGE_UNRESOLVED';
+
+export function isImageUnresolvedError(error: unknown): boolean {
+  const msg = error instanceof Error ? error.message : String(error ?? '');
+  return msg.includes(IMAGE_UNRESOLVED_MARKER);
+}
 
 export type EssayOptions = {
   pages?: number;
@@ -164,6 +180,7 @@ async function completeViaBackend(payload: {
   const body = JSON.stringify({
     messages: payload.messages,
     intent: payload.intent || "general",
+    imageRefs: payload.options?.imageRefs,
     options: {
       temperature: payload.options?.temperature,
       maxTokens: payload.options?.maxTokens,
@@ -218,6 +235,7 @@ async function completeViaBackend(payload: {
   if (!response.ok || !result.success) {
     const message = apiErrorMessage(rawText, response.status, "AI request failed");
     const err: any = tagError(new Error(message), statusToCode(response.status), response.status);
+    if (message.includes(IMAGE_UNRESOLVED_MARKER)) tagError(err, IMAGE_UNRESOLVED_MARKER, response.status);
 
     err.isBackendError = true;
 
@@ -356,6 +374,7 @@ export class SimpleFreeAI {
       messages,
       intent,
       model,
+      imageRefs: options.imageRefs,
       options: {
         temperature: options.temperature,
         maxTokens: options.maxTokens,
@@ -413,7 +432,9 @@ export class SimpleFreeAI {
             // empty stream was a valid answer.
             if (!settled) {
               settled = true;
-              reject(new Error(dataStr || "AI stream error"));
+              const err = new Error(dataStr || "AI stream error");
+              if (dataStr.includes(IMAGE_UNRESOLVED_MARKER)) tagError(err, IMAGE_UNRESOLVED_MARKER);
+              reject(err);
             }
             return;
           }

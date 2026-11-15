@@ -29,6 +29,34 @@ export function withStaleEdgeBypass(uri: string): string {
     : uri;
 }
 
+/**
+ * A data URL is only usable as vision input if it actually carries image
+ * bytes. A "successful" fetch can still produce junk: evicted cache files and
+ * HTML error pages encode to tiny-but-truthy data URLs that sail through
+ * naive truthiness checks — and the model then answers blind. Anything under
+ * ~2KB of payload is garbage, not a photo.
+ */
+export function isUsableImageDataUrl(s: unknown): s is string {
+  if (typeof s !== 'string') return false;
+  const m = /^data:image\/[a-zA-Z+.-]+;base64,([A-Za-z0-9+/=]+)$/.exec(s.trim());
+  return !!m && m[1].length > 2048;
+}
+
+/**
+ * Parse a public Supabase storage URL back into its bucket + path so the
+ * backend can resolve the bytes server-side:
+ *   https://host/storage/v1/object/public/<bucket>/<path...>
+ * Returns null for anything else (local files, data URLs, foreign hosts).
+ */
+export function refFromPublicUrl(uri: string | undefined | null): { bucket: string; path: string } | null {
+  if (typeof uri !== 'string') return null;
+  const m = /^https?:\/\/[^/]+\/storage\/v1\/object\/public\/([^/]+)\/(.+?)(?:\?.*)?$/.exec(uri.trim());
+  if (!m) return null;
+  const [, bucket, path] = m;
+  if (!bucket || !path || path.includes('..')) return null;
+  return { bucket, path };
+}
+
 export async function uriToBase64DataUrl(uri: string): Promise<string> {
   const fetchUri = withStaleEdgeBypass(uri);
   return new Promise((resolve, reject) => {

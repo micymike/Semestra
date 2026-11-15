@@ -21,7 +21,7 @@ import {
   MAX_MEMORY_CHARS,
   type TutorContext,
 } from "../tutor-context";
-import { IntentType, simpleFreeAI, EssayChunk, StreamControl } from "../simple-free-ai";
+import { IntentType, simpleFreeAI, EssayChunk, StreamControl, isImageUnresolvedError } from "../simple-free-ai";
 import type { EssayResearchSource } from "../simple-free-ai";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -713,6 +713,7 @@ export async function queryAI(
   context: QueryContext,
   imageData?: string,
   preClassifiedIntent?: QueryIntent,
+  imageRefs?: { bucket: string; path: string }[],
 ): Promise<string> {
   const crisis = getCrisisInterventionMessage(query);
   if (crisis) return crisis;
@@ -740,7 +741,7 @@ export async function queryAI(
     const response: ModelResponse = await simpleFreeAI.chatCompletion(
       messages,
       imageData ? "vision" : intent,
-      { temperature: settings.temperature },
+      { temperature: settings.temperature, imageRefs },
     );
 
     const text = response?.choices?.[0]?.message?.content?.trim() ?? "";
@@ -762,6 +763,7 @@ export async function queryAIStream(
   imageData?: string,
   preClassifiedIntent?: QueryIntent,
   control?: StreamControl,
+  imageRefs?: { bucket: string; path: string }[],
 ): Promise<string> {
   const crisis = getCrisisInterventionMessage(query);
   if (crisis) {
@@ -783,7 +785,7 @@ export async function queryAIStream(
     const fullText = await simpleFreeAI.chatStream(
       messages,
       intent,
-      { temperature: settings.temperature },
+      { temperature: settings.temperature, imageRefs },
       (chunk) => {
         if (chunk.done && chunk.truncated) {
           streamTruncated = true;
@@ -803,9 +805,13 @@ export async function queryAIStream(
     // A user-aborted stream is intentional — propagate so the caller can keep
     // the partial text instead of firing a wasteful fallback request.
     if (classifyAIError(error) === "aborted") throw error;
+    // Server couldn't resolve our image refs — propagate untouched so the
+    // caller can retry with local bytes. The generic fallback below would
+    // hit the same error AND its friendly message would swallow the marker.
+    if (isImageUnresolvedError(error)) throw error;
     console.error("[AI Service] queryAIStream error, falling back to non-streaming:", error);
     try {
-      const fallback = await queryAI(safeQuery, safeContext, imageData, intent);
+      const fallback = await queryAI(safeQuery, safeContext, imageData, intent, imageRefs);
       onChunk({ data: fallback, done: false });
       onChunk({ data: "", done: true });
       return fallback;

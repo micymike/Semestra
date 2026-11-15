@@ -115,6 +115,20 @@ function containsImagePart(content: unknown): boolean {
   );
 }
 
+/** Client-side reference to a stored image — the server fetches the bytes
+ *  itself (service role, internal network: no CORS, no edge cache), so
+ *  retries never depend on the phone re-downloading a public URL. */
+export interface ImageRef {
+  bucket: string;
+  path: string;
+}
+
+/** Buckets a client may ask the gateway to resolve. Keep this tight: `files`
+ *  holds chat images. Never add private buckets without an ownership check. */
+const IMAGE_REF_ALLOWED_BUCKETS = new Set(['files']);
+/** Largest image the gateway will inline (keeps provider payloads sane). */
+const IMAGE_REF_MAX_BYTES = 10 * 1024 * 1024;
+
 /** Hash messages to a stable cache key. The model is part of the key so a
  * model-override caller can never receive a cached response from a
  * different model. */
@@ -192,8 +206,67 @@ export class AiGatewayService {
    * the prompt untouched (the legacy textarea still rides along client-side).
    * Idempotent — a second call never stacks the block twice.
    */
-  async withStudentMemoryBlock(userId: string, messages: AiMessage[]): Promise<AiMessage[]> {
-    if (!this.memories || !userId || !messages.length) return messages;
+  /**
+   * Resolve client image references to inline vision parts, server-side.
+   * The phone sends `{bucket, path}` (no bytes, no CORS, no edge cache);
+   * the gateway downloads with the service key over the internal network
+   * and inlines base64. Ownership is enforced by path scoping: chat images
+   * live under `chat-images/<userId>/`, so a user can only resolve their own.
+   * Any failure throws IMAGE_UNRESOLVED — the client then falls back to its
+   * verified local copy instead of us guessing with a text-only answer.
+   */
+  async resolveImageRefs(
+    userId: string,
+    refs: ImageRef[],
+  ): Promise<Array<{ type: 'image_url'; image_url: { url: string } }>> {
+    const out: Array<{ type: 'image_url'; image_url: { url: string } }> = [];
+    for (const ref of (refs || []).slice(0, 3)) {
+      const bucket = typeof ref?.bucket === 'string' ? ref.bucket : '';
+      const path = typeof ref?.path === 'string' ? ref.path : '';
+      const bad = () => {
+        throw new BadRequestException(`IMAGE_UNRESOLVED ${bucket}/${path}`);
+      };
+      if (!IMAGE_REF_ALLOWED_BUCKETS.has(bucket) || !path || path.includes('..')) bad();
+      if (!path.startsWith(`chat-images/${userId}/`)) bad();
+      const { data, error } = await this.supabaseService
+        .getClient()
+        .storage.from(bucket)
+        .download(path);
+      if (error || !data) bad();
+      const buf = Buffer.from(await (data as Blob).arrayBuffer());
+      if (!buf.length || buf.length > IMAGE_REF_MAX_BYTES) bad();
+      const isJpeg = buf[0] === 0xff && buf[1] === 0xd8;
+      const isPng = buf[0] === 0x89 && buf[1] === 0x50;
+      const isWebp = buf[0] === 0x52 && buf[1] === 0x49;
+      const isGif = buf[0] === 0x47 && buf[1] === 0x49;
+      if (!isJpeg && !isPng && !isWebp && !isGif) bad();
+      const mime = isJpeg ? 'image/jpeg' : isPng ? 'image/png' : isWebp ? 'image/webp' : 'image/gif';
+      out.push({ type: 'image_url', image_url: { url: `data:${mime};base64,${buf.toString('base64')}` } });
+    }
+    return out;
+  }
+
+  /**
+   * Attach resolved image parts to the last user turn. String content is
+   * upgraded to a parts array; existing parts are appended to (never replaced).
+   */
+  private attachImageParts(messages: AiMessage[], parts: Array<{ type: 'image_url'; image_url: { url: string } }>): AiMessage[] {
+    if (!parts.length) return messages;
+    const next = [...messages];
+    for (let i = next.length - 1; i >= 0; i--) {
+      if (next[i].role === 'user') {
+        const m = next[i];
+        const content = Array.isArray(m.content)
+          ? [...(m.content as unknown[])]
+          : [{ type: 'text', text: typeof m.content === 'string' ? m.content : '' }];
+        next[i] = { ...m, content: [...content, ...parts] };
+        return next;
+      }
+    }
+    return [...next, { role: 'user' as const, content: parts }];
+  }
+
+  async withStudentMemoryBlock(userId: string, messages: AiMessage[]): Promise<AiMessage[]> {    if (!this.memories || !userId || !messages.length) return messages;
     try {
       const block = await this.memories.buildStudentMemoryBlock(userId, 1200);
       if (!block?.trim()) return messages;
@@ -221,6 +294,8 @@ export class AiGatewayService {
     feature?: string;
     options?: { temperature?: number; maxTokens?: number };
     model?: string;
+    /** Stored-image references to resolve server-side (no client bytes needed). */
+    imageRefs?: ImageRef[];
   }) {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
 
@@ -252,6 +327,13 @@ export class AiGatewayService {
     // without a client release (the legacy textarea still rides along).
     if ((input.action || 'ai_chat') === 'ai_chat') {
       messages = await this.withStudentMemoryBlock(input.userId, messages);
+    }
+
+    // Server-side vision: image refs resolve to inline bytes here, so a
+    // retry never depends on the phone re-downloading a public URL.
+    if (input.imageRefs?.length) {
+      const parts = await this.resolveImageRefs(input.userId, input.imageRefs);
+      messages = this.attachImageParts(messages, parts);
     }
 
     // --- Redis cache check (skip for vision requests) ---
@@ -466,14 +548,22 @@ export class AiGatewayService {
     feature?: string;
     /** Tutor model picker selection (deployment id). Unknown ids are ignored. */
     model?: string;
+    /** Stored-image references to resolve server-side (no client bytes needed). */
+    imageRefs?: ImageRef[];
   }): Observable<{ data: string; done: boolean; reasoning?: boolean; truncated?: boolean }> {
     if (!input.messages?.length) throw new BadRequestException('AI messages are required');
 
     return new Observable((observer: Observer<{ data: string; done: boolean; reasoning?: boolean; truncated?: boolean }>) => {
       void (async () => {
         // Row-level student memory: makes streamed tutor turns memory-aware.
-        const streamMessages = await this.withStudentMemoryBlock(input.userId, input.messages);
-        const hasImages = input.messages.some((m) => containsImagePart(m.content));
+        let streamMessages = await this.withStudentMemoryBlock(input.userId, input.messages);
+        // Server-side vision: resolve stored-image refs before routing, so
+        // the provider choice below sees the real multimodal request.
+        if (input.imageRefs?.length) {
+          const parts = await this.resolveImageRefs(input.userId, input.imageRefs);
+          streamMessages = this.attachImageParts(streamMessages, parts);
+        }
+        const hasImages = streamMessages.some((m) => containsImagePart(m.content));
         let chunksEmitted = false;
         let provider = 'azure';
         let modelUsed = '';

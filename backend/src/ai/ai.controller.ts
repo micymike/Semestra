@@ -31,6 +31,7 @@ export class AiController {
       feature: dto.intent,
       options: dto.options,
       model: dto.model,
+      imageRefs: dto.imageRefs,
     });
 
     return { success: true, response };
@@ -70,6 +71,7 @@ export class AiController {
             messages: dto.messages,
             feature: dto.intent,
             model: dto.model,
+            imageRefs: dto.imageRefs,
             options: {
               temperature: dto.options?.temperature,
               maxTokens: dto.options?.maxTokens,
