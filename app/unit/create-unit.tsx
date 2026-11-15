@@ -7,6 +7,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useState } from 'react';
 import { supabase } from '@/lib/supabase-client';
 import { useAuth } from '@/contexts/auth-context';
+import { useActiveCourse } from '@/contexts/active-course-context';
+import { resolveUnitContext, UnitContextError } from '@/lib/resolve-unit-context';
 import { storage } from '@/lib/storage';
 
 interface PendingUnit {
@@ -17,6 +19,7 @@ interface PendingUnit {
 export default function CreateUnitScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { activeClassId } = useActiveCourse();
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [units, setUnits] = useState<PendingUnit[]>([]);
@@ -45,26 +48,21 @@ export default function CreateUnitScreen() {
   };
 
   /**
-   * Resolve which class/course/period new units should attach to, using the
-   * current user's role (admins bypass via a test class, class reps use their
-   * active enrollment). Reuses the resolution from the previous single-unit
-   * version of this screen.
+   * Resolve which class/course/period new units attach to.
+   * Delegates to lib/resolve-unit-context (single source of truth shared with
+   * import-units): all active enrollments, preferred activeClassId, class_id
+   * period first with course_id fallback. Admins keep the test-class bypass.
    */
   const resolveContext = async (): Promise<{ classId: string; courseId: string; periodId: string }> => {
     if (!user) throw new Error('You must be signed in to create units.');
 
-    // Check admin role from database (not hardcoded email)
     const { data: roleData } = await supabase
       .from('users')
       .select('role')
       .eq('id', user.id)
       .maybeSingle();
 
-    const isAdmin = roleData?.role === 'super_admin' || roleData?.role === 'admin';
-    let classId: string | null = null;
-
-    if (isAdmin) {
-      // Admin bypass: get or create a default class for testing
+    if (roleData?.role === 'super_admin' || roleData?.role === 'admin') {
       const { data: existingClass } = await supabase
         .from('classes')
         .select('id')
@@ -72,10 +70,10 @@ export default function CreateUnitScreen() {
         .limit(1)
         .single();
 
+      let classId: string;
       if (existingClass) {
         classId = existingClass.id;
       } else {
-        // Create a default admin class
         const { data: newClass, error: classError } = await supabase
           .from('classes')
           .insert({
@@ -91,7 +89,6 @@ export default function CreateUnitScreen() {
         if (classError) throw classError;
         classId = newClass.id;
 
-        // Auto-enroll admin in class_enrollments
         await supabase.from('class_enrollments').upsert(
           {
             user_id: user.id,
@@ -102,65 +99,14 @@ export default function CreateUnitScreen() {
           { onConflict: 'user_id,class_id' }
         );
       }
-    } else {
-      // Regular user: get class_id from class_enrollments
-      const { data: enrollmentData, error: enrollmentError } = await supabase
-        .from('class_enrollments')
-        .select('class_id')
-        .eq('user_id', user.id)
-        .eq('is_active', true)
-        .limit(1)
-        .maybeSingle();
-
-      if (enrollmentError || !enrollmentData?.class_id) {
-        Alert.alert(
-          'Not Enrolled',
-          'You must be enrolled in a class before creating units. Please join a class first using your class code.',
-          [
-            { text: 'Go Back', onPress: () => router.back(), style: 'cancel' },
-            {
-              text: 'Join Class',
-              onPress: () => router.replace('/class-management/role-selection-screen'),
-            },
-          ]
-        );
-        return;
-      }
-      classId = enrollmentData.class_id;
+      // Admin path still goes through the shared resolver for
+      // course/period so period rules stay identical for everyone.
+      const shared = await resolveUnitContext(user.id, classId);
+      return { classId: shared.classId, courseId: shared.courseId, periodId: shared.periodId };
     }
 
-    const { data: classData, error: classLookupError } = await supabase
-      .from('classes')
-      .select('id, course_name')
-      .eq('id', classId)
-      .maybeSingle();
-    if (classLookupError) throw classLookupError;
-    if (!classData?.course_name) throw new Error('This class is not linked to a course.');
-
-    const { data: courseData, error: courseLookupError } = await supabase
-      .from('courses')
-      .select('id')
-      .eq('name', classData.course_name)
-      .maybeSingle();
-    if (courseLookupError) throw courseLookupError;
-    if (!courseData?.id) throw new Error('This class is not linked to a course.');
-    const courseId = courseData.id;
-
-    const { data: activePeriod } = await supabase
-      .from('academic_periods')
-      .select('id')
-      .or(`class_id.eq.${classId},course_id.eq.${courseId}`)
-      .eq('is_active', true)
-      .eq('is_archived', false)
-      .order('sequence', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-
-    if (!activePeriod?.id) {
-      throw new Error('No active semester found. Create the new semester in Config first.');
-    }
-
-    return { classId, courseId, periodId: activePeriod.id };
+    const shared = await resolveUnitContext(user.id, activeClassId ?? null);
+    return { classId: shared.classId, courseId: shared.courseId, periodId: shared.periodId };
   };
 
   const handleCreateAll = async () => {
@@ -209,6 +155,16 @@ export default function CreateUnitScreen() {
       // Navigate to dashboard to see the new units
       router.replace('/(tabs)/unit-dashboard');
     } catch (err: any) {
+      if (err instanceof UnitContextError && err.code === 'NOT_ENROLLED') {
+        Alert.alert('Not Enrolled', err.message, [
+          { text: 'Go Back', onPress: () => router.back(), style: 'cancel' },
+          { text: 'Join Class', onPress: () => router.replace('/class-management/role-selection-screen') },
+        ]);
+        return;
+      }
+      // Log the stage for diagnostics: rep failures were previously silent
+      // "Error" alerts with no clue whether enrollment/course/period broke.
+      console.error('[CreateUnit] handleCreateAll failed:', err?.code ?? '', err?.message ?? err);
       Alert.alert('Error', err.message || 'Failed to create units');
     } finally {
       setIsSubmitting(false);

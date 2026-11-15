@@ -1,4 +1,6 @@
 import { useAuth } from "@/contexts/auth-context";
+import { useActiveCourse } from "@/contexts/active-course-context";
+import { resolveUnitContext, UnitContextError } from "@/lib/resolve-unit-context";
 import { supabase } from "@/lib/supabase-client";
 import {
   extractUnitsFromTimetable,
@@ -17,6 +19,7 @@ type Step = "capture" | "review" | "done";
 
 export default function ImportUnitsScreen() {
   const { user } = useAuth();
+  const { activeClassId } = useActiveCourse();
   const router = useRouter();
 
   const [step, setStep] = useState<Step>("capture");
@@ -127,66 +130,38 @@ export default function ImportUnitsScreen() {
 
     setCreating(true);
     try {
-      // Get class enrollment
-      const { data: enrollmentData, error: enrollmentError } = await supabase
-        .from("class_enrollments")
-        .select("class_id")
-        .eq("user_id", user.id)
-        .eq("is_active", true)
-        .limit(1)
-        .maybeSingle();
-
-      if (enrollmentError || !enrollmentData?.class_id) {
-        Alert.alert(
-          "Not Enrolled",
-          "You must be enrolled in a class before creating units. Please join a class first using your class code.",
-          [
-            { text: "Go Back", onPress: () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }, style: "cancel" },
-            {
-              text: "Join Class",
-              onPress: () => router.replace("/class-management/role-selection-screen"),
-            },
-          ]
-        );
+      if (!user?.id) {
+        Alert.alert("Error", "You must be logged in to create units.");
         return;
       }
-
-      const classId = enrollmentData.class_id;
-
-      // Get course_id from class
-      const { data: classData } = await supabase
-        .from("classes")
-        .select("course_name")
-        .eq("id", classId)
-        .maybeSingle();
-
-      if (!classData?.course_name) {
-        throw new Error("Class is not linked to a course.");
-      }
-
-      const { data: courseData } = await supabase
-        .from("courses")
-        .select("id")
-        .eq("name", classData.course_name)
-        .maybeSingle();
-
-      const courseId = courseData?.id;
-
-      // Get active period
-      const { data: activePeriod } = await supabase
-        .from("academic_periods")
-        .select("id, name")
-        .eq("class_id", classId)
-        .eq("is_active", true)
-        .eq("is_archived", false)
-        .order("sequence", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (!activePeriod?.id) {
-        throw new Error(
-          "No active semester found. Create a semester in Config first."
-        );
+      // Shared resolver (same as create-unit): all active enrollments,
+      // preferred activeClassId, class_id period first with course_id
+      // fallback. Previously this screen only looked up class_id periods,
+      // so course-scoped semesters failed here while create-unit passed.
+      let classId: string;
+      let courseId: string | undefined;
+      let activePeriod: { id: string; name?: string };
+      try {
+        const shared = await resolveUnitContext(user.id, activeClassId ?? null);
+        classId = shared.classId;
+        courseId = shared.courseId;
+        activePeriod = { id: shared.periodId, name: shared.periodName };
+      } catch (e: any) {
+        if (e instanceof UnitContextError && e.code === 'NOT_ENROLLED') {
+          Alert.alert(
+            "Not Enrolled",
+            e.message,
+            [
+              { text: "Go Back", onPress: () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }, style: "cancel" },
+              {
+                text: "Join Class",
+                onPress: () => router.replace("/class-management/role-selection-screen"),
+              },
+            ]
+          );
+          return;
+        }
+        throw e;
       }
 
       // Check if the active period already has units

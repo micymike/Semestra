@@ -99,6 +99,7 @@ interface UsageStats {
   avgLatencyMs: number;
   groqRequests: number;
   azureRequests: number;
+  providers: { name: string; count: number; cost: number }[];
   topFeatures: { feature: string; count: number; cost: number }[];
   systemFeatures: { feature: string; count: number; tokens: number }[];
   topUsers: { email: string; requests: number; cost: number }[];
@@ -174,6 +175,22 @@ export default function AIUsageDashboard() {
 
       const groqRequests = aiRows.filter((r) => r.provider === 'groq').length;
       const azureRequests = aiRows.filter((r) => r.provider === 'azure').length;
+
+      // Provider split — every provider, not just groq/azure/cache. The old
+      // hardcoded 3-row list hid anthropic (tutor primary, ~half the bill)
+      // and gemini (TTS, ~quarter of the bill), so 197 requests showed as
+      // 70 + 31 + 0 and the KES 35.67 total looked impossible. Verified
+      // against prod 2026-11-15: 92 anthropic + 70 groq + 31 azure + 4 gemini.
+      const providerMap: Record<string, { count: number; cost: number }> = {};
+      for (const r of aiRows) {
+        const p = (r.provider || 'unknown').toLowerCase();
+        if (!providerMap[p]) providerMap[p] = { count: 0, cost: 0 };
+        providerMap[p].count++;
+        providerMap[p].cost += r.estimated_cost_kes || 0;
+      }
+      const providers = Object.entries(providerMap)
+        .map(([name, v]) => ({ name, ...v }))
+        .sort((a, b) => b.count - a.count);
 
       // Top features — billed AI requests only (background jobs shown separately)
       const featureMap: Record<string, { count: number; cost: number }> = {};
@@ -291,6 +308,7 @@ export default function AIUsageDashboard() {
         avgLatencyMs,
         groqRequests,
         azureRequests,
+        providers,
         topFeatures,
         systemFeatures,
         topUsers,
@@ -474,21 +492,21 @@ export default function AIUsageDashboard() {
             User Requests exclude background jobs and duplicate client rows. Cache hits served without an AI call. Est. Cost covers AI calls only.
           </Text>
 
-          {/* Provider Split */}
+          {/* Provider Split — all providers, cost included so the total reconciles */}
           <Text style={s.sectionLabel}>PROVIDERS</Text>
           <View style={s.card}>
-            <View style={s.providerRow}>
-              <Text style={s.providerName}>Groq (Free)</Text>
-              <Text style={s.providerCount}>{stats?.groqRequests.toLocaleString() || 0}</Text>
-            </View>
-            <View style={s.providerRow}>
-              <Text style={s.providerName}>Azure (Paid)</Text>
-              <Text style={s.providerCount}>{stats?.azureRequests.toLocaleString() || 0}</Text>
-            </View>
-            <View style={[s.providerRow, { borderBottomWidth: 0 }]}>
-              <Text style={s.providerName}>Cache (no AI call)</Text>
-              <Text style={s.providerCount}>{stats?.cacheHits.toLocaleString() || 0}</Text>
-            </View>
+            {(stats?.providers || []).map((p, i) => (
+              <View key={p.name} style={[s.providerRow, i === (stats?.providers.length || 1) - 1 && { borderBottomWidth: 0 }]}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.providerName}>
+                    {p.name.charAt(0).toUpperCase() + p.name.slice(1)}
+                    {p.name === 'groq' ? ' (Free)' : p.name === 'cache' ? ' (no AI call)' : ' (Paid)'}
+                  </Text>
+                  <Text style={{ color: '#4B5563', fontSize: 10 }}>KES {p.cost.toFixed(2)}</Text>
+                </View>
+                <Text style={s.providerCount}>{p.count.toLocaleString()}</Text>
+              </View>
+            ))}
           </View>
 
           {/* Background jobs */}
