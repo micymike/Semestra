@@ -15,13 +15,22 @@ export const TUTOR_IMAGE_QUALITY = 0.85;
 // Raw-fallback ceiling: beyond this the request would likely fail or crawl.
 const MAX_RAW_BYTES = 8 * 1024 * 1024;
 
+/**
+ * Remote images are served through Cloudflare, which can hold a stale cached
+ * copy of an object (e.g. headers from a past misconfiguration that omitted
+ * CORS headers). A constant cache-busting query key routes fetches to a clean
+ * edge entry; local URIs (file://, blob:, data:) are left untouched. Every
+ * cross-origin image load — XHR and canvas <img> alike — must go through
+ * this, otherwise the browser blocks the load and vision sends go out blind.
+ */
+export function withStaleEdgeBypass(uri: string): string {
+  return /^https?:\/\//i.test(uri) && !/[?&]semestra-cors=1(?:&|$)/.test(uri)
+    ? `${uri}${uri.includes("?") ? "&" : "?"}semestra-cors=1`
+    : uri;
+}
+
 export async function uriToBase64DataUrl(uri: string): Promise<string> {
-  // Same cache-busting as the tutor's local copy: route remote fetches
-  // around any stale Cloudflare edge entry (see app/(tabs)/ai-tutor.tsx).
-  const fetchUri =
-    /^https?:\/\//i.test(uri) && !/[?&]semestra-cors=1(?:&|$)/.test(uri)
-      ? `${uri}${uri.includes("?") ? "&" : "?"}semestra-cors=1`
-      : uri;
+  const fetchUri = withStaleEdgeBypass(uri);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.responseType = 'blob';
@@ -68,7 +77,9 @@ async function compressOnWeb(
       resolve(canvas.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => reject(new Error('Failed to load image for compression'));
-    img.src = uri;
+    // Bypass any stale Cloudflare edge entry cached without CORS headers —
+    // without this the cross-origin <img> load is blocked on reloaded chats.
+    img.src = withStaleEdgeBypass(uri);
   });
 }
 

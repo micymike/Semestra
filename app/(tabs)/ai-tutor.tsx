@@ -48,6 +48,7 @@ import { getMemoryContext } from "@/lib/ai-memory-import";
 import { TUTOR_AI_MODELS, IMAGE_CREATOR_ID, getTutorModelLabel, loadSelectedTutorModel, saveSelectedTutorModel } from "@/lib/ai-models";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { uploadTutorImage } from "@/lib/tutor-image-upload";
+import { withStaleEdgeBypass } from "@/lib/tutor-image";
 import { takePhotoWithCamera } from "@/lib/take-photo";
 import { log, error as logError } from "@/lib/logger";
 import { generateConversationSummary } from "@/lib/services/ai-service";
@@ -182,14 +183,7 @@ const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
 };
 
 async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string> {
-  // Remote images go through Cloudflare, which can serve a stale cached copy
-  // of the object (e.g. headers from a past misconfiguration). A constant
-  // cache-busting query key routes fetches to a clean edge entry; local
-  // file:// URIs are left untouched.
-  const fetchUri =
-    /^https?:\/\//i.test(uri) && !/[?&]semestra-cors=1(?:&|$)/.test(uri)
-      ? `${uri}${uri.includes("?") ? "&" : "?"}semestra-cors=1`
-      : uri;
+  const fetchUri = withStaleEdgeBypass(uri);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.responseType = "blob";
@@ -235,7 +229,9 @@ async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality 
         resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.onerror = () => reject(new Error('Failed to load image for compression'));
-      img.src = uri;
+      // Bypass any stale Cloudflare edge entry cached without CORS headers —
+      // without this the cross-origin <img> load is blocked on reloaded chats.
+      img.src = withStaleEdgeBypass(uri);
     });
   }
   return uriToBase64DataUrl(uri, 'image/jpeg');
