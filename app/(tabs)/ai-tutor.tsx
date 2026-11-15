@@ -182,6 +182,14 @@ const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
 };
 
 async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string> {
+  // Remote images go through Cloudflare, which can serve a stale cached copy
+  // of the object (e.g. headers from a past misconfiguration). A constant
+  // cache-busting query key routes fetches to a clean edge entry; local
+  // file:// URIs are left untouched.
+  const fetchUri =
+    /^https?:\/\//i.test(uri) && !/[?&]semestra-cors=1(?:&|$)/.test(uri)
+      ? `${uri}${uri.includes("?") ? "&" : "?"}semestra-cors=1`
+      : uri;
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.responseType = "blob";
@@ -195,7 +203,7 @@ async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string
       reader.readAsDataURL(xhr.response);
     };
     xhr.onerror = () => reject(new Error("XHR error loading file URI"));
-    xhr.open("GET", uri);
+    xhr.open("GET", fetchUri);
     xhr.send();
   });
 }

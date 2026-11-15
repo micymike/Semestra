@@ -16,6 +16,12 @@ export const TUTOR_IMAGE_QUALITY = 0.85;
 const MAX_RAW_BYTES = 8 * 1024 * 1024;
 
 export async function uriToBase64DataUrl(uri: string): Promise<string> {
+  // Same cache-busting as the tutor's local copy: route remote fetches
+  // around any stale Cloudflare edge entry (see app/(tabs)/ai-tutor.tsx).
+  const fetchUri =
+    /^https?:\/\//i.test(uri) && !/[?&]semestra-cors=1(?:&|$)/.test(uri)
+      ? `${uri}${uri.includes("?") ? "&" : "?"}semestra-cors=1`
+      : uri;
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.responseType = 'blob';
@@ -29,7 +35,7 @@ export async function uriToBase64DataUrl(uri: string): Promise<string> {
       reader.readAsDataURL(xhr.response);
     };
     xhr.onerror = () => reject(new Error('XHR error loading file URI'));
-    xhr.open('GET', uri);
+    xhr.open('GET', fetchUri);
     xhr.send();
   });
 }
