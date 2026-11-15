@@ -1870,18 +1870,32 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         let imageData: string | undefined;
         if (imageSnapshot) {
-          if (opts?.imageDataUrl) {
+          // A "successful" fetch can still be junk: evicted cache files and
+          // error pages (e.g. R2 XML) encode to tiny-but-truthy data URLs that
+          // sail through as image/jpeg while containing zero image — the
+          // model then sees nothing and asks for "a bit more to go on".
+          // Real compressed photos are hundreds of KB; anything under ~2KB
+          // of payload is garbage. Validate before trusting any source.
+          const isUsableImageDataUrl = (s: string | undefined): s is string => {
+            if (typeof s !== 'string') return false;
+            const m = /^data:image\/[a-zA-Z+.-]+;base64,([A-Za-z0-9+/=]+)$/.exec(s.trim());
+            return !!m && m[1].length > 2048;
+          };
+          const cached = imageDataCacheRef.current;
+          if (opts?.imageDataUrl && isUsableImageDataUrl(opts.imageDataUrl)) {
             // Retry carries the exact bytes from the original send — no fetch.
             imageData = opts.imageDataUrl;
             imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: imageData };
-          } else if (imageDataCacheRef.current?.uri === imageSnapshot.uri) {
-            imageData = imageDataCacheRef.current.dataUrl;
+          } else if (cached && cached.uri === imageSnapshot.uri && isUsableImageDataUrl(cached.dataUrl)) {
+            imageData = cached.dataUrl;
           } else {
             try {
               const built = await compressImageToDataUrl(imageSnapshot.uri);
-              if (built) {
+              if (isUsableImageDataUrl(built)) {
                 imageData = built;
                 imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: built };
+              } else {
+                console.warn('[AITutor] Image payload unusable (empty/junk bytes) for uri:', imageSnapshot.uri);
               }
             } catch (e) { console.error("[AITutor] Image compression failed:", e); }
           }

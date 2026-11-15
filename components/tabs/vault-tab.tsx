@@ -1035,6 +1035,37 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [showStarredOnly, setShowStarredOnly] = useState(false);
+  // Enrollment-based rep flag (mirrors unit-bulletin-tab): a rep whose
+  // GLOBAL users.role is still 'student' manages the vault via their
+  // class_enrollments row. Without this, vault hid Upload from exactly the
+  // people bulletin showed it to.
+  const [isEnrolledRep, setIsEnrolledRep] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      setIsEnrolledRep(false);
+      if (!user?.id || !unitId) return;
+      try {
+        const { data: unit } = await supabase
+          .from("units")
+          .select("class_id")
+          .eq("id", unitId)
+          .maybeSingle();
+        if (!unit?.class_id || cancelled) return;
+        const { data: enr } = await supabase
+          .from("class_enrollments")
+          .select("role")
+          .eq("user_id", user.id)
+          .eq("class_id", unit.class_id)
+          .maybeSingle();
+        if (!cancelled) setIsEnrolledRep(enr?.role === "class_rep");
+      } catch {
+        // Non-blocking: upload gate simply stays global-role-only.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [unitId, user?.id]);
+  const canManage = canManageVault(role) || isEnrolledRep;
 
   const [newTitle, setNewTitle] = useState("");
   const [newDescription, setNewDescription] = useState("");
@@ -1918,7 +1949,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     const resource = editTarget;
     if (!resource) return;
     // Category changes are class-rep only (same gate as Delete).
-    const canChangeCategory = canManageVault(role) && !readOnly;
+    const canChangeCategory = canManage && !readOnly;
     const nextCategory =
       canChangeCategory && editCategory ? editCategory : resource.category;
     try {
@@ -2461,7 +2492,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
           </TouchableOpacity>
 
           {/* Delete button - class reps and admins */}
-          {canManageVault(role) && !readOnly && (
+          {canManage && !readOnly && (
             <TouchableOpacity
               style={[styles.actionBtn, styles.actionBtnDelete]}
               onPress={() => handleDeleteResource(resource)}
@@ -2661,7 +2692,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                     ? `Nothing matched "${searchQuery}". Try a different search term.`
                     : hasActiveFilter
                     ? "No files match your current search, category, or starred filter."
-                    : canManageVault(role)
+                    : canManage
                     ? "No files here yet. Upload the first one so your class can read + ask AI from it."
                     : "No files here yet. Your rep hasn't uploaded for this unit — you can study solo meanwhile."}
                 </Text>
@@ -2669,7 +2700,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   <TouchableOpacity
                     style={styles.clearFilterBtn}
                     onPress={() => {
-                      if (canManageVault(role)) {
+                      if (canManage) {
                         setShowAddModal(true);
                       } else {
                         router.push("/(tabs)/ai-tools");
@@ -2678,7 +2709,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                     activeOpacity={0.8}
                   >
                     <Text style={styles.clearFilterText}>
-                      {canManageVault(role) ? "Upload the first file" : "Upload to My Notes instead"}
+                      {canManage ? "Upload the first file" : "Upload to My Notes instead"}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -2702,7 +2733,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       </LinearGradient>
 
       {/* FAB */}
-      {canManageVault(role) && !readOnly && (
+      {canManage && !readOnly && (
         <TouchableOpacity
           style={styles.fab}
           onPress={() => setShowAddModal(true)}
@@ -2943,7 +2974,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               autoFocus
               maxLength={500}
             />
-            {canManageVault(role) && !readOnly && (
+            {canManage && !readOnly && (
               <View style={{ marginTop: 14 }}>
                 <Text style={styles.fieldLabel}>File type</Text>
                 <Text style={{ fontSize: 11, color: palette.muted, marginBottom: 8 }}>
@@ -3132,7 +3163,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   </TouchableOpacity>
 
                   {/* Delete option - class reps and admins */}
-                  {canManageVault(role) && !readOnly && (
+                  {canManage && !readOnly && (
                     <TouchableOpacity
                       style={styles.menuItem}
                       onPress={() => {
