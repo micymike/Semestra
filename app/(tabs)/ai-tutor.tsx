@@ -94,6 +94,12 @@ type Message = {
   /** Supabase ai_messages id — attached after save; enables feedback + pruning. */
   id?: string;
   imageUri?: string;
+  /** Compressed vision payload bytes for this message's image (data URL).
+   *  Stored at send time so a retry reuses the exact bytes instead of
+   *  re-fetching a URI that may be dead (swapped remote URL, evicted cache) —
+   *  a failed reload previously failed SILENTLY into a text-only send, so the
+   *  retry answered blind ("I need a bit more to go on"). */
+  imageDataUrl?: string;
   videos?: YouTubeVideo[];
   artifact?: Artifact;
   feedback?: AIFeedback | null;
@@ -577,6 +583,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const streamControlRef = useRef<StreamControl | null>(null);
   // Latest streamed text of the in-flight send (saved if the user stops).
   const activeStreamTextRef = useRef('');
+  // Synchronous send gate: setIsLoading is async state, so rapid double-taps
+  // (e.g. double Retry) can pass the isLoading check twice and fire two
+  // sends. This ref flips synchronously at entry and releases in finally.
+  const sendLockRef = useRef(false);
+  // Last successfully built vision payload, keyed by source uri: retry sends
+  // reuse the exact bytes instead of re-fetching a dead URI.
+  const imageDataCacheRef = useRef<{ uri: string; dataUrl: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [readingAloud, setReadingAloud] = useState(false);
   const readRun = useRef(0);
@@ -1441,6 +1454,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       skipUserMessage?: boolean;
       retryMessageIndex?: number;
       imageUri?: string;
+      imageDataUrl?: string;
       historyOverride?: Message[];
       forceSaveUser?: boolean;
       forceSend?: boolean;
@@ -1451,6 +1465,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const hasImage = !!pendingImage || !!opts?.imageUri;
     if (!textContent && !hasImage) return;
     if (isLoading) return;
+    // Synchronous gate: setIsLoading is async state, so a second tap lands
+    // before the first send flips it — without this, double Retry fires two
+    // full sends (two AI bubbles, quota double-counted).
+    if (sendLockRef.current) return;
+    sendLockRef.current = true;
     setDanglingRetry(false);
 
     // Attach guard (Nov 5): "analyze this image…" with nothing attached is
@@ -1459,6 +1478,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const hasAttachment = hasImage || !!pendingFile;
     const imageRequestPattern = /\b(analy[sz]e?|describe|explain|solve|read)\b[^.!?]{0,60}\b(image|picture|photo|diagram|worksheet|screenshot)\b|\b(this|that|the)\s+(image|picture|photo|diagram|worksheet|screenshot)\b/i;
     if (!hasAttachment && !opts?.forceSend && imageRequestPattern.test(textContent)) {
+      sendLockRef.current = false;
       Alert.alert(
         'No image attached',
         'You mentioned an image, but none is attached. Attach a photo first — or send anyway to describe it in words.',
@@ -1474,12 +1494,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     if (!isGuest && user?.id) {
       const msgGuard = await checkAndIncrementUsage(user.id, 'message');
       if (!msgGuard.allowed) {
+        sendLockRef.current = false;
         Alert.alert('Daily limit reached', msgGuard.reason || 'Please try again tomorrow.');
         return;
       }
       if (hasImage) {
         const imgGuard = await checkAndIncrementUsage(user.id, 'image');
         if (!imgGuard.allowed) {
+          sendLockRef.current = false;
           Alert.alert('Daily limit reached', imgGuard.reason || 'Please try again tomorrow.');
           return;
         }
@@ -1574,6 +1596,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
         ]);
         setIsLoading(false);
+        sendLockRef.current = false;
         return;
       }
       try {
@@ -1847,8 +1870,40 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         let imageData: string | undefined;
         if (imageSnapshot) {
-          try { imageData = await compressImageToDataUrl(imageSnapshot.uri); }
-          catch (e) { console.error("[AITutor] Image compression failed:", e); }
+          if (opts?.imageDataUrl) {
+            // Retry carries the exact bytes from the original send — no fetch.
+            imageData = opts.imageDataUrl;
+            imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: imageData };
+          } else if (imageDataCacheRef.current?.uri === imageSnapshot.uri) {
+            imageData = imageDataCacheRef.current.dataUrl;
+          } else {
+            try {
+              const built = await compressImageToDataUrl(imageSnapshot.uri);
+              if (built) {
+                imageData = built;
+                imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: built };
+              }
+            } catch (e) { console.error("[AITutor] Image compression failed:", e); }
+          }
+          if (imageData) {
+            // Stamp the bytes onto the user bubble so any later retry reads
+            // them from state instead of re-fetching the URI. Match by
+            // object (fresh send) or by uri (retry — the original bubble was
+            // swapped to the remote URL after upload).
+            const du = imageData;
+            const targetUri = imageSnapshot.uri;
+            setMessages(prev => prev.map(m => (m === userMsg || (m.role === 'user' && m.imageUri === targetUri) ? { ...m, imageDataUrl: du } : m)));
+          }
+        }
+
+        // Never answer blind: an image send without vision bytes used to go
+        // out text-only and the model confidently answered the wrong thing
+        // ("I need a bit more to go on"). Fail loudly instead.
+        if (hasImage && !imageData) {
+          setIsLoading(false);
+          sendLockRef.current = false;
+          setMessages(prev => [...prev, { role: "ai", content: "I couldn't reload your attached image for this send — please attach it again and resend.", timestamp: new Date(), failed: true }]);
+          return;
         }
 
         // Crisis intervention check — display support resources before AI response
@@ -1948,6 +2003,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     } finally {
       streamControlRef.current = null;
       setIsLoading(false);
+      sendLockRef.current = false;
       setIsEssayStreaming(false);
       setStreamReasoning(null);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
@@ -2028,10 +2084,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setRetryMenuIndex(null);
     let userText = "";
     let imageUri: string | undefined;
+    let imageDataUrl: string | undefined;
     for (let j = aiMessageIndex - 1; j >= 0; j--) {
       if (messages[j].role === "user") {
         userText = messages[j].content;
         imageUri = messages[j].imageUri;
+        imageDataUrl = messages[j].imageDataUrl;
         break;
       }
     }
@@ -2047,6 +2105,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       skipUserMessage: true,
       retryMessageIndex: aiMessageIndex,
       imageUri,
+      imageDataUrl,
       historyOverride: base,
     });
   }, [isLoading, messages]);
@@ -2060,11 +2119,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       if (messages[j].role === 'user' && messages[j].content?.trim()) {
         const text = messages[j].content;
         const imageUri = (messages[j] as Message).imageUri;
+        const imageDataUrl = (messages[j] as Message).imageDataUrl;
         setDanglingRetry(false);
         sendMessage(text, {
           skipUserMessage: true,
           historyOverride: messages,
           ...(imageUri ? { imageUri } : {}),
+          ...(imageDataUrl ? { imageDataUrl } : {}),
         });
         return;
       }

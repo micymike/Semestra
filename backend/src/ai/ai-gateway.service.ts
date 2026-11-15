@@ -708,6 +708,10 @@ export class AiGatewayService {
 
     const stream = response.data;
     let buffer = '';
+    // If the upstream closes without response.completed (proxy cut, provider
+    // drop), the turn is NOT complete even though bytes arrived — flag it so
+    // the client shows the continue note instead of a silent mid-sentence cut.
+    let completedSeen = false;
 
     return new Promise<{ inputTokens?: number; outputTokens?: number; cachedTokens?: number }>((resolve, reject) => {
       stream.on('data', (chunk: Buffer) => {
@@ -745,9 +749,14 @@ export class AiGatewayService {
                 cachedTokens: usage?.input_tokens_details?.cached_tokens,
               };
               onUsage?.(tokens);
+              completedSeen = true;
+              // Any non-completed status is a cut turn, whatever the reason
+              // string says — not just max_output_tokens.
+              const respStatus = evt.response?.status;
+              const truncReason = evt.response?.incomplete_details?.reason;
               const truncated =
-                evt.response?.status === 'incomplete' ||
-                evt.response?.incomplete_details?.reason === 'max_output_tokens';
+                (typeof respStatus === 'string' && respStatus !== 'completed') ||
+                (typeof truncReason === 'string' && truncReason.length > 0);
               observer.next({ data: '', done: true, ...(truncated ? { truncated: true } : {}) });
               observer.complete();
               resolve(tokens);
@@ -766,9 +775,10 @@ export class AiGatewayService {
       });
 
       stream.on('end', () => {
-        // Graceful close without a completed event (shouldn't happen, but an
-        // unhandled 'end' would hang the observer forever).
-        observer.next({ data: '', done: true });
+        // Graceful close without a completed event means the turn was cut
+        // (proxy/provider closed early) — never report it as complete.
+        if (completedSeen) return;
+        observer.next({ data: '', done: true, truncated: true });
         observer.complete();
         resolve({});
       });
@@ -846,6 +856,9 @@ export class AiGatewayService {
     const stream = response.data;
     let buffer = '';
     let finishReason: string | undefined;
+    // A clean TCP close with no [DONE] and no finish_reason is a cut turn,
+    // not a complete one — track what the provider actually signalled.
+    let doneSignalled = false;
 
     return new Promise<void>((resolve, reject) => {
       stream.on('data', (chunk: Buffer) => {
@@ -858,6 +871,7 @@ export class AiGatewayService {
           if (!trimmed || !trimmed.startsWith('data: ')) continue;
           const data = trimmed.slice(6);
           if (data === '[DONE]') {
+            doneSignalled = true;
             observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
             observer.complete();
             resolve();
@@ -867,7 +881,7 @@ export class AiGatewayService {
             const parsed = JSON.parse(data);
             const delta = parsed.choices?.[0]?.delta?.content;
             const fr = parsed.choices?.[0]?.finish_reason;
-            if (typeof fr === 'string' && fr) finishReason = fr;
+            if (typeof fr === 'string' && fr) { finishReason = fr; doneSignalled = true; }
             if (delta) {
               observer.next({ data: delta, done: false });
             }
@@ -876,23 +890,27 @@ export class AiGatewayService {
       });
 
       stream.on('end', () => {
+        // Flush any complete trailing event the data handler never saw
+        // (cut streams often end on a line with no trailing newline).
         if (buffer.trim()) {
           const lines = buffer.split('\n');
           for (const line of lines) {
             const trimmed = line.trim();
             if (!trimmed || !trimmed.startsWith('data: ')) continue;
             const data = trimmed.slice(6);
-            if (data === '[DONE]') break;
+            if (data === '[DONE]') { doneSignalled = true; break; }
             try {
               const parsed = JSON.parse(data);
               const delta = parsed.choices?.[0]?.delta?.content;
               const fr = parsed.choices?.[0]?.finish_reason;
-              if (typeof fr === 'string' && fr) finishReason = fr;
+              if (typeof fr === 'string' && fr) { finishReason = fr; doneSignalled = true; }
               if (delta) observer.next({ data: delta, done: false });
             } catch {}
           }
         }
-        observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
+        // End without any provider completion signal = cut turn, not success.
+        const cut = !doneSignalled && !finishReason;
+        observer.next({ data: '', done: true, ...((finishReason === 'length' || cut) ? { truncated: true } : {}) });
         observer.complete();
         resolve();
       });
@@ -1063,6 +1081,9 @@ export class AiGatewayService {
     const stream = response.data;
     let buffer = '';
     let finishReason: string | undefined;
+    // Same cut-turn rule as streamAzure: no [DONE] and no finish_reason at
+    // TCP close = truncated, not complete.
+    let groqDoneSignalled = false;
 
     return new Promise<void>((resolve, reject) => {
       stream.on('data', (chunk: Buffer) => {
@@ -1075,6 +1096,7 @@ export class AiGatewayService {
           if (!trimmed || !trimmed.startsWith('data: ')) continue;
           const data = trimmed.slice(6);
           if (data === '[DONE]') {
+            groqDoneSignalled = true;
             observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
             observer.complete();
             resolve();
@@ -1084,7 +1106,7 @@ export class AiGatewayService {
             const parsed = JSON.parse(data);
             const delta = parsed.choices?.[0]?.delta?.content;
             const fr = parsed.choices?.[0]?.finish_reason;
-            if (typeof fr === 'string' && fr) finishReason = fr;
+            if (typeof fr === 'string' && fr) { finishReason = fr; groqDoneSignalled = true; }
             if (delta) {
               observer.next({ data: delta, done: false });
             }
@@ -1100,6 +1122,7 @@ export class AiGatewayService {
             if (!trimmed || !trimmed.startsWith('data: ')) continue;
             const data = trimmed.slice(6);
             if (data === '[DONE]') {
+              groqDoneSignalled = true;
               observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
               observer.complete();
               resolve();
@@ -1109,14 +1132,15 @@ export class AiGatewayService {
               const parsed = JSON.parse(data);
               const delta = parsed.choices?.[0]?.delta?.content;
               const fr = parsed.choices?.[0]?.finish_reason;
-              if (typeof fr === 'string' && fr) finishReason = fr;
+              if (typeof fr === 'string' && fr) { finishReason = fr; groqDoneSignalled = true; }
               if (delta) {
                 observer.next({ data: delta, done: false });
               }
             } catch {}
           }
         }
-        observer.next({ data: '', done: true, ...(finishReason === 'length' ? { truncated: true } : {}) });
+        const cut = !groqDoneSignalled && !finishReason;
+        observer.next({ data: '', done: true, ...((finishReason === 'length' || cut) ? { truncated: true } : {}) });
         observer.complete();
         resolve();
       });
@@ -1230,6 +1254,9 @@ export class AiGatewayService {
     let buffer = '';
     let currentEvent = '';
     let stopReason: string | undefined;
+    // Same cut-turn rule as the OpenAI streamers: end without message_stop
+    // means the turn was cut, not completed.
+    let messageStopSeen = false;
     return new Promise<void>((resolve, reject) => {
       const stream = res.data;
       const finish = (truncated: boolean) => {
@@ -1255,13 +1282,14 @@ export class AiGatewayService {
             } else if (currentEvent === 'message_delta') {
               if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
             } else if (currentEvent === 'message_stop') {
+              messageStopSeen = true;
               finish(stopReason === 'max_tokens');
               return;
             }
           } catch { /* partial JSON — wait for more */ }
         }
       });
-      stream.on('end', () => finish(stopReason === 'max_tokens'));
+      stream.on('end', () => finish(stopReason === 'max_tokens' || !messageStopSeen));
       stream.on('error', (err: Error) => { observer.error(err); reject(err); });
     });
   }

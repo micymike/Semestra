@@ -372,6 +372,10 @@ export class SimpleFreeAI {
       let lineBuffer = "";
       let settled = false;
       let currentEvent = "";
+      // If the HTTP response completes without the backend ever sending a
+      // done event, the turn was cut (proxy close, dropped SSE) — flag it so
+      // the caller appends the continue note instead of a silent cut.
+      let doneSeen = false;
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint, true);
@@ -416,6 +420,7 @@ export class SimpleFreeAI {
           currentEvent = "";
 
           if (dataStr === "[DONE]") {
+            doneSeen = true;
             settled = true;
             onChunk({ data: "", done: true });
             resolve(fullText);
@@ -439,8 +444,9 @@ export class SimpleFreeAI {
               fullText += parsed.data;
               onChunk({ data: parsed.data, done: false });
             } else if (parsed.done) {
-              settled = true;
+              doneSeen = true;
               onChunk({ data: "", done: true, truncated: parsed.truncated === true });
+              settled = true;
               resolve(fullText);
               return;
             }
@@ -458,7 +464,10 @@ export class SimpleFreeAI {
           return;
         }
         if (fullText && xhr.status >= 200 && xhr.status < 300) {
-          onChunk({ data: "", done: true });
+          // HTTP closed with content but no done signal = cut stream (proxy
+          // cut, dropped SSE). Flag truncated so the caller appends the
+          // continue note instead of presenting a mid-sentence cut as done.
+          onChunk({ data: "", done: true, ...(doneSeen ? {} : { truncated: true }) });
           resolve(fullText);
         } else if (xhr.status >= 200 && xhr.status < 300) {
           // Headers were sent but nothing streamed = a failure happened
@@ -545,6 +554,7 @@ export class SimpleFreeAI {
       let buffer = "";
       let lineBuffer = "";
       let settled = false;
+      let doneSeen = false;
 
       const xhr = new XMLHttpRequest();
       xhr.open("POST", endpoint, true);
@@ -569,6 +579,7 @@ export class SimpleFreeAI {
 
           const dataStr = trimmed.slice(6);
           if (dataStr === "[DONE]") {
+            doneSeen = true;
             settled = true;
             onChunk({ data: "", done: true });
             resolve(fullText);
@@ -580,6 +591,7 @@ export class SimpleFreeAI {
               fullText += parsed.data;
               onChunk({ data: parsed.data, done: false });
             } else if (parsed.done) {
+              doneSeen = true;
               settled = true;
               onChunk({ data: "", done: true });
               resolve(fullText);
@@ -599,7 +611,8 @@ export class SimpleFreeAI {
           return;
         }
         if (fullText && xhr.status >= 200 && xhr.status < 300) {
-          onChunk({ data: "", done: true });
+          // Same cut-stream rule as chat: no done signal = truncated essay.
+          onChunk({ data: "", done: true, ...(doneSeen ? {} : { truncated: true }) });
           resolve(fullText);
         } else {
           reject(tagError(new Error("Essay stream failed"), statusToCode(xhr.status), xhr.status));
