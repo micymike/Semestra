@@ -158,6 +158,29 @@ export function CreateUnitModal({
           );
         }
 
+        // Duplicate in this semester (UNIQUE(code, period_id)): name the
+        // owner instead of a raw constraint error, since the same code may
+        // legitimately exist in another class/semester.
+        if (error.code === "23505") {
+          let where = "this semester";
+          try {
+            const { data: owner } = await supabase
+              .from("units")
+              .select("classes(name)")
+              .eq("code", newUnitCode.toUpperCase())
+              .eq("period_id", periodIdToUse)
+              .limit(1)
+              .maybeSingle();
+            const ownerName = (owner as any)?.classes?.name;
+            if (ownerName) where = `${ownerName} (${where})`;
+          } catch {
+            // Owner lookup is best-effort; fall through to the generic message.
+          }
+          throw new Error(
+            `${newUnitCode.toUpperCase()} is already in ${where}. The same code can exist in other classes — it just can't repeat here.`,
+          );
+        }
+
         throw error;
       }
 

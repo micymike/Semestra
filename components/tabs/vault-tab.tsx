@@ -59,6 +59,17 @@ interface VaultTabProps {
   readOnly?: boolean;
 }
 
+/**
+ * Vault management (upload / delete / retag) is a class-rep job, but admins
+ * own every class: gate on the rep role OR any admin tier. `role` here is the
+ * global users.role from useAuth — a super_admin on web was locked out of the
+ * Upload FAB while a class_rep account on mobile saw it fine, which read as
+ * "upload removed from web". Per-class enrollment roles stay out of scope:
+ * global admins manage all vaults by design.
+ */
+const canManageVault = (role: unknown) =>
+  role === "class_rep" || role === "admin" || role === "super_admin";
+
 // ─── Category config ──────────────────────────────────────────────────────────
 const CATEGORY_CONFIG: Record<string, { label: string; icon: string }> = {
   NOTES: { label: "Notes", icon: "doc.text" },
@@ -1907,7 +1918,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     const resource = editTarget;
     if (!resource) return;
     // Category changes are class-rep only (same gate as Delete).
-    const canChangeCategory = role === "class_rep" && !readOnly;
+    const canChangeCategory = canManageVault(role) && !readOnly;
     const nextCategory =
       canChangeCategory && editCategory ? editCategory : resource.category;
     try {
@@ -2449,8 +2460,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
             <Text style={styles.actionBtnText}>More</Text>
           </TouchableOpacity>
 
-          {/* Delete button - only for class reps */}
-          {role === "class_rep" && !readOnly && (
+          {/* Delete button - class reps and admins */}
+          {canManageVault(role) && !readOnly && (
             <TouchableOpacity
               style={[styles.actionBtn, styles.actionBtnDelete]}
               onPress={() => handleDeleteResource(resource)}
@@ -2650,7 +2661,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                     ? `Nothing matched "${searchQuery}". Try a different search term.`
                     : hasActiveFilter
                     ? "No files match your current search, category, or starred filter."
-                    : role === "class_rep"
+                    : canManageVault(role)
                     ? "No files here yet. Upload the first one so your class can read + ask AI from it."
                     : "No files here yet. Your rep hasn't uploaded for this unit — you can study solo meanwhile."}
                 </Text>
@@ -2658,7 +2669,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                   <TouchableOpacity
                     style={styles.clearFilterBtn}
                     onPress={() => {
-                      if (role === "class_rep") {
+                      if (canManageVault(role)) {
                         setShowAddModal(true);
                       } else {
                         router.push("/(tabs)/ai-tools");
@@ -2667,7 +2678,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                     activeOpacity={0.8}
                   >
                     <Text style={styles.clearFilterText}>
-                      {role === "class_rep" ? "Upload the first file" : "Upload to My Notes instead"}
+                      {canManageVault(role) ? "Upload the first file" : "Upload to My Notes instead"}
                     </Text>
                   </TouchableOpacity>
                 )}
@@ -2691,7 +2702,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
       </LinearGradient>
 
       {/* FAB */}
-      {role === "class_rep" && !readOnly && (
+      {canManageVault(role) && !readOnly && (
         <TouchableOpacity
           style={styles.fab}
           onPress={() => setShowAddModal(true)}
@@ -2932,7 +2943,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               autoFocus
               maxLength={500}
             />
-            {role === "class_rep" && !readOnly && (
+            {canManageVault(role) && !readOnly && (
               <View style={{ marginTop: 14 }}>
                 <Text style={styles.fieldLabel}>File type</Text>
                 <Text style={{ fontSize: 11, color: palette.muted, marginBottom: 8 }}>
@@ -3120,8 +3131,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
                     <Text style={styles.menuItemText}>Chat with AI</Text>
                   </TouchableOpacity>
 
-                  {/* Delete option - only for class reps */}
-                  {role === "class_rep" && !readOnly && (
+                  {/* Delete option - class reps and admins */}
+                  {canManageVault(role) && !readOnly && (
                     <TouchableOpacity
                       style={styles.menuItem}
                       onPress={() => {

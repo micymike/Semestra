@@ -120,16 +120,27 @@ export default function CreateUnitScreen() {
     try {
       const { classId, courseId, periodId } = await resolveContext();
 
-      // Skip codes that already exist in the database so a single duplicate
-      // doesn't block the whole batch.
+      // Skip codes already in THIS semester so a single duplicate doesn't
+      // block the whole batch. Codes are unique per period (not globally),
+      // so the same code may legitimately exist in another class/semester.
       const codes = units.map((u) => u.code);
-      const { data: existing } = await supabase.from('units').select('code').in('code', codes);
+      const { data: existing } = await supabase
+        .from('units')
+        .select('code, classes(name)')
+        .in('code', codes)
+        .eq('period_id', periodId);
       const existingCodes = new Set((existing ?? []).map((e: { code: string }) => e.code));
       const toCreate = units.filter((u) => !existingCodes.has(u.code));
       const skippedCount = units.length - toCreate.length;
 
       if (toCreate.length === 0) {
-        Alert.alert('Nothing to create', 'All the units you added already exist.');
+        const owner = (existing?.[0] as any)?.classes?.name;
+        Alert.alert(
+          'Already in this semester',
+          owner
+            ? `These unit codes are already in ${owner} for this semester. The same code can exist in other classes — pick this semester's list to see them.`
+            : 'All the units you added are already in this semester.',
+        );
         return;
       }
 
@@ -150,7 +161,7 @@ export default function CreateUnitScreen() {
       await storage.saveData('USER_UNITS', null);
       await storage.saveData('ACADEMIC_INFO', null);
 
-      const skipNote = skippedCount > 0 ? ` ${skippedCount} skipped (already exist).` : '';
+      const skipNote = skippedCount > 0 ? ` ${skippedCount} skipped (already in this semester).` : '';
       Alert.alert('Success', `Created ${toCreate.length} unit${toCreate.length === 1 ? '' : 's'}.${skipNote}`);
       // Navigate to dashboard to see the new units
       router.replace('/(tabs)/unit-dashboard');
