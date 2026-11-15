@@ -26,13 +26,17 @@ export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.8',
+    version: '1.0.9',
     scheme: 'semestra',
     icon: './assets/images/new_icon.png',
     splash: {
       image: './assets/images/new_splash_icon.png',
       resizeMode: 'contain',
-      backgroundColor: '#000000'
+      // Light to match the JS splash (components/splash-screen white gradient).
+      // Black here + white JS splash read as a flicker on every cold start.
+      // NOTE: the PNG itself still bakes the old dark tagline — full fix is a
+      // new splash asset; this removes the black->white cut meanwhile.
+      backgroundColor: '#FFFFFF'
     },
     plugins: [
       // R8 code + resource shrinking for release builds (Play DEX obfuscation).
@@ -141,7 +145,7 @@ export default {
     },
     ios: {
       bundleIdentifier: 'com.micymike.semestra',
-      buildNumber: '1.0.8'
+      buildNumber: '1.0.9'
     },
     web: {
       bundler: 'metro',

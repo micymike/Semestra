@@ -9,52 +9,75 @@ export default function SplashScreen() {
   const scaleAnim = useRef(new Animated.Value(0.8)).current;
   const logoRotateAnim = useRef(new Animated.Value(0)).current;
   const pulseAnim = useRef(new Animated.Value(1)).current;
+  // Dots breathe together on a loop so an 8s auth restore never reads as
+  // frozen. Safe: splash mounts once, cleanup stops the loop on unmount.
+  const dotPulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // Start animations
-    const startAnimations = () => {
-      // Fade in and scale up
-      Animated.parallel([
-        Animated.timing(fadeAnim, {
+    // Play-once intro — intentionally no Animated.loop. The splash mounts
+    // exactly once (see _layout one-shot gate) and unmounts on dismissal;
+    // looping rotation/pulse made the two-design swap read as an infinite
+    // flicker and leaked native-driver loops across remounts (ghosting).
+    const introAnim = Animated.parallel([
+      Animated.timing(fadeAnim, {
+        toValue: 1,
+        duration: 800,
+        useNativeDriver: true,
+      }),
+      Animated.spring(scaleAnim, {
+        toValue: 1,
+        tension: 50,
+        friction: 7,
+        useNativeDriver: true,
+      }),
+    ]);
+    introAnim.start();
+
+    // Single logo turn (plays once, ends upright) instead of loop(3000ms).
+    const rotateAnim = Animated.timing(logoRotateAnim, {
+      toValue: 1,
+      duration: 1400,
+      useNativeDriver: true,
+    });
+    rotateAnim.start();
+
+    // Single gentle pulse (plays once) instead of loop(sequence).
+    const pulseAnimChain = Animated.sequence([
+      Animated.timing(pulseAnim, {
+        toValue: 1.06,
+        duration: 900,
+        useNativeDriver: true,
+      }),
+      Animated.timing(pulseAnim, {
+        toValue: 1,
+        duration: 700,
+        useNativeDriver: true,
+      }),
+    ]);
+    pulseAnimChain.start();
+
+    const dotLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(dotPulse, {
           toValue: 1,
-          duration: 800,
+          duration: 700,
           useNativeDriver: true,
         }),
-        Animated.spring(scaleAnim, {
-          toValue: 1,
-          tension: 50,
-          friction: 7,
+        Animated.timing(dotPulse, {
+          toValue: 0,
+          duration: 700,
           useNativeDriver: true,
         }),
-      ]).start();
+      ])
+    );
+    dotLoop.start();
 
-      // Continuous logo rotation
-      Animated.loop(
-        Animated.timing(logoRotateAnim, {
-          toValue: 1,
-          duration: 3000,
-          useNativeDriver: true,
-        })
-      ).start();
-
-      // Pulse effect for background elements
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(pulseAnim, {
-            toValue: 1.1,
-            duration: 1500,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseAnim, {
-            toValue: 1,
-            duration: 1500,
-            useNativeDriver: true,
-          }),
-        ])
-      ).start();
+    return () => {
+      introAnim.stop();
+      rotateAnim.stop();
+      pulseAnimChain.stop();
+      dotLoop.stop();
     };
-
-    startAnimations();
   }, []);
 
   const logoRotate = logoRotateAnim.interpolate({
@@ -125,12 +148,15 @@ export default function SplashScreen() {
                 style={[
                   styles.loadingDot,
                   {
-                    opacity: fadeAnim,
+                    opacity: dotPulse.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0.35, 1],
+                    }),
                     transform: [
                       {
-                        translateY: fadeAnim.interpolate({
+                        translateY: dotPulse.interpolate({
                           inputRange: [0, 1],
-                          outputRange: [0, -10],
+                          outputRange: [0, i === 1 ? -6 : -3],
                         }),
                       },
                     ],
@@ -150,7 +176,7 @@ export default function SplashScreen() {
             },
           ]}
         >
-          <Text style={styles.version}>v1.0.0</Text>
+          <Text style={styles.version}>v1.0.8</Text>
           <Text style={styles.copyright}>© 2026 Semestra</Text>
         </Animated.View>
       </LinearGradient>

@@ -18,7 +18,6 @@ import { InteractionManager, Linking, Platform } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { log, warn, error as logError } from '@/lib/logger';
 import { BACKEND_URL } from '@/lib/api-config';
-import Loader from '../components/ui/SemestraLoader';
 import { registerAndSavePushToken } from '../lib/notification-service';
 import { safeParseJSON, safeStringify } from '../lib/storage';
 
@@ -184,6 +183,8 @@ async function forceNotificationPermissionInline(): Promise<void> {
 interface AuthContextType {
   user: SupabaseUser | null;
   loading: boolean;
+  bootstrapped: boolean;
+  bootstrapTimedOut: boolean;
   session: any;
   isEnrolled: boolean;
   refreshSession: () => Promise<boolean>;
@@ -211,6 +212,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<SupabaseUser | null>(null);
   const [role, setRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  // bootstrapped = first real auth event resolved (not the 8s timeout).
+  // Survives Tabs remounts because it lives in context, unlike a local ref.
+  const [bootstrapped, setBootstrapped] = useState(false);
+  const [bootstrapTimedOut, setBootstrapTimedOut] = useState(false);
   const [isEnrolled, setIsEnrolled] = useState(false);
 
 
@@ -643,6 +648,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       safeSetState(setLoading, true);
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) throw error;
+      // Do NOT leave loading=true waiting on the SIGNED_IN event.
+      // Mid-session UI no longer gates on loading, so clearing here is safe
+      // and prevents a stranded true if the event ever drops (timeout was
+      // the only backup before). handleAuthChange will set user + false again.
+      safeSetState(setLoading, false);
       return { success: true };
     } catch (error: any) {
       safeSetState(setLoading, false);
@@ -904,9 +914,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       async (event, session) => {
         log(`Auth event: ${event}`, session?.user?.email ?? 'null');
 
-        // Set initial load done on first event
+        // First real event = bootstrap done (not the timeout path below).
         if (!initialLoadDoneRef.current) {
           initialLoadDoneRef.current = true;
+          safeSetState(setBootstrapped, true);
         }
 
         if (event === 'INITIAL_SESSION') {
@@ -928,10 +939,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // the old 3.5s budget and flash a spurious guest state. The splash stays
     // up during this window (auth is the sole gate), so no ANR increment.
     const loadingTimeout = setTimeout(() => {
-      if (mountedRef.current) {
+      if (mountedRef.current && !initialLoadDoneRef.current) {
         log('Auth timeout - clearing loading state due to possible network issues');
         safeSetState(setLoading, false);
-        initialLoadDoneRef.current = true;
+        // Timeout is NOT bootstrap: leave bootstrapped=false so UI can show
+        // "still signing in / retry" instead of silently flashing guest.
+        safeSetState(setBootstrapTimedOut, true);
       }
     }, 8000);
 
@@ -964,6 +977,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       loading,
+      bootstrapped,
+      bootstrapTimedOut,
       session: null,
       refreshSession,
       signOut,
@@ -983,14 +998,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setViewingPeriodId: () => {},
       needsAcademicSetup: false,
     }),
-    [user, loading, role, signIn, signUp, signInWithGoogle, isEnrolled]
+    [user, loading, bootstrapped, bootstrapTimedOut, role, signIn, signUp, signInWithGoogle, isEnrolled]
   );
 
-  // Show loader while initializing
-  if (loading) {
-    return <Loader />;
-  }
-
+  // Always provide context — the splash gate lives in app/_layout.tsx
+  // (single light design, one-shot). Returning <Loader/> here unmounted
+  // AppContent mid-boot, swapped splash designs, and reset Animated.Values
+  // on every loading flip (see _layout one-shot gate). Auth state machine
+  // above (loading flag, 8s ceiling, deep-link handling) is unchanged.
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

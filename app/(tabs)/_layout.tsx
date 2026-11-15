@@ -340,7 +340,7 @@ function OfflineBanner() {
 }
 
 function AuthGuard({ children }: { children: React.ReactNode }) {
-  const { user, loading } = useAuth();
+  const { user, loading, bootstrapped, bootstrapTimedOut } = useAuth();
   const { palette, isDark } = useTheme();
   const { isConnected } = useNetwork();
   const { mode: tabBarMode } = useTabBarVisibility();
@@ -362,9 +362,35 @@ function AuthGuard({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  if (loading) return null;
+  // Cold start only: gate on context bootstrapped (lives in AuthProvider,
+  // survives Tabs remounts — unlike a local ref). Mid-session flips
+  // (bootstrapped true) render children through: no white flash + remount.
+  if (loading && !bootstrapped) return null;
 
-  if (!user && !isConnected) {
+  // Timeout without a real event: do NOT silently flash guest tabs.
+  // Show an explicit retry state instead of pretending auth resolved.
+  if (!bootstrapped && !loading && bootstrapTimedOut) {
+    return (
+      <View style={{ flex: 1, backgroundColor: palette.bg, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 }}>
+        <Text style={{ fontSize: 16, fontWeight: '700', color: palette.text, textAlign: 'center' }}>
+          Still signing you in…
+        </Text>
+        <Text style={{ marginTop: 8, fontSize: 13, color: palette.muted, textAlign: 'center', lineHeight: 19 }}>
+          The connection is slow. Check your network, then try again — your session is safe.
+        </Text>
+        <Pressable
+          onPress={() => router.replace('/auth')}
+          style={{ marginTop: 20, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 999, backgroundColor: palette.primarySoft, borderWidth: 1, borderColor: palette.tintBorder }}
+        >
+          <Text style={{ color: isDark ? palette.primary : '#0F766E', fontSize: 13, fontWeight: '700' }}>
+            Retry sign-in
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  if (!loading && !user && !isConnected) {
     return (
       <View style={{ flex: 1, backgroundColor: palette.bg }}>
         <OfflineModal

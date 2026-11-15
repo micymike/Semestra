@@ -49,6 +49,15 @@ function AppContent() {
   const [showCustomSplash, setShowCustomSplash] = useState(true);
   const otaAttemptedRef = useRef(false);
   const nonCriticalStartedRef = useRef(false);
+  // One-shot splash gate refs — anchored to first mount, never reset.
+  const splashStartRef = useRef(Date.now());
+  const splashDismissedRef = useRef(false);
+  const nativeHiddenRef = useRef(false);
+  const splashTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Mirrors latest loading so the armed dismiss timer can recheck at fire
+  // time (deep-link exchange flips loading true after INITIAL_SESSION false).
+  const loadingRef = useRef(loading);
+  loadingRef.current = loading;
 
   // Icon fonts load after the first frame so glyph parsing does not compete
   // with auth restore for the JS thread. Icons pop in if they arrive late —
@@ -151,20 +160,28 @@ function AppContent() {
     };
   }, [appReady]);
 
-  // 2. Non-critical startup work — all deferred until after the splash hides
-  // and the first navigation settles. Staggered so fetch sockets, the bridge
-  // and the JS promise queue never see a 6-way stampede in the same tick.
-  // Guest path: none of these fire when !user.
+  // 2. Non-critical startup work — RevenueCat init once, identity on user change.
+  // Split on purpose: the old one-shot effect captured user?.id at appReady
+  // time, so a guest->login after splash never re-ran identifyUser.
   useEffect(() => {
     if (!appReady || nonCriticalStartedRef.current) return;
     nonCriticalStartedRef.current = true;
 
-    const runNonCritical = async () => {
-      // RevenueCat SDK init — deferred to idle. Currently stubs, but the
-      // previous native SDK init on mount was 3rd in the stampede.
+    void (async () => {
       try {
-        const { initRevenueCat, identifyUser, logoutUser } = await import('@/lib/revenuecat-service');
+        const { initRevenueCat } = await import('@/lib/revenuecat-service');
         initRevenueCat();
+      } catch {
+        // ignore
+      }
+    })();
+  }, [appReady]);
+
+  useEffect(() => {
+    if (!appReady) return;
+    void (async () => {
+      try {
+        const { identifyUser, logoutUser } = await import('@/lib/revenuecat-service');
         if (user?.id) {
           identifyUser(user.id).catch(() => {});
         } else {
@@ -173,15 +190,7 @@ function AppContent() {
       } catch {
         // ignore
       }
-    };
-
-    const t1 = setTimeout(() => {
-      InteractionManager.runAfterInteractions(() => {
-        void runNonCritical();
-      });
-    }, 600);
-
-    return () => clearTimeout(t1);
+    })();
   }, [appReady, user?.id]);
 
   // 3. Push token + study reminders — deferred 4s after splash and staggered
@@ -254,22 +263,47 @@ function AppContent() {
     };
   }, [appReady, user?.id]);
 
-  // 4. Coordinate App Readiness — splash hides on auth completion ONLY.
-  // Auth is the sole gate now; OTA no longer holds the native splash.
+  // 4. Single one-shot splash gate — light design only (components/splash-screen).
+  // Native splash hides on first mount, revealing the JS splash immediately;
+  // the JS splash dismisses when BOTH auth has cleared AND the 2.2s minimum
+  // display has elapsed (whichever is LONGER). The deadline is anchored to
+  // splashStartRef and guarded by refs, so loading flip-flops, re-renders,
+  // and the old AuthProvider Loader → AppContent SplashScreen remount swap
+  // can never reset the timer or re-trigger the splash. showCustomSplash is
+  // set to false exactly once and never returns to true.
   useEffect(() => {
-    if (!loading) {
+    if (nativeHiddenRef.current) return;
+    nativeHiddenRef.current = true;
+    ExpoSplashScreen.hideAsync().catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    if (splashDismissedRef.current) return;
+    if (splashTimerRef.current) return;
+    const MIN_SPLASH_MS = 2200;
+    const elapsed = Date.now() - splashStartRef.current;
+    const remaining = Math.max(0, MIN_SPLASH_MS - elapsed);
+    splashTimerRef.current = setTimeout(() => {
+      splashTimerRef.current = null;
+      if (splashDismissedRef.current) return;
+      // Recheck at fire time: a deep-link exchange may have flipped loading
+      // back to true after this timer armed (INITIAL_SESSION false, then
+      // handleDeepLink true). Dismissing then would hide the splash
+      // mid-exchange — bail and let the next loading=false re-arm instead.
+      if (loadingRef.current) return;
+      splashDismissedRef.current = true;
+      // Already hidden on mount; defensive second call is a no-op if hidden.
       ExpoSplashScreen.hideAsync().catch(() => {});
       setAppReady(true);
-
-      const customSplashTimer = setTimeout(() => {
-        setShowCustomSplash(false);
-      }, 750);
-
-      return () => clearTimeout(customSplashTimer);
-    }
+      setShowCustomSplash(false);
+    }, remaining);
+    // Intentionally no cleanup that clears the timer: clearing on every
+    // loading flip was the reset path that could hold the splash forever
+    // if flips landed before the 750ms deadline.
   }, [loading]);
 
-  if (!appReady || showCustomSplash) {
+  if (showCustomSplash) {
     return <SplashScreen />;
   }
 
