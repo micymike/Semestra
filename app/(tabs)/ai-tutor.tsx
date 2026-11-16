@@ -56,6 +56,9 @@ import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
 import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
 import { generateConversationSummary } from "@/lib/services/ai-service";
+import { StudySessionPill } from "@/components/study-session-pill";
+import { StudySessionSheet } from "@/components/study-session-sheet";
+import { useStudyHall } from "@/lib/study-hall";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
 import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
 import {
@@ -697,6 +700,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const [showAISettings, setShowAISettings] = useState(false);
   const [isFocusedMode, setIsFocusedMode] = useState(false);
+  const hall = useStudyHall({ enabled: true });
+  const [showHall, setShowHall] = useState(false);
 
   // ── Canvas: the unified workspace for made artifacts (slides / documents)
   const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
@@ -3192,6 +3197,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 {getTutorModelLabel(selectedModel)} ▾
               </Text>
             </TouchableOpacity>
+            <StudySessionPill count={hall.peerCount + 1} onPress={() => setShowHall(true)} dark={isDark} />
+            <StudySessionSheet
+              visible={showHall}
+              onClose={() => setShowHall(false)}
+              nickname={hall.nickname}
+              peers={hall.peers}
+              dms={hall.dms}
+              sendDM={hall.sendDM}
+              mySentTo={hall.mySentTo}
+              dark={isDark}
+            />
             <View style={[styles.inputShell, { backgroundColor: palette.card, borderColor: palette.border }, inputFocused && { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
               {/* Camera button — snap a photo straight into the same
                   pendingImage attachment as the gallery picker. */}

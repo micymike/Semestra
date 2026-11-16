@@ -15,6 +15,9 @@ import { Animated, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
 import { QuizSourcePicker } from '@/components/study-hub/quiz-source-picker';
+import { StudySessionPill } from '@/components/study-session-pill';
+import { StudySessionSheet } from '@/components/study-session-sheet';
+import { useStudyHall } from '@/lib/study-hall';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
@@ -35,6 +38,8 @@ export default function StudyHubScreen() {
   const firstName = String(displayName).split(' ')[0];
   const scrollRef = useRef<ScrollView>(null);
   const { palette, isDark } = useTheme();
+  const hall = useStudyHall({ enabled: true });
+  const [showHall, setShowHall] = useState(false);
   // Scroll cue: bouncing "scroll down" nudge, hides once the user scrolls.
   const [showScrollCue, setShowScrollCue] = useState(true);
   const cueBounce = useRef(new Animated.Value(0)).current;
@@ -134,7 +139,18 @@ export default function StudyHubScreen() {
         <View style={[styles.streakPill, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
           <StreakDisplay compact />
         </View>
+        <StudySessionPill count={hall.peerCount + 1} onPress={() => setShowHall(true)} dark={isDark} />
       </View>
+      <StudySessionSheet
+        visible={showHall}
+        onClose={() => setShowHall(false)}
+        nickname={hall.nickname}
+        peers={hall.peers}
+        dms={hall.dms}
+        sendDM={hall.sendDM}
+        mySentTo={hall.mySentTo}
+        dark={isDark}
+      />
 
       {/* Hero: one contextual action. Due cards win, then first deck, else continue. */}
       <LinearGradient colors={['#0B3B36', '#0F766E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
