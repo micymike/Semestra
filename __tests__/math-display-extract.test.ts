@@ -1,4 +1,4 @@
-import { extractDisplayMath } from '@/components/math-markdown.web';
+import { extractDisplayMath } from '@/lib/math-display';
 import { looksLikeMath } from '@/lib/latex-renderer';
 import { mathNormalise } from '@/lib/math-normalize';
 

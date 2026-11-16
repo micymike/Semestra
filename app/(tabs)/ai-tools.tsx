@@ -11,7 +11,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
 import { QuizSourcePicker } from '@/components/study-hub/quiz-source-picker';
@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 
 export default function StudyHubScreen() {
+  const WHATSAPP_CHANNEL_URL = 'https://whatsapp.com/channel/0029VbDnYapInlqWn91kQq3Q';
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
@@ -226,6 +227,23 @@ export default function StudyHubScreen() {
             <Text style={[styles.heroSub, { color: palette.muted, marginBottom: 0 }]}>Private — only you can see these. Tap to organize your shelf.</Text>
           </View>
           <Text style={[styles.moreChevron, { color: palette.primary, fontSize: 20 }]}>›</Text>
+        </View>
+      </TouchableOpacity>
+
+      {/* Community — WhatsApp channel for study tips, feature drops & announcements */}
+      <TouchableOpacity
+        style={[styles.toolsSection, { borderColor: palette.border, backgroundColor: palette.card }]}
+        onPress={() => Linking.openURL(WHATSAPP_CHANNEL_URL).catch(() => {})}
+        activeOpacity={0.8}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <IconSymbol name="megaphone.fill" size={26} color="#25D366" />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.toolsEyebrow, { color: '#25D366' }]}>COMMUNITY</Text>
+            <Text style={[styles.toolsTitle, { color: palette.text, marginTop: 2, marginBottom: 0 }]}>WhatsApp Channel</Text>
+            <Text style={[styles.heroSub, { color: palette.muted, marginBottom: 0 }]}>Study tips, feature drops & announcements.</Text>
+          </View>
+          <Text style={[styles.moreChevron, { color: '#25D366', fontSize: 20 }]}>›</Text>
         </View>
       </TouchableOpacity>
 

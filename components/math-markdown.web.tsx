@@ -22,6 +22,8 @@ import { useTheme } from '@/contexts/theme-context';
 import { parseBlocks, type Block } from './markdown-text';
 import type { MathMarkdownTextProps } from './math-markdown.types';
 import { looksLikeMath, renderLatex } from '@/lib/latex-renderer';
+import { MATH_BLOCK_PREFIX, extractDisplayMath, findInlineMathEnd } from '@/lib/math-display';
+export { extractDisplayMath };
 import { mathNormalise } from '@/lib/math-normalize';
 
 // ─── Styles (injected once) ──────────────────────────────────────────
@@ -125,105 +127,7 @@ function renderMath(tex: string, display: boolean): string {
   }
 }
 
-/** Is the text between two `$` actually math, or currency/prose? */
-// ─── Display math extraction ─────────────────────────────────────────
 
-const MATH_BLOCK_PREFIX = '[MATH_BLOCK:';
-
-interface Extracted {
-  text: string;
-  blocks: string[];
-}
-
-/**
- * Pull display delimiters and LaTeX environments out of the text and
- * replace them with placeholder lines. Placeholders form their own
- * paragraphs, so display math renders centered instead of inheriting
- * a list bullet or running into surrounding prose.
- */
-export function extractDisplayMath(text: string): Extracted {
-  const blocks: string[] = [];
-  let out = '';
-  let i = 0;
-  const n = text.length;
-
-  while (i < n) {
-    // Skip fenced code blocks — $$ / \[ inside ``` is literal example code,
-    // not math to typeset.
-    if (text.startsWith('```', i)) {
-      const end = text.indexOf('```', i + 3);
-      const close = end !== -1 ? end + 3 : n;
-      out += text.slice(i, close);
-      i = close;
-      continue;
-    }
-    // Inline math is typeset in place by renderInline. Copy the whole span
-    // through untouched: lifting a matrix environment out of `$...$` would
-    // leave its dollar delimiters behind as literal text mid-sentence.
-    if (text[i] === '$' && text[i + 1] !== '$') {
-      const end = findInlineMathEnd(text, i + 1);
-      if (end !== -1 && looksLikeMath(text.slice(i + 1, end))) {
-        out += text.slice(i, end + 1);
-        i = end + 1;
-        continue;
-      }
-    }
-    if (text.startsWith('\\begin{', i)) {
-      const nameEnd = text.indexOf('}', i + 7);
-      if (nameEnd !== -1) {
-        const environment = text.slice(i + 7, nameEnd);
-        const endTag = `\\end{${environment}}`;
-        const end = text.indexOf(endTag, nameEnd + 1);
-        if (end !== -1) {
-          out += `\n\n${MATH_BLOCK_PREFIX}${blocks.length}]\n\n`;
-          blocks.push(text.slice(i, end + endTag.length));
-          i = end + endTag.length;
-          continue;
-        }
-      }
-    }
-    if (text.startsWith('\\[', i)) {
-      const end = text.indexOf('\\]', i + 2);
-      if (end !== -1) {
-        const tex = text.slice(i + 2, end).trim();
-        if (tex) {
-          out += `\n\n${MATH_BLOCK_PREFIX}${blocks.length}]\n\n`;
-          blocks.push(tex);
-          i = end + 2;
-          continue;
-        }
-      }
-    }
-    if (text.startsWith('$$', i)) {
-      const end = text.indexOf('$$', i + 2);
-      if (end !== -1) {
-        const tex = text.slice(i + 2, end).trim();
-        if (tex) {
-          out += `\n\n${MATH_BLOCK_PREFIX}${blocks.length}]\n\n`;
-          blocks.push(tex);
-          i = end + 2;
-          continue;
-        }
-      }
-    }
-    out += text[i];
-    i++;
-  }
-
-  return { text: out, blocks };
-}
-
-// ─── Inline rendering ────────────────────────────────────────────────
-
-function findInlineMathEnd(text: string, start: number): number {
-  for (let j = start; j < text.length; j++) {
-    const c = text[j];
-    if (c === '\\') { j++; continue; }
-    if (c === '\n') return -1;
-    if (c === '$') return j;
-  }
-  return -1;
-}
 
 function renderInline(text: string, displayBlocks: string[]): string {
   let out = '';
