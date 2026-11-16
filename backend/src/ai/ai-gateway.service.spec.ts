@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { EventEmitter } from 'events';
 import { AiGatewayService } from './ai-gateway.service';
-import { estimateCostKes } from './model-pricing';
+import { estimateCostKes, estimateTtsCostKes } from './model-pricing';
 
 jest.mock('axios');
 const mockedAxios = axios as jest.Mocked<typeof axios>;
@@ -207,12 +207,23 @@ describe('estimateCostKes — cached input pricing', () => {
   it('models without a cached rate bill cached at the full rate', () => {
     const kes = estimateCostKes({
       provider: 'azure',
+      model: 'deepseek-v3.2',
+      inputTokens: 1_000_000,
+      cachedTokens: 1_000_000,
+      outputTokens: 0,
+    });
+    expect(kes).toBeCloseTo(0.58 * 150, 5);
+  });
+
+  it('deepseek-v4-flash bills cached input at its $0.028 Direct rate', () => {
+    const kes = estimateCostKes({
+      provider: 'azure',
       model: 'deepseek-v4-flash',
       inputTokens: 1_000_000,
       cachedTokens: 1_000_000,
       outputTokens: 0,
     });
-    expect(kes).toBeCloseTo(0.19 * 150, 5);
+    expect(kes).toBeCloseTo(0.028 * 150, 5);
   });
 });
 
@@ -336,6 +347,47 @@ describe('estimateCostKes — gpt-6-luna rates', () => {
     // (2500*0.10 + 900*0.50)/1M = 0.0007 USD * 150 = 0.105 KES/tutor msg
     expect(kes).toBeCloseTo(0.105, 4);
     expect(kes).toBeLessThan(0.5);
+  });
+
+  it('prices the -2 deployment label identically (quota/failover pair)', () => {
+    const kes = estimateCostKes({
+      provider: 'azure',
+      model: 'gpt-4.1-mini-2',
+      inputTokens: 1_000_000,
+      outputTokens: 0,
+    });
+    expect(kes).toBeCloseTo(0.40 * 150, 5);
+  });
+
+  it('applies the long-context tier past the thresholds', () => {
+    const lunaLong = estimateCostKes({
+      provider: 'azure',
+      model: 'gpt-6-luna',
+      inputTokens: 300_000,
+      outputTokens: 0,
+    });
+    expect(lunaLong).toBeCloseTo(300_000 * 0.20 / 1_000_000 * 150, 5);
+    const haikuLong = estimateCostKes({
+      provider: 'anthropic',
+      model: 'claude-haiku-5-5',
+      inputTokens: 120_000,
+      outputTokens: 0,
+    });
+    expect(haikuLong).toBeCloseTo(120_000 * 0.50 / 1_000_000 * 150, 5);
+    const haikuShort = estimateCostKes({
+      provider: 'anthropic',
+      model: 'claude-haiku-5-5',
+      inputTokens: 50_000,
+      outputTokens: 0,
+    });
+    expect(haikuShort).toBeCloseTo(50_000 * 0.10 / 1_000_000 * 150, 5);
+  });
+
+  it('prices Azure neural TTS per character, not per token', () => {
+    const kes = estimateTtsCostKes({ chars: 13_511 });
+    // 13511/1M * $15 * 150 = ~30.4 KES — the old token math logged ~0.28
+    expect(kes).toBeCloseTo(30.4, 1);
+    expect(estimateTtsCostKes({ chars: 0 })).toBe(0);
   });
 });
 

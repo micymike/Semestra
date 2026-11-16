@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, Logger, ConflictException, HttpException, HttpStatus } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { estimateCostKes } from '../ai/model-pricing';
+import { estimateCostKes, estimateTtsCostKes } from '../ai/model-pricing';
 import { SupabaseService } from '../supabase/supabase.service';
 import { R2Service } from '../storage/r2.service';
 import { AiGatewayService } from '../ai/ai-gateway.service';
@@ -306,6 +306,8 @@ export class AudioService {
         contentType: audio.mimeType,
       });
 
+      // Token counts stay estimate-shaped for volume stats; the COST for the
+      // Azure engine comes from actual SSML chars (see logUsage).
       await this.logUsage({
         feature: 'podcast_beta',
         inputTokens: Math.ceil((effectiveSource.length + scriptCapped.length) / 4),
@@ -317,6 +319,9 @@ export class AudioService {
           this.podcastEngine === 'azure'
             ? `${this.azureHostVoice}+${this.azureTutorVoice}`
             : this.ttsModel,
+        ...(this.podcastEngine === 'azure' && typeof audio.ssmlChars === 'number'
+          ? { azureSsmlChars: audio.ssmlChars }
+          : {}),
       });
 
       // Save to the library so the episode survives (beta keeps everything).
@@ -494,7 +499,7 @@ export class AudioService {
    */
   private async synthesizeDialogue(
     script: string,
-  ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number }> {
+  ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number; ssmlChars?: number }> {
     if (this.podcastEngine === 'gemini') {
       return this.synthesizeDialogueGemini(script);
     }
@@ -547,7 +552,7 @@ export class AudioService {
    */
   async synthesizeDialogueAzure(
     script: string,
-  ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number }> {
+  ): Promise<{ buffer: Buffer; mimeType: string; latencyMs: number; ssmlChars: number }> {
     const startTime = Date.now();
     const chunks = AudioService.splitDialogueScript(script);
     if (chunks.length === 0) throw new BadRequestException('Podcast script is empty.');
@@ -560,11 +565,13 @@ export class AudioService {
 
     const speech = resolveSpeechConfig(this.config);
     const pcmPieces: Buffer[] = [];
+    let ssmlChars = 0;
     for (let i = 0; i < chunks.length; i++) {
       const turns = parseDialogueTurns(chunks[i]);
       if (!turns.length) continue;
       if (pcmPieces.length > 0) pcmPieces.push(Buffer.alloc(AudioService.CHUNK_GAP_BYTES));
       const ssml = buildAzureDialogueSsml(this.azureHostVoice, this.azureTutorVoice, turns);
+      ssmlChars += ssml.length;
       pcmPieces.push(await this.synthesizeAzureChunk(speech, ssml, i + 1, chunks.length));
     }
     if (!pcmPieces.length) throw new BadRequestException('Podcast script is empty.');
@@ -574,6 +581,7 @@ export class AudioService {
       buffer: this.pcmToWav(merged, 24000, 1, 16),
       mimeType: 'audio/wav',
       latencyMs: Date.now() - startTime,
+      ssmlChars,
     };
   }
 
@@ -824,17 +832,25 @@ export class AudioService {
     userId?: string | null;
     provider?: string;
     model?: string;
+    /** Raw SSML chars sent to Azure (tags included — Azure bills those too).
+     *  Present only for the Azure engine; Gemini bills tokens instead. */
+    azureSsmlChars?: number;
   }): Promise<void> {
     try {
       const total = params.inputTokens + params.outputTokens;
       const provider = params.provider ?? 'gemini';
       const model = params.model ?? this.ttsModel;
-      const costKes = estimateCostKes({
-        provider,
-        model,
-        inputTokens: params.inputTokens,
-        outputTokens: params.outputTokens,
-      });
+      // Azure Neural TTS bills PER CHARACTER ($15/1M), not per token —
+      // token math undercounts a 10-min episode ~100x. Gemini bills tokens.
+      const costKes =
+        params.azureSsmlChars != null
+          ? estimateTtsCostKes({ chars: params.azureSsmlChars })
+          : estimateCostKes({
+              provider,
+              model,
+              inputTokens: params.inputTokens,
+              outputTokens: params.outputTokens,
+            });
       await this.supabase.getClient().from('ai_usage_logs').insert({
         user_id: params.userId ?? null,
         user_email: null,
