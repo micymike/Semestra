@@ -2909,6 +2909,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
 
         <View style={[styles.headerDivider, { backgroundColor: palette.border }]} />
+        <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8 }}>
+          <StudySessionPill count={hall.peerCount + 1} onPress={() => setShowHall(true)} dark={isDark} />
+        </View>
+        <StudySessionSheet
+          visible={showHall}
+          onClose={() => setShowHall(false)}
+          nickname={hall.nickname}
+          peers={hall.peers}
+          dms={hall.dms}
+          sendDM={hall.sendDM}
+          mySentTo={hall.mySentTo}
+          dark={isDark}
+        />
           </>
         )}
 
@@ -3197,17 +3210,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 {getTutorModelLabel(selectedModel)} ▾
               </Text>
             </TouchableOpacity>
-            <StudySessionPill count={hall.peerCount + 1} onPress={() => setShowHall(true)} dark={isDark} />
-            <StudySessionSheet
-              visible={showHall}
-              onClose={() => setShowHall(false)}
-              nickname={hall.nickname}
-              peers={hall.peers}
-              dms={hall.dms}
-              sendDM={hall.sendDM}
-              mySentTo={hall.mySentTo}
-              dark={isDark}
-            />
             <View style={[styles.inputShell, { backgroundColor: palette.card, borderColor: palette.border }, inputFocused && { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
               {/* Camera button — snap a photo straight into the same
                   pendingImage attachment as the gallery picker. */}
