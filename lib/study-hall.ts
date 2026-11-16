@@ -2,11 +2,20 @@
  * Study Hall — live presence + ephemeral academic DMs.
  *
  * v1 design (ships via OTA, zero DB migration):
- *  - Presence runs on a Supabase Realtime channel (`study-hall`), not a
- *    table. Joining/leaving is automatic; no history is stored anywhere.
+ *  - Presence runs on a SINGLE shared Supabase Realtime channel
+ *    (`study-hall`), not a table. Joining/leaving is automatic; no history
+ *    is stored anywhere.
  *  - DMs run on the SAME channel via broadcast events addressed to a peer's
  *    session id. Ephemeral: messages live in memory only, vanish on close —
  *    which is exactly the "5 quick texts" vibe requested.
+ *
+ * Why a module-level singleton: Study Hub AND AI chat both call
+ * useStudyHall while both tabs stay mounted. supabase-js returns the SAME
+ * channel object for the same topic and throws if you call `.on()` after
+ * `.subscribe()` — so a second hook mounting later crashed the app
+ * ("cannot add presence callbacks after subscribe()"). One channel per
+ * app launch, many hook subscribers. One presence key per device, which
+ * is also semantically right (one person, one seat in the room).
  *
  * Constraints (per Mkuu's call):
  *  - Anonymous nicknames only (adjective + animal + number, stable per install).
@@ -16,7 +25,7 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState, type AppStateStatus } from 'react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { supabase } from './supabase-client';
 
 export const STUDY_HALL_CHANNEL = 'study-hall';
@@ -101,38 +110,36 @@ export function elapsedLabel(sinceMs: number, nowMs: number): string {
   return m ? `${h}h ${m}m` : `${h}h`;
 }
 
-interface UseStudyHallOptions {
-  /** Set false to stay out of the room (e.g. guest mode off? guests allowed). */
-  enabled?: boolean;
+// ─── Singleton room ─────────────────────────────────────────────────────────
+
+interface HallSnapshot {
+  nickname: string;
+  peers: StudyPeer[];
 }
 
-/**
- * Join the study hall while mounted. Returns peers (excluding self),
- * self session info, DM threads keyed by peer session id, and send().
- */
-export function useStudyHall(opts: UseStudyHallOptions = {}) {
-  const { enabled = true } = opts;
-  const [nickname, setNickname] = useState<string>('');
-  const [peers, setPeers] = useState<StudyPeer[]>([]);
-  const [dms, setDms] = useState<Record<string, HallDM[]>>({});
-  const sessionIdRef = useRef<string>(`${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`);
-  const startedAtRef = useRef<number>(Date.now());
-  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+const SESSION_ID = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+const STARTED_AT = Date.now();
 
-  useEffect(() => {
-    let alive = true;
-    getNickname().then((n) => alive && setNickname(n));
-    return () => { alive = false; };
-  }, []);
+let snapshot: HallSnapshot = { nickname: '', peers: [] };
+let dmStore: Record<string, HallDM[]> = {};
+const listeners = new Set<() => void>();
+let channel: ReturnType<typeof supabase.channel> | null = null;
+let channelStarting = false;
+let heartbeat: ReturnType<typeof setInterval> | null = null;
+let appStateSub: { remove: () => void } | null = null;
 
-  const refreshPeers = useCallback(() => {
-    const ch = channelRef.current;
-    if (!ch) return;
-    const state = ch.presenceState<{ nickname: string; startedAt: number; lastActive: number; away: boolean }>();
+function notify() {
+  listeners.forEach((l) => l());
+}
+
+function refreshPeers() {
+  if (!channel) return;
+  try {
+    const state = channel.presenceState<{ nickname: string; startedAt: number; lastActive: number; away: boolean }>();
     const now = Date.now();
     const list: StudyPeer[] = [];
     for (const [key, presences] of Object.entries(state)) {
-      if (key === sessionIdRef.current) continue;
+      if (key === SESSION_ID) continue;
       const p = presences[0];
       if (!p) continue;
       list.push({
@@ -144,109 +151,150 @@ export function useStudyHall(opts: UseStudyHallOptions = {}) {
       });
     }
     list.sort((a, b) => a.startedAt - b.startedAt);
-    setPeers(list);
-  }, []);
+    snapshot = { ...snapshot, peers: list };
+    notify();
+  } catch {
+    // Presence not ready yet — next sync will fill it in.
+  }
+}
 
-  useEffect(() => {
-    if (!enabled || !nickname) return;
-    const sessionId = sessionIdRef.current;
+function ensureChannel(nickname: string) {
+  if (channel || channelStarting || !nickname) return;
+  channelStarting = true;
+  try {
     const ch = supabase.channel(STUDY_HALL_CHANNEL, {
-      config: { presence: { key: sessionId }, broadcast: { self: false } },
+      config: { presence: { key: SESSION_ID }, broadcast: { self: false } },
     });
-    channelRef.current = ch;
-
+    channel = ch;
     const track = (away: boolean) =>
-      ch.track({ nickname, startedAt: startedAtRef.current, lastActive: Date.now(), away });
+      ch.track({ nickname, startedAt: STARTED_AT, lastActive: Date.now(), away });
 
+    // All `.on()` registrations happen BEFORE `.subscribe()` — exactly once
+    // per app launch. That ordering is what supabase-js requires.
     ch
       .on('presence', { event: 'sync' }, refreshPeers)
       .on('presence', { event: 'join' }, refreshPeers)
       .on('presence', { event: 'leave' }, refreshPeers)
       .on('broadcast', { event: 'dm' }, ({ payload }) => {
         const p = payload as { to?: string; from?: string; fromNickname?: string; body?: string; at?: number };
-        if (!p || p.to !== sessionId || !p.from || typeof p.body !== 'string') return;
+        if (!p || p.to !== SESSION_ID || !p.from || typeof p.body !== 'string') return;
         if (p.body.length > MAX_DM_CHARS + 4) return; // ignore oversized (tampered clients)
-        setDms((prev) => {
-          const thread = prev[p.from!] ?? [];
-          // Receiver-side cap: never display more than 5 per person.
-          if (thread.filter((m) => !m.mine).length >= MAX_DM_PER_PERSON) return prev;
-          return {
-            ...prev,
-            [p.from!]: [...thread, {
-              id: `${p.at ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-              fromSession: p.from!,
-              fromNickname: p.fromNickname || 'StudyBuddy',
-              toSession: sessionId,
-              body: p.body as string,
-              at: p.at ?? Date.now(),
-              mine: false,
-            }],
-          };
-        });
+        const thread = dmStore[p.from!] ?? [];
+        if (thread.filter((m) => !m.mine).length >= MAX_DM_PER_PERSON) return;
+        dmStore = {
+          ...dmStore,
+          [p.from!]: [...thread, {
+            id: `${p.at ?? Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+            fromSession: p.from!,
+            fromNickname: p.fromNickname || 'StudyBuddy',
+            toSession: SESSION_ID,
+            body: p.body as string,
+            at: p.at ?? Date.now(),
+            mine: false,
+          }],
+        };
+        notify();
       })
       .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') await track(false);
+        if (status === 'SUBSCRIBED') {
+          try { await track(false); } catch { /* retry on next heartbeat */ }
+        }
       });
 
-    const heartbeat = setInterval(() => {
-      ch.track({ nickname, startedAt: startedAtRef.current, lastActive: Date.now(), away: AppState.currentState !== 'active' }).catch(() => {});
+    heartbeat = setInterval(() => {
+      ch.track({ nickname, startedAt: STARTED_AT, lastActive: Date.now(), away: AppState.currentState !== 'active' }).catch(() => {});
     }, 30000);
 
     const onAppState = (s: AppStateStatus) => {
-      ch.track({ nickname, startedAt: startedAtRef.current, lastActive: Date.now(), away: s !== 'active' }).catch(() => {});
+      ch.track({ nickname, startedAt: STARTED_AT, lastActive: Date.now(), away: s !== 'active' }).catch(() => {});
     };
-    const sub = AppState.addEventListener('change', onAppState);
+    appStateSub = AppState.addEventListener('change', onAppState);
+  } finally {
+    channelStarting = false;
+  }
+}
 
+async function sendDMInternal(toSession: string, body: string, nickname: string): Promise<string | null> {
+  const err = validateDMBody(body);
+  if (err) return err;
+  const thread = dmStore[toSession] ?? [];
+  if (thread.filter((m) => m.mine).length >= MAX_DM_PER_PERSON) {
+    return `That's your ${MAX_DM_PER_PERSON} — let them reply!`;
+  }
+  if (!channel) return 'Not connected — reopen the session list.';
+  const payload = {
+    to: toSession,
+    from: SESSION_ID,
+    fromNickname: nickname,
+    body: body.trim(),
+    at: Date.now(),
+  };
+  const res = await channel.send({ type: 'broadcast', event: 'dm', payload });
+  if (res !== 'ok') return 'Send failed — tap to retry.';
+  dmStore = {
+    ...dmStore,
+    [toSession]: [...(dmStore[toSession] ?? []), {
+      id: `${payload.at}-mine`,
+      fromSession: payload.from,
+      fromNickname: nickname,
+      toSession,
+      body: payload.body,
+      at: payload.at,
+      mine: true,
+    }],
+  };
+  notify();
+  return null;
+}
+
+interface UseStudyHallOptions {
+  enabled?: boolean;
+}
+
+/**
+ * Join the study hall while mounted. Returns peers (excluding self),
+ * self session info, DM threads keyed by peer session id, and send().
+ * Safe to call from many screens at once — one shared channel underneath.
+ */
+export function useStudyHall(opts: UseStudyHallOptions = {}) {
+  const { enabled = true } = opts;
+  const [, force] = useState(0);
+
+  useEffect(() => {
+    const listener = () => force((n) => n + 1);
+    listeners.add(listener);
+    let alive = true;
+    if (enabled) {
+      getNickname().then((n) => {
+        if (!alive) return;
+        if (snapshot.nickname !== n) {
+          snapshot = { ...snapshot, nickname: n };
+          notify();
+        }
+        ensureChannel(n);
+      });
+    }
     return () => {
-      clearInterval(heartbeat);
-      sub.remove();
-      supabase.removeChannel(ch);
-      channelRef.current = null;
+      alive = false;
+      listeners.delete(listener);
     };
-  }, [enabled, nickname, refreshPeers]);
+  }, [enabled]);
 
   const sendDM = useCallback(async (toSession: string, body: string): Promise<string | null> => {
-    const err = validateDMBody(body);
-    if (err) return err;
-    const thread = dms[toSession] ?? [];
-    if (thread.filter((m) => m.mine).length >= MAX_DM_PER_PERSON) {
-      return `That's your ${MAX_DM_PER_PERSON} — let them reply!`;
-    }
-    const ch = channelRef.current;
-    if (!ch) return 'Not connected — reopen the session list.';
-    const payload = {
-      to: toSession,
-      from: sessionIdRef.current,
-      fromNickname: nickname,
-      body: body.trim(),
-      at: Date.now(),
-    };
-    const res = await ch.send({ type: 'broadcast', event: 'dm', payload });
-    if (res !== 'ok') return 'Send failed — tap to retry.';
-    setDms((prev) => ({
-      ...prev,
-      [toSession]: [...(prev[toSession] ?? []), {
-        id: `${payload.at}-mine`,
-        fromSession: payload.from,
-        fromNickname: nickname,
-        toSession,
-        body: payload.body,
-        at: payload.at,
-        mine: true,
-      }],
-    }));
-    return null;
-  }, [dms, nickname]);
+    return sendDMInternal(toSession, body, snapshot.nickname);
+  }, []);
 
-  const mySentTo = useCallback((peerSession: string) => (dms[peerSession] ?? []).filter((m) => m.mine).length, [dms]);
+  const mySentTo = useCallback((peerSession: string) => (dmStore[peerSession] ?? []).filter((m) => m.mine).length, [dmStore]);
 
-  return useMemo(() => ({
-    nickname,
-    sessionId: sessionIdRef.current,
-    peers,
-    peerCount: peers.length,
-    dms,
+  // The module snapshot is read at render time; every `notify()` bumps
+  // `force`, so all mounted hooks re-render together.
+  return {
+    nickname: snapshot.nickname,
+    sessionId: SESSION_ID,
+    peers: snapshot.peers,
+    peerCount: snapshot.peers.length,
+    dms: dmStore,
     sendDM,
     mySentTo,
-  }), [nickname, peers, dms, sendDM, mySentTo]);
+  };
 }
