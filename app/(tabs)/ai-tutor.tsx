@@ -58,6 +58,8 @@ import { log, error as logError } from "@/lib/logger";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { StudySessionPill } from "@/components/study-session-pill";
 import { StudySessionSheet } from "@/components/study-session-sheet";
+import { NotificationBell } from "@/components/notification-bell";
+import { useUnreadAnnouncements } from "@/lib/notifications";
 import { useStudyHall } from "@/lib/study-hall";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
 import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
@@ -702,6 +704,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [isFocusedMode, setIsFocusedMode] = useState(false);
   const hall = useStudyHall({ enabled: true });
   const [showHall, setShowHall] = useState(false);
+  const notifs = useUnreadAnnouncements(user?.id);
 
   // ── Canvas: the unified workspace for made artifacts (slides / documents)
   const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
@@ -2826,7 +2829,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
         {!isFocusedMode && (
           <>
-        <View style={[styles.header, { paddingTop: 12 }]}>
+        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
           <TouchableOpacity
             style={[styles.backBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
             onPress={() => {
@@ -2909,8 +2912,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
 
         <View style={[styles.headerDivider, { backgroundColor: palette.border }]} />
-        <View style={{ flexDirection: 'row', paddingHorizontal: 16, paddingTop: 8 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
           <StudySessionPill count={hall.peerCount + 1} onPress={() => setShowHall(true)} dark={isDark} />
+          {!isGuest ? (
+            <NotificationBell unread={notifs.unread} items={notifs.items} onOpen={notifs.markSeen} dark={isDark} />
+          ) : null}
         </View>
         <StudySessionSheet
           visible={showHall}
@@ -2926,9 +2932,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         )}
 
         {/* ── Body ────────────────────────────────────────────────────────── */}
+        {/* Android resizes the window itself (adjustResize), so KAV padding
+            would double-offset and float the input bar above the keyboard —
+            iOS only. */}
         <KeyboardAvoidingView
           style={styles.kav}
-          behavior="padding"
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
           keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
         >
           {/* Chat scroll */}

@@ -107,6 +107,10 @@ export default {
     ],
     android: {
       package: 'com.semestra.app',
+      // Window resizes (not pans) when the keyboard opens, so the chat
+      // input bar rides above the keyboard instead of being covered.
+      // NATIVE-BUILD ONLY — needs a new AAB to take effect, OTA can't apply it.
+      softwareKeyboardLayoutMode: 'resize',
       ...(existsSync('./google-services.json')
         ? { googleServicesFile: './google-services.json' }
         : {}),
