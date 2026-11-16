@@ -13,6 +13,9 @@ import { SemesterArchiveService, type SemesterStatus } from '@/lib/semester-arch
 import { storage } from '@/lib/storage';
 import { supabase } from '@/lib/supabase-client';
 import { BACKEND_URL } from '@/lib/api-config';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
+import { getLastBootReport, type BootReport } from '@/lib/boot-diagnostics';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import * as Linking from 'expo-linking';
@@ -37,6 +40,15 @@ export default function AppSettingsScreen() {
   const [showClassRepManagement, setShowClassRepManagement] = useState(false);
   const [showClassRepInvite, setShowClassRepInvite] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
+  // Build diagnostics (Settings → About): proves which bundle is running.
+  const [bootReport, setBootReport] = useState<BootReport | null>(null);
+  useFocusEffect(
+    useCallback(() => {
+      setBootReport(getLastBootReport());
+    }, []),
+  );
+  const appVersion = Constants.expoConfig?.version ?? Updates.runtimeVersion ?? '';
+  const updateShort = typeof Updates.updateId === 'string' ? Updates.updateId.slice(0, 8) : 'dev';
 
   const isSuperAdmin = userRole === 'super_admin' || userRole === 'admin';
   // Owner-only: AI Usage Dashboard is strictly Moses only, never all super_admins.
@@ -387,7 +399,16 @@ export default function AppSettingsScreen() {
               <ARow
                 icon="info.circle"
                 label="Version"
-                right={<Text style={[s.metaValue, { color: palette.muted }]}>1.0.0</Text>}
+                right={<Text style={[s.metaValue, { color: palette.muted }]}>{appVersion || '1.0.9'}</Text>}
+              />
+              <ARow
+                icon="hammer"
+                label="Build"
+                sub={
+                  bootReport
+                    ? `ota ${updateShort} · boots ${bootReport.boots}${bootReport.bootAfterPicker ? ` · rebooted ${bootReport.pickerGapSec}s after a picker trip` : ' · last boot unrelated to picker'}`
+                    : `ota ${updateShort}`
+                }
               />
               <ARow
                 icon="doc.text"

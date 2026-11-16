@@ -19,6 +19,7 @@ import { Alert, AppState, InteractionManager } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import { LAST_FATAL_KEY } from '@/lib/global-error-handler';
+import { getLastBootReport, recordBoot } from '@/lib/boot-diagnostics';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as Font from 'expo-font';
 
@@ -76,7 +77,10 @@ function AppContent() {
   // global handler persisted it — show it once so the exact error can be
   // copied instead of described as "the app closed". No stored fatal after
   // a crash + reopen means it was NOT a JS fatal (native / process death).
+  // Also records the boot for Settings → About diagnostics (boot counter
+  // + picker-trip correlation: proves whether picker returns reboot us).
   useEffect(() => {
+    recordBoot().catch(() => {});
     if (__DEV__) return; // dev already shows the redbox for the same error.
     let cancelled = false;
     (async () => {

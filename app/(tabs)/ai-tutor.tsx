@@ -50,6 +50,7 @@ import { getMemoryContext } from "@/lib/ai-memory-import";
 import { TUTOR_AI_MODELS, IMAGE_CREATOR_ID, getTutorModelLabel, loadSelectedTutorModel, saveSelectedTutorModel } from "@/lib/ai-models";
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { uploadTutorImage } from "@/lib/tutor-image-upload";
+import { markPickerLaunch } from "@/lib/boot-diagnostics";
 import { withStaleEdgeBypass } from "@/lib/tutor-image";
 import { takePhotoWithCamera } from "@/lib/take-photo";
 import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
@@ -1208,6 +1209,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Pick image ────────────────────────────────────────────────────────────
   const pickImage = async () => {
     if (!requireAuth("Uploading images", router, isGuest)) return;
+    void markPickerLaunch();
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["image/*"],
@@ -1236,6 +1238,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // queryAIStream(imageData) flow handles it 1:1.
   const takePhoto = async () => {
     if (!requireAuth("Taking photos", router, isGuest)) return;
+    void markPickerLaunch();
     try {
       const photo = await takePhotoWithCamera();
       if (!photo) return;
@@ -1260,6 +1263,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Pick Document (PDF or DOCX) ─────────────────────────────────────────
   const pickDocument = async () => {
     if (!requireAuth("Uploading documents", router, isGuest)) return;
+    void markPickerLaunch();
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
