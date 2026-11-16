@@ -7,6 +7,8 @@
  */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
+import * as Notifications from 'expo-notifications';
 import { supabase } from './supabase-client';
 
 export interface HallAnnouncement {
@@ -29,6 +31,59 @@ export function formatNotifTime(iso: string): string {
   if (h < 24) return `${h}h ago`;
   const d = Math.floor(h / 24);
   return d === 1 ? 'yesterday' : `${d}d ago`;
+}
+
+// ─── expo-notifications (native primary; web falls back to the in-app banner) ─
+
+let foregroundHandlerSet = false;
+
+/** Show foreground notifications as a system banner instead of swallowing them. Native only. */
+function ensureForegroundHandler() {
+  if (foregroundHandlerSet || Platform.OS === 'web') return;
+  foregroundHandlerSet = true;
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowBanner: true,
+      shouldShowList: true,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    }),
+  });
+}
+
+/**
+ * Fire a system notification for a new announcement. Returns false on web
+ * (caller shows the in-app banner instead) or when permission is denied.
+ */
+export async function showSystemAnnouncementAlert(item: HallAnnouncement): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  try {
+    ensureForegroundHandler();
+    const { status } = await Notifications.requestPermissionsAsync();
+    if (status !== 'granted') return false;
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: `📢 ${item.unitName}`,
+        body: item.title.slice(0, 120),
+        data: { announcementId: item.id },
+      },
+      trigger: null, // immediate
+    });
+    return true;
+  } catch (e) {
+    console.error('[Notifications] system alert failed:', (e as Error)?.message);
+    return false;
+  }
+}
+
+/** Subscribe to notification taps. Returns an unsubscribe fn. Native only. */
+export function onAnnouncementTap(cb: (announcementId?: string) => void): () => void {
+  if (Platform.OS === 'web') return () => {};
+  const sub = Notifications.addNotificationResponseReceivedListener((resp) => {
+    const id = (resp.notification.request.content.data as any)?.announcementId;
+    cb(typeof id === 'string' ? id : undefined);
+  });
+  return () => sub.remove();
 }
 
 export function useUnreadAnnouncements(userId?: string | null) {

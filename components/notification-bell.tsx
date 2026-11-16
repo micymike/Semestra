@@ -18,10 +18,16 @@ interface Props {
   items: HallAnnouncement[];
   onOpen: () => void;
   dark?: boolean;
+  /** Increment to open the sheet from outside (e.g. the new-item banner). */
+  openRequest?: number;
 }
 
-export function NotificationBell({ unread, items, onOpen, dark }: Props) {
+export function NotificationBell({ unread, items, onOpen, dark, openRequest }: Props) {
   const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if ((openRequest ?? 0) > 0) setVisible(true);
+  }, [openRequest]);
 
   useEffect(() => {
     if (visible) onOpen();

@@ -59,7 +59,8 @@ import { generateConversationSummary } from "@/lib/services/ai-service";
 import { StudySessionPill } from "@/components/study-session-pill";
 import { StudySessionSheet } from "@/components/study-session-sheet";
 import { NotificationBell } from "@/components/notification-bell";
-import { useUnreadAnnouncements } from "@/lib/notifications";
+import { onAnnouncementTap, showSystemAnnouncementAlert, useUnreadAnnouncements } from "@/lib/notifications";
+import type { HallAnnouncement } from "@/lib/notifications";
 import { useStudyHall } from "@/lib/study-hall";
 import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
 import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
@@ -705,6 +706,36 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const hall = useStudyHall({ enabled: true });
   const [showHall, setShowHall] = useState(false);
   const notifs = useUnreadAnnouncements(user?.id);
+  // Announcement alerts: expo-notifications on native, our in-app banner on
+  // web (expo-notifications can't push there — the banner IS the fallback).
+  // Pops only when the unread count INCREASES while you're here, never for
+  // old unseen items on first load. Opening the sheet marks everything seen.
+  const [notifBanner, setNotifBanner] = useState<HallAnnouncement | null>(null);
+  const [bellOpenReq, setBellOpenReq] = useState(0);
+  const prevUnreadRef = useRef(0);
+  const bannerInitRef = useRef(false);
+  useEffect(() => {
+    if (!bannerInitRef.current) {
+      bannerInitRef.current = true;
+      prevUnreadRef.current = notifs.unread;
+      return;
+    }
+    if (notifs.unread > prevUnreadRef.current && notifs.items.length > 0) {
+      const latest = notifs.items[0];
+      if (Platform.OS === 'web') {
+        setNotifBanner(latest);
+      } else {
+        // Native: system notification; if it can't fire (denied/blocked),
+        // fall back to the same in-app banner so it's never silent.
+        showSystemAnnouncementAlert(latest).then((shown) => {
+          if (!shown) setNotifBanner(latest);
+        });
+      }
+    }
+    prevUnreadRef.current = notifs.unread;
+  }, [notifs.unread]);
+  // Tapping the system notification opens the bell sheet.
+  useEffect(() => onAnnouncementTap(() => setBellOpenReq((n) => n + 1)), []);
 
   // ── Canvas: the unified workspace for made artifacts (slides / documents)
   const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
@@ -2915,9 +2946,36 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
           <StudySessionPill count={hall.peerCount + 1} onPress={() => setShowHall(true)} dark={isDark} />
           {!isGuest ? (
-            <NotificationBell unread={notifs.unread} items={notifs.items} onOpen={notifs.markSeen} dark={isDark} />
+            <NotificationBell unread={notifs.unread} items={notifs.items} onOpen={notifs.markSeen} dark={isDark} openRequest={bellOpenReq} />
           ) : null}
         </View>
+        {notifBanner ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+            <TouchableOpacity
+              onPress={() => { setBellOpenReq((n) => n + 1); setNotifBanner(null); }}
+              activeOpacity={0.85}
+              accessibilityLabel={`New announcement: ${notifBanner.title}. Tap to view.`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }}
+            >
+              <Text style={{ fontSize: 16 }}>📢</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: '700', color: palette.text }} numberOfLines={1}>
+                  {notifBanner.unitName} · {notifBanner.title}
+                </Text>
+                <Text style={{ fontSize: 11.5, color: palette.muted }} numberOfLines={1}>
+                  Tap to view
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => setNotifBanner(null)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityLabel="Dismiss announcement alert"
+              >
+                <Text style={{ fontSize: 14, color: palette.muted }}>✕</Text>
+              </TouchableOpacity>
+            </TouchableOpacity>
+          </View>
+        ) : null}
         <StudySessionSheet
           visible={showHall}
           onClose={() => setShowHall(false)}
