@@ -60,9 +60,9 @@ function notchPath(W: number, H: number, R: number, cx: number | null): string {
   ].join(' ');
 }
 
-// Keep Study Hub as the navigator's initial tab. Redirects that must land
-// here use its explicit route because the bare `/(tabs)` path can resolve
-// to the Home screen.
+// Study Hub is the navigator's initial tab and the only home screen.
+// The old Home tab was removed; this route redirects so stale deep
+// links land on Study Hub instead of a blank screen.
 export const unstable_settings = {
   initialRouteName: 'ai-tools',
 };
@@ -77,7 +77,6 @@ type TabCfg = {
 const TABS: TabCfg[] = [
   { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles',                   flex: 1    },
   { name: 'ai-tutor',         label: 'AI Chat',   icon: 'chatbubble-ellipses-sharp',  flex: 1.1  },
-  { name: 'index',            label: 'Home',      icon: 'home',                       flex: 1    },
   { name: 'unit-dashboard',   label: 'Class Mgmt',icon: 'layers',                     flex: 1    },
   { name: 'settings',         label: 'Account',    icon: 'settings-sharp',             flex: 1    },
 ];
@@ -189,7 +188,7 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
   const [notchX, setNotchX] = useState<number | null>(null);
   const visibility = useRef(new Animated.Value(1)).current;
   const visibleTabs = isGuest
-    ? TABS.filter((tab) => ['index', 'ai-tools', 'ai-tutor', 'settings'].includes(tab.name))
+    ? TABS.filter((tab) => ['ai-tools', 'ai-tutor', 'settings'].includes(tab.name))
     : TABS;
 
   // Lazy init — respects deep-link cold-start active index
@@ -469,7 +468,9 @@ export default function TabLayout() {
         >
           <Tabs.Screen name="ai-tools" />
           <Tabs.Screen name="ai-tutor" />
-          <Tabs.Screen name="index" />
+          {/* Home removed: Study Hub is the landing tab. The index route
+              file itself redirects to ai-tools so stale deep links don't 404. */}
+          <Tabs.Screen name="index" options={{ href: null }} />
           <Tabs.Screen name="unit-dashboard" options={isGuest ? { href: null } : undefined} />
           <Tabs.Screen name="settings" options={isGuest ? { href: null } : undefined} />
         </Tabs>
