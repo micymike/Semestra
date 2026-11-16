@@ -73,6 +73,10 @@ export default {
               '# expo-image-picker / expo-camera ActivityResult options (R8 must not rename Serializable contract options)',
               '-keep class expo.modules.imagepicker.** { *; }',
               '-keep class expo.modules.camera.** { *; }',
+              // expo-document-picker result contract (DocumentPickerResults /
+              // DocumentPickerModule cross the same ActivityResult boundary —
+              // gallery images AND documents both return through it).
+              '-keep class expo.modules.documentpicker.** { *; }',
             ].join('\n'),
           },
         },
