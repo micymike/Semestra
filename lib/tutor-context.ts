@@ -267,6 +267,8 @@ D) [option]
 Rules:
 - Give four options per question with one clearly correct answer and plausible distractors
 - Number the headers Q1 through Q${count} in order, each followed by its A-D options
+- Count the Q-headers before sending: the response must contain all ${count}, never stop early at 2 or 3
+- Only stop after Q${count}'s D) option — do not end the response until every question is complete
 - Do NOT use markdown tables, do NOT use numbered lists for options
 - Do NOT use emojis or special formatting in the question text
 - Do NOT include an answer key, correct options, worked solutions, or answer-revealing hints anywhere in this response

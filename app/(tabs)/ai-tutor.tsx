@@ -39,6 +39,7 @@ import { classifyAIError } from "@/lib/ai-errors";
 import { checkAndIncrementUsage } from "@/lib/ai-usage-guard";
 import { getConversationFeedback, setMessageFeedback, type AIFeedback } from "@/lib/ai-feedback";
 import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse, countQuestionHeaders } from "@/components/ai/mcq-block";
+import { extractRequestedCount } from "@/lib/tutor-context";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
 import { MarkingResult } from "@/components/ai/marking-result";
 import { TutorVisualCard } from "@/components/ai/tutor-visual";
@@ -111,6 +112,8 @@ type Message = {
   stopped?: boolean;
   /** True when this AI bubble is a send failure — renders a tap-to-retry CTA. */
   failed?: boolean;
+  /** Quiz batch shortfall: student asked for N, model emitted fewer. */
+  requestedQuizCount?: number;
 };
 
 type UploadedFile = {
@@ -325,6 +328,16 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
             (() => {
               if (msg.role === "ai") {
                 const outputSegments = parseTutorOutputSegments(msg.content);
+                const requestedQuizTotal = msg.requestedQuizCount ?? 0;
+                const emittedQuizTotal = requestedQuizTotal
+                  ? countQuestionHeaders(msg.content)
+                  : 0;
+                const quizRemainder =
+                  requestedQuizTotal > 1 &&
+                  emittedQuizTotal > 0 &&
+                  emittedQuizTotal < requestedQuizTotal
+                    ? requestedQuizTotal - emittedQuizTotal
+                    : 0;
                 return (
                   <View>
                     {outputSegments.map((seg, si) => {
@@ -414,6 +427,18 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
                         </AskableText>
                       );
                     })}
+                    {quizRemainder > 0 && (
+                      <TouchableOpacity
+                        style={[styles.msgActionBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8, alignSelf: "flex-start" }]}
+                        onPress={() => onSendText(`Continue the quiz: give me question${quizRemainder === 1 ? "" : "s"} ${emittedQuizTotal + 1} to ${requestedQuizTotal} in the same Q + A-D format, no answers.`)}
+                        activeOpacity={0.8}
+                        accessibilityLabel="Continue quiz with remaining questions"
+                      >
+                        <Text style={[styles.msgActionText, { color: palette.text }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>
+                          Continue — {quizRemainder} more question{quizRemainder === 1 ? "" : "s"}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 );
               }
@@ -1994,6 +2019,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }, imageData, classifiedIntent, streamControl, imageRefsToSend);
 
         const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest, quizBatchSize(aiResponse));
+        // Quiz shortfall detection: student asked for N, model emitted fewer.
+        // Stamp the request on the bubble so it can offer a one-tap continue
+        // instead of leaving the student to retype the ask.
+        const requestedQuizCount = isQuizQuestionRequest
+          ? extractRequestedCount(userText) ?? undefined
+          : undefined;
+        const emittedQuizCount = requestedQuizCount != null
+          ? countQuestionHeaders(safeAIResponse)
+          : 0;
+        const quizShortfall =
+          requestedQuizCount != null &&
+          requestedQuizCount > 1 &&
+          emittedQuizCount > 0 &&
+          emittedQuizCount < requestedQuizCount
+            ? requestedQuizCount
+            : undefined;
         // Add videos to the final message
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];
@@ -2003,6 +2044,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               ...updated[lastIdx],
               content: safeAIResponse,
               videos: videos.length > 0 ? videos : undefined,
+              ...(quizShortfall ? { requestedQuizCount: quizShortfall } : {}),
             };
           }
           return updated;

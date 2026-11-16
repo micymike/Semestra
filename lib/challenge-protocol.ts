@@ -44,7 +44,35 @@ const META_LINE = /^\s*(title|marks|hint|question)\s*:\s*(.*)$/i;
  * question body starts. Meta lines are only recognised until question content
  * begins, so a question line containing a colon is never swallowed.
  */
-function parseChallengeBody(body: string): ChallengeData {
+/**
+ * Split a single-line block body on its meta keywords so the line-based
+ * parser below can handle it. Models sometimes emit the whole block on one
+ * line ("title: X marks: 4 hint: Y question: Z"); without this the entire
+ * line reads as a title, the question comes out empty, and the student sees
+ * raw "title: ... marks: ..." prose instead of a card.
+ *
+ * Order matters: `question` is always last, so split it off first — anything
+ * after the FIRST "question:" belongs to the question even if it mentions
+ * other keywords (e.g. "explain what 'hint' means").
+ */
+function expandSingleLineBody(body: string): string {
+  if (body.includes('\n')) return body;
+  const qIdx = body.search(/(?:^|\s)question\s*:/i);
+  let head = body;
+  let tail = '';
+  if (qIdx !== -1) {
+    const colon = body.indexOf(':', qIdx);
+    head = body.slice(0, qIdx);
+    tail = 'question:' + body.slice(colon + 1);
+  }
+  const expandedHead = head.replace(/\s+(title|marks|hint)\s*:/gi, '\n$1:');
+  return (expandedHead + (tail ? '\n' + tail : '')).trim();
+}
+
+function parseChallengeBody(rawBody: string): ChallengeData {
+  // Single-line blocks ("title: X marks: 4 ... question: ...") carry all
+  // meta on one line — expand them to the multi-line shape first.
+  const body = expandSingleLineBody(rawBody);
   const lines = body.split('\n');
   let title: string | undefined;
   let marks: number | undefined;
@@ -124,13 +152,25 @@ export function parseChallengeSegments(raw: string): ChallengeSegment[] | null {
   const tail = raw.slice(lastIndex);
   if (tail.trim()) {
     if (tail.includes(CHALLENGE_OPEN)) {
-      // Dangling open marker (still streaming, or model never closed it):
-      // strip the marker and its meta lines, keep the question text visible.
-      const cleaned = tail
-        .replace(new RegExp(CHALLENGE_OPEN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '')
-        .replace(/^\s*(title|marks|hint)\s*:.*$/gim, '')
-        .replace(/^\s*question\s*:/i, '');
-      if (cleaned.trim()) segments.push({ type: 'text', text: cleaned });
+      // Dangling open marker (still streaming, or model never closed it).
+      // First try to salvage the whole thing as a card — a single-line
+      // dangling block ("[CHALLENGE] title: X marks: 4 ... question: ...")
+      // parses fine once expanded, and a card beats prose here.
+      const tailBody = tail.replace(
+        new RegExp(CHALLENGE_OPEN.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'),
+        '',
+      );
+      const salvaged = parseChallengeBody(tailBody);
+      if (salvaged.question) {
+        segments.push({ type: 'challenge', challenge: salvaged });
+      } else {
+        // Otherwise strip the marker and its meta lines, keep any question
+        // text visible as prose — raw markers must never reach the student.
+        const cleaned = tailBody
+          .replace(/^\s*(title|marks|hint)\s*:.*$/gim, '')
+          .replace(/^\s*question\s*:/i, '');
+        if (cleaned.trim()) segments.push({ type: 'text', text: cleaned });
+      }
     } else if (tail.trim()) {
       segments.push({ type: 'text', text: tail });
     }

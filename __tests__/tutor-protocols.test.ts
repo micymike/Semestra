@@ -336,7 +336,13 @@ question: What is 2+2?`;
     expect(segments).not.toBeNull();
     // The whole point of this path: raw markers must never reach the student.
     expect(JSON.stringify(segments)).not.toContain('[CHALLENGE]');
-    expect(segments!.every((s) => s.type === 'text')).toBe(true);
+    // A dangling block with a real question salvages to a card — a card
+    // beats prose for an answerable question.
+    const challenge = segments!.find((s) => s.type === 'challenge');
+    expect(challenge).toBeDefined();
+    if (challenge?.type === 'challenge') {
+      expect(challenge.challenge.question).toContain('2+2');
+    }
   });
 
   it('handles challenge without hint', () => {
@@ -623,5 +629,33 @@ describe('tutor-persona exports', () => {
   it('MARKING_PROTOCOL supports weighted criteria', () => {
     expect(MARKING_PROTOCOL).toContain('2/3');
     expect(MARKING_PROTOCOL).toContain('different weights');
+  });
+});
+describe('single-line protocol blocks (model emits whole card on one line)', () => {
+  it('parses a single-line challenge into a card', async () => {
+    const { parseChallengeSegments } = await import('@/lib/challenge-protocol');
+    const raw = 'Teaching. [CHALLENGE] title: Exact trig marks: 4 hint: Use triangles question: Find tan 60. [/CHALLENGE] Done.';
+    const segs = parseChallengeSegments(raw);
+    expect(segs).not.toBeNull();
+    const card = segs!.find((s) => s.type === 'challenge');
+    expect(card).toBeDefined();
+    if (card?.type === 'challenge') {
+      expect(card.challenge.question).toContain('tan 60');
+      expect(card.challenge.marks).toBe(4);
+    }
+    expect(JSON.stringify(segs)).not.toContain('[CHALLENGE]');
+  });
+
+  it('parses a single-line marking rubric', async () => {
+    const { parseMarkingSegments } = await import('@/lib/marking-protocol');
+    const raw = '[MARKING] score: 4 max: 5 verdict: Good encouragement: Keep going criterion: 1 | Method | 2/2 | correct | Well done [/MARKING]';
+    const segs = parseMarkingSegments(raw);
+    expect(segs).not.toBeNull();
+    const m = segs!.find((s) => s.type === 'marking');
+    expect(m).toBeDefined();
+    if (m?.type === 'marking') {
+      expect(m.marking.score).toBe(4);
+      expect(m.marking.criteria.length).toBeGreaterThan(0);
+    }
   });
 });

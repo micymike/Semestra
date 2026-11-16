@@ -63,7 +63,25 @@ function parseCriterion(line: string): RubricCriterion | null {
   return { number, name, score, max, correct, feedback };
 }
 
-function parseMarkingBody(body: string): MarkingData | null {
+/**
+ * Split a single-line marking body on its keywords so the line-based parser
+ * below can handle it. Models sometimes emit the whole rubric on one line
+ * ("score: 4 max: 5 verdict: Good ... criterion: 1 | ..."); without this the
+ * first keyword wins and the verdict, encouragement and criteria are lost —
+ * and a failed validation can leave raw "[MARKING]" text in front of a
+ * student. Splits only when the body has no newlines at all.
+ */
+function expandSingleLineMarking(body: string): string {
+  if (body.includes('\n')) return body;
+  return body
+    .replace(/\s+(score|max|verdict|encouragement|criterion)\s*:/gi, '\n$1:')
+    .trim();
+}
+
+function parseMarkingBody(rawBody: string): MarkingData | null {
+  // Single-line rubrics ("score: 4 max: 5 verdict: Good ...") lose every
+  // field after the first without this — expand them first.
+  const body = expandSingleLineMarking(rawBody);
   const lines = body.split('\n');
   let score = 0;
   let max = 5;
