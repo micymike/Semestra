@@ -15,7 +15,10 @@ import * as ExpoSplashScreen from 'expo-splash-screen';
 import * as Updates from 'expo-updates';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, InteractionManager } from 'react-native';
+import { Alert, AppState, InteractionManager } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Clipboard from 'expo-clipboard';
+import { LAST_FATAL_KEY } from '@/lib/global-error-handler';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as Font from 'expo-font';
 
@@ -67,6 +70,37 @@ function AppContent() {
       Font.loadAsync({ ...Ionicons.font, ...MaterialIcons.font }).catch(() => {});
     }, 400);
     return () => clearTimeout(t);
+  }, []);
+
+  // Crash-catcher readout: if the previous run died on a JS fatal, the
+  // global handler persisted it — show it once so the exact error can be
+  // copied instead of described as "the app closed". No stored fatal after
+  // a crash + reopen means it was NOT a JS fatal (native / process death).
+  useEffect(() => {
+    if (__DEV__) return; // dev already shows the redbox for the same error.
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = await AsyncStorage.getItem(LAST_FATAL_KEY);
+        if (!raw || cancelled) return;
+        await AsyncStorage.removeItem(LAST_FATAL_KEY);
+        if (cancelled) return;
+        let parsed: { message?: string; stack?: string; time?: number } = {};
+        try { parsed = JSON.parse(raw); } catch { parsed = { message: raw.slice(0, 500) }; }
+        if (parsed.time && Date.now() - parsed.time > 7 * 24 * 3600 * 1000) return; // stale
+        const body = `${parsed.message || 'Unknown error'}\n\n${(parsed.stack || '').slice(0, 800)}`.trim();
+        Alert.alert('The app crashed last time 😅', body, [
+          {
+            text: 'Copy',
+            onPress: () => { Clipboard.setStringAsync(body).catch(() => {}); },
+          },
+          { text: 'Dismiss', style: 'cancel' },
+        ]);
+      } catch {
+        // Readout must never break boot.
+      }
+    })();
+    return () => { cancelled = true; };
   }, []);
 
   // Notification handler is deferred until after splash — the hook itself

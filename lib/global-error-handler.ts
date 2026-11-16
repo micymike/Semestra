@@ -26,6 +26,7 @@
  * scope side effects (supabase createClient, splash prevent) run after
  * the handler is installed.
  */
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { reportFatal } from './logger';
 
 type GlobalHandler = (error: unknown, isFatal?: boolean) => void;
@@ -33,6 +34,9 @@ type GlobalHandler = (error: unknown, isFatal?: boolean) => void;
 let installed = false;
 const recentFingerprints = new Map<string, number>();
 const DEDUPE_WINDOW_MS = 5_000;
+
+/** AsyncStorage key holding the last JS fatal — read + cleared on next boot. */
+export const LAST_FATAL_KEY = 'semestra.lastFatal.v1';
 
 /** Stub for Sentry / Crashlytics — hook production reporting here. */
 export function reportToCrashReporter(error: Error, isFatal: boolean): void {
@@ -75,6 +79,25 @@ function handleGlobalError(error: unknown, isFatal: boolean): void {
       error instanceof Error ? error : new Error(fp),
       isFatal,
     );
+    if (isFatal) {
+      // Crash-catcher: persist the fatal so the NEXT boot can show it.
+      // Fire-and-forget on purpose — the bridge may die right after this
+      // returns, so never await. If the write doesn't survive, that itself
+      // is signal (native/process death, not a JS fatal).
+      try {
+        const err = error instanceof Error ? error : new Error(fp);
+        AsyncStorage.setItem(
+          LAST_FATAL_KEY,
+          JSON.stringify({
+            message: err.message || fp,
+            stack: (err.stack || '').slice(0, 1500),
+            time: now,
+          }),
+        ).catch(() => {});
+      } catch {
+        // Storage must never throw inside the fatal path.
+      }
+    }
   } catch {
     // Never let error handling crash first.
   }

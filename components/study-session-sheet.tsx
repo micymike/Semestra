@@ -67,6 +67,11 @@ export function StudySessionSheet({ visible, onClose, nickname, peers, dms, send
       const err = await sendDM(activePeer.sessionId, draft);
       if (err) setError(err);
       else setDraft('');
+    } catch {
+      // sendDM isn't supposed to throw (it returns error strings), but an
+      // uncaught throw here would be an unhandled rejection → JS fatal in
+      // release. Belt and suspenders.
+      setError('Send failed — tap to retry.');
     } finally {
       setSending(false);
     }
