@@ -127,15 +127,35 @@ function AppContent() {
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let appStateSub: { remove: () => void } | null = null;
     let hasPendingUpdate = false;
+    // A return from background in under this long is a transient trip
+    // (picker/camera/permission dialog), not the user leaving — never
+    // reload for those or the pick dies and the tab resets.
+    const TRANSIENT_BACKGROUND_MS = 60_000;
+    let backgroundedAt: number | null = null;
 
     const scheduleBackgroundReload = () => {
-      // Never reloadAsync() mid-session — only when the user backgrounds
-      // the app, so in-progress work / navigation is not destroyed.
+      // Never reloadAsync() mid-session. Opening the gallery / camera /
+      // file picker backgrounds the app for a few seconds — reloading then
+      // nukes the pick and drops the user on the default tab (white flash
+      // → Study Hub). So only reload after a REAL absence: quick returns
+      // (< 60s: picker, permission dialog, call) keep the listener armed
+      // instead of firing. A fetched update also applies on the next cold
+      // boot regardless, so skipping is always safe.
       appStateSub?.remove();
       appStateSub = AppState.addEventListener('change', (nextState) => {
-        if (hasPendingUpdate && !cancelled && (nextState === 'background' || nextState === 'inactive')) {
-          appStateSub?.remove();
-          Updates.reloadAsync().catch(() => {});
+        if (!hasPendingUpdate || cancelled) return;
+        if (nextState === 'background' || nextState === 'inactive') {
+          if (backgroundedAt === null) backgroundedAt = Date.now();
+          return;
+        }
+        if (nextState === 'active' && backgroundedAt !== null) {
+          const awayMs = Date.now() - backgroundedAt;
+          backgroundedAt = null;
+          if (awayMs >= TRANSIENT_BACKGROUND_MS) {
+            appStateSub?.remove();
+            Updates.reloadAsync().catch(() => {});
+          }
+          // else: transient return (picker/camera) — stay armed.
         }
       });
     };
