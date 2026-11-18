@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
@@ -39,6 +39,16 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
   const [showExam, setShowExam] = useState(false);
   const [examMode, setExamMode] = useState<ExamSourceMode>('notes');
   const [topicText, setTopicText] = useState('');
+  // Semestra (community) list: server search + pages, same pattern as
+  // the podcast picker (20/page, debounced). My Notes stays a single
+  // in-memory load (capped at 50) — small enough to scroll.
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [listKind, setListKind] = useState<'mine' | 'semestra' | null>(null);
+  const searchTimer = useRef<any>(null);
+  const PAGE_SIZE = 20;
 
 
   const promptGuest = () => {
@@ -56,6 +66,11 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     setStep('options');
     setSources([]);
     setLoading(false);
+    setQuery('');
+    setPage(0);
+    setHasMore(false);
+    setLoadingMore(false);
+    setListKind(null);
     setSelectedSource(null);
     setExamMode('notes');
     setTopicText('');
@@ -67,6 +82,10 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
   };
 
   const loadMyNotes = async () => {
+    setListKind('mine');
+    setQuery('');
+    setPage(0);
+    setHasMore(false);
     setLoading(true);
     setStep('list');
     try {
@@ -111,37 +130,29 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     }
   };
 
-  const loadSemestraNotes = async () => {
+  const loadSemestraNotes = async (opts?: { q?: string; p?: number; append?: boolean }) => {
     if (isGuest) { promptGuest(); return; }
-    setLoading(true);
-    setStep('list');
-
+    const q = (opts?.q ?? query).trim();
+    const pg = opts?.p ?? 0;
+    if (!opts?.append) {
+      setLoading(true);
+      setStep('list');
+      setListKind('semestra');
+    } else {
+      setLoadingMore(true);
+    }
     try {
-      console.log('[ExamSourcePicker] loadSemestraNotes: starting');
-      const { data: { session } } = await supabase.auth.getSession();
-      console.log('[ExamSourcePicker] loadSemestraNotes: session user =', session?.user?.email ?? 'NONE', '| user id =', session?.user?.id ?? 'NONE');
-
-      console.log('[ExamSourcePicker] loadSemestraNotes: querying Supabase files table');
-      const { data, error } = await supabase
+      let req = supabase
         .from('files')
         .select('id, title, description, file_url, category')
         .eq('ownership_scope', 'community')
         .neq('category', 'OTHER')
         .not('category', 'is', null)
-        .order('created_at', { ascending: false })
-        .limit(30);
-
-      console.log('[ExamSourcePicker] loadSemestraNotes: query result =', { error: error?.message ?? null, rowCount: data?.length ?? 0, firstRow: data?.[0] ?? null });
-
-      if (error) {
-        console.error('[ExamSourcePicker] loadSemestraNotes: Supabase error:', JSON.stringify(error));
-        throw error;
-      }
-
-      const count = (data || []).length;
-      console.log('[ExamSourcePicker] loadSemestraNotes: got', count, 'rows');
-
-
+        .order('created_at', { ascending: false });
+      if (q) req = req.ilike('title', `%${q}%`);
+      const from = pg * PAGE_SIZE;
+      const { data, error } = await req.range(from, from + PAGE_SIZE - 1);
+      if (error) throw error;
       const mapped = (data || []).map((item: any) => ({
         id: item.id,
         title: item.title || 'Untitled',
@@ -149,17 +160,26 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
         meta: item.category || 'Semestra',
         fileUrl: item.file_url || undefined,
       }));
-      console.log('[ExamSourcePicker] loadSemestraNotes: mapped sources =', mapped.length, '| first source =', mapped[0] ?? null);
-      setSources(mapped);
+      setSources(opts?.append ? [...sources, ...mapped] : mapped);
+      setPage(pg);
+      setHasMore(mapped.length === PAGE_SIZE);
     } catch (e: any) {
-      console.error('[ExamSourcePicker] loadSemestraNotes: FAILED:', e?.message || String(e), '| stack:', e?.stack);
-
-      Alert.alert('Error', `Failed to load notes from Semestra.\n${e?.message || 'unknown error'}`);
-      setStep('options');
+      Alert.alert('Error', 'Failed to load notes from Semestra.');
+      if (!opts?.append) setStep('options');
     } finally {
       setLoading(false);
-      console.log('[ExamSourcePicker] loadSemestraNotes: done');
+      setLoadingMore(false);
     }
+  };
+
+  const reloadSemestraList = (q: string) => {
+    setQuery(q);
+    loadSemestraNotes({ q, p: 0 });
+  };
+
+  const loadMoreSemestra = () => {
+    if (loadingMore || !hasMore) return;
+    loadSemestraNotes({ p: page + 1, append: true });
   };
 
   const loadDecks = async () => {
@@ -257,6 +277,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     setShowExam(true);
   };
 
+
   const handleSelectSource = async (source: StudySource) => {
     if (source.fileUrl && source.content.length < 200) {
       setLoading(true);
@@ -333,7 +354,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                   <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
-                <TouchableOpacity style={styles.optionCard} onPress={loadSemestraNotes} disabled={loading}>
+                <TouchableOpacity style={styles.optionCard} onPress={() => loadSemestraNotes()} disabled={loading}>
                   <IconSymbol name="globe" size={22} color="#3b82f6" />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.optionTitle}>From Semestra</Text>
@@ -409,11 +430,35 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
             {step === 'list' && (
               <>
                 <View style={styles.listHeader}>
-                  <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); }}>
+                  <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); setQuery(''); setPage(0); setHasMore(false); setListKind(null); }}>
                     <IconSymbol name="chevron.left" size={16} color="#0F766E" />
                   </TouchableOpacity>
                   <Text style={styles.listTitle}>Select a source</Text>
                 </View>
+
+                {listKind === 'semestra' && !loading && (
+                  <View style={styles.searchRow}>
+                    <IconSymbol name="magnifyingglass" size={14} color="#4B5563" />
+                    <TextInput
+                      style={styles.searchInput}
+                      placeholder="Search community notes…"
+                      placeholderTextColor="#9CA3AF"
+                      value={query}
+                      onChangeText={(t) => {
+                        if (searchTimer.current) clearTimeout(searchTimer.current);
+                        setQuery(t);
+                        searchTimer.current = setTimeout(() => reloadSemestraList(t), 450);
+                      }}
+                      returnKeyType="search"
+                      onSubmitEditing={(e) => reloadSemestraList(e.nativeEvent.text)}
+                    />
+                    {query.length > 0 ? (
+                      <TouchableOpacity onPress={() => reloadSemestraList('')} hitSlop={8}>
+                        <IconSymbol name="xmark.circle.fill" size={14} color="#4B5563" />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                )}
 
                 {loading ? (
                   <View style={styles.loadingState}>
@@ -446,6 +491,15 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                         </View>
                       </TouchableOpacity>
                     ))}
+                    {listKind === 'semestra' && hasMore ? (
+                      <TouchableOpacity style={styles.loadMoreBtn} onPress={loadMoreSemestra} disabled={loadingMore} activeOpacity={0.7}>
+                        {loadingMore ? (
+                          <ActivityIndicator size="small" color="#0F766E" />
+                        ) : (
+                          <Text style={styles.loadMoreText}>Load more notes</Text>
+                        )}
+                      </TouchableOpacity>
+                    ) : null}
                   </ScrollView>
                 )}
               </>
@@ -494,6 +548,10 @@ const styles = StyleSheet.create({
   },
   listTitle: { fontSize: 16, fontWeight: '800', color: '#11181C' },
   loadingState: { alignItems: 'center', paddingVertical: 40, gap: 12 },
+  searchRow: { flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 12 },
+  searchInput: { flex: 1, color: '#11181C', fontSize: 14, padding: 0 },
+  loadMoreBtn: { alignItems: 'center', paddingVertical: 12, marginTop: 4, borderWidth: 1, borderColor: '#99F6E4', borderRadius: 10, backgroundColor: 'rgba(20,184,166,0.06)' },
+  loadMoreText: { color: '#0F766E', fontSize: 13, fontWeight: '700' },
   loadingText: { color: '#4B5563', fontSize: 13 },
   emptyState: { alignItems: 'center', paddingVertical: 40, gap: 8 },
   emptyTitle: { fontSize: 15, fontWeight: '700', color: '#11181C' },
