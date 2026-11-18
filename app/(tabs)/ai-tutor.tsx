@@ -1,12 +1,7 @@
 
 import { BACKEND_URL } from "@/lib/api-config";
-import * as Clipboard from "expo-clipboard";
-import { MathMarkdownText } from "@/components/math-markdown";
-import { AskSemestraPopup } from "@/components/ai/ask-semestra-popup";
-import { buildQuoteFollowUp, truncateQuote, MIN_SELECTION_CHARS } from "@/lib/ask-quote";
-import { VoiceInputButton } from "@/components/ai/voice-input-button";
-import { VoiceService, playVoiceUri, stopVoicePlayback } from "@/lib/voice-service";
-import type { ReactNode } from "react";
+import { MarkdownText } from "@/components/markdown-text";
+import { renderLatex } from "@/lib/latex-renderer";
 import { IconSymbol } from "@/components/ui/icon-symbol";
 import { FlashcardViewer } from "@/components/flashcard/FlashcardViewer";
 import { Flashcard, FlashcardSession } from "@/types/flashcard.types";
@@ -14,71 +9,27 @@ import { FlashcardService } from "@/services/flashcard.service";
 import { buildAITutorContext } from "@/lib/ai-tutor-context";
 import { enhancedAIContext } from "@/lib/enhanced-ai-context.service";
 import { supabase } from "@/lib/supabase-client";
-import { ImageService } from '@/lib/image-service';
 import { storage } from "@/lib/storage";
 import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
 import { useAuth } from "@/contexts/auth-context";
-import { useTheme } from "@/contexts/theme-context";
-import { useTabBarVisibility } from "@/contexts/tab-bar-visibility-context";
-import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
-import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { useEffect, useRef, useState } from "react";
+import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, isImageGenerationRequest, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
+import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, QueryIntent } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
-import { exportEssayPdf } from "../../lib/essay-export";
+import { exportEssayPdf, exportEssayDocx } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
-import { isExplicitQuizRequest } from "@/lib/tutor-context";
-import { simpleFreeAI, createStreamControl, isImageUnresolvedError, type EssayResearchSource, type StreamControl } from "@/lib/simple-free-ai";
-import { classifyAIError } from "@/lib/ai-errors";
-import { checkAndIncrementUsage } from "@/lib/ai-usage-guard";
-import { getConversationFeedback, setMessageFeedback, type AIFeedback } from "@/lib/ai-feedback";
-import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse, countQuestionHeaders } from "@/components/ai/mcq-block";
-import { extractRequestedCount } from "@/lib/tutor-context";
-import { ChallengeBlock } from "@/components/ai/challenge-block";
-import { MarkingResult } from "@/components/ai/marking-result";
-import { TutorVisualCard } from "@/components/ai/tutor-visual";
-import { parseTutorOutputSegments } from "@/lib/tutor-output";
-import { ThinkingStatus } from "@/components/ai/thinking-status";
-import { AITutorSidebar } from "@/components/ai/ai-tutor-sidebar";
-import { getMemoryContext } from "@/lib/ai-memory-import";
-import { TUTOR_AI_MODELS, IMAGE_CREATOR_ID, getTutorModelLabel, loadSelectedTutorModel, saveSelectedTutorModel } from "@/lib/ai-models";
-import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
-import { uploadTutorImage } from "@/lib/tutor-image-upload";
-import { markPickerLaunch } from "@/lib/boot-diagnostics";
-import { withStaleEdgeBypass } from "@/lib/tutor-image";
-import { takePhotoWithCamera } from "@/lib/take-photo";
-import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
-import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
-import { log, error as logError } from "@/lib/logger";
-import { generateConversationSummary } from "@/lib/services/ai-service";
-import { StudySessionPill } from "@/components/study-session-pill";
-import { StudySessionSheet } from "@/components/study-session-sheet";
-import { NotificationBell } from "@/components/notification-bell";
-import { onAnnouncementTap, showSystemAnnouncementAlert, useUnreadAnnouncements } from "@/lib/notifications";
-import type { HallAnnouncement } from "@/lib/notifications";
-import { useStudyHall } from "@/lib/study-hall";
-import { replaceMessageAt, sliceBefore } from "@/lib/chat-branch";
-import { ArtifactCanvas, ArtifactCard } from "@/components/canvas/ArtifactCanvas";
-import {
-  makeArtifact,
-  encodeReportBlock,
-  extractReportTopic,
-  type Artifact,
-} from "@/lib/artifacts";
-import { buildReportPrompt } from "@/lib/report-prompt";
-import {
-  useFonts,
-  Roboto_400Regular,
-  Roboto_400Regular_Italic,
-  Roboto_500Medium,
-  Roboto_700Bold,
-} from "@expo-google-fonts/roboto";
+import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, getTopicMastery, updateTopicMastery, saveSession } from "@/lib/study-session";
+import { buildGuidedLearningPrompt } from "@/lib/guided-learning-prompt";
+import { simpleFreeAI } from "@/lib/simple-free-ai";
+import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
+import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -87,40 +38,12 @@ interface AITutorScreenProps {
   unitId?: string;
 }
 
-// Native long-press wrapper for highlight-to-ask. Web uses real text
-// selection (document mouseup listener below), so this passes through
-// there — an extra Pressable layer could disturb selection.
-function AskableText({ quote, onAsk, children }: { quote: string; onAsk: (quote: string) => void; children: ReactNode }) {
-  if (Platform.OS === 'web') return <>{children}</>;
-  return (
-    <Pressable delayLongPress={400} onLongPress={() => onAsk(quote)}>
-      {children}
-    </Pressable>
-  );
-}
-
 type Message = {
   role: "user" | "ai";
   content: string;
   timestamp: Date;
-  /** Supabase ai_messages id — attached after save; enables feedback + pruning. */
-  id?: string;
   imageUri?: string;
-  /** Compressed vision payload bytes for this message's image (data URL).
-   *  Stored at send time so a retry reuses the exact bytes instead of
-   *  re-fetching a URI that may be dead (swapped remote URL, evicted cache) —
-   *  a failed reload previously failed SILENTLY into a text-only send, so the
-   *  retry answered blind ("I need a bit more to go on"). */
-  imageDataUrl?: string;
   videos?: YouTubeVideo[];
-  artifact?: Artifact;
-  feedback?: AIFeedback | null;
-  /** True when the student stopped generation mid-stream. */
-  stopped?: boolean;
-  /** True when this AI bubble is a send failure — renders a tap-to-retry CTA. */
-  failed?: boolean;
-  /** Quiz batch shortfall: student asked for N, model emitted fewer. */
-  requestedQuizCount?: number;
 };
 
 type UploadedFile = {
@@ -129,14 +52,6 @@ type UploadedFile = {
   size: number;
   mimeType: string;
 };
-
-/**
- * Batch size for quiz parse/sanitize: what the model actually emitted.
- * Single-question replies → 1 (legacy behaviour); an explicit batch
- * ("give me 5 questions") → however many Q-headers are present.
- */
-const quizBatchSize = (text: string | undefined | null): number =>
-  Math.max(countQuestionHeaders(text || ''), 1);
 
 function buildGuestTutorResponse(content: string) {
   const question = content.toLowerCase();
@@ -161,16 +76,47 @@ function buildGuestTutorResponse(content: string) {
 }
 
 
+// ── Typing Indicator ──────────────────────────────────────────────────────────
+function TypingDots() {
+  const dot1 = useRef(new Animated.Value(0.3)).current;
+  const dot2 = useRef(new Animated.Value(0.3)).current;
+  const dot3 = useRef(new Animated.Value(0.3)).current;
+
+  useEffect(() => {
+    const pulse = (dot: Animated.Value, delay: number) =>
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(dot, { toValue: 1, duration: 500, delay, useNativeDriver: true }),
+          Animated.timing(dot, { toValue: 0.3, duration: 500, useNativeDriver: true }),
+          Animated.delay(300),
+        ]),
+      );
+    const a1 = pulse(dot1, 0);
+    const a2 = pulse(dot2, 200);
+    const a3 = pulse(dot3, 400);
+    a1.start(); a2.start(); a3.start();
+    return () => { a1.stop(); a2.stop(); a3.stop(); };
+  }, []);
+
+  return (
+    <View style={typingStyles.wrap}>
+      {[dot1, dot2, dot3].map((dot, i) => (
+        <Animated.View key={i} style={[typingStyles.dot, { opacity: dot }]} />
+      ))}
+    </View>
+  );
+}
+
+
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
-type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 'image';
+type AIMode = 'normal' | 'thinking' | 'agents' | 'human' | 'essay' | 'guided';
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
-  { icon: "clock.arrow.circlepath", label: "Announcements", text: "Summarize recent announcements for my units." },
+  { icon: "clock.arrow.circlepath", label: "Missed this week?", text: "What did I miss this week? Please summarize my recent notifications." },
   { icon: "calendar.badge.exclamationmark", label: "Deadlines", text: "Show my upcoming deadlines for my units." },
-  { icon: "calendar.badge.exclamationmark", label: "Plan my week", action: "plan" },
   { icon: "doc.text.magnifyingglass", label: "Summarise", text: "Summarise lecture notes I tagged." },
   { icon: "lightbulb", label: "Exam tips", text: "Give me exam tips and encouragement for this unit." },
   { icon: "archivebox", label: "Vault Help", text: "Help me understand my vault notes and materials." },
@@ -196,7 +142,6 @@ const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
 };
 
 async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string> {
-  const fetchUri = withStaleEdgeBypass(uri);
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     xhr.responseType = "blob";
@@ -210,7 +155,7 @@ async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string
       reader.readAsDataURL(xhr.response);
     };
     xhr.onerror = () => reject(new Error("XHR error loading file URI"));
-    xhr.open("GET", fetchUri);
+    xhr.open("GET", uri);
     xhr.send();
   });
 }
@@ -242,369 +187,15 @@ async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality 
         resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.onerror = () => reject(new Error('Failed to load image for compression'));
-      // Bypass any stale Cloudflare edge entry cached without CORS headers —
-      // without this the cross-origin <img> load is blocked on reloaded chats.
-      img.src = withStaleEdgeBypass(uri);
+      img.src = uri;
     });
   }
   return uriToBase64DataUrl(uri, 'image/jpeg');
 }
 
-// ── Memoized message row ──────────────────────────────────────────────────────
-// Extracted from the inline messages.map so typing in the composer (which
-// lives in the same component) does NOT re-run parseTutorOutputSegments /
-// parseMCQ / MathMarkdownText (KaTeX) for every historic message. React.memo
-// skips the row when its props are unchanged (msg identity + a few flags).
-type MessageRowProps = {
-  msg: Message;
-  index: number;
-  palette: any;
-  isLoading: boolean;
-  isEditing: boolean;
-  editDraft: string;
-  isRetryMenuOpen: boolean;
-  aiTextColor: string;
-  aiFontFamily: string | undefined;
-  userFontFamily: string | undefined;
-  boldFontFamily: string | undefined;
-  robotoLoaded: boolean;
-  onEditStart: (idx: number) => void;
-  onEditChange: (t: string) => void;
-  onEditCancel: () => void;
-  onEditSave: (idx: number) => void;
-  onCopy: (content: string) => void;
-  onRetry: (idx: number, modifier?: "longer" | "shorter" | "think") => void;
-  onToggleFeedback: (idx: number, value: AIFeedback) => void;
-  onRetryMenuToggle: (idx: number) => void;
-  onArtifactOpen: (a: Artifact) => void;
-  onSendText: (text: string) => void;
-  onOpenAsk: (quote: string) => void;
-};
-
-const MessageRow = memo(function MessageRow(p: MessageRowProps) {
-  const { msg, index: i, palette, isLoading, isEditing, editDraft, isRetryMenuOpen, aiTextColor, aiFontFamily, userFontFamily, boldFontFamily, robotoLoaded, onEditStart, onEditChange, onEditCancel, onEditSave, onCopy, onRetry, onToggleFeedback, onRetryMenuToggle, onArtifactOpen, onSendText, onOpenAsk } = p;
-  // Skip empty streaming placeholders (rendered by the status indicators instead)
-  if (msg.role === "ai" && !msg.content?.trim() && !msg.imageUri && !msg.videos?.length) return null;
-  return (
-    <View
-      style={[
-        styles.msgRow,
-        msg.role === "user" ? styles.msgRowUser : styles.msgRowAI,
-        msg.role === "user" && msg.imageUri && styles.msgRowWithImage,
-      ]}
-    >
-      {msg.role === "user" && msg.imageUri && (
-        <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
-      )}
-      <View style={msg.role === "user" ? [styles.msgCard, styles.msgCardUser] : styles.msgBubbleAI} testID={msg.role === "ai" ? "ai-msg-bubble" : undefined}>
-        {msg.role === "ai" && <View style={styles.msgAccent} />}
-        <View style={msg.role === "user" ? styles.msgContent : styles.msgContentAI}>
-          {msg.role === "ai" && msg.content?.trim() && (
-            <Text style={{ fontSize: 10, color: "#0F766E", fontWeight: "600", marginBottom: 4, marginTop: 2 }}>Semestra AI</Text>
-          )}
-          {isEditing && msg.role === "user" ? (
-            <View style={[styles.editBox, { backgroundColor: palette.card }]}>
-              <TextInput
-                style={[styles.editInput, { color: palette.text }, robotoLoaded && { fontFamily: "Roboto_400Regular" }]}
-                value={editDraft}
-                onChangeText={onEditChange}
-                multiline
-                autoFocus
-                placeholder="Edit your prompt…"
-                placeholderTextColor={palette.muted}
-              />
-              <View style={styles.editBtnRow}>
-                <TouchableOpacity
-                  style={styles.editCancelBtn}
-                  onPress={onEditCancel}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <Text style={[styles.editCancelText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.editSaveBtn, !editDraft.trim() && styles.editSaveBtnOff]}
-                  onPress={() => onEditSave(i)}
-                  disabled={!editDraft.trim()}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <Text style={[styles.editSaveText, robotoLoaded && { fontFamily: "Roboto_700Bold", fontWeight: undefined }]}>Save</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          ) : (
-            (() => {
-              if (msg.role === "ai") {
-                const outputSegments = parseTutorOutputSegments(msg.content);
-                const requestedQuizTotal = msg.requestedQuizCount ?? 0;
-                const emittedQuizTotal = requestedQuizTotal
-                  ? countQuestionHeaders(msg.content)
-                  : 0;
-                const quizRemainder =
-                  requestedQuizTotal > 1 &&
-                  emittedQuizTotal > 0 &&
-                  emittedQuizTotal < requestedQuizTotal
-                    ? requestedQuizTotal - emittedQuizTotal
-                    : 0;
-                return (
-                  <View>
-                    {outputSegments.map((seg, si) => {
-                      if (seg.type === "document") {
-                        return (
-                          <ArtifactCard
-                            key={si}
-                            artifact={msg.artifact ?? makeArtifact("document", seg.doc.title, { flavor: seg.doc.flavor, title: seg.doc.title, body: seg.doc.body })}
-                            onOpen={onArtifactOpen}
-                          />
-                        );
-                      }
-                      if (seg.type === "visual") {
-                        return <TutorVisualCard key={si} visual={seg.visual} />;
-                      }
-                      if (seg.type === "marking") {
-                        return <MarkingResult key={si} marking={seg.marking} />;
-                      }
-                      if (seg.type === "challenge") {
-                        return (
-                          <ChallengeBlock
-                            key={si}
-                            challenge={seg.challenge}
-                            onSubmit={(answer) => onSendText(`My attempt:\n\n${answer}`)}
-                          />
-                        );
-                      }
-                      if (seg.type === "answerInput") {
-                        return (
-                          <View key={si}>
-                            <AskableText quote={seg.question} onAsk={onOpenAsk}>
-                              <MathMarkdownText
-                                text={seg.question}
-                                fontSize={15.5}
-                                color={aiTextColor}
-                                lineHeight={27}
-                                fontWeight="400"
-                                fontFamily={aiFontFamily}
-                                boldFontFamily={boldFontFamily}
-                              />
-                            </AskableText>
-                            <QuizAnswerInput
-                              onSubmit={(answer) => onSendText(`My answers:\nFree response: ${answer}`)}
-                            />
-                          </View>
-                        );
-                      }
-
-                      const questions = parseMCQ(seg.text, quizBatchSize(seg.text));
-                      if (questions?.length) {
-                        const preText = getMCQPreamble(seg.text);
-                        return (
-                          <View key={si}>
-                            {preText ? (
-                              <AskableText quote={preText} onAsk={onOpenAsk}>
-                                <MathMarkdownText
-                                  text={preText}
-                                  fontSize={15.5}
-                                  color={aiTextColor}
-                                  lineHeight={27}
-                                  fontWeight="400"
-                                  fontFamily={aiFontFamily}
-                                  boldFontFamily={boldFontFamily}
-                                />
-                              </AskableText>
-                            ) : null}
-                            <MCQBlock
-                              questions={questions}
-                              onAllAnswered={(answers) => onSendText(`My answers:\n${answers.join("\n")}`)}
-                            />
-                          </View>
-                        );
-                      }
-
-                      return (
-                        <AskableText quote={seg.text} onAsk={onOpenAsk}>
-                          <MathMarkdownText
-                            key={si}
-                            text={seg.text}
-                            fontSize={15.5}
-                            color={aiTextColor}
-                            lineHeight={27}
-                            fontWeight="400"
-                            fontFamily={aiFontFamily}
-                            boldFontFamily={boldFontFamily}
-                          />
-                        </AskableText>
-                      );
-                    })}
-                    {quizRemainder > 0 && (
-                      <TouchableOpacity
-                        style={[styles.msgActionBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginTop: 8, alignSelf: "flex-start" }]}
-                        onPress={() => onSendText(`Continue the quiz: give me question${quizRemainder === 1 ? "" : "s"} ${emittedQuizTotal + 1} to ${requestedQuizTotal} in the same Q + A-D format, no answers.`)}
-                        activeOpacity={0.8}
-                        accessibilityLabel="Continue quiz with remaining questions"
-                      >
-                        <Text style={[styles.msgActionText, { color: palette.text }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>
-                          Continue — {quizRemainder} more question{quizRemainder === 1 ? "" : "s"}
-                        </Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                );
-              }
-              return (
-                <MathMarkdownText
-                  text={msg.content}
-                  fontSize={14.5}
-                  color="#11181C"
-                  lineHeight={22}
-                  fontWeight="500"
-                  fontFamily={userFontFamily}
-                  boldFontFamily={boldFontFamily}
-                />
-              );
-            })()
-          )}
-          {!isEditing && msg.videos && msg.videos.length > 0 && (
-            <View style={styles.videoSuggestions}>
-              <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
-              {msg.videos.map((video, vi) => (
-                <TouchableOpacity
-                  key={vi}
-                  style={styles.videoCard}
-                  onPress={() => {
-                    if (Platform.OS === "web") {
-                      window.open(video.url, "_blank");
-                    } else {
-                      const { Linking } = require("react-native");
-                      Linking.openURL(video.url);
-                    }
-                  }}
-                >
-                  {video.thumbnail ? (
-                    <Image
-                      source={{ uri: video.thumbnail }}
-                      style={styles.videoThumb}
-                      resizeMode="cover"
-                    />
-                  ) : (
-                    <View style={[styles.videoThumb, { alignItems: "center", justifyContent: "center" }]}>
-                      <IconSymbol name="play.rectangle" size={20} color="#0F766E" />
-                    </View>
-                  )}
-                  <View style={styles.videoInfo}>
-                    <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
-                    <Text style={[styles.videoChannel, { color: palette.muted }]}>{video.channel}{video.duration ? ` · ${video.duration}` : ""}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </View>
-          )}
-          <Text style={[styles.msgTime, { color: palette.muted }, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
-            {formatTime(msg.timestamp)}
-          </Text>
-          {msg.role === "ai" && (msg as Message).failed && !isLoading && (
-            <TouchableOpacity
-              style={[styles.msgActionBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, marginTop: 6, alignSelf: "flex-start" }]}
-              onPress={() => onRetry(i)}
-              activeOpacity={0.8}
-              accessibilityLabel="Retry failed message"
-            >
-              <IconSymbol name="arrow.clockwise" size={12} color={palette.primary} />
-              <Text style={[styles.msgActionText, { color: palette.primary, fontWeight: "700" }]}>Message failed — tap to retry</Text>
-            </TouchableOpacity>
-          )}
-          {msg.role === "user" && !isEditing && !isLoading && (
-            <View style={[styles.msgActions, styles.msgActionsUser]}>
-              <TouchableOpacity
-                style={styles.msgActionBtn}
-                onPress={() => onEditStart(i)}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <IconSymbol name="pencil" size={11} color="#11181C" />
-                <Text style={[styles.msgActionText, styles.msgActionTextUser, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Edit</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {msg.role === "ai" && msg.content?.trim() && !isLoading && (
-            <View style={styles.msgActions}>
-              <TouchableOpacity
-                style={styles.msgActionBtn}
-                onPress={() => onRetryMenuToggle(i)}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <IconSymbol name="arrow.clockwise" size={11} color={palette.muted} />
-                <Text style={[styles.msgActionText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Retry</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.msgActionBtn}
-                onPress={() => onCopy(msg.content)}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              >
-                <IconSymbol name="doc.on.doc" size={11} color={palette.muted} />
-                <Text style={[styles.msgActionText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Copy</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.msgActionBtn}
-                onPress={() => onToggleFeedback(i, "up")}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel="Good answer"
-              >
-                <IconSymbol
-                  name={msg.feedback === "up" ? "hand.thumbsup.fill" : "hand.thumbsup"}
-                  size={11}
-                  color={msg.feedback === "up" ? palette.primary : palette.muted}
-                />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.msgActionBtn}
-                onPress={() => onToggleFeedback(i, "down")}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel="Bad answer"
-              >
-                <IconSymbol
-                  name={msg.feedback === "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown"}
-                  size={11}
-                  color={msg.feedback === "down" ? "#f59e0b" : palette.muted}
-                />
-              </TouchableOpacity>
-            </View>
-          )}
-          {isRetryMenuOpen && (
-            <View style={styles.retryMenu}>
-              {([
-                { label: "Retry", icon: "arrow.clockwise", action: () => onRetry(i) },
-                { label: "Longer", icon: "text.increase", action: () => onRetry(i, "longer") },
-                { label: "Shorter", icon: "text.decrease", action: () => onRetry(i, "shorter") },
-                { label: "Think more", icon: "brain.head.profile", action: () => onRetry(i, "think") },
-              ] as const).map((opt) => (
-                <TouchableOpacity
-                  key={opt.label}
-                  style={styles.retryMenuItem}
-                  onPress={opt.action}
-                >
-                  <IconSymbol name={opt.icon as any} size={13} color="#0F766E" />
-                  <Text style={[styles.retryMenuText, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>{opt.label}</Text>
-                </TouchableOpacity>
-              ))}
-              <TouchableOpacity
-                style={styles.retryMenuItem}
-                onPress={() => onRetryMenuToggle(i)}
-              >
-                <IconSymbol name="xmark" size={13} color={palette.muted} />
-                <Text style={[styles.retryMenuText, { color: palette.muted }, robotoLoaded && { fontFamily: "Roboto_500Medium", fontWeight: undefined }]}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-        </View>
-      </View>
-    </View>
-  );
-});
-
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AITutorScreen(props: AITutorScreenProps) {
   const { user } = useAuth();
-  const { palette, isDark } = useTheme();
-  const aiTextColor = palette.text;
-  const entitlements = useEntitlements(user?.id);
   const router = useRouter();
   const params = useLocalSearchParams();
   const unitName = (params.unitName as string) || props.unitName;
@@ -613,30 +204,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
-  const [askPopup, setAskPopup] = useState<{ quote: string; x: number; y: number } | null>(null);
-  const [askDraft, setAskDraft] = useState("");
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [conversations, setConversations] = useState<AIConversation[]>([]);
-  const convoGenRef = useRef(0);
-  // Active SSE stream handle (Stop button / conversation switch cancels it).
-  const streamControlRef = useRef<StreamControl | null>(null);
-  // Latest streamed text of the in-flight send (saved if the user stops).
-  const activeStreamTextRef = useRef('');
-  // Synchronous send gate: setIsLoading is async state, so rapid double-taps
-  // (e.g. double Retry) can pass the isLoading check twice and fire two
-  // sends. This ref flips synchronously at entry and releases in finally.
-  const sendLockRef = useRef(false);
-  // Last successfully built vision payload, keyed by source uri: retry sends
-  // reuse the exact bytes instead of re-fetching a dead URI.
-  const imageDataCacheRef = useRef<{ uri: string; dataUrl: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [readingAloud, setReadingAloud] = useState(false);
-  const readRun = useRef(0);
-  const [streamReasoning, setStreamReasoning] = useState<string | null>(null);
   const [userFiles, setUserFiles] = useState<any[]>([]);
   const [suggestions, setSuggestions] = useState<string[]>([]);
-  const suggestionsRef = useRef<string[]>([]);
-  const suggestionsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pendingImage, setPendingImage] = useState<UploadedFile | null>(null);
   const [pendingFile, setPendingFile] = useState<UploadedFile | null>(null);
   const [showPDFOptions, setShowPDFOptions] = useState(false);
@@ -647,27 +217,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [currentAIMode, setCurrentAIMode] = useState<AIMode>('normal');
   const [availableTools, setAvailableTools] = useState<AITool[]>([]);
   const [toolHistory, setToolHistory] = useState<ToolExecution[]>([]);
-
-  // ── Roboto (ChatGPT-style chat font) ────────────────────────────────────
-  // Bundled via @expo-google-fonts/roboto on native; Google Fonts <link> on
-  // web (app/+html.tsx). Render never blocks — families apply once loaded.
-  const [robotoLoaded] = useFonts({
-    Roboto_400Regular,
-    Roboto_400Regular_Italic,
-    Roboto_500Medium,
-    Roboto_700Bold,
-  });
-  const aiFontFamily = robotoLoaded ? "Roboto_400Regular" : undefined;
-  const userFontFamily = robotoLoaded ? "Roboto_500Medium" : undefined;
-  const boldFontFamily = robotoLoaded ? "Roboto_700Bold" : undefined;
-
-  // ── Edit-prompt state (ChatGPT-style edit & resubmit) ───────────────────
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
-  const [retryMenuIndex, setRetryMenuIndex] = useState<number | null>(null);
-  const [editDraft, setEditDraft] = useState("");
-  // Dangling user message (Nov 5): last history message is the student's own
-  // with no AI reply (send died before the response). Banner offers one-tap retry.
-  const [danglingRetry, setDanglingRetry] = useState(false);
 
   // Flashcard state
   const [flashcardSession, setFlashcardSession] = useState<FlashcardSession | null>(null);
@@ -684,110 +233,39 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [essayPages, setEssayPages] = useState(5);
   const [showEssayModal, setShowEssayModal] = useState(false);
   const [essayPageInput, setEssayPageInput] = useState('5');
-  const [essaySources, setEssaySources] = useState<EssayResearchSource[]>([]);
-  const [essaySourcesLoading, setEssaySourcesLoading] = useState(false);
-  const [essaySourcesSelected, setEssaySourcesSelected] = useState<string[]>([]);
   const [isEssayStreaming, setIsEssayStreaming] = useState(false);
   const [streamingEssayText, setStreamingEssayText] = useState('');
   const [completedEssayText, setCompletedEssayText] = useState('');
   const [completedEssayTopic, setCompletedEssayTopic] = useState('');
   const [isExporting, setIsExporting] = useState(false);
-
   const [showModePicker, setShowModePicker] = useState(false);
-  const [showAttachMenu, setShowAttachMenu] = useState(false);
-  // Model picker state (null = Auto/default routing)
-  const [selectedModel, setSelectedModel] = useState<string | null>(null);
-  const [showModelPicker, setShowModelPicker] = useState(false);
-  useEffect(() => {
-    loadSelectedTutorModel().then((v) => { if (v) setSelectedModel(v); });
-  }, []);
-
   const [showAISettings, setShowAISettings] = useState(false);
-  const [isFocusedMode, setIsFocusedMode] = useState(false);
-  const hall = useStudyHall({ enabled: true });
-  const [showHall, setShowHall] = useState(false);
-  const notifs = useUnreadAnnouncements(user?.id);
-  // Announcement alerts: expo-notifications on native, our in-app banner on
-  // web (expo-notifications can't push there — the banner IS the fallback).
-  // Pops only when the unread count INCREASES while you're here, never for
-  // old unseen items on first load. Opening the sheet marks everything seen.
-  const [notifBanner, setNotifBanner] = useState<HallAnnouncement | null>(null);
-  const [bellOpenReq, setBellOpenReq] = useState(0);
-  const prevUnreadRef = useRef(0);
-  const bannerInitRef = useRef(false);
-  useEffect(() => {
-    if (!bannerInitRef.current) {
-      bannerInitRef.current = true;
-      prevUnreadRef.current = notifs.unread;
-      return;
-    }
-    if (notifs.unread > prevUnreadRef.current && notifs.items.length > 0) {
-      const latest = notifs.items[0];
-      if (Platform.OS === 'web') {
-        setNotifBanner(latest);
-      } else {
-        // Native: system notification; if it can't fire (denied/blocked),
-        // fall back to the same in-app banner so it's never silent.
-        showSystemAnnouncementAlert(latest).then((shown) => {
-          if (!shown) setNotifBanner(latest);
-        });
-      }
-    }
-    prevUnreadRef.current = notifs.unread;
-  }, [notifs.unread]);
-  // Tapping the system notification opens the bell sheet.
-  useEffect(() => onAnnouncementTap(() => setBellOpenReq((n) => n + 1)), []);
 
-  // ── Canvas: the unified workspace for made artifacts (slides / documents)
-  const [canvasArtifact, setCanvasArtifact] = useState<Artifact | null>(null);
 
+  // ── Inline Guided Learning state ──────────────────────────────────────────
+  const [guidedSession, setGuidedSession] = useState<StudySession | null>(null);
+  const [guidedReferenceMaterial, setGuidedReferenceMaterial] = useState<string | null>(null);
+  const [guidedHintLevel, setGuidedHintLevel] = useState(0);
 
   const essayConfirmedRef = useRef(false);
-  const pendingEssayQueryRef = useRef<string>("");
-  const selectedEssaySourcesRef = useRef<EssayResearchSource[]>([]);
-  // Conversations already auto-retitled this session (avoid repeat LLM calls).
-  const retitledConvosRef = useRef<Set<string>>(new Set());
 
   const scrollRef = useRef<ScrollView>(null);
   const inputRef = useRef<TextInput>(null);
-  const sendMessageRef = useRef<((text?: string, opts?: any) => Promise<void>) | null>(null);
-  const { setMode: setTabBarMode } = useTabBarVisibility();
   const insets = useSafeAreaInsets();
   const isGuest = !user;
 
-  useFocusEffect(useCallback(() => {
-    setTabBarMode(isFocusedMode ? 'hidden' : 'visible');
-    return () => setTabBarMode('visible');
-  }, [isFocusedMode, setTabBarMode]));
-
-  const toggleFocusedMode = () => {
-    const nextFocusedMode = !isFocusedMode;
-    setIsFocusedMode(nextFocusedMode);
-    setTabBarMode(nextFocusedMode ? 'hidden' : 'visible');
-  };
-
-  // Handle selected tool from AI tools page (Study Hub, Progress nudge…)
+  // Handle selected tool from AI tools page
   useEffect(() => {
     const selectedTool = params.selectedTool as string;
-    const topic = (params.topic as string)?.trim();
-
-    // Deep links from Study Hub prefill the box so one tap starts the chat.
-    // The legacy '/guided' topic link now opens the same self-determining
-    // tutor instead of the removed guided phase flow.
+    
     if (selectedTool === '/guided') {
-      setCurrentAIMode('normal');
-      if (topic) {
-        setInput(`Let's study ${topic.slice(0, 80)}`);
-        setTimeout(() => inputRef.current?.focus(), 300);
-      }
-    } else if (selectedTool === 'image') {
-      setCurrentAIMode('image');
+      setCurrentAIMode('guided');
     } else if (selectedTool) {
       setInput(selectedTool + ' ');
       setCurrentAIMode(selectedTool as AIMode);
       setTimeout(() => inputRef.current?.focus(), 300);
     }
-  }, [params.selectedTool, params.topic]);
+  }, [params.selectedTool]);
 
   const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
 
@@ -809,56 +287,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     return () => { show.remove(); hide.remove(); };
   }, []);
 
-  // Load messages from storage on mount or when user becomes available
-  const historyLoadedRef = useRef<string | null>(null);
-  // Checkpoint coverage: turns already folded into the convo summary, per convo.
-  const summaryCoverageRef = useRef<Record<string, number>>({});
+  // Load messages from storage on mount
   useEffect(() => {
-    if (!user?.id || historyLoadedRef.current === user.id) return;
-    historyLoadedRef.current = user.id;
-
     const loadMessages = async () => {
       try {
-        // Load conversation list from Supabase
-        const convos = await AIConversationService.listConversations();
-        setConversations(convos);
-
-        // Restore the visible chat.
-        let activeConversationId: string | null = null;
-        let activeTranscript: Message[] = [];
-        if (convos.length > 0) {
-          const latest = convos[0];
-          activeConversationId = latest.id;
-          setConversationId(latest.id);
-          const dbMessages = await AIConversationService.loadMessages(latest.id);
-          if (dbMessages.length > 0) {
-            activeTranscript = dbMessages.map((msg) => ({
-              role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
-              content: msg.content,
-              timestamp: new Date(msg.created_at),
-              imageUri: msg.image_url ?? undefined,
-            }));
-            setMessages(activeTranscript);
-            // Dangling user message (Nov 5): history ends on the student's own
-            // message with no AI reply — the send died before responding
-            // (munyuiemily's "Explain qn 4" case). Offer one-tap retry.
-            const lastLoaded = activeTranscript[activeTranscript.length - 1];
-            const lastAt = latest.last_message_at ? new Date(latest.last_message_at).getTime() : 0;
-            setDanglingRetry(!!lastLoaded && lastLoaded.role === 'user' && Date.now() - lastAt > 45000);
-          }
-        } else {
-          // Fallback to AsyncStorage for migration
-          const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
-          if (cachedMessages && Array.isArray(cachedMessages)) {
-            activeTranscript = cachedMessages.map((msg: any) => ({
-              ...msg,
-              timestamp: new Date(msg.timestamp)
-            }));
-            setMessages(activeTranscript);
-            const lastCached = activeTranscript[activeTranscript.length - 1];
-            const lastTs = lastCached?.timestamp ? new Date(lastCached.timestamp).getTime() : 0;
-            setDanglingRetry(!!lastCached && lastCached.role === 'user' && Date.now() - lastTs > 45000);
-          }
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user) return;
+        
+        const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
+        if (cachedMessages && Array.isArray(cachedMessages)) {
+          // Convert timestamp strings back to Date objects
+          const parsedMessages = cachedMessages.map((msg: any) => ({
+            ...msg,
+            timestamp: new Date(msg.timestamp)
+          }));
+          setMessages(parsedMessages);
         }
 
         // Load available AI tools
@@ -874,7 +317,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     };
     
     loadMessages();
-  }, [user?.id]);
+  }, []);
 
   // Save messages to storage whenever they change
   useEffect(() => {
@@ -883,7 +326,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user || messages.length === 0) return;
         
-        // Save to AsyncStorage as backup
         await storage.saveData(`ai_tutor_messages_${user.id}`, messages);
       } catch (error) {
         console.error("[AITutor] Error saving messages:", error);
@@ -922,95 +364,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     })();
   }, []);
 
-  // ── Web: intercept pasted images from clipboard ───────────────────────────
-  useEffect(() => {
-    if (!isWeb) return;
-    const handlePaste = (e: ClipboardEvent) => {
-      const items = e.clipboardData?.items;
-      if (!items) return;
-      for (let i = 0; i < items.length; i++) {
-        const item = items[i];
-        if (item.type.startsWith('image/')) {
-          const file = item.getAsFile();
-          if (!file) continue;
-          const reader = new FileReader();
-          reader.onloadend = () => {
-            if (typeof reader.result === 'string') {
-              setPendingImage({
-                uri: reader.result,
-                name: `pasted_image_${Date.now()}.png`,
-                size: file.size || 0,
-                mimeType: item.type,
-              });
-              setTimeout(() => inputRef.current?.focus(), 200);
-            }
-          };
-          reader.readAsDataURL(file);
-          e.preventDefault();
-          break;
-        }
-      }
-    };
-    document.addEventListener('paste', handlePaste);
-    return () => document.removeEventListener('paste', handlePaste);
-  }, []);
-
   // ── @ Mentions ────────────────────────────────────────────────────────────
-  // Debounced (120ms) so typing doesn't run filter/map on every keystroke,
-  // and shallow-compared so unchanged lists don't create a new array /
-  // trigger a re-render. Also early-returns when there's no "@" and the
-  // list is already empty (the common case while typing normal text).
-  const updateSuggestions = useCallback((text: string) => {
-    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
-    suggestionsTimerRef.current = setTimeout(() => {
-      const atIndex = text.lastIndexOf("@");
-      if (atIndex === -1) {
-        if (suggestionsRef.current.length === 0) return;
-        suggestionsRef.current = [];
-        setSuggestions([]);
-        return;
-      }
-      const next = userFiles
-        .filter(opt => opt.label.toLowerCase().includes(text.slice(atIndex + 1).toLowerCase()))
-        .map(opt => opt.label)
-        .slice(0, 5);
-      const prev = suggestionsRef.current;
-      if (next.length === prev.length && next.every((v, i) => v === prev[i])) return;
-      suggestionsRef.current = next;
-      setSuggestions(next);
-    }, 120);
-  }, [userFiles]);
+  const updateSuggestions = (text: string) => {
+    const atIndex = text.lastIndexOf("@");
+    setSuggestions(
+      atIndex !== -1
+        ? userFiles
+            .filter(opt => opt.label.toLowerCase().includes(text.slice(atIndex + 1).toLowerCase()))
+            .map(opt => opt.label)
+            .slice(0, 5)
+        : [],
+    );
+  };
 
-  // Input handler: setInput is synchronous (keeps keystrokes 1:1),
-  // suggestions are debounced off the critical path.
-  const handleInputChange = useCallback((text: string) => {
-    setInput(text);
-    updateSuggestions(text);
-  }, [updateSuggestions]);
-
-  useEffect(() => () => {
-    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
-  }, []);
-
-  const applySuggestion = useCallback((suggestion: string) => {
-    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
-    suggestionsRef.current = [];
-    setInput(prev => prev.slice(0, prev.lastIndexOf("@")) + suggestion + " ");
+  const applySuggestion = (suggestion: string) => {
+    setInput(input.slice(0, input.lastIndexOf("@")) + suggestion + " ");
     setSuggestions([]);
-  }, []);
+  };
 
   // ── Clear ─────────────────────────────────────────────────────────────────
   const clearHistory = async () => {
-    streamControlRef.current?.abort();
-    streamControlRef.current = null;
-    convoGenRef.current++;
     try {
-      if (user?.id) {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
         await storage.saveData(`ai_tutor_messages_${user.id}`, null);
       }
-      setConversationId(null);
-      const convos = await AIConversationService.listConversations();
-      setConversations(convos);
     } catch (error) {
       console.error("[AITutor] Error clearing messages from storage:", error);
     }
@@ -1029,241 +407,80 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     essayConfirmedRef.current = false;
   };
 
-  // ── Ensure a conversation exists, create one if needed ───────────────────
-  const ensureConversation = async (firstMessage?: string): Promise<string | null> => {
-    if (conversationId) return conversationId;
-    const title = firstMessage
-      ? AIConversationService.generateTitle(firstMessage, currentAIMode)
-      : 'New Conversation';
-    const convo = await AIConversationService.createConversation(title);
-    if (convo) {
-      setConversationId(convo.id);
-      setConversations(prev => [convo, ...prev]);
-      return convo.id;
-    }
-    return null;
-  };
-
-  // ── Save a message to Supabase (fire-and-forget) ─────────────────────────
-  const saveMessageToSupabase = async (role: 'user' | 'ai', content: string, convoId?: string | null, imageUri?: string | null): Promise<string | null> => {
-    const cid = convoId || conversationId;
-    if (!cid) return null;
-    try {
-      return await AIConversationService.saveMessage(cid, role, content, imageUri);
-    } catch (e) {
-      console.error('[AITutor] Failed to save message to Supabase:', e);
-      return null;
-    }
-  };
-
-  // ── Attach a saved row id to the newest unidentified AI message ──────────
-  const attachIdToLastAi = (id: string | null, gen: number) => {
-    if (!id) return;
-    setMessages((prev) => {
-      if (convoGenRef.current !== gen) return prev;
-      for (let i = prev.length - 1; i >= 0; i--) {
-        if (prev[i].role === 'ai' && !prev[i].id) {
-          const updated = [...prev];
-          updated[i] = { ...updated[i], id };
-          return updated;
-        }
-      }
-      return prev;
-    });
-  };
-
-  // Stable key for per-message feedback (DB id when saved, else timestamp).
-  const messageKey = (m: Message): string => m.id ?? `ts:${m.timestamp.getTime()}`;
-
-  // ── Answer feedback (thumbs up/down, tap again to clear) ────────────────
-  const toggleFeedback = useCallback(async (index: number, value: AIFeedback) => {
-    const msg = messages[index];
-    if (!msg || msg.role !== "ai") return;
-    const next = msg.feedback === value ? null : value;
-    setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, feedback: next } : m)));
-    try {
-      if (user?.id) {
-        await setMessageFeedback(conversationId, messageKey(msg), user.id, next, msg.id);
-      }
-    } catch (e) {
-      console.error("[AITutor] Failed to save feedback:", e);
-    }
-  }, [messages, conversationId, user?.id]);
-
-  // ── Stop the in-flight generation (keeps partial text) ───────────────────
-  const stopGeneration = () => {
-    streamControlRef.current?.abort();
-  };
-
-  // ── Maybe generate and save conversation summary ─────────────────────────
-  const maybeUpdateSummary = async (allMessages: Message[], convoId?: string | null) => {
-    const cid = convoId || conversationId;
-    if (!cid || allMessages.length === 0) return;
-    // Fire on 10+ turns not yet covered by the checkpoint — every turn gets
-    // folded in exactly once, regardless of count multiples or reloads.
-    const covered = summaryCoverageRef.current[cid] ?? 0;
-    const fresh = allMessages.slice(covered);
-    if (fresh.length < 10) return;
-    try {
-      const turns: { role: string; content: string }[] = fresh.map(m => ({
-        role: m.role === 'user' ? 'user' : 'assistant',
-        content: m.content,
-      }));
-      const prev = conversations.find(c => c.id === cid)?.summary ?? null;
-      const summary = await generateConversationSummary(turns, undefined, prev);
-      if (summary) {
-        await AIConversationService.updateSummary(cid, summary);
-        setConversations(prev => prev.map(c => c.id === cid ? { ...c, summary } : c));
-        summaryCoverageRef.current[cid] = allMessages.length;
-      }
-    } catch (e) {
-      console.error('[AITutor] Failed to update summary:', e);
-    }
-  };
-
-  // ── Auto-retitle once the topic is clear (first real exchange) ──────────
-  // First-message titles are a guess ("hello I have..."). After ~3 exchanges
-  // the topic is obvious, so ask the cheap model for a 3-6 word title once.
-  const maybeRetitleConversation = async (allMessages: Message[], convoId?: string | null) => {
-    const cid = convoId || conversationId;
-    if (!cid || retitledConvosRef.current.has(cid)) return;
-    const userMsgs = allMessages.filter((m) => m.role === 'user');
-    // 3rd user message ≈ enough context, early enough to matter.
-    if (userMsgs.length !== 3) return;
-    retitledConvosRef.current.add(cid);
-    try {
-      const excerpt = allMessages
-        .slice(0, 6)
-        .map((m) => `${m.role}: ${m.content.slice(0, 200)}`)
-        .join('\n');
-      const raw = await simpleFreeAI.chatCompletion(
-        [
-          {
-            role: 'system',
-            content:
-              'Generate a short chat title, 3-6 words, Title Case, no quotes, no emoji, no punctuation at the end. Name the actual topic (e.g. "Linear Algebra Eigenvalues", "Cell Biology Mitosis"). Output ONLY the title.',
-          },
-          { role: 'user', content: excerpt },
-        ],
-        'general',
-        { maxTokens: 20, temperature: 0.2 },
-      );
-      const title =
-        typeof raw === 'string'
-          ? raw
-          : raw?.choices?.[0]?.message?.content || raw?.content || '';
-      const clean = String(title).replace(/["'“”‘’]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
-      if (clean && clean.toLowerCase() !== 'new conversation') {
-        await AIConversationService.updateTitle(cid, clean);
-        setConversations((prev) => prev.map((c) => (c.id === cid ? { ...c, title: clean } : c)));
-      }
-    } catch (e) {
-      console.error('[AITutor] Auto-retitle failed:', e);
-    }
-  };
-
-  // ── Load a specific conversation ─────────────────────────────────────────
-  const loadConversation = async (convoId: string) => {
-    try {
-      streamControlRef.current?.abort();
-      streamControlRef.current = null;
-      convoGenRef.current++;
-      setConversationId(convoId);
-      setMessages([]);
-      setCurrentAIMode('normal');
-      const dbMessages = await AIConversationService.loadMessages(convoId);
-      if (dbMessages.length > 0) {
-        const parsedMessages: Message[] = dbMessages.map((msg) => ({
-          role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
-          content: msg.content,
-          timestamp: new Date(msg.created_at),
-        }));
-        setMessages(parsedMessages);
-      }
-      const convos = await AIConversationService.listConversations();
-      setConversations(convos);
-    } catch (e) {
-      console.error('[AITutor] Failed to load conversation:', e);
-    }
-  };
-
-  // ── Delete a conversation ────────────────────────────────────────────────
-  const deleteConversation = async (convoId: string) => {
-    try {
-      await AIConversationService.deleteConversation(convoId);
-      const convos = await AIConversationService.listConversations();
-      setConversations(convos);
-      if (conversationId === convoId) {
-        if (convos.length > 0) {
-          await loadConversation(convos[0].id);
-        } else {
-          setConversationId(null);
-          setMessages([]);
-        }
-      }
-    } catch (e) {
-      console.error('[AITutor] Failed to delete conversation:', e);
-    }
-  };
-
   // ── Pick image ────────────────────────────────────────────────────────────
   const pickImage = async () => {
     if (!requireAuth("Uploading images", router, isGuest)) return;
-    void markPickerLaunch();
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["image/*"],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-      if (!result.canceled && result.assets[0]) {
-        const asset = result.assets[0];
-        setPendingImage({
-          uri: asset.uri,
-          name: asset.name || `image_${Date.now()}.jpg`,
-          size: asset.size || 0,
-          mimeType: asset.mimeType || "image/jpeg",
-        });
-        setTimeout(() => inputRef.current?.focus(), 300);
-      }
-    } catch {
-      Alert.alert("Error", "Failed to pick image. Please try again.");
-    }
-  };
 
-  // ── Take a photo on the spot (camera) ─────────────────────────────────────
-  // Thin wrapper over lib/take-photo: request camera permission + launch the
-  // camera, then feed the result into the SAME pendingImage state the
-  // gallery path uses — so the existing sendMessage → uploadTutorImage →
-  // queryAIStream(imageData) flow handles it 1:1.
-  const takePhoto = async () => {
-    if (!requireAuth("Taking photos", router, isGuest)) return;
-    void markPickerLaunch();
-    try {
-      const photo = await takePhotoWithCamera();
-      if (!photo) return;
-      log("[AITutor] takePhoto result uri length", photo.uri?.length ?? 0, "mimeType", photo.mimeType ?? null);
-      if (!photo.uri || typeof photo.uri !== "string" || photo.uri.length === 0) {
-        logError("[AITutor] takePhoto result has empty uri, ignoring");
-        return;
-      }
-      setPendingImage({
-        uri: photo.uri,
-        name: photo.fileName,
-        size: photo.size,
-        mimeType: photo.mimeType,
-      });
-      setTimeout(() => inputRef.current?.focus(), 300);
-    } catch (e) {
-      logError("[AITutor] takePhoto failed:", e);
-      Alert.alert("Error", "Couldn't open the camera. Please try again.");
-    }
+    Alert.alert(
+      "Add Image",
+      "Choose a source",
+      [
+        {
+          text: "Camera",
+          onPress: async () => {
+            try {
+              const { status } = await ImagePicker.requestCameraPermissionsAsync();
+              if (status !== "granted") {
+                Alert.alert("Permission needed", "Camera access is required to take a photo.");
+                return;
+              }
+              const result = await ImagePicker.launchCameraAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                quality: 0.8,
+                allowsEditing: false,
+              });
+              if (!result.canceled && result.assets[0]) {
+                const asset = result.assets[0];
+                setPendingImage({
+                  uri: asset.uri,
+                  name: `photo_${Date.now()}.jpg`,
+                  size: asset.fileSize || 0,
+                  mimeType: asset.mimeType || "image/jpeg",
+                });
+                setTimeout(() => inputRef.current?.focus(), 300);
+              }
+            } catch {
+              Alert.alert("Error", "Failed to open camera. Please try again.");
+            }
+          },
+        },
+        {
+          text: "Gallery",
+          onPress: async () => {
+            try {
+              const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+              if (status !== "granted") {
+                Alert.alert("Permission needed", "Gallery access is required to pick a photo.");
+                return;
+              }
+              const result = await ImagePicker.launchImageLibraryAsync({
+                mediaTypes: ImagePicker.MediaTypeOptions.Images,
+                quality: 0.8,
+                allowsEditing: false,
+              });
+              if (!result.canceled && result.assets[0]) {
+                const asset = result.assets[0];
+                setPendingImage({
+                  uri: asset.uri,
+                  name: asset.fileName || `image_${Date.now()}.jpg`,
+                  size: asset.fileSize || 0,
+                  mimeType: asset.mimeType || "image/jpeg",
+                });
+                setTimeout(() => inputRef.current?.focus(), 300);
+              }
+            } catch {
+              Alert.alert("Error", "Failed to pick image. Please try again.");
+            }
+          },
+        },
+        { text: "Cancel", style: "cancel" },
+      ]
+    );
   };
 
   // ── Pick Document (PDF or DOCX) ─────────────────────────────────────────
   const pickDocument = async () => {
     if (!requireAuth("Uploading documents", router, isGuest)) return;
-    void markPickerLaunch();
     try {
       const result = await DocumentPicker.getDocumentAsync({
         type: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
@@ -1292,10 +509,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const extractDocumentText = async (file: any) => {
     setIsExtracting(true);
     try {
-      // Server (multer + text extractor) allows 100MB — big unit PDFs are the
-      // whole point of raising this from 5MB.
-      if (file.size > 100 * 1024 * 1024) {
-        Alert.alert("File Too Large", "Please use a file under 100MB.");
+      if (file.size > 5 * 1024 * 1024) {
+        Alert.alert("File Too Large", "Please use a file under 5MB for best performance.");
         return;
       }
 
@@ -1356,27 +571,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         throw new Error("No text could be extracted from this document.");
       }
 
-      // Cap what enters chat context: a 50MB unit PDF can extract to hundreds
-      // of thousands of chars — far past what should ride along on every LLM
-      // message (context window + per-message cost). The full text still lives
-      // on the server for RAG/embeddings; only the chat carry-along is capped.
-      const MAX_TUTOR_DOC_CHARS = 40000;
-      const trimmed = extractedText.trim();
-      const isCapped = trimmed.length > MAX_TUTOR_DOC_CHARS;
-      setExtractedPDFText(isCapped ? trimmed.slice(0, MAX_TUTOR_DOC_CHARS) : trimmed);
-      setExtractionProgress(`Done! (${result.data?.wordCount || 0} words) — ready to chat, make cards, or summarize.`);
-      console.log("[AITutor] Document extracted:", result.data?.wordCount, "words, capped:", isCapped);
+      setExtractedPDFText(extractedText.trim());
+      setExtractionProgress(`Done! (${result.data?.wordCount || 0} words, ${extractedText.length} chars)`);
+      console.log("[AITutor] Document extracted:", result.data?.wordCount, "words");
 
       setTimeout(() => setExtractionProgress(""), 2000);
     } catch (error: any) {
       console.error("[AITutor] Document extraction failed:", error);
-      // Prefer the backend's specific, sanitized reason (e.g.
-      // "This PDF is password-protected...") over a generic retry hint.
-      const reason =
-        typeof error?.message === "string" && error.message.trim().length > 0
-          ? error.message
-          : "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 50 MB, then try again.";
-      Alert.alert("Couldn't Read That Document", reason);
+      Alert.alert("Document Processing Failed", error.message || "Unable to extract text. Please try again.");
       setPendingFile(null);
       setShowPDFOptions(false);
       setExtractionProgress("");
@@ -1438,7 +640,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setExtractedPDFText(null);
     } catch (error: any) {
       console.error("[Flashcards] generateFlashcards error:", error);
-      Alert.alert("Couldn't Make Flashcards", "I hit a snag building flashcards from this document. Please try again in a moment.");
+      Alert.alert("Error", error?.message ?? "Failed to generate flashcards. Please try again.");
     } finally {
       setIsLoading(false);
     }
@@ -1478,146 +680,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Send ──────────────────────────────────────────────────────────────────
-  // ── Highlight-to-ask ("Ask Semestra") ──────────────────────────────────
-  const openAsk = useCallback((quote: string, x = 0, y = 0) => {
-    const q = truncateQuote(quote);
-    if (!q) return;
-    setAskDraft("");
-    setAskPopup({ quote: q, x, y });
-  }, []);
-
-  const sendAsk = (question: string) => {
-    if (!askPopup || !question.trim() || isLoading) return;
-    const followUp = buildQuoteFollowUp(askPopup.quote, question);
-    setAskPopup(null);
-    setAskDraft("");
-    // forceSend: the quote routinely mentions "this image/diagram" — that
-    // refers to conversation context, not a missing attachment.
-    sendMessage(followUp, { forceSend: true });
-  };
-
-  // Web: show the Ask popup beside any text selected inside an AI bubble.
-  // Dismissal is owned by the popup (overlay tap, Escape, scroll, send).
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
-    const onMouseUp = (e: MouseEvent) => {
-      if ((e.target as Element)?.closest?.('[data-testid="ask-semestra-popup"]')) return;
-      const sel = window.getSelection();
-      const text = sel?.toString() ?? '';
-      if (!sel || sel.isCollapsed || text.trim().length < MIN_SELECTION_CHARS) return;
-      const node = sel.anchorNode as Node | null;
-      const el = node?.nodeType === 3 ? (node as ChildNode).parentElement : (node as Element | null);
-      if (!el?.closest?.('[data-testid="ai-msg-bubble"]')) return;
-      // Defer one frame: double-click word selection finalizes after mouseup.
-      requestAnimationFrame(() => {
-        try {
-          const rect = window.getSelection()?.getRangeAt(0).getBoundingClientRect();
-          if (!rect) return;
-          openAsk(text, rect.left + rect.width / 2, rect.top);
-        } catch {
-          // Selection vanished mid-read — ignore.
-        }
-      });
-    };
-    document.addEventListener('mouseup', onMouseUp);
-    return () => document.removeEventListener('mouseup', onMouseUp);
-  }, []);
-
-  const sendMessage = async (
-    overrideText?: string,
-    opts?: {
-      skipUserMessage?: boolean;
-      retryMessageIndex?: number;
-      imageUri?: string;
-      imageDataUrl?: string;
-      /** Pre-resolved vision bytes (CAS / fallback resend) — skips fetching. */
-      imageDataOverride?: string;
-      /** Server-side image refs — the gateway resolves bytes itself. */
-      imageRefs?: { bucket: string; path: string }[];
-      historyOverride?: Message[];
-      forceSaveUser?: boolean;
-      forceSend?: boolean;
-      /** Fallback resend after IMAGE_UNRESOLVED: usage already counted. */
-      skipUsageCheck?: boolean;
-      /** Internal: prevents fallback recursion. */
-      __imageFallback?: boolean;
-    },
-  ) => {
-    const gen = convoGenRef.current;
+  const sendMessage = async (overrideText?: string) => {
     const textContent = (overrideText || input).trim();
-    const hasImage = !!pendingImage || !!opts?.imageUri;
+    const hasImage = !!pendingImage;
     if (!textContent && !hasImage) return;
     if (isLoading) return;
-    // Synchronous gate: setIsLoading is async state, so a second tap lands
-    // before the first send flips it — without this, double Retry fires two
-    // full sends (two AI bubbles, quota double-counted).
-    if (sendLockRef.current) return;
-    sendLockRef.current = true;
-    setDanglingRetry(false);
-
-    // Attach guard (Nov 5): "analyze this image…" with nothing attached is
-    // almost always a tapped suggestion or a failed attach — never burn a
-    // round trip on it. Offer the attach sheet, or send as plain text.
-    const hasAttachment = hasImage || !!pendingFile;
-    const imageRequestPattern = /\b(analy[sz]e?|describe|explain|solve|read)\b[^.!?]{0,60}\b(image|picture|photo|diagram|worksheet|screenshot)\b|\b(this|that|the)\s+(image|picture|photo|diagram|worksheet|screenshot)\b/i;
-    if (!hasAttachment && !opts?.forceSend && imageRequestPattern.test(textContent)) {
-      sendLockRef.current = false;
-      Alert.alert(
-        'No image attached',
-        'You mentioned an image, but none is attached. Attach a photo first — or send anyway to describe it in words.',
-        [
-          { text: 'Attach', onPress: () => setShowAttachMenu(true) },
-          { text: 'Send anyway', onPress: () => sendMessage(overrideText, { ...opts, forceSend: true }) },
-        ],
-      );
-      return;
-    }
-
-    // Daily abuse caps (signed-in only — guests never reach the API).
-    // Skipped on the IMAGE_UNRESOLVED fallback resend: that retry replaces a
-    // round trip the server rejected before any model ran, so counting it
-    // would double-charge one logical send.
-    if (!opts?.skipUsageCheck && !isGuest && user?.id) {
-      const msgGuard = await checkAndIncrementUsage(user.id, 'message');
-      if (!msgGuard.allowed) {
-        sendLockRef.current = false;
-        Alert.alert('Daily limit reached', msgGuard.reason || 'Please try again tomorrow.');
-        return;
-      }
-      if (hasImage) {
-        const imgGuard = await checkAndIncrementUsage(user.id, 'image');
-        if (!imgGuard.allowed) {
-          sendLockRef.current = false;
-          Alert.alert('Daily limit reached', imgGuard.reason || 'Please try again tomorrow.');
-          return;
-        }
-      }
-    }
 
     let activeMode = currentAIMode;
-
-    const userText = textContent || "Please analyze this image and describe what you see.";
-    const skipUserMessage = !!opts?.skipUserMessage;
-    const userMsg: Message = {
-      role: "user",
-      content: userText,
-      timestamp: new Date(),
-      imageUri: opts?.imageUri || pendingImage?.uri,
-    };
-    // Retry/edit callers pass the branch explicitly because setMessages is
-    // asynchronous and this handler may still hold the previous transcript.
-    const historyBase = opts?.historyOverride ?? messages;
-    const baseMessages = opts?.retryMessageIndex === undefined
-      ? historyBase
-      : historyBase.slice(0, opts.retryMessageIndex);
-    const priorMessages = skipUserMessage ? baseMessages.slice(0, -1) : baseMessages;
-    const chatMessagesForPrompt = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
 
     // ── Normal mode: fire LLM classification in parallel, don't block ────────
     let classifiedIntent: QueryIntent | undefined;
     let intentPromise: Promise<QueryIntent> | null = null;
     if (currentAIMode === 'normal' && textContent && !isGuest) {
-      const history = priorMessages.slice(-5).map(m => ({
+      const history = messages.slice(-5).map(m => ({
         role: m.role === "user" ? "user" : "assistant",
         content: m.content,
       }));
@@ -1625,100 +700,27 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
 
     // ── Show user message + typing indicator IMMEDIATELY ──────────────────────
-    if (!skipUserMessage) {
-      setMessages(prev => [...prev, userMsg]);
-    }
-    // Retry / edit-prompt resends pass the already-updated branch as
-    // historyOverride so the model never sees the discarded branch (and the
-    // stale render-scope `messages` closure is not used).
-    // In the skip path (essay confirm) the user message is already in `messages`
-    const summaryHistory = skipUserMessage ? baseMessages : [...baseMessages, userMsg];
+    const userText = textContent || "Please analyze this image and describe what you see.";
+    const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
+    setMessages(prev => [...prev, userMsg]);
     setInput("");
-    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
-    suggestionsRef.current = [];
     setSuggestions([]);
 
-    // ── Persist user message to Supabase ──────────────────────────────────────
-    const activeConvoId = await ensureConversation(userText);
-    // Back up a freshly picked image to durable storage so it survives
-    // reloads (local cache URIs do not). Already-remote URIs (retries)
-    // need no upload. Failures keep the local URI — this-session display
-    // still works, only reload durability is lost.
-    let durableImageUri = userMsg.imageUri;
-    const uploadCandidate =
-      pendingImage?.uri && !pendingImage.uri.startsWith('http') ? pendingImage.uri : null;
-    if (uploadCandidate && user?.id && activeConvoId) {
-      try {
-        durableImageUri = await uploadTutorImage(user.id, activeConvoId, uploadCandidate);
-        const swapped = durableImageUri;
-        setMessages((prev) => prev.map((m) => (m === userMsg ? { ...m, imageUri: swapped } : m)));
-      } catch (e) {
-        console.warn('[AITutor] Image backup upload failed; image will not survive reload:', e);
-      }
-    }
-    if (!skipUserMessage || opts?.forceSaveUser) {
-      await saveMessageToSupabase('user', userText, activeConvoId, durableImageUri);
-    }
-
-    const imageSnapshot = pendingImage || (opts?.imageUri
-      ? { uri: opts.imageUri, name: 'retry-image', size: 0, mimeType: 'image/jpeg' }
-      : null);
+    const imageSnapshot = pendingImage;
     setPendingImage(null);
     setIsLoading(true);
-    activeStreamTextRef.current = '';
-    const streamControl = createStreamControl();
-    streamControlRef.current = streamControl;
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
-
-    // ── Image mode: generate a visual instead of streaming text ─────────────
-    // Explicit mode wins; otherwise auto-detect ("generate an image/poster")
-    // unless the user attached a photo (that's analysis, not creation).
-    const autoImage = !hasImage && isImageGenerationRequest(userText);
-    if (autoImage && currentAIMode !== 'image') setCurrentAIMode('image');
-    if ((currentAIMode === 'image' || autoImage) && !hasImage) {
-      if (isGuest) {
-        Alert.alert('Sign in required', 'Image generation needs an account so your gallery saves across devices.', [
-          { text: 'Not now', style: 'cancel' },
-          { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
-        ]);
-        setIsLoading(false);
-        sendLockRef.current = false;
-        return;
-      }
-      try {
-        const gen = await ImageService.generate(userText.slice(0, 500), '1024x1024');
-        const aiMsg: Message = {
-          role: 'ai',
-          content: `Here's your image for "${userText.slice(0, 80)}". Tweak the description and ask again for variations.`,
-          timestamp: new Date(),
-          imageUri: gen.imageUrl,
-        };
-        setMessages((prev) => [...prev, aiMsg]);
-        await saveMessageToSupabase('ai', aiMsg.content, activeConvoId, aiMsg.imageUri);
-        maybeUpdateSummary([...summaryHistory, aiMsg], activeConvoId);
-      } catch (e: any) {
-        const aiMsg: Message = {
-          role: 'ai',
-          content: `I couldn't generate that image: ${e?.message || 'please try again.'}`,
-          timestamp: new Date(),
-        };
-        setMessages((prev) => [...prev, aiMsg]);
-        setIsLoading(false);
-        setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
-        return;
-      }
-      setIsLoading(false);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
-      return;
-    }
 
     // ── Wait for intent classification (non-blocking for most cases) ──────────
     if (intentPromise) {
       try {
         classifiedIntent = await intentPromise;
         const routedMode = intentToAIMode(classifiedIntent);
-        if (routedMode === 'essay') {          // Essay mode: show modal, keep user message visible
-          pendingEssayQueryRef.current = userText;
+        if (routedMode === 'guided') {
+          activeMode = 'guided';
+          setCurrentAIMode('guided');
+        } else if (routedMode === 'essay') {
+          // Essay mode: show modal, keep user message visible
           setCurrentAIMode('essay');
           setShowEssayModal(true);
           setEssayPageInput(String(essayPages));
@@ -1728,24 +730,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         } else if (routedMode === 'thinking') {
           activeMode = 'thinking';
           setCurrentAIMode('thinking');
-        } else if (routedMode === 'slides' || routedMode === 'report') {
-          // Canvas artifact modes: one-shot generation, then back to normal.
-          activeMode = routedMode as AIMode;
-          setCurrentAIMode(routedMode as AIMode);
         }
       } catch { /* fall back to normal mode */ }
     }
 
-    const isQuizQuestionRequest = (classifiedIntent === 'quiz' || isExplicitQuizRequest(userText))
-      && !userText.toLowerCase().startsWith('my answers:');
-    const isQuizTurn = classifiedIntent === 'quiz'
-      || isExplicitQuizRequest(userText)
-      || userText.toLowerCase().startsWith('my answers:');
-
-    // Vision routing for this send. Declared outside try so the catch block
-    // can see whether we attempted a server-side ref (for CAS fallback).
-    let imageData: string | undefined;
-    let imageRefsToSend: { bucket: string; path: string }[] | undefined;
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -1754,20 +742,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       }
 
       // Handle essay mode with streaming
-      // ── Canvas artifact modes: build slides / report, not chat text ──────
-      if (activeMode === 'slides' || activeMode === 'report') {
-        if (isGuest) {
-          setMessages(prev => [...prev, {
-            role: "ai",
-            content: `I can build that ${activeMode === 'slides' ? 'slide deck' : 'report'} once you sign in — guest mode is for browsing. Sign in, then ask again.`,
-            timestamp: new Date(),
-          }]);
-          setIsLoading(false);
-          return;
-        }
-        await generateArtifactMessage(userText, activeMode, activeConvoId, summaryHistory);
-        return;
-      }
       if (activeMode === 'essay') {
         setIsEssayStreaming(true);
         setStreamingEssayText('');
@@ -1800,27 +774,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
           if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
         }
-        // The attached note/PDF must ride along in normal & essay chat — runs
-        // whether or not anything was @-mentioned. (It previously sat INSIDE
-        // the mentionedFiles block, so an attached note without an @-mention
-        // was silently dropped from the prompt.)
-        if (extractedPDFText) {
-          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
-          extraContext.retrievedContext = extraContext.retrievedContext
-            ? `${extraContext.retrievedContext}\n---\n${docBlock}`
-            : docBlock;
-        }
 
-        const conversationHistory = priorMessages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
-        const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
-        const memoryContext = await getMemoryContext();
+        const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const context = {
           currentUnit: unitId || "main_dashboard",
           unitName: unitName || selectedCourse?.name || "Main Dashboard",
           courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
-          conversationSummary: currentConvo?.summary,
           vaultContext: tutorContext.vaultContext,
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
@@ -1828,10 +789,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           notifications: tutorContext.notifications,
           query: userText,
           essayPages,
-          researchSources: selectedEssaySourcesRef.current,
-          persona: memoryContext.persona,
-          memory: memoryContext.memory,
-          customInstructions: memoryContext.customInstructions,
           ...extraContext,
         };
 
@@ -1839,10 +796,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
 
         // Start video suggestion in parallel with streaming
-        const videosPromise = suggestVideos(userText).catch((error) => {
-          console.error("[AITutor] Essay video suggestions failed:", error);
-          return [] as YouTubeVideo[];
-        });
+        const videosPromise = suggestVideos(userText);
 
         // Stream the essay
         let fullEssayText = '';
@@ -1851,7 +805,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             fullEssayText += chunk.data;
             setStreamingEssayText(fullEssayText);
             // Update the last message with streaming content
-            setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
+            setMessages(prev => {
+              const updated = [...prev];
               const lastIdx = updated.length - 1;
               if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
                 updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText };
@@ -1865,7 +820,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setStreamingEssayText('');
 
         const videos = await videosPromise;
-        setMessages(prev => {           const updated = [...prev];
+        setMessages(prev => {
+          const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
             updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined };
@@ -1875,11 +831,145 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         setCompletedEssayText(fullEssayText);
         setCompletedEssayTopic(userText);
-        openEssayInCanvas(fullEssayText, userText);
+      } else if (activeMode === 'guided') {
+        // ── Inline Guided Learning flow ────────────────────────────────────
+        let session = guidedSession;
 
-        await saveMessageToSupabase('ai', fullEssayText, activeConvoId);
-        maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
+        if (!session) {
+          // First message in guided mode — create the session from the user's message
+          const topicName = userText.length > 80
+            ? userText.slice(0, 77) + '…'
+            : userText;
+          const topicId = topicName.toLowerCase().replace(/\s+/g, '-').slice(0, 60);
+          const studyTopicObj: StudyTopic = {
+            id: topicId,
+            name: topicName,
+            unitCode: unitName || undefined,
+            unitName: unitName || undefined,
+          };
+
+          const existingMastery = user?.id ? await getTopicMastery(user.id, topicId) : null;
+          session = createSession(studyTopicObj, existingMastery);
+          setGuidedSession(session);
+
+          // Capture uploaded note as reference material
+          if (extractedPDFText) {
+            setGuidedReferenceMaterial(extractedPDFText);
+            setExtractedPDFText(null);
+            setPendingFile(null);
+            setShowPDFOptions(false);
+          }
+        }
+
+        // Add student message to the session
+        const studentMsg: StudyMessage = {
+          id: `msg_${Date.now()}`,
+          role: 'student',
+          content: userText,
+          phase: session.phase,
+          timestamp: new Date(),
+        };
+
+        const updatedSession: StudySession = {
+          ...session,
+          messages: [...session.messages, studentMsg],
+          questionsAsked: session.questionsAsked + 1,
+        };
+        setGuidedSession(updatedSession);
+
+        // Build the guided learning system prompt
+        const guidedSystemPrompt = buildGuidedLearningPrompt(updatedSession, {
+          unitContext: unitName,
+          vaultContext: undefined,
+          referenceMaterial: guidedReferenceMaterial || extractedPDFText || undefined,
+          requestedHintLevel: guidedHintLevel > 0 ? guidedHintLevel : undefined,
+          studentName: user?.user_metadata?.full_name,
+        });
+
+        const guidedMessages = [
+          { role: 'system', content: guidedSystemPrompt },
+          ...updatedSession.messages.slice(-8).map((m) => ({
+            role: m.role === 'tutor' ? 'assistant' : 'user',
+            content: m.content,
+          })),
+        ];
+
+        // Add placeholder AI message for streaming
+        setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
+
+        // Stream the guided learning response with progressive text display
+        let guidedText = "";
+        try {
+          await simpleFreeAI.chatStream(guidedMessages, 'general', {
+            temperature: 0.7,
+            maxTokens: 4000,
+          }, (chunk) => {
+            if (!chunk.done && chunk.data) {
+              guidedText += chunk.data;
+              const cleanStream = guidedText
+                .replace(/\[ACTION:[^\]]*\]/gi, '')
+                .replace(/\[CONCEPT:[^\]]*\]/gi, '')
+                .trim();
+              setMessages(prev => {
+                const updated = [...prev];
+                const lastIdx = updated.length - 1;
+                if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                  updated[lastIdx] = { ...updated[lastIdx], content: cleanStream };
+                }
+                return updated;
+              });
+              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+            }
+          });
+        } catch (streamErr) {
+          console.error("[AITutor] Guided stream failed, falling back to non-streaming:", streamErr);
+          const fallbackResp = await simpleFreeAI.chatCompletion(guidedMessages, 'general', {
+            temperature: 0.7,
+            maxTokens: 4000,
+          });
+          guidedText = typeof fallbackResp === 'string'
+            ? fallbackResp
+            : fallbackResp?.choices?.[0]?.message?.content || fallbackResp?.content || String(fallbackResp);
+        }
+
+        // Strip action markers and concept tags for display
+        const cleanGuidedText = (guidedText || '')
+          .replace(/\[ACTION:[^\]]*\]/gi, '')
+          .replace(/\[CONCEPT:[^\]]*\]/gi, '')
+          .trim();
+
+        // Add tutor message to session
+        const tutorMsg: StudyMessage = {
+          id: `msg_${Date.now()}`,
+          role: 'tutor',
+          content: cleanGuidedText || "I'm here — what would you like to explore?",
+          phase: updatedSession.phase,
+          timestamp: new Date(),
+        };
+
+        const sessionWithReply: StudySession = {
+          ...updatedSession,
+          messages: [...updatedSession.messages, tutorMsg],
+        };
+        setGuidedSession(sessionWithReply);
+
+        // Reset hint level after each turn
+        setGuidedHintLevel(0);
+
+        // Update the final message content
+        setMessages(prev => {
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+            updated[lastIdx] = { ...updated[lastIdx], content: cleanGuidedText || "I'm here — what would you like to explore?" };
+          }
+          return updated;
+        });
+
+        // Save session periodically
+        if (user?.id) {
+          try { await saveSession(user.id, sessionWithReply); } catch { }
+        }
       } else {
         // Normal (non-essay) flow
         let extraContext: Record<string, any> = {};
@@ -1909,119 +999,27 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
           if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
         }
-        // The attached note/PDF must ride along in normal & essay chat — runs
-        // whether or not anything was @-mentioned. (It previously sat INSIDE
-        // the mentionedFiles block, so an attached note without an @-mention
-        // was silently dropped from the prompt.)
-        if (extractedPDFText) {
-          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
-          extraContext.retrievedContext = extraContext.retrievedContext
-            ? `${extraContext.retrievedContext}\n---\n${docBlock}`
-            : docBlock;
-        }
 
-        const conversationHistory = historyBase.slice(-30).map(m => ({
-          role: m.role === "user" ? "user" : "assistant",
-          content: m.role === 'ai' && (isQuizTurn || parseMCQ(m.content) !== null)
-            ? sanitizeQuizResponse(m.content, false, quizBatchSize(m.content))
-            : m.content,
-        }));
-        const safeSummaryHistory = isQuizTurn
-          ? summaryHistory.map((message) => ({
-            ...message,
-            content: message.role === 'ai' && (isQuizTurn || parseMCQ(message.content) !== null)
-              ? sanitizeQuizResponse(message.content, false, quizBatchSize(message.content))
-              : message.content,
-          }))
-          : summaryHistory;
-        const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
-        const memoryContext = await getMemoryContext();
+        const conversationHistory = messages.slice(-10).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const context = {
           currentUnit: unitId || "main_dashboard",
           unitName: unitName || selectedCourse?.name || "Main Dashboard",
           courseName: tutorContext.academicContext?.courseName || selectedCourse?.name,
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
-          conversationSummary: (isQuizTurn || (!!currentConvo?.summary && parseMCQ(currentConvo.summary) !== null)) && currentConvo?.summary
-            ? sanitizeQuizResponse(currentConvo.summary, false, quizBatchSize(currentConvo.summary))
-            : currentConvo?.summary,
           vaultContext: tutorContext.vaultContext,
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
           announcements: tutorContext.announcements,
           notifications: tutorContext.notifications,
           query: userText,
-          model: selectedModel ?? undefined,
-          persona: memoryContext.persona,
-          memory: memoryContext.memory,
-          customInstructions: memoryContext.customInstructions,
           ...extraContext,
         };
 
-        imageData = undefined;
-        imageRefsToSend = undefined;
+        let imageData: string | undefined;
         if (imageSnapshot) {
-          // A "successful" fetch can still be junk: evicted cache files and
-          // error pages (e.g. R2 XML) encode to tiny-but-truthy data URLs that
-          // sail through as image/jpeg while containing zero image — the
-          // model then sees nothing and asks for "a bit more to go on".
-          // Real compressed photos are hundreds of KB; anything under ~2KB
-          // of payload is garbage. Validator lives in lib/tutor-image so the
-          // CAS layer shares the exact same check.
-          const cached = imageDataCacheRef.current;
-          const storedRef = refFromPublicUrl(opts?.imageUri);
-          if (opts?.imageDataOverride && isUsableImageDataUrl(opts.imageDataOverride)) {
-            // A-fallback resend: verified local bytes, skip every fetch.
-            imageData = opts.imageDataOverride;
-          } else if (storedRef && !opts?.__imageFallback) {
-            // B-primary: server resolves the stored bytes itself. No client
-            // download, no CORS, no edge cache involved at all.
-            imageRefsToSend = [storedRef];
-          } else if (opts?.imageDataUrl && isUsableImageDataUrl(opts.imageDataUrl)) {
-            // Legacy retry path: exact bytes from the original send — no fetch.
-            imageData = opts.imageDataUrl;
-            imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: imageData };
-            void casPutFromDataUrl(imageSnapshot.uri, imageData);
-          } else if (cached && cached.uri === imageSnapshot.uri && isUsableImageDataUrl(cached.dataUrl)) {
-            imageData = cached.dataUrl;
-            void casPutFromDataUrl(imageSnapshot.uri, imageData);
-          } else {
-            try {
-              const built = await compressImageToDataUrl(imageSnapshot.uri);
-              if (isUsableImageDataUrl(built)) {
-                imageData = built;
-                imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: built };
-                void casPutFromDataUrl(imageSnapshot.uri, built);
-              } else {
-                console.warn('[AITutor] Image payload unusable (empty/junk bytes) for uri:', imageSnapshot.uri);
-              }
-            } catch (e) { console.error("[AITutor] Image compression failed:", e); }
-          }
-          if (imageData) {
-            // Stamp the bytes onto the user bubble so any later retry reads
-            // them from state instead of re-fetching the URI. Match by
-            // object (fresh send) or by uri (retry — the original bubble was
-            // swapped to the remote URL after upload).
-            const du = imageData;
-            const targetUri = imageSnapshot.uri;
-            setMessages(prev => prev.map(m => (m === userMsg || (m.role === 'user' && m.imageUri === targetUri) ? { ...m, imageDataUrl: du } : m)));
-          }
-        }
-
-        // Never answer blind: an image send with neither server ref nor
-        // vision bytes used to go out text-only and the model confidently
-        // answered the wrong thing ("I need a bit more to go on").
-        if (hasImage && !imageData && !imageRefsToSend) {
-          setIsLoading(false);
-          sendLockRef.current = false;
-          setMessages(prev => [...prev, { role: "ai", content: "I couldn't reload your attached image for this send — please attach it again and resend.", timestamp: new Date(), failed: true }]);
-          return;
-        }
-
-        // Crisis intervention check — display support resources before AI response
-        const crisisMsg = getCrisisInterventionMessage(userText);
-        if (crisisMsg) {
-          setMessages(prev => [...prev, { role: "ai", content: crisisMsg, timestamp: new Date() }]);
+          try { imageData = await compressImageToDataUrl(imageSnapshot.uri); }
+          catch (e) { console.error("[AITutor] Image compression failed:", e); }
         }
 
         // Add placeholder AI message for streaming
@@ -2032,351 +1030,47 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Stream the AI response with progressive text display
         let streamedText = "";
-        setStreamReasoning(null);
         const aiResponse = await queryAIStream(userText, context, (chunk) => {
-          // gpt-6 tutor: reasoning summary streams BEFORE the answer — show it
-          // in the thinking bubble, never append it to the reply.
-          if ((chunk as any).reasoning) {
-            if (chunk.data) {
-              setStreamReasoning(prev => ((prev ?? "") + chunk.data).slice(-1500));
-            }
-            return;
-          }
           if (!chunk.done && chunk.data) {
             streamedText += chunk.data;
-            activeStreamTextRef.current = streamedText;
-            if (!isQuizTurn) {
-                const safeStream = parseMCQ(streamedText, quizBatchSize(streamedText))
-                  ? sanitizeQuizResponse(streamedText, false, quizBatchSize(streamedText))
-                  : streamedText;
-                setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
-                const lastIdx = updated.length - 1;
-                if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-                  updated[lastIdx] = { ...updated[lastIdx], content: safeStream };
-                }
-                return updated;
-              });
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
-            }
+            setMessages(prev => {
+              const updated = [...prev];
+              const lastIdx = updated.length - 1;
+              if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
+                updated[lastIdx] = { ...updated[lastIdx], content: streamedText };
+              }
+              return updated;
+            });
+            setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
           }
-        }, imageData, classifiedIntent, streamControl, imageRefsToSend);
+        }, imageData, classifiedIntent as any);
 
-        const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest, quizBatchSize(aiResponse));
-        // Quiz shortfall detection: student asked for N, model emitted fewer.
-        // Stamp the request on the bubble so it can offer a one-tap continue
-        // instead of leaving the student to retype the ask.
-        const requestedQuizCount = isQuizQuestionRequest
-          ? extractRequestedCount(userText) ?? undefined
-          : undefined;
-        const emittedQuizCount = requestedQuizCount != null
-          ? countQuestionHeaders(safeAIResponse)
-          : 0;
-        const quizShortfall =
-          requestedQuizCount != null &&
-          requestedQuizCount > 1 &&
-          emittedQuizCount > 0 &&
-          emittedQuizCount < requestedQuizCount
-            ? requestedQuizCount
-            : undefined;
         // Add videos to the final message
         const videos = await videosPromise;
-        setMessages(prev => {           const updated = [...prev];
+        setMessages(prev => {
+          const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-            updated[lastIdx] = {
-              ...updated[lastIdx],
-              content: safeAIResponse,
-              videos: videos.length > 0 ? videos : undefined,
-              ...(quizShortfall ? { requestedQuizCount: quizShortfall } : {}),
-            };
+            updated[lastIdx] = { ...updated[lastIdx], content: aiResponse, videos: videos.length > 0 ? videos : undefined };
           }
           return updated;
         });
-
-        await saveMessageToSupabase('ai', safeAIResponse, activeConvoId).then((rowId) => attachIdToLastAi(rowId, gen));
-        maybeUpdateSummary([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
       }
-    } catch (error: any) {
-      // Stopping is intentional: keep the partial reply, flag it, and save
-      // it so reloads show what actually streamed.
-      if (streamControl.aborted) {
-        const partial = activeStreamTextRef.current?.trim();
-        if (partial && convoGenRef.current === gen) {
-          const stoppedContent = `${partial}\n\n⏹ Stopped.`;
-          setMessages(prev => {
-            const updated = [...prev];
-            const lastIdx = updated.length - 1;
-            if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-              updated[lastIdx] = { ...updated[lastIdx], content: stoppedContent, stopped: true };
-            }
-            return updated;
-          });
-          const partialId = await saveMessageToSupabase('ai', stoppedContent, activeConvoId);
-          attachIdToLastAi(partialId, gen);
-        }
-      } else if (
-        !opts?.__imageFallback &&
-        imageRefsToSend?.length &&
-        (isImageUnresolvedError(error) || classifyAIError(error) === 'network' || classifyAIError(error) === 'timeout')
-      ) {
-        // Server-side ref resolution failed (deleted/moved object) or the
-        // request never left the device (offline) — fall back to verified
-        // local bytes once. Usage already counted; skip the guards on resend.
-        const cached = await casGet(imageRefsToSend[0].bucket, imageRefsToSend[0].path);
-        if (cached && isUsableImageDataUrl(cached)) {
-          console.log('[AITutor] Image ref unresolvable, retrying with local bytes');
-          sendLockRef.current = false;
-          setIsLoading(false);
-          return sendMessage(overrideText, {
-            ...opts,
-            skipUsageCheck: true,
-            __imageFallback: true,
-            imageDataOverride: cached,
-          });
-        }
-        console.error("[AITutor] AI request failed:", error);
-        const errorText = "Sorry, I encountered an error. Please try again.";
-        setMessages(prev => {         const updated = [...prev];
-          const lastIdx = updated.length - 1;
-          // Replace the empty typing placeholder if it's still the last bubble
-          // (otherwise the user sees an empty bubble followed by the error).
-          if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
-            updated[lastIdx] = { ...updated[lastIdx], content: errorText, failed: true };
-            return updated;
-          }
-          return [...updated, { role: "ai", content: errorText, timestamp: new Date(), failed: true }];
-        });
-      }
+    } catch (error) {
+      console.error("[AITutor] AI request failed:", error);
+      setMessages(prev => [...prev, { role: "ai", content: "Sorry, I encountered an error. Please try again.", timestamp: new Date() }]);
     } finally {
-      streamControlRef.current = null;
       setIsLoading(false);
-      sendLockRef.current = false;
       setIsEssayStreaming(false);
-      setStreamReasoning(null);
       setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
     }
   };
-  // Keep ref in sync so memo rows can call the latest sendMessage without
-  // capturing input in their deps (stable callbacks during typing).
-  sendMessageRef.current = sendMessage;
-
-  // ── Canvas generation: slides / report → artifact + Canvas auto-open ────
-  // One-shot modes: the user bubble is already appended; this appends a
-  // placeholder AI message, replaces it with intro + fenced payload (which
-  // persists via Supabase and re-renders as a card on reload), then opens
-  // Canvas. Mode resets to normal so follow-ups chat normally.
-  const generateArtifactMessage = async (
-    userText: string,
-    mode: 'slides' | 'report',
-    activeConvoId: string | null,
-    summaryHistory: Message[],
-  ) => {
-    try {
-      setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
-
-      const finishWith = async (content: string, artifact: Artifact) => {
-        setMessages(prev => {           const updated = [...prev];
-          const lastIdx = updated.length - 1;
-          if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
-            updated[lastIdx] = { ...updated[lastIdx], content, artifact };
-          } else {
-            updated.push({ role: 'ai', content, timestamp: new Date(), artifact });
-          }
-          return updated;
-        });
-        setCanvasArtifact(artifact);
-        await saveMessageToSupabase('ai', content, activeConvoId);
-        maybeUpdateSummary([...summaryHistory, { role: 'ai', content, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...summaryHistory, { role: 'ai', content, timestamp: new Date() }], activeConvoId);
-      };
-
-        const topic = extractReportTopic(userText);
-        const res = await simpleFreeAI.chatCompletion(
-          [
-            { role: 'system', content: 'You output only the requested Markdown report, nothing else.' },
-            { role: 'user', content: buildReportPrompt(topic, unitName ? `Course/unit: ${unitName}` : undefined) },
-          ],
-          'report',
-          { temperature: 0.5, maxTokens: 7000 },
-        );
-        let body = typeof res === 'string' ? res : (res as any)?.choices?.[0]?.message?.content || (res as any)?.content || '';
-        body = body.replace(/^```(?:markdown|md)?\s*\n/i, '').replace(/\n```\s*$/, '').trim();
-        if (!body) throw new Error('empty report');
-        const titleLine = body.split('\n').find((l) => l.trim().startsWith('#'));
-        const title = (titleLine ? titleLine.replace(/^#+\s*/, '').trim() : topic).slice(0, 120) || topic;
-        const artifact = makeArtifact('document', title, { flavor: 'report', title, body, topic });
-        const content = `Your report on **${topic}** is ready — open it in Canvas to read or export as PDF / Word.\n${encodeReportBlock(body)}`;
-        await finishWith(content, artifact);
-
-    } catch (e) {
-      console.error('[AITutor] artifact generation failed:', e);
-      const errorText = "I couldn't build that report just now — please try again or rephrase the topic.";
-      setMessages(prev => {         const updated = [...prev];
-        const lastIdx = updated.length - 1;
-        if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
-          updated[lastIdx] = { ...updated[lastIdx], content: errorText };
-          return updated;
-        }
-        return [...updated, { role: "ai", content: errorText, timestamp: new Date() }];
-      });
-    } finally {
-      setCurrentAIMode('normal');
-      setIsLoading(false);
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
-    }
-  };
-
-  const retryAIMessage = useCallback((aiMessageIndex: number, modifier?: "longer" | "shorter" | "think") => {
-    if (isLoading) return;
-    setRetryMenuIndex(null);
-    let userText = "";
-    let imageUri: string | undefined;
-    let imageDataUrl: string | undefined;
-    for (let j = aiMessageIndex - 1; j >= 0; j--) {
-      if (messages[j].role === "user") {
-        userText = messages[j].content;
-        imageUri = messages[j].imageUri;
-        imageDataUrl = messages[j].imageDataUrl;
-        break;
-      }
-    }
-    if (!userText) return;
-    const suffix =
-      modifier === "longer" ? "\n\n[Give a more detailed, in-depth response.]" :
-      modifier === "shorter" ? "\n\n[Give a shorter, more concise response.]" :
-      modifier === "think" ? "\n\n[Think step by step and give a thorough, well-reasoned response.]" :
-      "";
-    const base = sliceBefore(messages, aiMessageIndex);
-    setMessages(base);
-    sendMessageRef.current?.(userText + suffix, {
-      skipUserMessage: true,
-      retryMessageIndex: aiMessageIndex,
-      imageUri,
-      imageDataUrl,
-      historyOverride: base,
-    });
-  }, [isLoading, messages]);
-
-  // ── Dangling-message retry: history ends on the student's own message
-  // (no AI bubble after it). Resends without duplicating the user bubble —
-  // it's already in state and already saved to Supabase.
-  const retryDanglingMessage = () => {
-    if (isLoading) return;
-    for (let j = messages.length - 1; j >= 0; j--) {
-      if (messages[j].role === 'user' && messages[j].content?.trim()) {
-        const text = messages[j].content;
-        const imageUri = (messages[j] as Message).imageUri;
-        const imageDataUrl = (messages[j] as Message).imageDataUrl;
-        setDanglingRetry(false);
-        sendMessage(text, {
-          skipUserMessage: true,
-          historyOverride: messages,
-          ...(imageUri ? { imageUri } : {}),
-          ...(imageDataUrl ? { imageDataUrl } : {}),
-        });
-        return;
-      }
-    }
-    setDanglingRetry(false);
-  };
-
-  // ── Edit prompt (ChatGPT-style): rewrite + resubmit as a new branch ──────
-  const startEditPrompt = useCallback((idx: number) => {
-    if (isLoading) return;
-    setEditingIndex(idx);
-    setEditDraft(messages[idx]?.content ?? "");
-  }, [isLoading, messages]);
-
-  const saveEditedPrompt = useCallback((idx: number) => {
-    const newText = editDraft.trim();
-    if (!newText || isLoading) return;
-    // Replace the prompt, drop everything after it, and resend without
-    // appending a second user bubble. forceSaveUser persists the edited
-    // prompt (append-only store) since the skip path doesn't save.
-    const base = replaceMessageAt(messages, idx, newText);
-    if (base === messages) return;
-    setEditingIndex(null);
-    setEditDraft("");
-    setMessages(base);
-    sendMessageRef.current?.(newText, { skipUserMessage: true, historyOverride: base, forceSaveUser: true });
-  }, [editDraft, isLoading, messages]);
-
-  const handleEditCancel = useCallback(() => {
-    setEditingIndex(null);
-    setEditDraft("");
-  }, []);
-
-  const handleRetryMenuToggle = useCallback((idx: number) => {
-    setRetryMenuIndex(prev => (prev === idx ? null : idx));
-  }, []);
-
-  // Stable wrapper for message-row answer submissions (MCQ/challenge) —
-  // delegates to latest sendMessage via ref, so typing doesn't invalidate it.
-  const stableSendText = useCallback((text: string) => {
-    sendMessageRef.current?.(text);
-  }, []);
-
-
-  // ── Open a finished essay in Canvas (replaces the old essay modal) ──────
-  const openEssayInCanvas = (text: string, topic: string) => {
-    if (!text) return;
-    const firstLine = text.split('\n').find((l) => l.trim()) ?? topic;
-    const title = (firstLine.replace(/^#+\s*/, '').trim().slice(0, 120) || topic || 'Essay').slice(0, 120);
-    setCanvasArtifact(
-      makeArtifact('document', title, { flavor: 'essay', title, body: text, topic, pages: essayPages }),
-    );
-  };
-
-  const copyAIMessage = useCallback(async (content: string) => {
-    try {
-      await Clipboard.setStringAsync(content);
-      Alert.alert("Copied", "Response copied to clipboard.");
-    } catch {
-      Alert.alert("Copy Failed", "Could not copy to clipboard.");
-    }
-  }, []);
 
   const hasMessages = messages.length > 0;
   const canSend = (input.trim().length > 0 || !!pendingImage) && !isLoading;
 
-  // Stop playback when leaving the tutor tab.
-  useEffect(() => () => {
-    readRun.current += 1;
-    stopVoicePlayback().catch(() => {});
-  }, []);
-
-  const readLastReply = async () => {
-    readRun.current += 1;
-    if (readingAloud) {
-      await stopVoicePlayback();
-      setReadingAloud(false);
-      return;
-    }
-    const last = [...messages].reverse().find((m) => m.role === "ai" && m.content.trim());
-    if (!last) {
-      Alert.alert("Nothing to read", "Ask the tutor something first.");
-      return;
-    }
-    const run = readRun.current;
-    try {
-      setReadingAloud(true);
-      const uri = await VoiceService.speakToUri(last.content.slice(0, 2000));
-      // The user may have hit stop (or left the tab) while fetching audio.
-      if (readRun.current !== run) return;
-      await playVoiceUri(uri, () => setReadingAloud(false));
-    } catch (e: any) {
-      if (readRun.current !== run) return;
-      setReadingAloud(false);
-      Alert.alert("Read-aloud failed", e?.message || "Please try again.");
-    }
-  };
-  const activeConversationTitle = conversations.find((conversation) => conversation.id === conversationId)?.title;
-
   // ── Confirm Essay Page Count ───────────────────────────────────────────────
-  // Sources are pre-fetched when the modal opens (see effect below) so the
-  // student can toggle them. Confirm just uses the selection — no second fetch.
-  const confirmEssay = async () => {
+  const confirmEssay = () => {
     const parsed = parseInt(essayPageInput, 10);
     if (isNaN(parsed) || parsed < 1 || parsed > 12) {
       Alert.alert('Invalid Pages', 'Please enter a number between 1 and 12.');
@@ -2384,81 +1078,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
     setEssayPages(parsed);
     setShowEssayModal(false);
-
-    const savedQuery = pendingEssayQueryRef.current;
-    // Prefer the modal selection; fall back to a live fetch for old flows
-    // where the modal opened without a query (shouldn't happen, but safe).
-    if (essaySources.length > 0) {
-      const byId = new Map(essaySources.map((s) => [s.id, s]));
-      selectedEssaySourcesRef.current = essaySourcesSelected
-        .map((id) => byId.get(id))
-        .filter((s): s is EssayResearchSource => !!s)
-        .slice(0, 4);
-    } else {
-      try {
-        const sources = await simpleFreeAI.researchEssaySources(savedQuery, 6);
-        selectedEssaySourcesRef.current = sources
-          .filter((source) => source.quality !== 'general')
-          .slice(0, 4);
-      } catch (error) {
-        console.error('[AITutor] Essay source research failed:', error);
-        selectedEssaySourcesRef.current = [];
-      }
-    }
-
     essayConfirmedRef.current = true;
-
-    setTimeout(() => sendMessage(savedQuery || undefined, { skipUserMessage: true }), 100);
+    // Now send the message
+    setTimeout(() => sendMessage(), 100);
   };
 
-  // Pre-fetch research sources when the essay modal opens so the student sees
-  // real options instead of a blind "Generate" button (Deep Research feel).
-  useEffect(() => {
-    if (!showEssayModal) return;
-    const query = pendingEssayQueryRef.current?.trim();
-    if (!query) {
-      setEssaySources([]);
-      setEssaySourcesSelected([]);
-      return;
-    }
-    let cancelled = false;
-    setEssaySourcesLoading(true);
-    simpleFreeAI
-      .researchEssaySources(query, 6)
-      .then((sources) => {
-        if (cancelled) return;
-        setEssaySources(sources.slice(0, 6));
-        // Default-select the good stuff (non-general), max 4 — student can toggle.
-        setEssaySourcesSelected(
-          sources
-            .filter((s) => s.quality !== 'general')
-            .slice(0, 4)
-            .map((s) => s.id),
-        );
-      })
-      .catch((e) => {
-        if (!cancelled) {
-          console.error('[AITutor] Essay source pre-fetch failed:', e);
-          setEssaySources([]);
-          setEssaySourcesSelected([]);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setEssaySourcesLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [showEssayModal]);
-
-
   // ── Export Essay ──────────────────────────────────────────────────────────
-  const handleExportEssay = async () => {
+  const handleExportEssay = async (format: 'pdf' | 'docx') => {
     if (!completedEssayText) return;
     setIsExporting(true);
     try {
       const title = completedEssayTopic || 'Semestra Essay';
-      await exportEssayPdf(title, completedEssayText, essayPages);
+      if (format === 'pdf') {
+        await exportEssayPdf(title, completedEssayText, essayPages);
+      } else {
+        await exportEssayDocx(title, completedEssayText, essayPages);
+      }
     } catch (error) {
       console.error('[AITutor] Export failed:', error);
       Alert.alert('Export Failed', 'Could not export the essay. Please try again.');
@@ -2468,71 +1103,38 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
-
-  // Streaming answer already flowing into the last AI bubble → hide the
-  // "thinking" row once real content replaces it.
-  const lastRenderMessage = messages[messages.length - 1];
-  const answerStreaming = isLoading && lastRenderMessage?.role === "ai" && !!lastRenderMessage?.content;
-
-  // Memoized message list — recreated only when history or row chrome changes,
-  // NOT when the composer input changes. Individual rows are also React.memo'd,
-  // so typing skips KaTeX entirely for everything already on screen.
-  const messagesContent = useMemo(
-    () =>
-      messages.map((msg, i) => (
-        <MessageRow
-          key={i}
-          msg={msg}
-          index={i}
-          palette={palette}
-          isLoading={isLoading}
-          isEditing={editingIndex === i}
-          editDraft={editDraft}
-          isRetryMenuOpen={retryMenuIndex === i}
-          aiTextColor={aiTextColor}
-          aiFontFamily={aiFontFamily}
-          userFontFamily={userFontFamily}
-          boldFontFamily={boldFontFamily}
-          robotoLoaded={robotoLoaded}
-          onEditStart={startEditPrompt}
-          onEditChange={setEditDraft}
-          onEditCancel={handleEditCancel}
-          onEditSave={saveEditedPrompt}
-          onCopy={copyAIMessage}
-          onRetry={retryAIMessage}
-          onToggleFeedback={toggleFeedback}
-          onRetryMenuToggle={handleRetryMenuToggle}
-          onArtifactOpen={setCanvasArtifact}
-          onSendText={stableSendText}
-          onOpenAsk={openAsk}
-        />
-      )),
-    [
-      messages,
-      palette,
-      isLoading,
-      editingIndex,
-      editDraft,
-      retryMenuIndex,
-      aiTextColor,
-      aiFontFamily,
-      userFontFamily,
-      boldFontFamily,
-      robotoLoaded,
-      startEditPrompt,
-      saveEditedPrompt,
-      handleEditCancel,
-      copyAIMessage,
-      retryAIMessage,
-      toggleFeedback,
-      handleRetryMenuToggle,
-      stableSendText,
-      openAsk,
-    ],
-  );
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
-      <View style={[styles.root, { backgroundColor: palette.bg }]}>
+    <View style={styles.root}>
+      {/* Guided Learning Phase Indicator */}
+      {currentAIMode === 'guided' && guidedSession && (
+        <View style={guidedPhaseStyles.banner}>
+          <Text style={guidedPhaseStyles.phaseLabel}>
+            {guidedSession.phase.toUpperCase()}
+          </Text>
+          <View style={guidedPhaseStyles.progressDots}>
+            {(['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
+              .map((p) => (
+                <View
+                  key={p}
+                  style={[
+                    guidedPhaseStyles.dot,
+                    guidedSession.phase === p && guidedPhaseStyles.dotActive,
+                    (['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
+                      .indexOf(guidedSession.phase) >
+                      (['plan', 'diagnose', 'teach', 'practice', 'assess', 'summary'] as SessionPhase[])
+                      .indexOf(p) && guidedPhaseStyles.dotDone,
+                  ]}
+                />
+              ))}
+          </View>
+          {guidedReferenceMaterial && (
+            <Text style={guidedPhaseStyles.refLabel}>📎 Reference note attached</Text>
+          )}
+        </View>
+      )}
+
       {/* Flashcard Modal */}
       {flashcardSession && (
         <Modal transparent animationType="slide" visible statusBarTranslucent>
@@ -2544,81 +1146,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </Modal>
       )}
 
-      <AITutorSidebar
-        isVisible={showAISettings}
-        onClose={() => setShowAISettings(false)}
-        conversations={conversations}
-        activeConversationId={conversationId}
-        onNewChat={clearHistory}
-        onSelectConversation={loadConversation}
-        onDeleteConversation={deleteConversation}
-      />
-
-      {/* Model picker */}
-      <Modal
-        visible={showModelPicker}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowModelPicker(false)}
-      >
-        <View style={sheetModalStyles.backdropWrap}>
-          <TouchableOpacity
-            style={StyleSheet.absoluteFill}
-            activeOpacity={1}
-            onPress={() => setShowModelPicker(false)}
-          />
-          <View style={[modePickerStyles.picker, { backgroundColor: palette.card, borderColor: palette.border }, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
-            <Text style={[attachSheetStyles.title, { color: palette.muted }]}>AI MODEL</Text>
-            <ScrollView style={{ maxHeight: 430 }} showsVerticalScrollIndicator={false}>
-              {[{ key: null as string | null, label: 'Auto', desc: 'Recommended — best model per task' },
-                ...TUTOR_AI_MODELS.map((m) => ({
-                  key: m.id as string | null,
-                  label: m.label,
-                  desc: m.id === IMAGE_CREATOR_ID ? 'Draws diagrams, posters & art' : m.blurb + (m.multimodal ? ' · sees images' : ' · text only'),
-                })),
-              ].map((opt) => (
-                <TouchableOpacity
-                  key={opt.key ?? 'auto'}
-                  style={[
-                    modePickerStyles.option,
-                    (selectedModel === opt.key || (opt.key === IMAGE_CREATOR_ID && currentAIMode === 'image')) && modePickerStyles.optionActive,
-                  ]}
-                  onPress={() => {
-                    if (opt.key === IMAGE_CREATOR_ID) {
-                      setSelectedModel(null);
-                      saveSelectedTutorModel(null);
-                      setCurrentAIMode('image');
-                    } else {
-                      setSelectedModel(opt.key);
-                      saveSelectedTutorModel(opt.key);
-                      if (currentAIMode === 'image') setCurrentAIMode('normal');
-                    }
-                    setShowModelPicker(false);
-                  }}
-                  activeOpacity={0.7}
-                >
-                  <View style={[
-                    modePickerStyles.optionRadio,
-                    { borderColor: palette.border },
-                    selectedModel === opt.key && modePickerStyles.optionRadioActive,
-                  ]}>
-                    {selectedModel === opt.key && <View style={modePickerStyles.optionRadioDot} />}
-                  </View>
-                  <View style={modePickerStyles.optionTextWrap}>
-                    <Text style={[
-                      modePickerStyles.optionLabel,
-                      { color: palette.text },
-                      selectedModel === opt.key && { color: palette.primary },
-                    ]}>{opt.label}</Text>
-                    <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>{opt.desc}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-            <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>Text-only models: attached images are processed by the vision model.</Text>
-          </View>
-        </View>
-      </Modal>
+      {/* AI Settings Modal */}
+      <AISettingsModal isVisible={showAISettings} onClose={() => setShowAISettings(false)} />
 
       {/* Essay Page Count Modal */}
       <Modal
@@ -2689,47 +1218,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               ))}
             </View>
 
-            {/* Research sources — Deep Research feel, tap to toggle (max 4 used) */}
-            <View style={essayModalStyles.sourcesWrap}>
-              <Text style={essayModalStyles.sourcesTitle}>
-                Sources {essaySourcesLoading ? '· finding…' : `· ${essaySourcesSelected.length} selected`}
-              </Text>
-              {essaySourcesLoading ? (
-                <Text style={essayModalStyles.sourcesEmpty}>Finding research sources…</Text>
-              ) : essaySources.length === 0 ? (
-                <Text style={essayModalStyles.sourcesEmpty}>
-                  No web sources found — essay will use your notes + knowledge. You can still generate.
-                </Text>
-              ) : (
-                essaySources.map((s) => {
-                  const active = essaySourcesSelected.includes(s.id);
-                  return (
-                    <TouchableOpacity
-                      key={s.id}
-                      style={[essayModalStyles.sourceRow, active && essayModalStyles.sourceRowActive]}
-                      onPress={() =>
-                        setEssaySourcesSelected((prev) =>
-                          prev.includes(s.id)
-                            ? prev.filter((id) => id !== s.id)
-                            : [...prev, s.id].slice(0, 4),
-                        )
-                      }
-                    >
-                      <Text style={essayModalStyles.sourceCheck}>{active ? '☑' : '☐'}</Text>
-                      <View style={{ flex: 1 }}>
-                        <Text style={essayModalStyles.sourceTitle} numberOfLines={1}>
-                          [{s.id}] {s.title}
-                        </Text>
-                        <Text style={essayModalStyles.sourceDomain} numberOfLines={1}>
-                          {s.domain} · {s.quality}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
-              )}
-            </View>
-
             <View style={essayModalStyles.actions}>
               <TouchableOpacity
                 style={essayModalStyles.cancelBtn}
@@ -2748,7 +1236,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
       </Modal>
 
-      <LinearGradient colors={isDark ? ["#060D0C", "#0B1A17"] : ["#FFFFFF", "#F0FDFA"]} style={styles.gradient}>
+      <LinearGradient colors={["#000000", "#030a05"]} style={styles.gradient}>
         {/* ── Web split: Notes + AI side-by-side ────────────────────────── */}
         <View style={isWeb && showNotesPanel ? styles.webSplitContainer : {flex: 1}}>
           {isWeb && showNotesPanel && (
@@ -2757,7 +1245,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             <View style={styles.notesPanel}>
               <View style={styles.notesPanelHeader}>
                 <View style={styles.notesPanelTitleRow}>
-                  <IconSymbol name="doc.text" size={14} color="#0F766E" />
+                  <IconSymbol name="doc.text" size={14} color="#10b981" />
                   <Text style={styles.notesPanelTitle}>My Notes</Text>
                   <Text style={styles.notesPanelCount}>{vaultNotesList.length}</Text>
                 </View>
@@ -2765,23 +1253,23 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   onPress={() => setShowNotesPanel(false)}
                   hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
                 >
-                  <IconSymbol name="xmark" size={14} color={palette.muted} />
+                  <IconSymbol name="xmark" size={14} color="#6b7280" />
                 </TouchableOpacity>
               </View>
 
               {/* Search */}
               <View style={styles.notesSearchRow}>
-                <IconSymbol name="magnifyingglass" size={13} color={palette.muted} />
+                <IconSymbol name="magnifyingglass" size={13} color="#374151" />
                 <TextInput
                   style={styles.notesSearchInput}
                   placeholder="Search notes..."
-                  placeholderTextColor={palette.muted}
+                  placeholderTextColor="#2a3744"
                   value={noteSearchQuery}
                   onChangeText={setNoteSearchQuery}
                 />
                 {noteSearchQuery.length > 0 && (
                   <TouchableOpacity onPress={() => setNoteSearchQuery('')}>
-                    <IconSymbol name="xmark.circle" size={13} color={palette.muted} />
+                    <IconSymbol name="xmark.circle" size={13} color="#374151" />
                   </TouchableOpacity>
                 )}
               </View>
@@ -2821,20 +1309,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                           <IconSymbol name="star.fill" size={10} color="#f59e0b" />
                         )}
                         {note.pinned && (
-                          <IconSymbol name="pin.fill" size={10} color={palette.muted} />
+                          <IconSymbol name="pin.fill" size={10} color="#6b7280" />
                         )}
                       </View>
                       <Text style={styles.noteItemTitle} numberOfLines={1}>{note.title}</Text>
                       {note.description ? (
-                        <Text style={[styles.noteItemDesc, { color: palette.muted }]} numberOfLines={2}>{note.description}</Text>
+                        <Text style={styles.noteItemDesc} numberOfLines={2}>{note.description}</Text>
                       ) : null}
                       {selectedNoteId === note.id && note.content ? (
                         <View style={styles.noteItemExpanded}>
-                          <Text style={[styles.noteItemContent, { color: palette.muted }]} numberOfLines={8}>{note.content}</Text>
+                          <Text style={styles.noteItemContent} numberOfLines={8}>{note.content}</Text>
                         </View>
                       ) : null}
                       <View style={styles.noteItemFooter}>
-                        <Text style={[styles.noteItemDate, { color: palette.muted }]}>• {new Date(note.uploadDate).toLocaleDateString()}</Text>
+                        <Text style={styles.noteItemDate}>\u2022 {new Date(note.uploadDate).toLocaleDateString()}</Text>
                         {note.tags && note.tags.length > 0 && (
                           <View style={styles.noteItemTags}>
                             {note.tags.slice(0, 2).map(tag => (
@@ -2847,9 +1335,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   ))}
                 {vaultNotesList.length === 0 && (
                   <View style={styles.notesEmpty}>
-                    <IconSymbol name="doc.text" size={28} color={palette.muted} />
-                    <Text style={[styles.notesEmptyTitle, { color: palette.text }]}>No vault notes yet</Text>
-                    <Text style={[styles.notesEmptySub, { color: palette.muted }]}>Upload files to your vault to see them here</Text>
+                    <IconSymbol name="doc.text" size={28} color="#1a1a1a" />
+                    <Text style={styles.notesEmptyTitle}>No vault notes yet</Text>
+                    <Text style={styles.notesEmptySub}>Upload files to your vault to see them here</Text>
                   </View>
                 )}
               </ScrollView>
@@ -2861,155 +1349,96 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           )}
 
           {/* ── AI Chat ─────────────────────────────────────────────────── */}
-        <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
-        {!isFocusedMode && (
-          <>
-        <View style={[styles.header, { paddingTop: insets.top + 8 }]}>
+          <View style={isWeb && showNotesPanel ? styles.chatPanel : {flex: 1}}>
+        <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
           <TouchableOpacity
-            style={[styles.backBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
-            onPress={() => {
-              if (isFocusedMode) {
-                setIsFocusedMode(false);
-                setTabBarMode('visible');
-                return;
-              }
-              router.back();
-            }}
+            style={styles.backBtn}
+            onPress={() => router.back()}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <IconSymbol name="chevron.left" size={16} color={palette.primary} />
+            <IconSymbol name="chevron.left" size={16} color="#10b981" />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
             <View style={styles.brandRow}>
               <View style={styles.brandDot} />
-              <Text style={[styles.brandLabel, { color: palette.primary }]}>AI CHAT</Text>
+              <Text style={styles.brandLabel}>AI TUTOR</Text>
             </View>
-            {activeConversationTitle ? (
-              <Text style={[styles.headerContext, { color: palette.muted }]} numberOfLines={1}>
-                Chat: {activeConversationTitle}
-              </Text>
-            ) : null}
             {unitName ? (
-              <Text style={[styles.headerContext, { color: palette.muted }]}>{unitName}</Text>
-            ) : !activeConversationTitle ? (
-              <Text style={[styles.headerTitle, { color: palette.text }]}>How can I help?</Text>
-            ) : null}
+              <Text style={styles.headerContext}>{unitName}</Text>
+            ) : (
+              <Text style={styles.headerTitle}>How can I help?</Text>
+            )}
           </View>
 
           <View style={styles.headerActions}>
-            {/* Photo / File / Notes moved into the input-bar 📎 menu — the
-                unlabeled header icons confused users (where am I supposed to
-                click to attach?). */}
+            {isWeb && (
+              <TouchableOpacity
+                style={[styles.attachBtn, showNotesPanel && styles.attachBtnActive]}
+                onPress={() => setShowNotesPanel(!showNotesPanel)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Toggle notes panel"
+              >
+                <IconSymbol name="doc.text" size={14} color={showNotesPanel ? '#10b981' : '#6b7280'} />
+                {isWeb && <Text style={styles.iconTooltip}>Notes</Text>}
+              </TouchableOpacity>
+            )}
+            {!pendingImage && !pendingFile && (
+              <TouchableOpacity
+                style={styles.attachBtn}
+                onPress={pickImage}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Attach image"
+              >
+                <IconSymbol name="photo" size={14} color="#6b7280" />
+                {isWeb && <Text style={styles.iconTooltip}>Image</Text>}
+              </TouchableOpacity>
+            )}
+            {!pendingImage && !pendingFile && (
+              <TouchableOpacity
+                style={styles.attachBtn}
+                onPress={pickDocument}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityLabel="Attach document"
+              >
+                <IconSymbol name="doc" size={14} color="#6b7280" />
+                {isWeb && <Text style={styles.iconTooltip}>File</Text>}
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
-              style={[styles.attachBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
+              style={styles.attachBtn}
               onPress={() => setShowAISettings(true)}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="Open AI settings menu"
+              accessibilityLabel="AI settings"
             >
-              <IconSymbol name="line.3.horizontal" size={16} color={palette.muted} />
-              {isWeb && <Text style={[styles.iconTooltip, { color: palette.muted }]}>AI</Text>}
+              <IconSymbol name="gearshape" size={14} color="#6b7280" />
+              {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.attachBtn, { backgroundColor: palette.card, borderColor: palette.border }, isFocusedMode && styles.focusModeBtnActive]}
-              onPress={toggleFocusedMode}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel={isFocusedMode ? 'Exit focused study mode' : 'Enter focused study mode'}
-              accessibilityHint={isFocusedMode ? 'Restores the study controls and navigation tabs' : 'Expands the tutor chat to fill the screen'}
-            >
-              <IconSymbol
-                name={isFocusedMode ? 'close_fullscreen' : 'open_in_full'}
-                size={15}
-                color={isFocusedMode ? palette.primary : palette.muted}
-              />
-              {isWeb && <Text style={[styles.iconTooltip, { color: palette.muted }]}>{isFocusedMode ? 'Exit focus' : 'Focus'}</Text>}
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.clearBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
-              onPress={() =>
-                Alert.alert(
-                  "Clear this chat?",
-                  "The messages on screen will be removed. Your other saved conversations are unaffected.",
-                  [
-                    { text: "Cancel", style: "cancel" },
-                    { text: "Clear", style: "destructive", onPress: clearHistory },
-                  ],
-                )
-              }
+              style={styles.clearBtn}
+              onPress={clearHistory}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
               accessibilityLabel="Clear chat history"
             >
-              <IconSymbol name="trash" size={13} color={palette.muted} />
-              {isWeb && <Text style={[styles.iconTooltip, { color: palette.muted }]}>Clear</Text>}
+              <IconSymbol name="trash" size={13} color="#6b7280" />
+              {isWeb && <Text style={styles.iconTooltip}>Clear</Text>}
             </TouchableOpacity>
           </View>
         </View>
 
-        <View style={[styles.headerDivider, { backgroundColor: palette.border }]} />
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
-          <StudySessionPill count={hall.peerCount + 1} onPress={() => setShowHall(true)} dark={isDark} />
-          {!isGuest ? (
-            <NotificationBell unread={notifs.unread} items={notifs.items} onOpen={notifs.markSeen} dark={isDark} openRequest={bellOpenReq} />
-          ) : null}
-        </View>
-        {notifBanner ? (
-          <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
-            <TouchableOpacity
-              onPress={() => { setBellOpenReq((n) => n + 1); setNotifBanner(null); }}
-              activeOpacity={0.85}
-              accessibilityLabel={`New announcement: ${notifBanner.title}. Tap to view.`}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: 1, borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }}
-            >
-              <Text style={{ fontSize: 16 }}>📢</Text>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 12.5, fontWeight: '700', color: palette.text }} numberOfLines={1}>
-                  {notifBanner.unitName} · {notifBanner.title}
-                </Text>
-                <Text style={{ fontSize: 11.5, color: palette.muted }} numberOfLines={1}>
-                  Tap to view
-                </Text>
-              </View>
-              <TouchableOpacity
-                onPress={() => setNotifBanner(null)}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                accessibilityLabel="Dismiss announcement alert"
-              >
-                <Text style={{ fontSize: 14, color: palette.muted }}>✕</Text>
-              </TouchableOpacity>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-        <StudySessionSheet
-          visible={showHall}
-          onClose={() => setShowHall(false)}
-          nickname={hall.nickname}
-          peers={hall.peers}
-          dms={hall.dms}
-          sendDM={hall.sendDM}
-          mySentTo={hall.mySentTo}
-          dark={isDark}
-        />
-          </>
-        )}
+        <View style={styles.headerDivider} />
 
         {/* ── Body ────────────────────────────────────────────────────────── */}
-        {/* Android resizes the window itself (adjustResize), so KAV padding
-            would double-offset and float the input bar above the keyboard —
-            iOS only. */}
         <KeyboardAvoidingView
           style={styles.kav}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior="padding"
           keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
         >
           {/* Chat scroll */}
           <ScrollView
             ref={scrollRef}
             style={styles.chatScroll}
-            contentContainerStyle={[
-              styles.chatContent,
-              { paddingTop: isFocusedMode ? 56 : 8, paddingBottom: hasMessages ? 24 : 8 },
-            ]}
+            contentContainerStyle={[styles.chatContent, { paddingBottom: hasMessages ? 24 : 8 }]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
@@ -3019,40 +1448,122 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               <View style={styles.emptyState}>
                 <View style={styles.emptyGlow}>
                   <View style={styles.emptyIconBox}>
-                    <IconSymbol name="sparkles" size={28} color="#0F766E" />
+                    <IconSymbol name="sparkles" size={28} color="#10b981" />
                   </View>
                 </View>
-                <Text style={[styles.emptyTitle, { color: palette.text }]}>Your AI study partner</Text>
-                <Text style={[styles.emptySub, { color: palette.muted }]}>
+                <Text style={styles.emptyTitle}>Your AI study partner</Text>
+                <Text style={styles.emptySub}>
                   Ask about your courses, deadlines, or notes.{"\n"}Use @ to reference files.
                 </Text>
-
               </View>
             )}
 
-            {/* Messages — memoized, typing-stable */}
-            {messagesContent}
+            {/* Messages */}
+            {messages.map((msg, i) => (
+              <View
+                key={i}
+                style={[styles.msgRow, msg.role === "user" ? styles.msgRowUser : styles.msgRowAI]}
+              >
+                {msg.role === "ai" && (
+                  <View style={styles.msgAvatar}>
+                    <IconSymbol name="sparkles" size={10} color="#10b981" />
+                  </View>
+                )}
+                <View style={[styles.msgCard, msg.role === "user" ? styles.msgCardUser : styles.msgCardAI]}>
+                  {msg.role === "ai" && <View style={styles.msgAccent} />}
+                  <View style={styles.msgContent}>
+                    {msg.imageUri && (
+                      <Image source={{ uri: msg.imageUri }} style={styles.msgImage} />
+                    )}
+                    {(() => {
+                      const mcqQuestions = msg.role === "ai" ? parseMCQ(msg.content) : null;
+                      if (mcqQuestions && mcqQuestions.length > 0) {
+                        const firstMatch = msg.content.match(/Q\d+:/i);
+                        const splitIdx = firstMatch ? firstMatch.index : 0;
+                        const preText = splitIdx && splitIdx > 0 ? msg.content.slice(0, splitIdx).trim() : '';
+                        return (
+                          <View>
+                            {preText && (
+                              <MarkdownText
+                                text={renderLatex(preText)}
+                                fontSize={13.5}
+                                color="#d1fae5"
+                                lineHeight={21}
+                                fontWeight="400"
+                              />
+                            )}
+                            <MCQBlock
+                              questions={mcqQuestions}
+                              onAllAnswered={(answers) => {
+                                const answerText = `My answers:\n${answers.join('\n')}`;
+                                sendMessage(answerText);
+                              }}
+                            />
+                          </View>
+                        );
+                      }
+                      return (
+                        <MarkdownText
+                          text={renderLatex(msg.content)}
+                          fontSize={13.5}
+                          color={msg.role === "user" ? "#000000" : "#d1fae5"}
+                          lineHeight={21}
+                          fontWeight={msg.role === "user" ? "500" : "400"}
+                        />
+                      );
+                    })()}
+                    {msg.videos && msg.videos.length > 0 && (
+                      <View style={styles.videoSuggestions}>
+                        <Text style={styles.videoSuggestLabel}>📺 Suggested videos</Text>
+                        {msg.videos.map((video, vi) => (
+                          <TouchableOpacity
+                            key={vi}
+                            style={styles.videoCard}
+                            onPress={() => {
+                              if (Platform.OS === "web") {
+                                window.open(video.url, "_blank");
+                              } else {
+                                const { Linking } = require("react-native");
+                                Linking.openURL(video.url);
+                              }
+                            }}
+                          >
+                            {video.thumbnail ? (
+                              <Image
+                                source={{ uri: video.thumbnail }}
+                                style={styles.videoThumb}
+                                resizeMode="cover"
+                              />
+                            ) : (
+                              <View style={[styles.videoThumb, { alignItems: "center", justifyContent: "center" }]}>
+                                <IconSymbol name="play.rectangle" size={20} color="#10b981" />
+                              </View>
+                            )}
+                            <View style={styles.videoInfo}>
+                              <Text style={styles.videoTitle} numberOfLines={2}>{video.title}</Text>
+                              <Text style={styles.videoChannel}>{video.channel}{video.duration ? ` · ${video.duration}` : ""}</Text>
+                            </View>
+                          </TouchableOpacity>
+                        ))}
+                      </View>
+                    )}
+                    <Text style={[styles.msgTime, msg.role === "user" && styles.msgTimeUser]}>
+                      {formatTime(msg.timestamp)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            ))}
 
-            {isLoading && !isEssayStreaming && !answerStreaming && (
+            {isLoading && !isEssayStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
-                  <IconSymbol name="sparkles" size={10} color="#0F766E" />
+                  <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
-                <View style={styles.msgBubbleAI}>
-                  <View style={styles.msgContentAI}>
-                    {streamReasoning ? (
-                      <>
-                        <ThinkingStatus color="#64748b" />
-                        <Text style={styles.reasoningStreamText} numberOfLines={5}>
-                          {streamReasoning
-                            .replace(/\*\*/g, "")
-                            .replace(/\\(\(|\))/g, "")
-                            .replace(/^[\s-*]+/, "")}
-                        </Text>
-                      </>
-                    ) : (
-                      <ThinkingStatus />
-                    )}
+                <View style={[styles.msgCard, styles.msgCardAI]}>
+                  <View style={styles.msgAccent} />
+                  <View style={styles.msgContent}>
+                    <TypingDots />
                   </View>
                 </View>
               </View>
@@ -3062,10 +1573,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             {isEssayStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
                 <View style={styles.msgAvatar}>
-                  <IconSymbol name="sparkles" size={10} color="#0F766E" />
+                  <IconSymbol name="sparkles" size={10} color="#10b981" />
                 </View>
-                <View style={styles.msgBubbleAI}>
-                  <View style={styles.msgContentAI}>
+                <View style={[styles.msgCard, styles.msgCardAI]}>
+                  <View style={styles.msgAccent} />
+                  <View style={styles.msgContent}>
                     <View style={essayStreamStyles.progressRow}>
                       <View style={essayStreamStyles.progressDot} />
                       <Text style={essayStreamStyles.progressText}>
@@ -3086,17 +1598,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <Text style={essayStreamStyles.downloadLabel}>Essay ready</Text>
                 <View style={essayStreamStyles.downloadBtns}>
                   <TouchableOpacity
-                    style={[essayStreamStyles.downloadBtn, essayStreamStyles.downloadBtnOutline]}
-                    onPress={() => openEssayInCanvas(completedEssayText, completedEssayTopic)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={essayStreamStyles.downloadBtnText}>
-                      EDIT
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
                     style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
-                    onPress={() => handleExportEssay()}
+                    onPress={() => handleExportEssay('pdf')}
                     disabled={isExporting}
                     activeOpacity={0.8}
                   >
@@ -3104,29 +1607,33 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       {isExporting ? '...' : 'PDF'}
                     </Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
+                    onPress={() => handleExportEssay('docx')}
+                    disabled={isExporting}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={essayStreamStyles.downloadBtnText}>
+                      {isExporting ? '...' : 'DOC'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
-
               </View>
             )}
-
           </ScrollView>
 
           {/* Quick prompts */}
           {!hasMessages && (
             <View style={styles.quickSection}>
-              {QUICK_PROMPTS.slice(0, 5).map((q, i) => (
+              {QUICK_PROMPTS.slice(0, 4).map((q, i) => (
                 <TouchableOpacity
                   key={i}
-                  style={[styles.quickBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
-                  onPress={() =>
-                    (q as any).action === 'plan'
-                      ? router.push({ pathname: '/planner', params: { autogenerate: '1' } })
-                      : sendMessage(q.text)
-                  }
+                  style={styles.quickBtn}
+                  onPress={() => sendMessage(q.text)}
                   activeOpacity={0.7}
                 >
-                  <IconSymbol name={q.icon as any} size={13} color={palette.primary} />
-                  <Text style={[styles.quickBtnLabel, { color: palette.muted }]}>{q.label}</Text>
+                  <IconSymbol name={q.icon as any} size={13} color="#10b981" />
+                  <Text style={styles.quickBtnLabel}>{q.label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -3136,35 +1643,28 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           {suggestions.length > 0 && (
             <View style={styles.suggestSection}>
               {suggestions.map((s, i) => (
-                <TouchableOpacity key={i} style={[styles.suggestChip, { borderColor: palette.tintBorder }]} onPress={() => applySuggestion(s)}>
-                  <Text style={[styles.suggestIcon, { color: palette.primary }]}>@</Text>
-                  <Text style={[styles.suggestText, { color: palette.primary }]}>{s.replace("@", "")}</Text>
+                <TouchableOpacity key={i} style={styles.suggestChip} onPress={() => applySuggestion(s)}>
+                  <Text style={styles.suggestIcon}>@</Text>
+                  <Text style={styles.suggestText}>{s.replace("@", "")}</Text>
                 </TouchableOpacity>
               ))}
             </View>
           )}
 
-          {/* ── Attachment chips — compact rectangles, never full width.
-                Removal lives on the input 📎 which turns into "×". ─────── */}
-          {(pendingImage || (pendingFile && !showPDFOptions)) && (
-            <View style={styles.attachChipRow}>
-              {pendingImage && (
-                <View style={styles.attachChip}>
-                  <Image source={{ uri: pendingImage.uri }} style={styles.attachChipThumb} />
-                  <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>{pendingImage.name}</Text>
+          {/* ── Pending image preview ──────────────────────────────────────── */}
+          {pendingImage && (
+            <View style={styles.previewBar}>
+              <Image source={{ uri: pendingImage.uri }} style={styles.previewThumb} />
+              <View style={styles.previewInfo}>
+                <View style={styles.previewLabelRow}>
+                  <IconSymbol name="sparkles" size={10} color="#10b981" />
+                  <Text style={styles.previewLabel}>Vision ready</Text>
                 </View>
-              )}
-              {pendingFile && !showPDFOptions && (
-                <TouchableOpacity
-                  style={styles.attachChip}
-                  activeOpacity={0.8}
-                  onPress={() => setShowPDFOptions(true)}
-                  accessibilityLabel={`Show actions for ${pendingFile.name}`}
-                >
-                  <IconSymbol name="doc" size={13} color="#60a5fa" />
-                  <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>{pendingFile.name}</Text>
-                </TouchableOpacity>
-              )}
+                <Text style={styles.previewName} numberOfLines={1}>{pendingImage.name}</Text>
+              </View>
+              <TouchableOpacity onPress={() => setPendingImage(null)} style={styles.previewClose}>
+                <IconSymbol name="xmark.circle.fill" size={18} color="#374151" />
+              </TouchableOpacity>
             </View>
           )}
 
@@ -3178,11 +1678,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.pdfPanelTitle}>Document ready</Text>
-                    <Text style={[styles.pdfPanelSub, { color: palette.muted }]} numberOfLines={1}>{pendingFile.name}</Text>
+                    <Text style={styles.pdfPanelSub} numberOfLines={1}>{pendingFile.name}</Text>
                   </View>
                 </View>
                 <TouchableOpacity onPress={() => { setShowPDFOptions(false); setPendingFile(null); setExtractedPDFText(null); }}>
-                  <IconSymbol name="xmark.circle.fill" size={18} color={palette.muted} />
+                  <IconSymbol name="xmark.circle.fill" size={18} color="#374151" />
                 </TouchableOpacity>
               </View>
 
@@ -3190,35 +1690,36 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 {isExtracting ? (
                   <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#3b82f6" }]} /></View>
                 ) : extractedPDFText ? (
-                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#14B8A6" }]} /></View>
+                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#10b981" }]} /></View>
                 ) : (
                   <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#ef4444" }]} /></View>
                 )}
                 <Text style={[styles.pdfStatusTxt, {
-                  color: isExtracting ? "#3b82f6" : extractedPDFText ? "#14B8A6" : "#ef4444"
+                  color: isExtracting ? "#3b82f6" : extractedPDFText ? "#10b981" : "#ef4444"
                 }]}>
                   {isExtracting ? extractionProgress || "Processing..." :
-                   extractedPDFText ? "Ready — ask, make cards, or summarize" :
-                   "Couldn't read this file"}
+                   extractedPDFText ? `${extractedPDFText.length.toLocaleString()} chars extracted` :
+                   "Extraction failed"}
                 </Text>
               </View>
 
               <View style={styles.pdfPanelActions}>
+                {currentAIMode === 'guided' ? (
                   <TouchableOpacity
                     style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
-                      onPress={() => {
-                        // Start a chat about the attached doc — its text now
-                        // rides along with every message in this conversation.
-                        setShowPDFOptions(false);
-                        setInput("Give me a quick overview of this document");
-                        setTimeout(() => inputRef.current?.focus(), 200);
-                      }}
-                      disabled={!extractedPDFText || isExtracting}
-                      activeOpacity={0.8}
-                    >
-                      <Text style={styles.pdfActionEmoji}>💬</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: palette.muted }]}>Ask AI</Text>
-                    </TouchableOpacity>
+                    onPress={() => {
+                      setGuidedReferenceMaterial(extractedPDFText);
+                      setShowPDFOptions(false);
+                      setTimeout(() => inputRef.current?.focus(), 200);
+                    }}
+                    disabled={!extractedPDFText || isExtracting}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={styles.pdfActionEmoji}>📎</Text>
+                    <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Use as Reference</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <>
                     <TouchableOpacity
                       style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
                       onPress={generateFlashcards}
@@ -3226,7 +1727,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>🃏</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: palette.muted }]}>Flashcards</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Flashcards</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
                       style={[styles.pdfPanelAction, (!extractedPDFText || isExtracting) && styles.pdfActionDisabled]}
@@ -3235,115 +1736,66 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       activeOpacity={0.8}
                     >
                       <Text style={styles.pdfActionEmoji}>📝</Text>
-                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: palette.muted }]}>Summary</Text>
+                      <Text style={[styles.pdfActionLabel, (!extractedPDFText || isExtracting) && { color: "#4b5563" }]}>Summary</Text>
                     </TouchableOpacity>
+                  </>
+                )}
               </View>
             </View>
-          )}
-
-          {/* ── Dangling-message banner: last history message is the student's
-              own with no AI reply (send died before responding) ─────────── */}
-          {danglingRetry && !isLoading && (
-            <TouchableOpacity
-              onPress={retryDanglingMessage}
-              activeOpacity={0.85}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginBottom: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 10, borderWidth: 1, borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }}
-              accessibilityLabel="Retry unsent message"
-            >
-              <IconSymbol name="arrow.clockwise" size={14} color={palette.primary} />
-              <Text style={{ flex: 1, fontSize: 12.5, fontWeight: '600', color: palette.text }} numberOfLines={2}>
-                Your last message got no reply. Tap to retry.
-              </Text>
-            </TouchableOpacity>
           )}
 
           {/* ── Input bar ─────────────────────────────────────────────────── */}
           <View
             style={[
               styles.inputBar,
-              { backgroundColor: palette.bg, borderTopColor: palette.border },
               {
                 paddingBottom: isKeyboardVisible
                   ? 8
-                  : isFocusedMode
-                    ? Math.max(insets.bottom, 8)
-                    : 6,
+                  : insets.bottom > 0
+                  ? insets.bottom
+                  : 14,
               },
             ]}
           >
-            <TouchableOpacity
-              style={[modelPickerStyles.composerBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
-              onPress={() => setShowModelPicker(true)}
-              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-              accessibilityLabel="Choose AI model"
-            >
-              <Text style={[modelPickerStyles.composerText, { color: palette.muted }]} numberOfLines={1}>
-                {getTutorModelLabel(selectedModel)} ▾
-              </Text>
-            </TouchableOpacity>
-            <View style={[styles.inputShell, { backgroundColor: palette.card, borderColor: palette.border }, inputFocused && { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
-              {/* Camera button — snap a photo straight into the same
-                  pendingImage attachment as the gallery picker. */}
-              <TouchableOpacity
-                style={[styles.attachPlusBtn, isLoading && styles.sendBtnOff]}
-                onPress={takePhoto}
-                disabled={isLoading}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel="Take a photo"
-                accessibilityHint="Open the camera and attach the photo to your message"
-              >
-                <IconSymbol
-                  name="camera"
-                  size={16}
-                  color={isLoading ? palette.muted : "#9ca3af"}
-                />
-              </TouchableOpacity>
-              {/* Paperclip attach button — opens the menu; when an
-                  attachment is pending it becomes "×" to remove it fast. */}
-              <TouchableOpacity
-                style={[styles.attachPlusBtn, (pendingFile || pendingImage) && styles.attachPlusBtnActive]}
-                onPress={() => {
-                  if (pendingFile || pendingImage) {
-                    setPendingImage(null);
-                    setPendingFile(null);
-                    setExtractedPDFText(null);
-                    setExtractionProgress("");
-                    setIsExtracting(false);
-                    setShowPDFOptions(false);
-                  } else {
-                    setShowAttachMenu(!showAttachMenu);
-                  }
-                }}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel={pendingFile || pendingImage ? "Remove attachment" : "Add attachment"}
-                accessibilityHint={pendingFile || pendingImage ? "Clears the attached photo or file" : "Take a photo, attach a picture, upload a file, or open your notes"}
-              >
-                <IconSymbol
-                  name={pendingFile || pendingImage ? "xmark" : "plus"}
-                  size={16}
-                  color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
-                />
-              </TouchableOpacity>
+            <View style={[styles.inputShell, inputFocused && styles.inputShellFocused]}>
+              {currentAIMode === 'guided' && guidedSession && (
+                <TouchableOpacity
+                  style={styles.hintBtn}
+                  onPress={() => {
+                    setGuidedHintLevel((prev) => Math.min(prev + 1, 5));
+                    setInput("Can you give me a hint? I'm stuck.");
+                    setTimeout(() => sendMessage("Can you give me a hint? I'm stuck."), 50);
+                  }}
+                  disabled={isLoading}
+                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                >
+                  <IconSymbol name="lightbulb" size={16} color={guidedHintLevel > 0 ? "#f59e0b" : "#6b7280"} />
+                </TouchableOpacity>
+              )}
               <TextInput
                 ref={inputRef}
-                style={[styles.textInput, { color: palette.text }, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}
+                style={styles.textInput}
                 placeholder={
                   pendingImage ? "Ask about this image…"
-                  : extractedPDFText
-                    ? "Ask about this note, or just ask a question…"
+                  : currentAIMode === 'guided' && !guidedSession
+                    ? (guidedReferenceMaterial || extractedPDFText
+                      ? "Tell me what you want to learn from this note, or just ask a question…"
+                      : "Tell me what you want to learn — a topic, a question, or attach a note…")
+                  : currentAIMode === 'guided' && guidedSession
+                    ? "Your response…"
                   : unitName ? `Ask about ${unitName}…`
                   : "Ask anything…"
                 }
-                placeholderTextColor={palette.muted}
+                placeholderTextColor="#2a3744"
                 value={input}
-                onChangeText={handleInputChange}
+                onChangeText={text => { setInput(text); updateSuggestions(text); }}
                 onFocus={() => {
                   setInputFocused(true);
                   setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 150);
                 }}
                 onBlur={() => setInputFocused(false)}
                 multiline
-                maxLength={1000}
+                maxLength={currentAIMode === 'guided' ? 4000 : 1000}
                 returnKeyType="default"
                 blurOnSubmit={false}
                 onKeyPress={Platform.OS === 'web' ? (e: any) => {
@@ -3352,587 +1804,304 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     if (canSend && !isLoading) sendMessage();
                   }
                 } : undefined}
-                {...(isWeb ? { onPaste: (e: any) => {
-                  const items = e.clipboardData?.items || e.nativeEvent?.clipboardData?.items;
-                  if (!items) return;
-                  for (let i = 0; i < items.length; i++) {
-                    const item = items[i];
-                    if (item.type && item.type.startsWith('image/')) {
-                      const file = item.getAsFile();
-                      if (!file) continue;
-                      const reader = new FileReader();
-                      reader.onloadend = () => {
-                        if (typeof reader.result === 'string') {
-                          setPendingImage({
-                            uri: reader.result,
-                            name: `pasted_image_${Date.now()}.png`,
-                            size: file.size || 0,
-                            mimeType: item.type,
-                          });
-                        }
-                      };
-                      reader.readAsDataURL(file);
-                      e.preventDefault?.();
-                      break;
-                    }
-                  }
-                }} : {})}
               />
               {input.length > 0 && (
-                <TouchableOpacity
-                  onPress={() => {
-                    if (suggestionsTimerRef.current) clearTimeout(suggestionsTimerRef.current);
-                    suggestionsRef.current = [];
-                    setInput("");
-                    setSuggestions([]);
-                  }}
-                  style={styles.inputClear}
-                >
-                  <IconSymbol name="xmark.circle" size={16} color={palette.muted} />
+                <TouchableOpacity onPress={() => setInput("")} style={styles.inputClear}>
+                  <IconSymbol name="xmark.circle" size={16} color="#374151" />
                 </TouchableOpacity>
               )}
-              <VoiceInputButton onTranscript={(t) => sendMessage(t)} disabled={isLoading} />
               <TouchableOpacity
-                onPress={readLastReply}
-                disabled={isLoading}
+                style={[styles.sendBtn, !canSend && styles.sendBtnOff]}
+                onPress={() => sendMessage()}
+                disabled={!canSend}
                 activeOpacity={0.85}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel={readingAloud ? "Stop reading aloud" : "Read last reply aloud"}
-                style={{ padding: 8, opacity: isLoading ? 0.4 : 1 }}
               >
                 <IconSymbol
-                  name={readingAloud ? "stop.fill" : "play.fill"}
-                  size={17}
-                  color={readingAloud ? "#ef4444" : palette.primary}
+                  name={isLoading ? "clock" : "arrow.up"}
+                  size={15}
+                  color={canSend ? "#000000" : "#2d3748"}
                 />
               </TouchableOpacity>
-              {isLoading ? (
-                <TouchableOpacity
-                  style={[styles.sendBtn, styles.stopBtn]}
-                  onPress={stopGeneration}
-                  activeOpacity={0.85}
-                  accessibilityLabel="Stop generating"
-                  accessibilityHint="Stops the AI response and keeps what has streamed so far"
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <IconSymbol name="stop.fill" size={13} color="#11181C" />
-                </TouchableOpacity>
-              ) : (
-                <TouchableOpacity
-                  style={[styles.sendBtn, !canSend && styles.sendBtnOff, !canSend && { backgroundColor: palette.card }]}
-                  onPress={() => sendMessage()}
-                  disabled={!canSend}
-                  activeOpacity={0.85}
-                >
-                  <IconSymbol
-                    name="arrow.up"
-                    size={15}
-                    color={canSend ? "#FFFFFF" : palette.muted}
-                  />
-                </TouchableOpacity>
-              )}
             </View>
 
             <View style={styles.inputFooter}>
-              <Text style={[styles.inputHint, { color: palette.muted }]}>@ to mention · 📎 to attach</Text>
-              {!isFocusedMode && (
-                <TouchableOpacity
-                  onPress={() => setShowModePicker(!showModePicker)}
-                  style={[styles.modeBtn, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}
-                  hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                >
-                  <IconSymbol
-                    name={
-                      currentAIMode === 'thinking' ? 'brain.head.profile' :
-                      currentAIMode === 'human' ? 'person.fill' :
-                      currentAIMode === 'essay' ? 'doc.text.fill' :
-                      currentAIMode === 'image' ? 'photo.fill' :
-                      'sparkles'
-                    }
-                    size={12}
-                    color={currentAIMode !== 'normal' ? palette.text : palette.primary}
-                  />
-                  <Text style={[
-                    styles.modeBtnText,
-                    { color: currentAIMode !== 'normal' ? palette.text : palette.primary },
-                    currentAIMode !== 'normal' && styles.modeBtnTextActive
-                  ]}>
-                    {currentAIMode === 'normal' ? 'Mode' :
-                     currentAIMode === 'thinking' ? 'Deep' :
-                     currentAIMode === 'essay' ? 'Essay' :
-                     currentAIMode === 'image' ? 'Image' : 'Human'}
-                  </Text>
-                </TouchableOpacity>
-              )}
+              <Text style={styles.inputHint}>@ to mention a file</Text>
+              <TouchableOpacity
+                onPress={() => setShowModePicker(!showModePicker)}
+                style={styles.modeBtn}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+              >
+                <IconSymbol
+                  name={
+                    currentAIMode === 'thinking' ? 'brain.head.profile' :
+                    currentAIMode === 'guided' ? 'book.fill' :
+                    currentAIMode === 'agents' ? 'person.3.fill' :
+                    currentAIMode === 'human' ? 'person.fill' :
+                    currentAIMode === 'essay' ? 'doc.text.fill' :
+                    'sparkles'
+                  }
+                  size={12}
+                  color={currentAIMode !== 'normal' ? '#ffffff' : '#10b981'}
+                />
+                <Text style={[
+                  styles.modeBtnText,
+                  currentAIMode !== 'normal' && styles.modeBtnTextActive
+                ]}>
+                  {currentAIMode === 'normal' ? 'Mode' : 
+                   currentAIMode === 'thinking' ? 'Deep' :
+                   currentAIMode === 'guided' ? 'Study' :
+                   currentAIMode === 'agents' ? 'Agents' :
+                   currentAIMode === 'essay' ? 'Essay' : 'Human'}
+                </Text>
+              </TouchableOpacity>
             </View>
 
-            {/* Mode picker — RN Modal (the old absolute overlay lived inside
-                inputBar: its backdrop collapsed to ~0 height, so taps outside
-                the sheet never closed it) */}
-            <Modal
-              visible={showModePicker}
-              transparent
-              animationType="fade"
-              onRequestClose={() => setShowModePicker(false)}
-            >
-              <View style={sheetModalStyles.backdropWrap}>
+            {/* Mode Picker Overlay */}
+            {showModePicker && (
+              <View style={modePickerStyles.overlay}>
                 <TouchableOpacity
-                  style={StyleSheet.absoluteFill}
+                  style={modePickerStyles.backdrop}
                   activeOpacity={1}
                   onPress={() => setShowModePicker(false)}
                 />
-                <View style={[modePickerStyles.picker, { backgroundColor: palette.card, borderColor: palette.border }, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
+                <View style={modePickerStyles.picker}>
                   {([
                     { key: 'normal' as AIMode, label: 'Normal', desc: 'Standard AI tutor' },
-                    { key: 'image' as AIMode, label: 'Image', desc: 'Generate diagrams & visuals' },
-                    { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' + (entitlements.isFree ? ' (3/day preview)' : '') },
-                    { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' + (entitlements.isFree ? ' (Pro)' : '') },
-                    { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' + (!entitlements.isPremium ? ' (Premium)' : '') },
-                  ]).map((mode) => {
-                    const needsPro = mode.key === 'human';
-                    const needsPremium = mode.key === 'essay';
-                    const isLocked = (needsPro && entitlements.isFree) || (needsPremium && !entitlements.isPremium);
-                    return (
+                    { key: 'thinking' as AIMode, label: 'Deep Thinking', desc: 'Step-by-step analysis' },
+                    { key: 'guided' as AIMode, label: 'Guided Learning', desc: 'Teach me — type a topic or attach a note' },
+                    { key: 'agents' as AIMode, label: 'Multi-Agent', desc: 'Professional reports' },
+                    { key: 'human' as AIMode, label: 'Human-like', desc: 'Natural conversation' },
+                    { key: 'essay' as AIMode, label: 'Essay Writer', desc: 'Up to 12 pages' },
+                  ]).map((mode) => (
                     <TouchableOpacity
                       key={mode.key}
                       style={[
                         modePickerStyles.option,
-                        currentAIMode === mode.key && { backgroundColor: palette.primarySoft },
+                        currentAIMode === mode.key && modePickerStyles.optionActive,
                       ]}
                       onPress={() => {
-                        if (isLocked) {
+                        if (mode.key === 'guided') {
+                          setCurrentAIMode('guided');
                           setShowModePicker(false);
-                          entitlements.showPaywall(needsPremium ? 'semestra_premium' : 'semestra_pro');
-                          return;
+                          setGuidedSession(null);
+                          setGuidedReferenceMaterial(null);
+                          setGuidedHintLevel(0);
+                          setTimeout(() => inputRef.current?.focus(), 200);
+                        } else {
+                          setCurrentAIMode(mode.key);
+                          setShowModePicker(false);
+                          setGuidedSession(null);
                         }
-                        setCurrentAIMode(mode.key);
-                        setShowModePicker(false);
-                        setTimeout(() => inputRef.current?.focus(), 200);
                       }}
                       activeOpacity={0.7}
                     >
                       <View style={[
                         modePickerStyles.optionRadio,
-                        { borderColor: palette.border },
-                        currentAIMode === mode.key && { borderColor: palette.primary },
+                        currentAIMode === mode.key && modePickerStyles.optionRadioActive,
                       ]}>
-                        {currentAIMode === mode.key && <View style={[modePickerStyles.optionRadioDot, { backgroundColor: palette.primary }]} />}
+                        {currentAIMode === mode.key && <View style={modePickerStyles.optionRadioDot} />}
                       </View>
                       <View style={modePickerStyles.optionTextWrap}>
                         <Text style={[
                           modePickerStyles.optionLabel,
-                          { color: palette.text },
-                          currentAIMode === mode.key && { color: palette.primary },
-                          isLocked && { color: palette.muted },
-                        ]}>{mode.label}{isLocked ? ' 🔒' : ''}</Text>
-                        <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>{mode.desc}</Text>
+                          currentAIMode === mode.key && modePickerStyles.optionLabelActive,
+                        ]}>{mode.label}</Text>
+                        <Text style={modePickerStyles.optionDesc}>{mode.desc}</Text>
                       </View>
                     </TouchableOpacity>
-                    );
-                  })}
+                  ))}
                 </View>
               </View>
-            </Modal>
-
-            {/* Attach menu — RN Modal: full-screen backdrop that really closes
-                on tap / Android back, plus an explicit × in the header */}
-            <Modal
-              visible={showAttachMenu}
-              transparent
-              animationType="fade"
-              onRequestClose={() => setShowAttachMenu(false)}
-            >
-              <View style={sheetModalStyles.backdropWrap}>
-                <TouchableOpacity
-                  style={StyleSheet.absoluteFill}
-                  activeOpacity={1}
-                  onPress={() => setShowAttachMenu(false)}
-                />
-                <View style={[modePickerStyles.picker, { backgroundColor: palette.card, borderColor: palette.border }, { paddingBottom: insets.bottom > 0 ? insets.bottom + 12 : 28 }]}>
-                  <View style={sheetModalStyles.headerRow}>
-                    <Text style={[attachSheetStyles.title, { color: palette.muted, paddingHorizontal: 0, paddingTop: 0 }]}>ADD TO YOUR MESSAGE</Text>
-                    <TouchableOpacity
-                      style={[sheetModalStyles.closeBtn, { backgroundColor: palette.card, borderColor: palette.border }]}
-                      onPress={() => setShowAttachMenu(false)}
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                      accessibilityLabel="Close attach menu"
-                    >
-                      <IconSymbol name="xmark" size={13} color={palette.muted} />
-                    </TouchableOpacity>
-                  </View>
-                  <TouchableOpacity
-                    style={modePickerStyles.option}
-                    activeOpacity={0.7}
-                    onPress={() => { setShowAttachMenu(false); takePhoto(); }}
-                  >
-                    <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
-                      <IconSymbol name="camera" size={15} color={palette.muted} />
-                    </View>
-                    <View style={modePickerStyles.optionTextWrap}>
-                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>Take Photo</Text>
-                      <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
-                        Snap a picture right now with your camera
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={modePickerStyles.option}
-                    activeOpacity={0.7}
-                    onPress={() => { setShowAttachMenu(false); pickImage(); }}
-                  >
-                    <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
-                      <IconSymbol name="photo" size={15} color={palette.muted} />
-                    </View>
-                    <View style={modePickerStyles.optionTextWrap}>
-                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>Photo</Text>
-                      <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
-                        Attach an image or screenshot
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={modePickerStyles.option}
-                    activeOpacity={0.7}
-                    onPress={() => { setShowAttachMenu(false); pickDocument(); }}
-                  >
-                    <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
-                      <IconSymbol name="doc" size={15} color={palette.muted} />
-                    </View>
-                    <View style={modePickerStyles.optionTextWrap}>
-                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>File</Text>
-                      <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
-                        Upload a PDF or DOCX note
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                  {isWeb && (
-                    <TouchableOpacity
-                      style={[modePickerStyles.option, showNotesPanel && { backgroundColor: palette.primarySoft }]}
-                      activeOpacity={0.7}
-                      onPress={() => { setShowAttachMenu(false); setShowNotesPanel(!showNotesPanel); }}
-                    >
-                      <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
-                        <IconSymbol name="doc.text" size={15} color={showNotesPanel ? palette.primary : palette.muted} />
-                      </View>
-                      <View style={modePickerStyles.optionTextWrap}>
-                        <Text style={[
-                          modePickerStyles.optionLabel,
-                          { color: palette.text },
-                          showNotesPanel && { color: palette.primary },
-                        ]}>Notes</Text>
-                        <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
-                          {showNotesPanel ? "Close the saved-notes panel" : "Open your saved notes beside the chat"}
-                        </Text>
-                      </View>
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-            </Modal>
-
-            <View style={styles.disclaimerWrap}>
-              <Text style={[styles.disclaimerText, { color: palette.muted }]}>
-                AI-generated content may be inaccurate
-              </Text>
-            </View>
+            )}
           </View>
         </KeyboardAvoidingView>
           </View>
         </View>
       </LinearGradient>
-
-      {isFocusedMode && (
-        <TouchableOpacity
-          style={styles.focusExitFloating}
-          onPress={toggleFocusedMode}
-          accessibilityRole="button"
-          accessibilityLabel="Exit focused study mode"
-          accessibilityHint="Restores the tutor toolbar and app navigation"
-          hitSlop={10}
-        >
-          <IconSymbol name="close_fullscreen" size={16} color="#99F6E4" />
-        </TouchableOpacity>
-      )}
-
-      <ArtifactCanvas artifact={canvasArtifact} onClose={() => setCanvasArtifact(null)} />
-      {askPopup && (
-        <AskSemestraPopup
-          quote={askPopup.quote}
-          anchor={isWeb ? { x: askPopup.x, y: askPopup.y } : null}
-          draft={askDraft}
-          onDraftChange={setAskDraft}
-          onSend={sendAsk}
-          onClose={() => setAskPopup(null)}
-          sendDisabled={isLoading}
-        />
-      )}
     </View>
   );
 }
+
 // ── Typing dots styles ────────────────────────────────────────────────────────
+const typingStyles = StyleSheet.create({
+  wrap: { flexDirection: "row", alignItems: "center", gap: 5, paddingVertical: 4, paddingLeft: 2 },
+  dot: { width: 7, height: 7, borderRadius: 3.5, backgroundColor: "#10b981" },
+});
+
 
 // ── Main styles ───────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#FFFFFF", position: 'relative' },
+  root: { flex: 1, backgroundColor: "#000000" },
   gradient: { flex: 1 },
 
   // ── Header ────────────────────────────────────────────────────────────────
   header: {
-    flexDirection: "row", flexWrap: "wrap", alignItems: "center",
-    paddingHorizontal: 16, paddingBottom: 8, gap: 6, rowGap: 12,
+    flexDirection: "row", alignItems: "center",
+    paddingHorizontal: 16, paddingBottom: 14, gap: 10,
   },
   backBtn: {
     width: 34, height: 34, borderRadius: 10,
-    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
-  headerCenter: { flexGrow: 1, flexBasis: 150, minWidth: 150, gap: 2 },
+  headerCenter: { flex: 1, gap: 2 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  brandDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#14B8A6" },
-  brandLabel: { fontSize: 10, color: "#0F766E", fontWeight: "700", letterSpacing: 3 },
-  headerTitle: { fontSize: 22, fontWeight: "800", color: "#11181C", letterSpacing: -0.5 },
-  headerContext: { fontSize: 11, color: "#4B5563", fontWeight: "500", letterSpacing: 0.2 },
-  headerActions: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    flexGrow: 1, flexShrink: 1, justifyContent: "flex-end",
-  },
+  brandDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#10b981" },
+  brandLabel: { fontSize: 10, color: "#10b981", fontWeight: "700", letterSpacing: 3 },
+  headerTitle: { fontSize: 22, fontWeight: "800", color: "#f9fafb", letterSpacing: -0.5 },
+  headerContext: { fontSize: 11, color: "#4b5563", fontWeight: "500", letterSpacing: 0.2 },
+  headerActions: { flexDirection: "row", alignItems: "center", gap: 6 },
   attachBtn: {
     width: 34, height: 34, borderRadius: 10,
-    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center",
   },
   attachBtnActive: {
-    backgroundColor: "rgba(20,184,166,0.12)",
-    borderColor: "#99F6E4",
-  },
-  focusModeBtnActive: {
-    backgroundColor: "rgba(20,184,166,0.12)",
-    borderColor: "#99F6E4",
-  },
-  focusExitFloating: {
-    position: 'absolute',
-    top: 10,
-    right: 14,
-    zIndex: 30,
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(9,13,11,0.92)',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
+    backgroundColor: "rgba(16,185,129,0.12)",
+    borderColor: "rgba(16,185,129,0.3)",
   },
   clearBtn: {
     width: 34, height: 34, borderRadius: 10,
-    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#0a0a0a", borderWidth: 1, borderColor: "#1a1a1a",
     alignItems: "center", justifyContent: "center",
   },
   iconTooltip: {
     position: "absolute",
     bottom: -14,
     fontSize: 8,
-    color: "#4B5563",
+    color: "#4b5563",
     fontWeight: "500",
     letterSpacing: 0.3,
   },
-  headerDivider: { height: 1, backgroundColor: "#FFFFFF", marginHorizontal: 16 },
-  disclaimerWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 16,
-    paddingTop: 1,
-    opacity: 0.48,
-  },
-  disclaimerText: { color: '#4B5563', fontSize: 9, fontStyle: 'italic' },
+  headerDivider: { height: 1, backgroundColor: "#0e0e0e", marginHorizontal: 16 },
 
   // ── Layout ────────────────────────────────────────────────────────────────
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
-  chatContent: { paddingHorizontal: 14, paddingTop: 8, gap: 14, width: "100%", maxWidth: 768, alignSelf: "center" },
+  chatContent: { paddingHorizontal: 14, paddingTop: 20, gap: 14 },
 
   // ── Web Split Layout ──────────────────────────────────────────────────────
   webSplitContainer: { flex: 1, flexDirection: "row" },
-  webSplitDivider: { width: 1, backgroundColor: "#FFFFFF" },
+  webSplitDivider: { width: 1, backgroundColor: "#161616" },
   chatPanel: { flex: 1 },
 
   // ── Notes Panel ───────────────────────────────────────────────────────────
   notesPanel: {
-    width: 340, backgroundColor: "#FFFFFF",
-    borderRightWidth: 1, borderRightColor: "#E5E7EB",
+    width: 340, backgroundColor: "#050505",
+    borderRightWidth: 1, borderRightColor: "#161616",
     flexDirection: "column",
   },
   notesPanelHeader: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: 16, paddingVertical: 14,
-    borderBottomWidth: 1, borderBottomColor: "#E5E7EB",
+    borderBottomWidth: 1, borderBottomColor: "#111111",
   },
   notesPanelTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
-  notesPanelTitle: { fontSize: 13, fontWeight: "700", color: "#11181C" },
+  notesPanelTitle: { fontSize: 13, fontWeight: "700", color: "#f9fafb" },
   notesPanelCount: {
-    fontSize: 10, fontWeight: "700", color: "#0F766E",
-    backgroundColor: "rgba(20,184,166,0.1)",
+    fontSize: 10, fontWeight: "700", color: "#10b981",
+    backgroundColor: "rgba(16,185,129,0.1)",
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8,
   },
   notesSearchRow: {
     flexDirection: "row", alignItems: "center",
     marginHorizontal: 12, marginTop: 10, marginBottom: 6,
-    backgroundColor: "#FFFFFF", borderRadius: 10,
-    borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#0a0a0a", borderRadius: 10,
+    borderWidth: 1, borderColor: "#1a1a1a",
     paddingHorizontal: 10, gap: 6,
   },
-  notesSearchInput: { flex: 1, paddingVertical: 8, color: "#11181C", fontSize: 12 },
+  notesSearchInput: { flex: 1, paddingVertical: 8, color: "#f3f4f6", fontSize: 12 },
   notesList: { flex: 1 },
   notesListContent: { padding: 12, gap: 8 },
   noteItem: {
-    backgroundColor: "#FFFFFF", borderRadius: 10,
-    borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#0a0a0a", borderRadius: 10,
+    borderWidth: 1, borderColor: "#161616",
     padding: 12, gap: 6,
   },
-  noteItemActive: { borderColor: "#99F6E4", backgroundColor: "rgba(20,184,166,0.04)" },
+  noteItemActive: { borderColor: "rgba(16,185,129,0.35)", backgroundColor: "rgba(16,185,129,0.04)" },
   noteItemTop: { flexDirection: "row", alignItems: "center", gap: 6 },
   noteItemCatBadge: {
-    backgroundColor: "rgba(20,184,166,0.1)",
+    backgroundColor: "rgba(16,185,129,0.1)",
     paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4,
   },
-  noteItemCatText: { fontSize: 9, fontWeight: "700", color: "#0F766E", letterSpacing: 0.5 },
-  noteItemTitle: { fontSize: 13, fontWeight: "700", color: "#11181C" },
-  noteItemDesc: { fontSize: 11, color: "#4B5563", lineHeight: 16 },
+  noteItemCatText: { fontSize: 9, fontWeight: "700", color: "#10b981", letterSpacing: 0.5 },
+  noteItemTitle: { fontSize: 13, fontWeight: "700", color: "#f9fafb" },
+  noteItemDesc: { fontSize: 11, color: "#6b7280", lineHeight: 16 },
   noteItemExpanded: {
     marginTop: 4, paddingTop: 8,
-    borderTopWidth: 1, borderTopColor: "#E5E7EB",
+    borderTopWidth: 1, borderTopColor: "#1a1a1a",
   },
-  noteItemContent: { fontSize: 11, color: "#4B5563", lineHeight: 17 },
+  noteItemContent: { fontSize: 11, color: "#9ca3af", lineHeight: 17 },
   noteItemFooter: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 },
-  noteItemDate: { fontSize: 9, color: "#4B5563" },
+  noteItemDate: { fontSize: 9, color: "#374151" },
   noteItemTags: { flexDirection: "row", gap: 4 },
   noteItemTag: {
-    fontSize: 9, color: "#0F766E", fontWeight: "600",
-    backgroundColor: "rgba(20,184,166,0.08)",
+    fontSize: 9, color: "#10b981", fontWeight: "600",
+    backgroundColor: "rgba(16,185,129,0.08)",
     paddingHorizontal: 5, paddingVertical: 1, borderRadius: 4,
   },
   notesEmpty: { alignItems: "center", paddingVertical: 40, gap: 8 },
-  notesEmptyTitle: { fontSize: 13, fontWeight: "700", color: "#4B5563" },
-  notesEmptySub: { fontSize: 11, color: "#4B5563", textAlign: "center" },
+  notesEmptyTitle: { fontSize: 13, fontWeight: "700", color: "#4b5563" },
+  notesEmptySub: { fontSize: 11, color: "#374151", textAlign: "center" },
 
   // ── Empty state ───────────────────────────────────────────────────────────
   emptyState: { alignItems: "center", paddingTop: 48, paddingBottom: 24, gap: 12 },
   emptyGlow: {
     width: 80, height: 80, borderRadius: 40,
-    backgroundColor: "rgba(20,184,166,0.06)",
+    backgroundColor: "rgba(16,185,129,0.06)",
     alignItems: "center", justifyContent: "center",
     marginBottom: 4,
   },
   emptyIconBox: {
     width: 52, height: 52, borderRadius: 26,
-    backgroundColor: "rgba(20,184,166,0.12)",
+    backgroundColor: "rgba(16,185,129,0.12)",
     alignItems: "center", justifyContent: "center",
   },
-  emptyTitle: { fontSize: 17, fontWeight: "700", color: "#4B5563", letterSpacing: -0.2 },
-  emptySub: { fontSize: 12, color: "#4B5563", lineHeight: 18, textAlign: "center" },
+  emptyTitle: { fontSize: 17, fontWeight: "700", color: "#4b5563", letterSpacing: -0.2 },
+  emptySub: { fontSize: 12, color: "#1f2937", lineHeight: 18, textAlign: "center" },
 
   // ── Messages ──────────────────────────────────────────────────────────────
   msgRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  reasoningStreamText: {
-    fontSize: 11.5,
-    color: "#4B5563",
-    fontStyle: "italic",
-    lineHeight: 16,
-    marginTop: 6,
-  },
   msgRowUser: { justifyContent: "flex-end" },
   msgRowAI: { justifyContent: "flex-start" },
-  msgRowWithImage: { flexDirection: "column", alignItems: "flex-end" },
   msgAvatar: {
     width: 26, height: 26, borderRadius: 8,
-    backgroundColor: "rgba(20,184,166,0.08)", borderWidth: 1,
-    borderColor: "#99F6E4", alignItems: "center", justifyContent: "center", flexShrink: 0,
+    backgroundColor: "rgba(16,185,129,0.08)", borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.2)", alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
   msgCard: {
     maxWidth: "80%", borderRadius: 14,
     flexDirection: "row", overflow: "hidden",
   },
   msgCardUser: {
-    backgroundColor: "#14B8A6",
+    backgroundColor: "#10b981",
     borderTopRightRadius: 4, borderBottomRightRadius: 14,
   },
-  // AI replies: full-width plain text in the centered column, no bubble
-  // (ChatGPT-style). The column already provides horizontal padding.
-  msgBubbleAI: { flex: 1, maxWidth: "100%", flexDirection: "row", overflow: "hidden" },
-  msgAccent: { width: 3, backgroundColor: "#14B8A6" },
+  msgCardAI: {
+    backgroundColor: "#0b0b0b",
+    borderWidth: 1, borderColor: "#161616",
+    borderTopLeftRadius: 4, borderBottomLeftRadius: 14,
+  },
+  msgAccent: {
+    width: 3,
+    backgroundColor: "#10b981",
+  },
   msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
-  // AI content sits directly in the centered column (which already pads
-  // horizontally), so only vertical breathing room here.
-  msgContentAI: { flex: 1, paddingVertical: 14, paddingRight: 8 },
-  msgText: { fontSize: 15.5, color: "#11181C", lineHeight: 27, fontWeight: "400" },
-  msgTextUser: { color: "#11181C", fontWeight: "500" },
-  msgTime: { fontSize: 9, color: "#4B5563", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
-  msgTimeUser: { color: "#11181C" },
-  msgActions: {
-    flexDirection: 'row',
-    gap: 12,
-    marginTop: 6,
-    paddingLeft: 2,
-  },
-  msgActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  msgActionText: {
-    fontSize: 10,
-    color: '#4B5563',
-    fontWeight: '600',
-  },
-  retryMenu: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 4,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
-    borderRadius: 10,
-    backgroundColor: 'rgba(20,184,166,0.06)',
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-  },
-  retryMenuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    backgroundColor: '#F9FAFB',
-  },
-  retryMenuText: {
-    fontSize: 11,
-    color: '#0F766E',
-    fontWeight: '600',
-  },
-  // User-bubble actions sit on green — dark-on-green, right aligned.
-  msgActionsUser: { justifyContent: "flex-end", paddingLeft: 0, paddingRight: 2 },
-  msgActionTextUser: { color: "#FFFFFF" },
-  // ── Inline prompt editor (ChatGPT-style edit & resubmit) ───────────────
-  editBox: { backgroundColor: "#ffffff", borderRadius: 10, padding: 10, marginBottom: 6, minHeight: 90 },
-  editInput: { color: "#11181C", fontSize: 13.5, lineHeight: 20, minHeight: 60, textAlignVertical: "top" },
-  editBtnRow: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 8 },
-  editCancelBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#f3f4f6" },
-  editCancelText: { fontSize: 12, color: "#4B5563", fontWeight: "600" },
-  editSaveBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, backgroundColor: "#14B8A6" },
-  editSaveBtnOff: { opacity: 0.5 },
-  editSaveText: { fontSize: 12, color: "#FFFFFF", fontWeight: "700" },
-  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#FFFFFF" },
+  msgText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
+  msgTextUser: { color: "#000000", fontWeight: "500" },
+  msgTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
+  msgTimeUser: { color: "rgba(0,0,0,0.3)" },
+  msgImage: { width: 220, height: 160, borderRadius: 10, marginBottom: 10, backgroundColor: "#111111" },
   videoSuggestions: { marginTop: 12, gap: 8 },
-  videoSuggestLabel: { color: "#0F766E", fontSize: 12, fontWeight: "600", marginBottom: 2 },
+  videoSuggestLabel: { color: "#10b981", fontSize: 12, fontWeight: "600", marginBottom: 2 },
   videoCard: {
     flexDirection: "row", gap: 10, padding: 8, borderRadius: 8,
-    backgroundColor: "#F9FAFB", borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "rgba(255,255,255,0.06)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)",
   },
-  videoThumb: { width: 80, height: 50, borderRadius: 4, backgroundColor: "#FFFFFF" },
+  videoThumb: { width: 80, height: 50, borderRadius: 4, backgroundColor: "#111" },
   videoInfo: { flex: 1, justifyContent: "center" },
-  videoTitle: { color: "#11181C", fontSize: 12, fontWeight: "500", marginBottom: 2 },
-  videoChannel: { color: "#4B5563", fontSize: 10 },
+  videoTitle: { color: "#e5e5e5", fontSize: 12, fontWeight: "500", marginBottom: 2 },
+  videoChannel: { color: "#777", fontSize: 10 },
 
   // ── Quick prompts ─────────────────────────────────────────────────────────
   quickSection: {
@@ -3941,10 +2110,10 @@ const styles = StyleSheet.create({
   },
   quickBtn: {
     flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#080808", borderWidth: 1, borderColor: "#161616",
     paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20,
   },
-  quickBtnLabel: { fontSize: 12, color: "#4B5563", fontWeight: "600", letterSpacing: 0.1 },
+  quickBtnLabel: { fontSize: 12, color: "#4b5563", fontWeight: "600", letterSpacing: 0.1 },
 
   // ── @ Suggestions ─────────────────────────────────────────────────────────
   suggestSection: {
@@ -3953,38 +2122,38 @@ const styles = StyleSheet.create({
   },
   suggestChip: {
     flexDirection: "row", alignItems: "center", gap: 5,
-    backgroundColor: "rgba(20,184,166,0.06)", borderWidth: 1,
-    borderColor: "#99F6E4", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16,
+    backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.22)", paddingHorizontal: 12, paddingVertical: 7, borderRadius: 16,
   },
-  suggestIcon: { fontSize: 12, color: "#0F766E", fontWeight: "700" },
-  suggestText: { fontSize: 11, color: "#0F766E", fontWeight: "600" },
+  suggestIcon: { fontSize: 12, color: "#10b981", fontWeight: "700" },
+  suggestText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
 
   // ── Image preview ─────────────────────────────────────────────────────────
   previewBar: {
     flexDirection: "row", alignItems: "center",
     marginHorizontal: 14, marginBottom: 8,
-    backgroundColor: "#FFFFFF", borderRadius: 12,
-    borderWidth: 1, borderColor: "#99F6E4",
+    backgroundColor: "#080808", borderRadius: 12,
+    borderWidth: 1, borderColor: "rgba(16,185,129,0.2)",
     padding: 10, gap: 10,
   },
-  previewThumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: "#FFFFFF" },
+  previewThumb: { width: 48, height: 48, borderRadius: 8, backgroundColor: "#1a1a1a" },
   previewInfo: { flex: 1, gap: 2 },
   previewLabelRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  previewLabel: { fontSize: 10, color: "#0F766E", fontWeight: "700", letterSpacing: 0.3 },
-  previewName: { fontSize: 11, color: "#4B5563", fontWeight: "600" },
+  previewLabel: { fontSize: 10, color: "#10b981", fontWeight: "700", letterSpacing: 0.3 },
+  previewName: { fontSize: 11, color: "#d1d5db", fontWeight: "600" },
   previewClose: { flexShrink: 0 },
 
   // ── PDF Panel ────────────────────────────────────────────────────────────
   pdfPanel: {
     marginHorizontal: 14, marginBottom: 8,
-    backgroundColor: "#FFFFFF", borderRadius: 12,
+    backgroundColor: "#080808", borderRadius: 12,
     borderWidth: 1, borderColor: "rgba(59,130,246,0.2)",
     overflow: "hidden",
   },
   pdfPanelHeader: {
     flexDirection: "row", justifyContent: "space-between",
     alignItems: "center", paddingHorizontal: 12, paddingVertical: 10,
-    borderBottomWidth: 1, borderBottomColor: "#E5E7EB",
+    borderBottomWidth: 1, borderBottomColor: "#0f0f0f",
   },
   pdfPanelTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, flex: 1 },
   pdfPanelIcon: {
@@ -3993,11 +2162,11 @@ const styles = StyleSheet.create({
     borderColor: "rgba(59,130,246,0.2)", alignItems: "center", justifyContent: "center",
   },
   pdfPanelTitle: { fontSize: 12, color: "#93c5fd", fontWeight: "700" },
-  pdfPanelSub: { fontSize: 10, color: "#4B5563", fontWeight: "500", marginTop: 1 },
+  pdfPanelSub: { fontSize: 10, color: "#374151", fontWeight: "500", marginTop: 1 },
   pdfPanelStatus: {
     flexDirection: "row", alignItems: "center", gap: 7,
     paddingHorizontal: 12, paddingVertical: 8,
-    borderBottomWidth: 1, borderBottomColor: "#E5E7EB",
+    borderBottomWidth: 1, borderBottomColor: "#0a0a0a",
   },
   pdfStatusDot: { width: 6, height: 6, borderRadius: 3, alignItems: "center", justifyContent: "center" },
   pdfStatusDotInner: { width: 6, height: 6, borderRadius: 3 },
@@ -4005,29 +2174,29 @@ const styles = StyleSheet.create({
   pdfPanelActions: { flexDirection: "row", gap: 6, padding: 10 },
   pdfPanelAction: {
     flex: 1, borderRadius: 8,
-    backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5E7EB",
+    backgroundColor: "#0f0f0f", borderWidth: 1, borderColor: "#1a1a1a",
     flexDirection: "row", alignItems: "center", justifyContent: "center",
     gap: 5, paddingVertical: 10,
   },
   pdfActionDisabled: { opacity: 0.4 },
   pdfActionEmoji: { fontSize: 14 },
-  pdfActionLabel: { fontSize: 11, color: "#4B5563", fontWeight: "600" },
+  pdfActionLabel: { fontSize: 11, color: "#d1d5db", fontWeight: "600" },
 
   // ── Input bar ─────────────────────────────────────────────────────────────
   inputBar: {
-    flexShrink: 0, backgroundColor: "#FFFFFF",
-    borderTopWidth: 1, borderTopColor: "#E5E7EB",
-    paddingHorizontal: 14, paddingTop: 4, gap: 6,
+    flexShrink: 0, backgroundColor: "#000000",
+    borderTopWidth: 1, borderTopColor: "#0e0e0e",
+    paddingHorizontal: 14, paddingTop: 8, gap: 6,
   },
   inputShell: {
     flexDirection: "row", alignItems: "center",
-    backgroundColor: "#FFFFFF", borderRadius: 22,
-    borderWidth: 1, borderColor: "#E5E7EB",
-    paddingLeft: 8, paddingRight: 4, minHeight: 48,
+    backgroundColor: "#080808", borderRadius: 22,
+    borderWidth: 1, borderColor: "#181818",
+    paddingLeft: 16, paddingRight: 4, minHeight: 48,
   },
-  inputShellFocused: { borderColor: "#99F6E4", backgroundColor: "#F0FDFA" },
+  inputShellFocused: { borderColor: "rgba(16,185,129,0.35)", backgroundColor: "#090d0a" },
   textInput: {
-    flex: 1, color: "#11181C", fontSize: 14, lineHeight: 20,
+    flex: 1, color: "#f3f4f6", fontSize: 14, lineHeight: 20,
     paddingVertical: 12, maxHeight: 120, textAlignVertical: "top", fontWeight: "400",
   },
   inputClear: { paddingRight: 6, paddingLeft: 2 },
@@ -4036,57 +2205,28 @@ const styles = StyleSheet.create({
     alignItems: "center", justifyContent: "center", flexShrink: 0,
     marginRight: 2,
   },
-  attachPlusBtn: {
-    width: 32, height: 32, borderRadius: 16,
-    alignItems: "center", justifyContent: "center", flexShrink: 0,
-    backgroundColor: "#F0FDFA", borderWidth: 1, borderColor: "#99F6E4",
-    marginRight: 4,
-  },
-  attachPlusBtnActive: {
-    backgroundColor: "#FFFFFF", borderColor: "#E5E7EB",
-  },
-  // ── Attachment chips: content-width rectangles (never full width) ──────
-  attachChipRow: {
-    flexDirection: "row",
-    gap: 6,
-    paddingHorizontal: 14,
-    flexWrap: "nowrap",
-  },
-  attachChip: {
-    flexDirection: "row", alignItems: "center", gap: 6,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1, borderColor: "#99F6E4",
-    borderRadius: 10,
-    paddingVertical: 6, paddingHorizontal: 10,
-    maxWidth: "70%",
-    flexShrink: 1,
-  },
-  attachChipThumb: { width: 18, height: 18, borderRadius: 4, backgroundColor: "#FFFFFF" },
-  attachChipName: { fontSize: 11, color: "#4B5563", fontWeight: "600", flexShrink: 1 },
   sendBtn: {
     width: 38, height: 38, borderRadius: 19,
-    backgroundColor: "#14B8A6",
+    backgroundColor: "#10b981",
     alignItems: "center", justifyContent: "center", flexShrink: 0,
   },
-  sendBtnOff: { backgroundColor: "#FFFFFF", opacity: 0.5 },
-  stopBtn: { backgroundColor: "#f59e0b" },
+  sendBtnOff: { backgroundColor: "#181818", opacity: 0.5 },
 
   inputFooter: {
     flexDirection: "row", alignItems: "center",
     justifyContent: "space-between", paddingHorizontal: 4, paddingBottom: 2,
   },
-  inputHint: { fontSize: 10, color: "#4B5563", fontWeight: "500" },
+  inputHint: { fontSize: 10, color: "#1f2937", fontWeight: "500" },
   modeBtn: {
     flexDirection: "row", alignItems: "center", gap: 4,
-    backgroundColor: "rgba(20,184,166,0.06)", borderWidth: 1,
-    borderColor: "#99F6E4", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
+    backgroundColor: "rgba(16,185,129,0.06)", borderWidth: 1,
+    borderColor: "rgba(16,185,129,0.15)", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 14,
   },
-  modeBtnText: { fontSize: 11, color: "#0F766E", fontWeight: "600" },
-  modeBtnTextActive: { color: "#11181C" },
+  modeBtnText: { fontSize: 11, color: "#10b981", fontWeight: "600" },
+  modeBtnTextActive: { color: "#ffffff" },
 });
 
 
-// ── Conversation modal styles ──────────────────────────────────────────────
 // ── Essay modal styles ──────────────────────────────────────────────────────
 const essayModalStyles = StyleSheet.create({
   overlay: {
@@ -4099,10 +2239,10 @@ const essayModalStyles = StyleSheet.create({
   modal: {
     width: '100%',
     maxWidth: 340,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0a0a0a',
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#1a1a1a',
     padding: 24,
     gap: 16,
   },
@@ -4113,11 +2253,11 @@ const essayModalStyles = StyleSheet.create({
   title: {
     fontSize: 18,
     fontWeight: '700',
-    color: '#11181C',
+    color: '#f9fafb',
   },
   subtitle: {
     fontSize: 13,
-    color: '#4B5563',
+    color: '#6b7280',
     fontWeight: '500',
   },
   inputRow: {
@@ -4130,9 +2270,9 @@ const essayModalStyles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#1a1a1a',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -4141,25 +2281,25 @@ const essayModalStyles = StyleSheet.create({
   },
   pageBtnText: {
     fontSize: 20,
-    color: '#0F766E',
+    color: '#10b981',
     fontWeight: '700',
   },
   input: {
     width: 64,
     height: 56,
     borderRadius: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderWidth: 1,
-    borderColor: '#14B8A6',
+    borderColor: '#10b981',
     textAlign: 'center',
     fontSize: 28,
     fontWeight: '700',
-    color: '#0F766E',
+    color: '#10b981',
   },
   hint: {
     textAlign: 'center',
     fontSize: 12,
-    color: '#4B5563',
+    color: '#4b5563',
     fontWeight: '500',
   },
   presets: {
@@ -4172,21 +2312,21 @@ const essayModalStyles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#1a1a1a',
   },
   presetBtnActive: {
-    backgroundColor: 'rgba(20,184,166,0.15)',
-    borderColor: '#99F6E4',
+    backgroundColor: 'rgba(16,185,129,0.15)',
+    borderColor: 'rgba(16,185,129,0.4)',
   },
   presetText: {
     fontSize: 12,
-    color: '#4B5563',
+    color: '#6b7280',
     fontWeight: '600',
   },
   presetTextActive: {
-    color: '#0F766E',
+    color: '#10b981',
   },
   actions: {
     flexDirection: 'row',
@@ -4197,71 +2337,27 @@ const essayModalStyles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#111111',
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: '#1a1a1a',
     alignItems: 'center',
   },
   cancelText: {
     fontSize: 13,
-    color: '#4B5563',
+    color: '#6b7280',
     fontWeight: '600',
   },
   confirmBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 10,
-    backgroundColor: '#14B8A6',
+    backgroundColor: '#10b981',
     alignItems: 'center',
   },
   confirmText: {
     fontSize: 13,
-    color: '#FFFFFF',
+    color: '#000000',
     fontWeight: '700',
-  },
-  sourcesWrap: {
-    gap: 6,
-    borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
-    paddingTop: 12,
-  },
-  sourcesTitle: {
-    fontSize: 12,
-    color: '#4B5563',
-    fontWeight: '700',
-  },
-  sourcesEmpty: {
-    fontSize: 12,
-    color: '#4B5563',
-    lineHeight: 16,
-  },
-  sourceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 10,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-  sourceRowActive: {
-    borderColor: '#99F6E4',
-    backgroundColor: 'rgba(20,184,166,0.08)',
-  },
-  sourceCheck: {
-    fontSize: 14,
-    color: '#0F766E',
-  },
-  sourceTitle: {
-    fontSize: 12,
-    color: '#11181C',
-    fontWeight: '600',
-  },
-  sourceDomain: {
-    fontSize: 11,
-    color: '#4B5563',
   },
 });
 
@@ -4277,16 +2373,16 @@ const essayStreamStyles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: '#14B8A6',
+    backgroundColor: '#10b981',
   },
   progressText: {
     fontSize: 12,
-    color: '#0F766E',
+    color: '#10b981',
     fontWeight: '600',
   },
   wordCount: {
     fontSize: 10,
-    color: '#4B5563',
+    color: '#4b5563',
     fontWeight: '500',
     marginTop: 4,
   },
@@ -4296,16 +2392,16 @@ const essayStreamStyles = StyleSheet.create({
     justifyContent: 'space-between',
     marginHorizontal: 14,
     marginBottom: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#080808',
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: 'rgba(16,185,129,0.2)',
     paddingHorizontal: 14,
     paddingVertical: 10,
   },
   downloadLabel: {
     fontSize: 12,
-    color: '#0F766E',
+    color: '#10b981',
     fontWeight: '600',
   },
   downloadBtns: {
@@ -4316,89 +2412,22 @@ const essayStreamStyles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingVertical: 7,
     borderRadius: 8,
-    backgroundColor: 'rgba(20,184,166,0.12)',
+    backgroundColor: 'rgba(16,185,129,0.12)',
     borderWidth: 1,
-    borderColor: '#99F6E4',
+    borderColor: 'rgba(16,185,129,0.3)',
   },
   downloadBtnDisabled: {
     opacity: 0.4,
   },
-  downloadBtnOutline: {
-    backgroundColor: 'transparent',
-    borderColor: '#E5E7EB',
-  },
   downloadBtnText: {
     fontSize: 11,
-    color: '#0F766E',
+    color: '#10b981',
     fontWeight: '700',
   },
 });
 
 
 // ── Mode picker styles ─────────────────────────────────────────────────────
-const modelPickerStyles = StyleSheet.create({
-  composerBtn: {
-    alignSelf: 'flex-start',
-    marginLeft: 12,
-    marginBottom: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12,
-    backgroundColor: '#101010',
-    borderWidth: 1,
-    borderColor: '#242424',
-  },
-  composerText: { fontSize: 11, color: '#9ca3af', fontWeight: '700', letterSpacing: 0.2 },
-});
-
-const sheetModalStyles = StyleSheet.create({
-  backdropWrap: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    justifyContent: 'flex-end',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 2,
-  },
-  closeBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-  },
-});
-
-const attachSheetStyles = StyleSheet.create({
-  title: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#4B5563',
-    letterSpacing: 0.8,
-    paddingHorizontal: 12,
-    paddingTop: 2,
-    paddingBottom: 4,
-  },
-  rowIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#E5E7EB',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
-
 const modePickerStyles = StyleSheet.create({
   overlay: {
     position: 'absolute',
@@ -4413,12 +2442,12 @@ const modePickerStyles = StyleSheet.create({
     flex: 1,
   },
   picker: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#0a0a0a',
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     borderWidth: 1,
     borderBottomWidth: 0,
-    borderColor: '#E5E7EB',
+    borderColor: '#1a1a1a',
     paddingHorizontal: 12,
     paddingTop: 12,
     paddingBottom: 28,
@@ -4433,41 +2462,91 @@ const modePickerStyles = StyleSheet.create({
     borderRadius: 10,
   },
   optionActive: {
-    backgroundColor: 'rgba(20,184,166,0.1)',
+    backgroundColor: 'rgba(16,185,129,0.1)',
   },
   optionRadio: {
     width: 18,
     height: 18,
     borderRadius: 9,
     borderWidth: 1.5,
-    borderColor: '#E5E7EB',
+    borderColor: '#374151',
     alignItems: 'center',
     justifyContent: 'center',
   },
   optionRadioActive: {
-    borderColor: '#14B8A6',
+    borderColor: '#10b981',
   },
   optionRadioDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#14B8A6',
+    backgroundColor: '#10b981',
   },
   optionTextWrap: {
     flex: 1,
   },
   optionLabel: {
     fontSize: 14,
-    color: '#4B5563',
+    color: '#d1d5db',
     fontWeight: '600',
   },
   optionLabelActive: {
-    color: '#0F766E',
+    color: '#10b981',
   },
   optionDesc: {
     fontSize: 11,
-    color: '#4B5563',
+    color: '#4b5563',
     fontWeight: '400',
     marginTop: 1,
   },
 });
+
+// ── Guided phase indicator styles ─────────────────────────────────────────────
+const guidedPhaseStyles = StyleSheet.create({
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(16,185,129,0.08)',
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(16,185,129,0.15)',
+  },
+  phaseLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#10b981',
+    letterSpacing: 1.5,
+  },
+  progressDots: {
+    flexDirection: 'row',
+    gap: 4,
+    flex: 1,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#1a1a1a',
+  },
+  dotActive: {
+    backgroundColor: '#10b981',
+    width: 16,
+    borderRadius: 3,
+  },
+  dotDone: {
+    backgroundColor: 'rgba(16,185,129,0.4)',
+  },
+  refLabel: {
+    fontSize: 10,
+    color: '#6b7280',
+    fontWeight: '500',
+  },
+});
+
+
+
+
+
+
