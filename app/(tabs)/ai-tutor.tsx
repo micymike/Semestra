@@ -25,7 +25,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
+import { ActivityIndicator, Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, isImageGenerationRequest, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
@@ -51,6 +51,7 @@ import { TUTOR_AI_MODELS, IMAGE_CREATOR_ID, getTutorModelLabel, loadSelectedTuto
 import { AIConversationService, AIConversation } from "@/lib/ai-conversation-service";
 import { uploadTutorImage } from "@/lib/tutor-image-upload";
 import { markPickerLaunch } from "@/lib/boot-diagnostics";
+import { extractTextFromFile } from "@/lib/extract-text";
 import { withStaleEdgeBypass } from "@/lib/tutor-image";
 import { takePhotoWithCamera } from "@/lib/take-photo";
 import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
@@ -639,6 +640,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // reuse the exact bytes instead of re-fetching a dead URI.
   const imageDataCacheRef = useRef<{ uri: string; dataUrl: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  // Previous-chat loading: without a visible state the screen sits empty
+  // while history fetches — looks hung on slow networks, and a failed load
+  // leaves a blank chat with no explanation.
+  const [loadingHistory, setLoadingHistory] = useState(false);
   const [readingAloud, setReadingAloud] = useState(false);
   const readRun = useRef(0);
   const [streamReasoning, setStreamReasoning] = useState<string | null>(null);
@@ -827,6 +832,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     historyLoadedRef.current = user.id;
 
     const loadMessages = async () => {
+      setLoadingHistory(true);
       try {
         // Load conversation list from Supabase
         const convos = await AIConversationService.listConversations();
@@ -879,6 +885,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setToolHistory(history);
       } catch (error) {
         console.error("[AITutor] Error loading messages:", error);
+      } finally {
+        setLoadingHistory(false);
       }
     };
     
@@ -1225,6 +1233,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   // ── Load a specific conversation ─────────────────────────────────────────
   const loadConversation = async (convoId: string) => {
+    const prevMessages = messages;
+    const prevConvoId = conversationId;
+    setLoadingHistory(true);
     try {
       streamControlRef.current?.abort();
       streamControlRef.current = null;
@@ -1245,6 +1256,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setConversations(convos);
     } catch (e) {
       console.error('[AITutor] Failed to load conversation:', e);
+      // Don't strand the user on an empty chat — put back what was there.
+      setMessages(prevMessages);
+      setConversationId(prevConvoId);
+      Alert.alert('Could not load chat', 'Check your connection and try again.');
+    } finally {
+      setLoadingHistory(false);
     }
   };
 
@@ -1350,6 +1367,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Extract text from PDF or DOCX (using backend) ──────────────────────
+  // Streams via FileSystem.uploadAsync on native (reliable for content://
+  // URIs + big files), plain multipart fetch on web. See lib/extract-text.
   const extractDocumentText = async (file: any) => {
     setIsExtracting(true);
     try {
@@ -1362,60 +1381,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
       setExtractionProgress("standby as we process the document...");
 
-      const backendUrl = BACKEND_URL;
-      const extractUrl = `${backendUrl}/file-extraction/extract-text`;
-
-      const isDocx = file.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
+      const isDocx = file.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         || file.name?.toLowerCase().endsWith('.docx');
       const fileType = isDocx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf";
-
-      console.log("[AITutor] Sending document to:", extractUrl, "type:", fileType);
-      console.log("[AITutor] File size:", file.size);
-
-      // Create FormData for multipart upload (handles larger files better than JSON)
-      const formData = new FormData();
       const fileName = file.name || (isDocx ? "document.docx" : "document.pdf");
-      // Browsers require a real File/Blob; React Native uses the {uri,name,type}
-      // shape. expo-document-picker exposes the File on web as `asset.file`.
-      if (file?.file) {
-        formData.append("file", file.file, fileName);
-      } else {
-        formData.append("file", {
-          uri: file.uri,
-          name: fileName,
-          type: fileType,
-        } as any);
-      }
 
-      const response = await fetch(extractUrl, {
-        method: "POST",
-        body: formData,
-        // Don't set Content-Type header - fetch sets it automatically with boundary for FormData
-      });
-
-      console.log("[AITutor] Response status:", response.status);
-
-      let result;
-      try {
-        result = await response.json();
-      } catch (parseError) {
-        console.error("[AITutor] Failed to parse response:", parseError);
-        const text = await response.text();
-        console.log("[AITutor] Raw response:", text.substring(0, 500));
-        throw new Error("Invalid response from server");
-      }
-
-      console.log("[AITutor] Response result:", result);
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.error || result.message || `Failed to extract text from document (HTTP ${response.status})`);
-      }
-
-      const extractedText = result.data?.extractedText;
-
-      if (!extractedText || extractedText.trim().length === 0) {
-        throw new Error("No text could be extracted from this document.");
-      }
+      console.log("[AITutor] Sending document via file-extraction:", fileType, file.size);
+      const { text: extractedText, wordCount } = await extractTextFromFile(
+        file.uri,
+        fileName,
+        fileType,
+        // Browsers require a real File/Blob; React Native uses the uri shape.
+        // expo-document-picker exposes the File on web as `asset.file`.
+        file?.file ? { webFile: file.file } : {},
+      );
 
       // Cap what enters chat context: a 50MB unit PDF can extract to hundreds
       // of thousands of chars — far past what should ride along on every LLM
@@ -1425,8 +1404,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       const trimmed = extractedText.trim();
       const isCapped = trimmed.length > MAX_TUTOR_DOC_CHARS;
       setExtractedPDFText(isCapped ? trimmed.slice(0, MAX_TUTOR_DOC_CHARS) : trimmed);
-      setExtractionProgress(`Done! (${result.data?.wordCount || 0} words) — ready to chat, make cards, or summarize.`);
-      console.log("[AITutor] Document extracted:", result.data?.wordCount, "words, capped:", isCapped);
+      setExtractionProgress(`Done! (${wordCount || 0} words) — ready to chat, make cards, or summarize.`);
+      console.log("[AITutor] Document extracted:", wordCount, "words, capped:", isCapped);
 
       setTimeout(() => setExtractionProgress(""), 2000);
     } catch (error: any) {
@@ -1436,7 +1415,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       const reason =
         typeof error?.message === "string" && error.message.trim().length > 0
           ? error.message
-          : "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 50 MB, then try again.";
+          : "I couldn't extract text from this file. Make sure it's a valid PDF or DOCX under 100 MB, then try again.";
       Alert.alert("Couldn't Read That Document", reason);
       setPendingFile(null);
       setShowPDFOptions(false);
@@ -3078,7 +3057,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
           >
             {/* Empty state */}
-            {!hasMessages && (
+            {!hasMessages && !loadingHistory && (
               <View style={styles.emptyState}>
                 <View style={styles.emptyGlow}>
                   <View style={styles.emptyIconBox}>
@@ -3095,6 +3074,30 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
             {/* Messages — memoized, typing-stable */}
             {messagesContent}
+
+            {/* Previous-chat loading skeleton — proves the app is working,
+                not hung, while history fetches on slow networks. */}
+            {loadingHistory && !hasMessages ? (
+              <View style={{ paddingTop: 24, gap: 12 }}>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+                  <View style={[styles.msgAvatar, { opacity: 0.5 }]} />
+                  <View style={[styles.msgBubbleAI, { opacity: 0.7 }]}>
+                    <View style={[styles.msgContentAI, { gap: 8 }]}>
+                      <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '85%' }} />
+                      <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '60%' }} />
+                      <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '72%' }} />
+                    </View>
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+                  <View style={[styles.msgCard, styles.msgCardUser, { opacity: 0.5, width: '55%', height: 40 }]} />
+                </View>
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 4 }}>
+                  <ActivityIndicator size="small" color="#0F766E" />
+                  <Text style={{ fontSize: 12.5, color: palette.muted }}>Loading conversation…</Text>
+                </View>
+              </View>
+            ) : null}
 
             {isLoading && !isEssayStreaming && !answerStreaming && (
               <View style={[styles.msgRow, styles.msgRowAI]}>
@@ -3969,12 +3972,18 @@ const styles = StyleSheet.create({
   },
   // AI replies: full-width plain text in the centered column, no bubble
   // (ChatGPT-style). The column already provides horizontal padding.
-  msgBubbleAI: { flex: 1, maxWidth: "100%", flexDirection: "row", overflow: "hidden" },
+  // minWidth: 0 is load-bearing: inside a row-direction flex parent, Yoga
+  // won't shrink a child below its intrinsic content width without it, so
+  // long words/tables/math get clipped by overflow:hidden instead of
+  // wrapping. Both levels need it (bubble AND content).
+  msgBubbleAI: { flex: 1, minWidth: 0, maxWidth: "100%", flexDirection: "row", overflow: "hidden" },
   msgAccent: { width: 3, backgroundColor: "#14B8A6" },
   msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
   // AI content sits directly in the centered column (which already pads
-  // horizontally), so only vertical breathing room here.
-  msgContentAI: { flex: 1, paddingVertical: 14, paddingRight: 8 },
+  // horizontally), so only vertical breathing room here. minWidth: 0 pairs
+  // with the bubble above — without it nested Text blocks refuse to wrap
+  // and get truncated width-wise on narrow screens.
+  msgContentAI: { flex: 1, minWidth: 0, paddingVertical: 14, paddingRight: 8 },
   msgText: { fontSize: 15.5, color: "#11181C", lineHeight: 27, fontWeight: "400" },
   msgTextUser: { color: "#11181C", fontWeight: "500" },
   msgTime: { fontSize: 9, color: "#4B5563", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },

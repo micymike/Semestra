@@ -8,7 +8,7 @@
  * performance in long tutor answers.
  */
 import React, { useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { WebView } from 'react-native-webview';
 import katex from 'katex';
 import { buildKatexDocument } from '@/lib/katex-webview';
@@ -36,6 +36,8 @@ function cleanTex(tex: string): string {
 
 export function MathBlock({ tex, color = '#11181C', fontSize = 17 }: MathBlockProps) {
   const [height, setHeight] = useState(ESTIMATED_HEIGHT);
+  const [contentWidth, setContentWidth] = useState(0);
+  const [availableWidth, setAvailableWidth] = useState(0);
   const [failed, setFailed] = useState(false);
 
   const html = useMemo(() => {
@@ -58,6 +60,11 @@ export function MathBlock({ tex, color = '#11181C', fontSize = 17 }: MathBlockPr
       const payload = JSON.parse(event.nativeEvent.data);
       const h = Math.round(Number(payload.height) || 0);
       if (h >= 20 && h <= 1200 && h !== height) setHeight(h);
+      // Wide equations (long derivations, big matrices) report a scrollWidth
+      // beyond the viewport — size the WebView to the content and let the
+      // outer ScrollView pan sideways instead of clipping width-wise.
+      const w = Math.round(Number(payload.width) || 0);
+      if (w >= 20 && w <= 2400 && w !== contentWidth) setContentWidth(w);
     } catch {
       // Keep the estimated height — content is still visible, just maybe clipped.
     }
@@ -73,11 +80,34 @@ export function MathBlock({ tex, color = '#11181C', fontSize = 17 }: MathBlockPr
   }
 
   return (
-    <View style={[styles.container, { height }]} testID="math-block">
+    <View
+      style={[styles.container, { height }]}
+      testID="math-block"
+      onLayout={(e) => {
+        const w = Math.round(e.nativeEvent.layout.width);
+        if (w > 0 && w !== availableWidth) setAvailableWidth(w);
+      }}
+    >
+      <ScrollView
+        horizontal
+        nestedScrollEnabled
+        showsHorizontalScrollIndicator
+        scrollEnabled={contentWidth > availableWidth && availableWidth > 0}
+        contentContainerStyle={{ minWidth: '100%' }}
+      >
       <WebView
         originWhitelist={['*']}
         source={{ html }}
-        style={[styles.webview, { height }]}
+        style={[
+          styles.webview,
+          {
+            height,
+            width:
+              contentWidth > availableWidth && availableWidth > 0
+                ? contentWidth
+                : '100%',
+          },
+        ]}
         scrollEnabled={false}
         showsVerticalScrollIndicator={false}
         showsHorizontalScrollIndicator={false}
@@ -99,6 +129,7 @@ export function MathBlock({ tex, color = '#11181C', fontSize = 17 }: MathBlockPr
           {'  ' + renderLatex(tex, { blockDisplayMath: false })}
         </Text>
       ) : null}
+      </ScrollView>
     </View>
   );
 }

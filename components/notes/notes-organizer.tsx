@@ -1,6 +1,4 @@
-import { BACKEND_URL } from '@/lib/api-config';
-import { apiErrorMessage } from '@/lib/api-error';
-import { appendFileToFormData } from '@/lib/form-data-file';
+import { extractTextFromFile } from '@/lib/extract-text';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { useEntitlements } from '@/hooks/use-entitlements';
@@ -155,35 +153,15 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
   };
 
   /**
-   * Extract text from a document via the backend extraction service
+   * Extract text from a document via the backend extraction service.
+   * Streams via FileSystem.uploadAsync on native (reliable for content://
+   * URIs + big files), plain multipart fetch on web. See lib/extract-text.
    */
   const extractDocumentContent = async (fileUri: string, fileName: string, mimeType: string): Promise<string> => {
-    let httpRejected = false;
     try {
       setExtractionProgress('Extracting text from document...');
 
-      const backendUrl = BACKEND_URL;
-      const extractUrl = `${backendUrl}/file-extraction/extract-text`;
-
-      const formData = new FormData();
-      await appendFileToFormData(formData, 'file', fileUri, fileName, mimeType);
-
-      const response = await fetch(extractUrl, {
-        method: 'POST',
-        body: formData,
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.warn('[NotesOrganizer] Extraction rejected:', response.status, errorText);
-        // Reject the upload outright (e.g. password-protected PDF) instead of
-        // silently saving a placeholder note — handled below by rethrowing.
-        httpRejected = true;
-        throw new Error(apiErrorMessage(errorText, response.status, 'Text extraction failed'));
-      }
-
-      const result = await response.json();
-      const extractedText = result.data?.extractedText?.trim();
+      const { text: extractedText } = await extractTextFromFile(fileUri, fileName, mimeType);
 
       if (extractedText && extractedText.length > 100) {
         setExtractionProgress(`Extracted ${extractedText.length} characters`);
@@ -193,13 +171,17 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
 
       return '';
     } catch (error) {
-      if (httpRejected) {
+      // Backend rejections (password-protected, scanned image, too big) carry
+      // the specific reason — rethrow so the upload aborts instead of saving
+      // a placeholder note. Only transport failures degrade to empty text.
+      const msg = typeof (error as any)?.message === 'string' ? (error as any).message : '';
+      if (/network request failed|timed out|timeout|abort|fetch|connection/i.test(msg)) {
+        console.warn('[NotesOrganizer] Extraction error:', error);
         setExtractionProgress('');
-        throw error;
+        return '';
       }
-      console.warn('[NotesOrganizer] Extraction error:', error);
       setExtractionProgress('');
-      return '';
+      throw error;
     }
   };
 

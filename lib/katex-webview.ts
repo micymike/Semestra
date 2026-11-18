@@ -34,7 +34,7 @@ body{color:${color};font-size:${fontSize}px;font-family:-apple-system,Roboto,"Se
 .katex{color:${color};font-size:1.06em;}
 .mm-math-fallback{color:${color};font-family:-apple-system,Roboto,monospace,monospace;white-space:pre-wrap;word-break:break-word;text-align:left;}
 </style></head><body><div class="mm-doc" id="root">${bodyHtml}</div><script>
-(function(){function post(){var el=document.getElementById('root');if(!el)return;var h=Math.ceil(el.getBoundingClientRect().height);if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({height:h}));}}
+(function(){function post(){var el=document.getElementById('root');if(!el)return;var h=Math.ceil(el.getBoundingClientRect().height);var w=Math.ceil(el.scrollWidth);if(window.ReactNativeWebView){window.ReactNativeWebView.postMessage(JSON.stringify({height:h,width:w}));}}
 window.addEventListener('load',function(){post();setTimeout(post,60);});post();
 if(document.fonts&&document.fonts.ready){document.fonts.ready.then(function(){post();});}
 })();</script></body></html>`;
