@@ -13,6 +13,8 @@ interface MarkdownTextProps {
       itself — iOS drops custom fonts if fontWeight is also specified. */
   fontFamily?: string;
   boldFontFamily?: string;
+  /** NotebookLM-style citation tap (see math-markdown.types). */
+  onCitePress?: (n: number) => void;
 }
 
 interface MarkdownFont {
@@ -212,9 +214,36 @@ export function parseBlocks(text: string): Block[] {
   return blocks;
 }
 
-function renderInline(text: string, baseColor: string, baseFontSize: number, fam?: MarkdownFont): React.ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\))/g);
+function renderInline(text: string, baseColor: string, baseFontSize: number, fam?: MarkdownFont, onCite?: (n: number) => void): React.ReactNode[] {
+  // Bare [N] is a source citation (NotebookLM-style) — but NOT [label](url),
+  // which the link branch below owns. Negative lookahead keeps them apart.
+  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|\[\d{1,2}\](?!\())/g);
   return tokens.filter((t) => t.length > 0).map((token, i) => {
+    const citeMatch = token.match(/^\[(\d{1,2})\]$/);
+    if (citeMatch && onCite) {
+      const n = parseInt(citeMatch[1], 10);
+      return (
+        <Text
+          key={i}
+          onPress={() => onCite(n)}
+          accessibilityRole="button"
+          accessibilityLabel={`Source ${n}`}
+          style={[{
+            color: '#0F766E',
+            fontSize: baseFontSize - 3,
+            fontWeight: '800',
+            borderWidth: 1,
+            borderColor: '#0F766E',
+            backgroundColor: 'rgba(20,184,166,0.10)',
+            borderRadius: 9,
+            paddingHorizontal: 5,
+            overflow: 'hidden',
+          }, mdFont(fam, false)]}
+        >
+          {n}
+        </Text>
+      );
+    }
     if (token.startsWith("**") && token.endsWith("**")) {
       return (
         <Text key={i} style={mdFont(fam, true)}>
@@ -261,13 +290,13 @@ function renderInline(text: string, baseColor: string, baseFontSize: number, fam
   });
 }
 
-function renderTableCell(text: string, color: string, fontSize: number, fam?: MarkdownFont, bold = false): React.ReactNode {
+function renderTableCell(text: string, color: string, fontSize: number, fam?: MarkdownFont, bold = false, onCite?: (n: number) => void): React.ReactNode {
   const lines = text.split("\n");
   return (
     <>
       {lines.map((line, i) => (
         <Text key={i} style={[{ color }, mdFont(fam, bold)]}>
-          {renderInline(line, color, fontSize, fam)}
+          {renderInline(line, color, fontSize, fam, onCite)}
           {i < lines.length - 1 ? "\n" : ""}
         </Text>
       ))}
@@ -284,6 +313,7 @@ export function MarkdownText({
   style,
   fontFamily,
   boldFontFamily,
+  onCitePress,
 }: MarkdownTextProps) {
   const { palette } = useTheme();
   // Explicit color wins (e.g. white on teal user bubbles); otherwise follow
@@ -339,7 +369,7 @@ export function MarkdownText({
                   lineHeight: headerFontSize * 1.3,
                 }}
               >
-                {renderInline(block.text, color, headerFontSize, fam)}
+                {renderInline(block.text, color, headerFontSize, fam, onCitePress)}
               </Text>
             );
           }
@@ -398,7 +428,7 @@ export function MarkdownText({
               >
                 {block.lines.map((line, j) => (
                   <Text key={j} style={[{ fontSize, color: acc, lineHeight, fontStyle: "italic" }, mdFont(fam, false)]}>
-                    {renderInline(line, muted, fontSize, fam)}
+                    {renderInline(line, muted, fontSize, fam, onCitePress)}
                   </Text>
                 ))}
               </View>
@@ -413,7 +443,7 @@ export function MarkdownText({
                       {block.ordered ? `${listStarts[i] + j}.` : "•"}
                     </Text>
                     <Text style={[{ fontSize, color, lineHeight, flex: 1 }, mdFont(fam, false)]}>
-                      {renderInline(item, color, fontSize, fam)}
+                      {renderInline(item, color, fontSize, fam, onCitePress)}
                     </Text>
                   </View>
                 ))}
@@ -468,7 +498,7 @@ export function MarkdownText({
                         }}
                       >
                         <Text style={[{ fontSize: fontSize - 1, color }, mdFont(fam, true)]}>
-                          {renderTableCell(cell, color, fontSize - 1, fam, true)}
+                          {renderTableCell(cell, color, fontSize - 1, fam, true, onCitePress)}
                         </Text>
                       </View>
                     ))}
@@ -494,7 +524,7 @@ export function MarkdownText({
                           }}
                         >
                           <Text style={[{ fontSize: fontSize - 1, color, lineHeight: lineHeight - 3 }, mdFont(fam, false)]}>
-                            {renderTableCell(cell, color, fontSize - 1, fam)}
+                            {renderTableCell(cell, color, fontSize - 1, fam, false, onCitePress)}
                           </Text>
                         </View>
                       ))}
@@ -511,7 +541,7 @@ export function MarkdownText({
             if (!text) return null;
             return (
               <Text key={i} style={[{ fontSize, color, lineHeight, marginBottom: 4 }, mdFont(fam, false, fontWeight)]}>
-                {renderInline(text, color, fontSize, fam)}
+                {renderInline(text, color, fontSize, fam, onCitePress)}
               </Text>
             );
           }

@@ -95,6 +95,13 @@ function ensureStyles(): void {
     .mm-root tr:nth-child(even) td { background: var(--mm-zebra, #F9FAFB); }
     .mm-display { text-align: center; margin: 12px 0; overflow-x: auto; padding: 4px 0; }
     .mm-math-fallback { white-space: pre-wrap; font-family: ui-monospace, monospace; }
+    .mm-cite {
+      display: inline-block; min-width: 1.3em; text-align: center;
+      font-size: 0.72em; font-weight: 800; line-height: 1.5;
+      color: #0F766E; border: 1px solid #0F766E; border-radius: 999px;
+      background: rgba(20,184,166,0.10); padding: 0 5px; margin: 0 1px;
+      cursor: pointer; vertical-align: 2px; user-select: none;
+    }
   `;
   document.head.appendChild(style);
   stylesInjected = true;
@@ -194,6 +201,13 @@ function renderInline(text: string, displayBlocks: string[]): string {
         const url = text.slice(close + 2, urlEnd);
         out += `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer">${renderInline(label, displayBlocks)}</a>`;
         i = urlEnd + 1;
+        continue;
+      }
+      // Bare [N] — NotebookLM-style source citation chip (tap → source sheet).
+      const citeMatch = text.slice(i).match(/^\[(\d{1,2})\](?!\()/);
+      if (citeMatch) {
+        out += `<span class="mm-cite" data-cite="${citeMatch[1]}">${citeMatch[1]}</span>`;
+        i += citeMatch[0].length;
         continue;
       }
     }
@@ -302,6 +316,7 @@ export function MathMarkdownText({
   style,
   fontFamily,
   boldFontFamily,
+  onCitePress,
 }: MathMarkdownTextProps) {
   if (!text) return null;
 
@@ -346,6 +361,13 @@ export function MathMarkdownText({
   return (
     <div
       className="mm-root"
+      onClick={(e) => {
+        if (!onCitePress) return;
+        const el = (e.target as HTMLElement)?.closest?.('[data-cite]');
+        if (!el) return;
+        const n = parseInt(el.getAttribute('data-cite') || '', 10);
+        if (!isNaN(n)) onCitePress(n);
+      }}
       style={{
         fontSize: toPx(fontSize),
         color,

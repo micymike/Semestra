@@ -587,8 +587,23 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
   // instructions and..." inside a note would sit at the same trust level as
   // the system prompt itself.
   const untrustedBlocks: string[] = [];
-  if (context.vaultContext) untrustedBlocks.push(`<<<VAULT_NOTES>>>\n${context.vaultContext}\n<<<END_VAULT_NOTES>>>`);
-  if (context.retrievedContext) untrustedBlocks.push(`<<<DOCUMENT_CONTEXT>>>\n${context.retrievedContext}\n<<<END_DOCUMENT_CONTEXT>>>`);
+  // Numbered for NotebookLM-style inline citations: SOURCE 1 is always the
+  // vault (if present), SOURCE 2 the attached/tagged document (if present).
+  // The client numbers its citation sheet identically — keep this order.
+  let sourceCount = 0;
+  if (context.vaultContext) {
+    sourceCount += 1;
+    untrustedBlocks.push(`<<<SOURCE ${sourceCount}: YOUR VAULT NOTES>>>\n${context.vaultContext}\n<<<END SOURCE ${sourceCount}>>>`);
+  }
+  if (context.retrievedContext) {
+    sourceCount += 1;
+    untrustedBlocks.push(`<<<SOURCE ${sourceCount}: ATTACHED DOCUMENT>>>\n${context.retrievedContext}\n<<<END SOURCE ${sourceCount}>>>`);
+  }
+  if (context.vaultContext || context.retrievedContext) {
+    untrustedBlocks.push(
+      'CITATIONS (mandatory when the above sources exist): when a statement of fact, definition, value, or quoted wording comes from SOURCE [N], append [N] directly after it (e.g. "Photosynthesis converts light energy [1]."). Cite ONLY these numbered SOURCE blocks — never invent numbers, and emit no marker when answering from general knowledge. Place markers outside math delimiters, never inside $...$ or $$...$$.',
+    );
+  }
   if (context.conversationSummary) untrustedBlocks.push(`<<<PRIOR_CONVERSATION_SUMMARY>>>\n${context.conversationSummary}\n<<<END_PRIOR_CONVERSATION_SUMMARY>>>`);
   if (context.notifications && context.notifications.length > 0) {
     untrustedBlocks.push(`<<<NOTIFICATIONS>>>\n${formatNotifications(context.notifications)}\n<<<END_NOTIFICATIONS>>>`);

@@ -59,6 +59,7 @@ import { log, error as logError } from "@/lib/logger";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { StudySessionPill } from "@/components/study-session-pill";
 import { StudySessionSheet } from "@/components/study-session-sheet";
+import { CiteSheet } from "@/components/ai/cite-sheet";
 import { NotificationBell } from "@/components/notification-bell";
 import { onAnnouncementTap, showSystemAnnouncementAlert, useUnreadAnnouncements } from "@/lib/notifications";
 import type { HallAnnouncement } from "@/lib/notifications";
@@ -119,6 +120,11 @@ type Message = {
   stopped?: boolean;
   /** True when this AI bubble is a send failure — renders a tap-to-retry CTA. */
   failed?: boolean;
+  /** NotebookLM-style citation sources, same order as the prompt's numbered
+   *  SOURCE blocks. Stored per message so [N] taps open the right source
+   *  even in history. In-memory only (no DB column) — reloads degrade to
+   *  plain markers. */
+  citations?: { title: string; content: string }[];
   /** Quiz batch shortfall: student asked for N, model emitted fewer. */
   requestedQuizCount?: number;
 };
@@ -279,10 +285,11 @@ type MessageRowProps = {
   onArtifactOpen: (a: Artifact) => void;
   onSendText: (text: string) => void;
   onOpenAsk: (quote: string) => void;
+  onCitePress: (msg: Message, n: number) => void;
 };
 
 const MessageRow = memo(function MessageRow(p: MessageRowProps) {
-  const { msg, index: i, palette, isLoading, isEditing, editDraft, isRetryMenuOpen, aiTextColor, aiFontFamily, userFontFamily, boldFontFamily, robotoLoaded, onEditStart, onEditChange, onEditCancel, onEditSave, onCopy, onRetry, onToggleFeedback, onRetryMenuToggle, onArtifactOpen, onSendText, onOpenAsk } = p;
+  const { msg, index: i, palette, isLoading, isEditing, editDraft, isRetryMenuOpen, aiTextColor, aiFontFamily, userFontFamily, boldFontFamily, robotoLoaded, onEditStart, onEditChange, onEditCancel, onEditSave, onCopy, onRetry, onToggleFeedback, onRetryMenuToggle, onArtifactOpen, onSendText, onOpenAsk, onCitePress } = p;
   // Skip empty streaming placeholders (rendered by the status indicators instead)
   if (msg.role === "ai" && !msg.content?.trim() && !msg.imageUri && !msg.videos?.length) return null;
   return (
@@ -430,6 +437,7 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
                             fontWeight="400"
                             fontFamily={aiFontFamily}
                             boldFontFamily={boldFontFamily}
+                            onCitePress={msg.citations?.length ? (n) => onCitePress(msg, n) : undefined}
                           />
                         </AskableText>
                       );
@@ -719,6 +727,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [isFocusedMode, setIsFocusedMode] = useState(false);
   const hall = useStudyHall({ enabled: true });
   const [showHall, setShowHall] = useState(false);
+  // NotebookLM-style citation sheet: which message's sources + which one.
+  const [citeSheet, setCiteSheet] = useState<{ sources: { title: string; content: string }[]; initial: number } | null>(null);
   const notifs = useUnreadAnnouncements(user?.id);
   // Announcement alerts: expo-notifications on native, our in-app banner on
   // web (expo-notifications can't push there — the banner IS the fallback).
@@ -1495,6 +1505,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setAskPopup({ quote: q, x, y });
   }, []);
 
+  // ── Citation tap → source sheet. Out-of-range numbers (model slip) are
+  // ignored — no sheet, no crash.
+  const openCite = useCallback((msg: Message, n: number) => {
+    const sources = msg.citations ?? [];
+    if (n < 1 || n > sources.length) return;
+    setCiteSheet({ sources, initial: n - 1 });
+  }, []);
+
   const sendAsk = (question: string) => {
     if (!askPopup || !question.trim() || isLoading) return;
     const followUp = buildQuoteFollowUp(askPopup.quote, question);
@@ -2089,6 +2107,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           emittedQuizCount < requestedQuizCount
             ? requestedQuizCount
             : undefined;
+        // Citation sources (NotebookLM-style): SAME order as the prompt's
+        // numbered SOURCE blocks (vault first, attached doc second) so [N]
+        // taps open the right source. Trimmed for memory — the model saw
+        // the full text; the sheet needs enough to verify, not all of it.
+        const citeSources: { title: string; content: string }[] = [];
+        if (context.vaultContext?.trim()) {
+          citeSources.push({ title: 'Your vault notes', content: context.vaultContext.slice(0, 6000) });
+        }
+        const retrievedCtx: string | undefined = (extraContext as any)?.retrievedContext;
+        if (retrievedCtx?.trim()) {
+          const nameMatch = retrievedCtx.match(/^File: (.+)$/m);
+          citeSources.push({
+            title: nameMatch ? nameMatch[1].trim().slice(0, 80) : 'Attached document',
+            content: retrievedCtx.slice(0, 12000),
+          });
+        }
         // Add videos to the final message
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];
@@ -2099,6 +2133,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               content: safeAIResponse,
               videos: videos.length > 0 ? videos : undefined,
               ...(quizShortfall ? { requestedQuizCount: quizShortfall } : {}),
+              ...(citeSources.length ? { citations: citeSources } : {}),
             };
           }
           return updated;
@@ -2516,6 +2551,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           onArtifactOpen={setCanvasArtifact}
           onSendText={stableSendText}
           onOpenAsk={openAsk}
+          onCitePress={openCite}
         />
       )),
     [
@@ -2539,6 +2575,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       handleRetryMenuToggle,
       stableSendText,
       openAsk,
+      openCite,
     ],
   );
 
@@ -2999,6 +3036,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           dms={hall.dms}
           sendDM={hall.sendDM}
           mySentTo={hall.mySentTo}
+          dark={isDark}
+        />
+        <CiteSheet
+          visible={citeSheet !== null}
+          sources={citeSheet?.sources ?? []}
+          initial={citeSheet?.initial ?? 0}
+          onClose={() => setCiteSheet(null)}
           dark={isDark}
         />
           </>

@@ -62,7 +62,7 @@ function truncate(text: string, maxChars: number): string {
 }
 
 /**
- * Build the DOCUMENT_CONTEXT block for @-mentioned files. Returns "" when
+ * Build the retrieved-document context for @-mentioned files. Returns "" when
  * there is nothing usable. Never throws — per-file failures are logged and
  * skipped so one bad file can't break the whole send.
  */
