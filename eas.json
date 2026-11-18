@@ -1,8 +1,7 @@
 {
   "cli": {
     "version": ">= 16.24.1",
-    "appVersionSource": "remote",
-    "packageManager": "pnpm"
+    "appVersionSource": "remote"
   },
   "build": {
     "development": {
