@@ -1,12 +1,14 @@
 /**
  * CiteSheet — NotebookLM-style source viewer.
  *
- * A [N] chip in a tutor answer opens this: numbered source tabs on top,
- * the source text below (scrollable). Same look language as the study
- * sheets (card, theme-aware).
+ * A [N] chip (or Sources-row chip) opens this: numbered source tabs on top,
+ * the exact cited text below, scrollable. Sources with full in-memory text
+ * render instantly; thin ones (history reloads keep excerpts only) lazy-load
+ * their full text by file id via onNeedFullText.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   ScrollView,
   StyleSheet,
@@ -15,26 +17,47 @@ import {
   View,
 } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
-
-export interface CiteSource {
-  title: string;
-  content: string;
-}
+import type { TutorNoteSource } from '@/lib/tutor-note-sources';
 
 interface Props {
   visible: boolean;
-  sources: CiteSource[];
+  sources: TutorNoteSource[];
   initial: number;
   onClose: () => void;
+  onNeedFullText?: (source: TutorNoteSource) => Promise<string | null>;
   dark?: boolean;
 }
 
-export function CiteSheet({ visible, sources, initial, onClose, dark }: Props) {
+export function CiteSheet({ visible, sources, initial, onClose, onNeedFullText, dark }: Props) {
   const [active, setActive] = useState(initial);
+  const [fullTexts, setFullTexts] = useState<Record<number, string>>({});
+  const [loadingFull, setLoadingFull] = useState(false);
 
   React.useEffect(() => {
-    if (visible) setActive(Math.min(Math.max(initial, 0), Math.max(sources.length - 1, 0)));
+    if (visible) {
+      setActive(Math.min(Math.max(initial, 0), Math.max(sources.length - 1, 0)));
+    } else {
+      setFullTexts({});
+    }
   }, [visible, initial, sources.length]);
+
+  const current = sources[Math.min(active, sources.length - 1)];
+
+  // Lazy full text: thin sources (excerpt only) upgrade on open.
+  useEffect(() => {
+    if (!visible || !current || current.content?.trim() || !onNeedFullText) return;
+    // Attached docs were never stored server-side — nothing to fetch.
+    if (current.id.startsWith('attached:')) return;
+    let live = true;
+    setLoadingFull(true);
+    onNeedFullText(current)
+      .then((t) => {
+        if (!live) return;
+        if (t) setFullTexts((prev) => ({ ...prev, [active]: t }));
+      })
+      .finally(() => { if (live) setLoadingFull(false); });
+    return () => { live = false; };
+  }, [visible, active, current, onNeedFullText]);
 
   const c = {
     card: dark ? '#122019' : '#fff',
@@ -44,7 +67,9 @@ export function CiteSheet({ visible, sources, initial, onClose, dark }: Props) {
     bg: dark ? '#0B1512' : '#fff',
   };
 
-  const current = sources[Math.min(active, sources.length - 1)];
+  const body = current
+    ? (fullTexts[active] || current.content?.trim() || current.excerpt || '')
+    : '';
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
@@ -65,7 +90,7 @@ export function CiteSheet({ visible, sources, initial, onClose, dark }: Props) {
           <View style={styles.tabs}>
             {sources.map((s, i) => (
               <TouchableOpacity
-                key={i}
+                key={`${s.id}-${i}`}
                 onPress={() => setActive(i)}
                 style={[
                   styles.tab,
@@ -85,7 +110,14 @@ export function CiteSheet({ visible, sources, initial, onClose, dark }: Props) {
               <IconSymbol name="doc.text.fill" size={16} color="#0F766E" />
               <Text style={[styles.sourceTitle, { color: c.text }]}>{current.title}</Text>
             </View>
-            <Text style={[styles.sourceBody, { color: c.text }]} selectable>{current.content}</Text>
+            {loadingFull && !body ? (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator size="small" color="#0F766E" />
+                <Text style={[styles.loadingText, { color: c.muted }]}>Loading full text…</Text>
+              </View>
+            ) : (
+              <Text style={[styles.sourceBody, { color: c.text }]} selectable>{body || 'No source text available.'}</Text>
+            )}
           </ScrollView>
         ) : (
           <Text style={[styles.empty, { color: c.muted }]}>No source text available.</Text>
@@ -109,6 +141,8 @@ const styles = StyleSheet.create({
   sourceHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   sourceTitle: { fontSize: 15, fontWeight: '700', flex: 1 },
   sourceBody: { fontSize: 13.5, lineHeight: 21 },
+  loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
+  loadingText: { fontSize: 13 },
   empty: { textAlign: 'center', marginTop: 32, fontSize: 14 },
 });
 

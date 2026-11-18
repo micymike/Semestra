@@ -311,6 +311,23 @@ export class VaultAIContextService {
     return this.contextCache?.notes || [];
   }
 
+  /**
+   * Notes currently surfaced to the model in the traditional context block
+   * (starred + recent) — the "Sources" fallback when semantic search is down.
+   */
+  getSurfacedNotes(): VaultNote[] {
+    if (!this.contextCache) return [];
+    const seen = new Set<string>();
+    const out: VaultNote[] = [];
+    for (const note of [...this.contextCache.starredNotes, ...this.contextCache.recentNotes]) {
+      if (note?.id && !seen.has(note.id)) {
+        seen.add(note.id);
+        out.push(note);
+      }
+    }
+    return out.slice(0, 5);
+  }
+
   async getEmbeddedContent(fileId: string): Promise<string> {
     if (!this.userId) return "";
 

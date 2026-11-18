@@ -1,5 +1,6 @@
 import { enhancedAIContext } from "./enhanced-ai-context.service";
 import { supabase } from "./supabase-client";
+import { toExcerpt, type TutorNoteSource } from "./tutor-note-sources";
 import { vaultAIContext } from "./vault-ai-context.service";
 
 type TutorUnit = {
@@ -42,6 +43,8 @@ export type AITutorContextPayload = {
   announcements: TutorAnnouncement[];
   notifications: TutorAnnouncement[];
   vaultContext: string;
+  /** Structured notes injected into vaultContext — stamped onto answers as "Sources". */
+  vaultSources: TutorNoteSource[];
 };
 
 const byCreatedAtDesc = (a: TutorAnnouncement, b: TutorAnnouncement) => {
@@ -285,18 +288,25 @@ export async function buildAITutorContext(
       }))()
     : fetchUnitScope(userId, unitId);
 
-  const [{ academicInfo, units }, enhancedContext] = await Promise.all([
+  const [{ academicInfo, units }, vaultPack] = await Promise.all([
     scopePromise,
     (async () => {
       await enhancedAIContext.syncEnhancedContext(unitId);
-      return enhancedAIContext.getContextForAI(query, unitId, {
-        useSemanticSearch: true,
-        maxResults: 5,
+      return enhancedAIContext.getContextWithSourcesForAI(query, unitId, {
+        maxSemanticResults: 5,
       });
     })().catch(async (error) => {
       console.error("[AITutorContext] Enhanced context failed:", error);
       await vaultAIContext.syncWithVault(unitId);
-      return vaultAIContext.getContextForAI();
+      return {
+        text: vaultAIContext.getContextForAI(),
+        sources: vaultAIContext.getSurfacedNotes().map((note): TutorNoteSource => ({
+          id: note.id,
+          title: note.title || "Untitled",
+          excerpt: toExcerpt(note.description),
+          via: 'vault',
+        })),
+      };
     }),
   ]);
 
@@ -310,6 +320,7 @@ export async function buildAITutorContext(
     units,
     announcements,
     notifications: [],
-    vaultContext: [academicSummary, enhancedContext].filter(Boolean).join("\n\n"),
+    vaultContext: [academicSummary, vaultPack.text].filter(Boolean).join("\n\n"),
+    vaultSources: vaultPack.sources,
   };
 }

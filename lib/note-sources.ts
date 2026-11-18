@@ -15,6 +15,8 @@ export interface NoteSource {
   id: string;
   title: string;
   content: string;
+  /** True when explicitly @-mentioned (vs query-ranked fill). */
+  pinned: boolean;
 }
 
 const DEFAULT_LIMIT = 5;
@@ -96,10 +98,12 @@ export async function fetchNoteSourcesForQuery(opts: FetchOpts): Promise<NoteSou
       picked.push(f);
     }
 
+    const pinnedIds = new Set(pinnedFileIds.map(String));
     return picked.slice(0, limit).map((f) => ({
       id: String(f.id),
       title: String(f.title || 'Untitled note').slice(0, 120),
       content: String(f.extracted_text).trim().slice(0, MAX_CHARS_PER_NOTE),
+      pinned: pinnedIds.has(String(f.id)),
     }));
   } catch {
     return [];

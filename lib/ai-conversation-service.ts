@@ -1,5 +1,6 @@
 import { supabase } from './supabase-client';
 import type { StudySession } from './study-session';
+import type { TutorNoteSource } from './tutor-note-sources';
 
 export interface AIConversation {
   id: string;
@@ -19,6 +20,8 @@ export interface AIMessage {
   created_at: string;
   /** Durable storage URL for a user-uploaded image (null for text-only). */
   image_url?: string | null;
+  /** Notes consulted for this answer (JSONB) — validated at the UI layer. */
+  sources?: unknown;
 }
 
 function parseGuidedSession(value: unknown): StudySession | null {
@@ -112,7 +115,7 @@ export const AIConversationService = {
     return true;
   },
 
-  async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string, imageUrl?: string | null): Promise<string | null> {
+  async saveMessage(conversationId: string, role: 'user' | 'ai' | 'system', content: string, imageUrl?: string | null, sources?: TutorNoteSource[] | null): Promise<string | null> {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session?.user?.id) return null;
 
@@ -123,12 +126,14 @@ export const AIConversationService = {
       content,
     };
     if (imageUrl) row.image_url = imageUrl;
+    if (sources && sources.length > 0) row.sources = sources;
 
     const attempt = () => supabase.from('ai_messages').insert(row).select('id').single();
     let { data, error } = await attempt();
-    if (error && imageUrl && /image_url|column/i.test(error.message || '')) {
-      // DB predates the image_url migration — save the text without it.
+    if (error && (imageUrl || (sources && sources.length > 0)) && /image_url|sources|column/i.test(error.message || '')) {
+      // DB predates the image_url/sources migrations — save the text without them.
       delete row.image_url;
+      delete row.sources;
       ({ data, error } = await attempt());
     }
 
