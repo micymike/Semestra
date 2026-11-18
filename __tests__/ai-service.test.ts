@@ -163,6 +163,21 @@ describe('queryAI', () => {
     expect(systemPrompt).toContain('Tagged notes in focus: thermo');
   });
 
+  it('numbers structured citation sources per note with an anti-overcite rule', async () => {
+    chatCompletion.mockResolvedValueOnce(llmReply('answer'));
+    await queryAI('explain limits', {
+      citationSources: [
+        { title: 'SMA 2301 Real Analysis I Notes', content: 'A limit describes...' },
+        { title: 'Calculus companion', content: 'Epsilon-delta...' },
+      ],
+    }, undefined, 'explain');
+    const systemPrompt = chatCompletion.mock.calls[0][0][0].content as string;
+    expect(systemPrompt).toContain('<<<SOURCE 1: SMA 2301 Real Analysis I Notes>>>');
+    expect(systemPrompt).toContain('<<<SOURCE 2: Calculus companion>>>');
+    expect(systemPrompt).toContain('only cite a source you could quote');
+    expect(systemPrompt).not.toContain('YOUR VAULT NOTES');
+  });
+
   it('carries conditional task shapes for explain intents', async () => {
     chatCompletion.mockResolvedValueOnce(llmReply('answer'));
     await queryAI('when is it due?', {}, undefined, 'deadline');

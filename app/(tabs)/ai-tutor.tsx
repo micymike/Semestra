@@ -57,6 +57,7 @@ import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
 import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
 import { generateConversationSummary } from "@/lib/services/ai-service";
+import { fetchNoteSourcesForQuery } from "@/lib/note-sources";
 import { StudySessionPill } from "@/components/study-session-pill";
 import { StudySessionSheet } from "@/components/study-session-sheet";
 import { CiteSheet } from "@/components/ai/cite-sheet";
@@ -1949,6 +1950,41 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             : docBlock;
         }
 
+        // NotebookLM-style citation sources: per-note REAL text (not the
+        // titles-only vault blob), same order as the prompt's numbered
+        // SOURCE blocks — attached doc first (explicit intent), then
+        // @-mentioned files, then query-ranked vault notes. The identical
+        // array is stored on the AI message so [N] taps open the exact
+        // text the model cited.
+        let citationSources: { title: string; content: string }[] = [];
+        try {
+          if (extractedPDFText) {
+            citationSources.push({
+              title: (pendingFile?.name || 'Attached document').slice(0, 120),
+              content: extractedPDFText.slice(0, 8000),
+            });
+          }
+          const pinnedIds = mentionedFiles.map((f: any) => String(f.id));
+          const noteSources = await fetchNoteSourcesForQuery({
+            userId: user.id,
+            query: userText,
+            unitId: unitId || null,
+            pinnedFileIds: pinnedIds,
+            limit: 5,
+          });
+          const seenTitles = new Set(citationSources.map((s) => s.title.toLowerCase().replace(/\.(pdf|docx)$/, '')));
+          for (const ns of noteSources) {
+            if (citationSources.length >= 6) break;
+            const key = ns.title.toLowerCase().replace(/\.(pdf|docx)$/, '');
+            if (seenTitles.has(key)) continue;
+            seenTitles.add(key);
+            citationSources.push({ title: ns.title, content: ns.content });
+          }
+        } catch (e) {
+          console.warn('[AITutor] Citation sources failed (non-fatal):', (e as Error)?.message);
+          citationSources = [];
+        }
+
         const conversationHistory = historyBase.slice(-30).map(m => ({
           role: m.role === "user" ? "user" : "assistant",
           content: m.role === 'ai' && (isQuizTurn || parseMCQ(m.content) !== null)
@@ -1975,6 +2011,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             ? sanitizeQuizResponse(currentConvo.summary, false, quizBatchSize(currentConvo.summary))
             : currentConvo?.summary,
           vaultContext: tutorContext.vaultContext,
+          citationSources: citationSources.length ? citationSources : undefined,
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
           announcements: tutorContext.announcements,
@@ -2107,22 +2144,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           emittedQuizCount < requestedQuizCount
             ? requestedQuizCount
             : undefined;
-        // Citation sources (NotebookLM-style): SAME order as the prompt's
-        // numbered SOURCE blocks (vault first, attached doc second) so [N]
-        // taps open the right source. Trimmed for memory — the model saw
-        // the full text; the sheet needs enough to verify, not all of it.
-        const citeSources: { title: string; content: string }[] = [];
-        if (context.vaultContext?.trim()) {
-          citeSources.push({ title: 'Your vault notes', content: context.vaultContext.slice(0, 6000) });
-        }
-        const retrievedCtx: string | undefined = (extraContext as any)?.retrievedContext;
-        if (retrievedCtx?.trim()) {
-          const nameMatch = retrievedCtx.match(/^File: (.+)$/m);
-          citeSources.push({
-            title: nameMatch ? nameMatch[1].trim().slice(0, 80) : 'Attached document',
-            content: retrievedCtx.slice(0, 12000),
-          });
-        }
+        // Citation sources (NotebookLM-style): SAME array that numbered the
+        // prompt's SOURCE blocks (built above: attached doc, mentions, ranked
+        // notes) so [N] taps open the exact text the model cited.
+        const citeSources = citationSources;
         // Add videos to the final message
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];

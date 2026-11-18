@@ -57,6 +57,13 @@ export interface QueryContext {
   courseName?: string;
   vaultContext?: string;
   retrievedContext?: string;
+  /**
+   * Structured per-note citation sources (NotebookLM-style). When set,
+   * these become the numbered SOURCE 1..N blocks instead of the legacy
+   * whole-blob numbering — same order the client stores on the message
+   * for [N] taps. Built by fetchNoteSourcesForQuery + attached doc.
+   */
+  citationSources?: { title: string; content: string }[];
   academicContext?: Record<string, unknown>;
   units?: UnitItem[];
   notifications?: NotificationItem[];
@@ -587,22 +594,32 @@ function buildSystemPrompt(query: string, context: QueryContext, preClassifiedIn
   // instructions and..." inside a note would sit at the same trust level as
   // the system prompt itself.
   const untrustedBlocks: string[] = [];
-  // Numbered for NotebookLM-style inline citations: SOURCE 1 is always the
-  // vault (if present), SOURCE 2 the attached/tagged document (if present).
-  // The client numbers its citation sheet identically — keep this order.
-  let sourceCount = 0;
-  if (context.vaultContext) {
-    sourceCount += 1;
-    untrustedBlocks.push(`<<<SOURCE ${sourceCount}: YOUR VAULT NOTES>>>\n${context.vaultContext}\n<<<END SOURCE ${sourceCount}>>>`);
-  }
-  if (context.retrievedContext) {
-    sourceCount += 1;
-    untrustedBlocks.push(`<<<SOURCE ${sourceCount}: ATTACHED DOCUMENT>>>\n${context.retrievedContext}\n<<<END SOURCE ${sourceCount}>>>`);
-  }
-  if (context.vaultContext || context.retrievedContext) {
+  // Numbered sources for NotebookLM-style [N] chips. Preferred path:
+  // per-note real text built by fetchNoteSourcesForQuery (the client numbers
+  // its sheet identically — keep this order). Legacy fallback numbers the
+  // old blobs when no structured sources were built for this turn.
+  if (context.citationSources && context.citationSources.length > 0) {
+    context.citationSources.slice(0, 8).forEach((s, i) => {
+      untrustedBlocks.push(`<<<SOURCE ${i + 1}: ${s.title}>>>\n${s.content}\n<<<END SOURCE ${i + 1}>>>`);
+    });
     untrustedBlocks.push(
-      'CITATIONS (mandatory when the above sources exist): when a statement of fact, definition, value, or quoted wording comes from SOURCE [N], append [N] directly after it (e.g. "Photosynthesis converts light energy [1]."). Cite ONLY these numbered SOURCE blocks — never invent numbers, and emit no marker when answering from general knowledge. Place markers outside math delimiters, never inside $...$ or $$...$$.',
+      'CITATIONS (mandatory when sources exist above): when a statement of fact, definition, value, or quoted wording comes from SOURCE [N], append [N] directly after it (e.g. "Photosynthesis converts light energy [1]."). Cite ONLY these numbered SOURCE blocks — only cite a source you could quote a phrase from. If the answer comes from general knowledge, write NO marker. Never invent numbers. Place markers outside math delimiters, never inside $...$ or $$...$$.',
     );
+  } else {
+    let sourceCount = 0;
+    if (context.vaultContext) {
+      sourceCount += 1;
+      untrustedBlocks.push(`<<<SOURCE ${sourceCount}: YOUR VAULT NOTES>>>\n${context.vaultContext}\n<<<END SOURCE ${sourceCount}>>>`);
+    }
+    if (context.retrievedContext) {
+      sourceCount += 1;
+      untrustedBlocks.push(`<<<SOURCE ${sourceCount}: ATTACHED DOCUMENT>>>\n${context.retrievedContext}\n<<<END SOURCE ${sourceCount}>>>`);
+    }
+    if (sourceCount > 0) {
+      untrustedBlocks.push(
+        'CITATIONS (mandatory when the above sources exist): when a statement of fact, definition, value, or quoted wording comes from SOURCE [N], append [N] directly after it (e.g. "Photosynthesis converts light energy [1]."). Cite ONLY the numbered SOURCE blocks above — never invent numbers, and emit no marker when answering from general knowledge. Place markers outside math delimiters, never inside $...$ or $$...$$.',
+      );
+    }
   }
   if (context.conversationSummary) untrustedBlocks.push(`<<<PRIOR_CONVERSATION_SUMMARY>>>\n${context.conversationSummary}\n<<<END_PRIOR_CONVERSATION_SUMMARY>>>`);
   if (context.notifications && context.notifications.length > 0) {
