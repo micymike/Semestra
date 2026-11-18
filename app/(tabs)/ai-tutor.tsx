@@ -29,7 +29,6 @@ import { StudyTopic, StudySession, StudyMessage, SessionPhase, createSession, ge
 import { buildGuidedLearningPrompt } from "@/lib/guided-learning-prompt";
 import { simpleFreeAI } from "@/lib/simple-free-ai";
 import { MCQBlock, parseMCQ } from "@/components/ai/mcq-block";
-import { AISettingsModal } from "@/components/ai/ai-settings-modal";
 
 
 // ── Types ─────────────────────────────────────────────────────────────────────
