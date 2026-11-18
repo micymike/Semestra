@@ -1,4 +1,5 @@
 import { extractTextFromFile } from '@/lib/extract-text';
+import { pickVaultFile, VAULT_ALL_TYPES } from '@/lib/vault-file-picker';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
 import { useEntitlements } from '@/hooks/use-entitlements';
@@ -14,7 +15,6 @@ import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FlashcardService, ReviewRating } from '@/lib/flashcard-service';
-import * as DocumentPicker from 'expo-document-picker';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Animated, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
@@ -187,14 +187,12 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
 
   const handleUploadFile = async () => {
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'image/*'],
-        copyToCacheDirectory: true,
-      });
-      if (result.canceled || !result.assets?.[0]) return;
+      // Same shared picker as the AI tutor (lib/vault-file-picker) — one
+      // module, one behavior across upload surfaces.
+      const asset = await pickVaultFile(VAULT_ALL_TYPES);
+      if (!asset) return;
 
       setUploading(true);
-      const asset = result.assets[0];
 
       // Try to extract actual text content from the document
       let documentBody = `[File: ${asset.name}]\nType: ${asset.mimeType || 'unknown'}\nSize: ${(asset.size || 0) / 1024}KB`;
@@ -233,7 +231,7 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
 
         if (unitsData && unitsData.length > 0) {
           const uploadResult = await r2FileUploadService.uploadFile(
-            Platform.OS === 'web' ? (asset as any).file : asset.uri,
+            Platform.OS === 'web' ? asset.file : asset.uri,
             {
               unitId: unitsData[0].id,
               fileName: asset.name || 'document',

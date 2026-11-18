@@ -23,7 +23,6 @@ import { useTabBarVisibility } from "@/contexts/tab-bar-visibility-context";
 import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
-import * as DocumentPicker from "expo-document-picker";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
 import { Alert } from '@/lib/alert';
@@ -52,8 +51,8 @@ import { AIConversationService, AIConversation } from "@/lib/ai-conversation-ser
 import { uploadTutorImage } from "@/lib/tutor-image-upload";
 import { markPickerLaunch } from "@/lib/boot-diagnostics";
 import { extractTextFromFile } from "@/lib/extract-text";
+import { pickVaultFile, VAULT_IMAGE_TYPES, VAULT_DOC_TYPES } from "@/lib/vault-file-picker";
 import { withStaleEdgeBypass } from "@/lib/tutor-image";
-import { takePhotoWithCamera } from "@/lib/take-photo";
 import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
 import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
@@ -1285,17 +1284,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Pick image ────────────────────────────────────────────────────────────
+  // Same shared picker as the vault tab (lib/vault-file-picker) — one
+  // module, one behavior. No camera path (see take-photo removal below).
   const pickImage = async () => {
     if (!requireAuth("Uploading images", router, isGuest)) return;
     void markPickerLaunch();
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["image/*"],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-      if (!result.canceled && result.assets[0]) {
-        const asset = result.assets[0];
+      const asset = await pickVaultFile(VAULT_IMAGE_TYPES);
+      if (asset) {
         setPendingImage({
           uri: asset.uri,
           name: asset.name || `image_${Date.now()}.jpg`,
@@ -1309,47 +1305,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
-  // ── Take a photo on the spot (camera) ─────────────────────────────────────
-  // Thin wrapper over lib/take-photo: request camera permission + launch the
-  // camera, then feed the result into the SAME pendingImage state the
-  // gallery path uses — so the existing sendMessage → uploadTutorImage →
-  // queryAIStream(imageData) flow handles it 1:1.
-  const takePhoto = async () => {
-    if (!requireAuth("Taking photos", router, isGuest)) return;
-    void markPickerLaunch();
-    try {
-      const photo = await takePhotoWithCamera();
-      if (!photo) return;
-      log("[AITutor] takePhoto result uri length", photo.uri?.length ?? 0, "mimeType", photo.mimeType ?? null);
-      if (!photo.uri || typeof photo.uri !== "string" || photo.uri.length === 0) {
-        logError("[AITutor] takePhoto result has empty uri, ignoring");
-        return;
-      }
-      setPendingImage({
-        uri: photo.uri,
-        name: photo.fileName,
-        size: photo.size,
-        mimeType: photo.mimeType,
-      });
-      setTimeout(() => inputRef.current?.focus(), 300);
-    } catch (e) {
-      logError("[AITutor] takePhoto failed:", e);
-      Alert.alert("Error", "Couldn't open the camera. Please try again.");
-    }
-  };
+  // ── Camera REMOVED (Nov 2026) ─────────────────────────────────────────────
+  // lib/take-photo still exists but nothing calls it: launching the external
+  // camera app backgrounds us hard and the OS kills the process on return
+  // (white flash → Study Hub, pick lost). Photos come from the picker now;
+  // the camera returns with the native-side hardening (next AAB).
 
   // ── Pick Document (PDF or DOCX) ─────────────────────────────────────────
+  // Same shared picker as the vault tab (lib/vault-file-picker).
   const pickDocument = async () => {
     if (!requireAuth("Uploading documents", router, isGuest)) return;
     void markPickerLaunch();
     try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-        copyToCacheDirectory: true,
-        multiple: false,
-      });
-      if (!result.canceled && result.assets[0]) {
-        const asset = result.assets[0];
+      const asset = await pickVaultFile(VAULT_DOC_TYPES);
+      if (asset) {
         const isDocx = asset.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" 
           || asset.name?.toLowerCase().endsWith('.docx');
         setPendingFile({
@@ -3396,18 +3365,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </Text>
             </TouchableOpacity>
             <View style={[styles.inputShell, { backgroundColor: palette.card, borderColor: palette.border }, inputFocused && { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
-              {/* Camera button — snap a photo straight into the same
-                  pendingImage attachment as the gallery picker. */}
+              {/* Gallery button — photo library via the shared vault picker.
+                  (Camera removed for now: launching it gets the app killed
+                  on return. It comes back with the native hardening.) */}
               <TouchableOpacity
                 style={[styles.attachPlusBtn, isLoading && styles.sendBtnOff]}
-                onPress={takePhoto}
+                onPress={pickImage}
                 disabled={isLoading}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel="Take a photo"
-                accessibilityHint="Open the camera and attach the photo to your message"
+                accessibilityLabel="Attach a photo"
+                accessibilityHint="Pick a photo from your gallery to attach to your message"
               >
                 <IconSymbol
-                  name="camera"
+                  name="photo"
                   size={16}
                   color={isLoading ? palette.muted : "#9ca3af"}
                 />
@@ -3674,21 +3644,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <IconSymbol name="xmark" size={13} color={palette.muted} />
                     </TouchableOpacity>
                   </View>
-                  <TouchableOpacity
-                    style={modePickerStyles.option}
-                    activeOpacity={0.7}
-                    onPress={() => { setShowAttachMenu(false); takePhoto(); }}
-                  >
-                    <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
-                      <IconSymbol name="camera" size={15} color={palette.muted} />
-                    </View>
-                    <View style={modePickerStyles.optionTextWrap}>
-                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>Take Photo</Text>
-                      <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
-                        Snap a picture right now with your camera
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
+                  {/* Camera removed for now (OS kills the app on return).
+                      Photos come from the gallery picker below. */}
                   <TouchableOpacity
                     style={modePickerStyles.option}
                     activeOpacity={0.7}
@@ -3698,9 +3655,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <IconSymbol name="photo" size={15} color={palette.muted} />
                     </View>
                     <View style={modePickerStyles.optionTextWrap}>
-                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>Photo</Text>
+                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>Photos</Text>
                       <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>
-                        Attach an image or screenshot
+                        Pick a picture from your gallery
                       </Text>
                     </View>
                   </TouchableOpacity>
