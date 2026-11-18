@@ -147,6 +147,7 @@ function titleRanked(
   unitId: string | null | undefined,
   seen: Set<string>,
   limit: number,
+  ownIds?: Set<string>,
 ): FileRow[] {
   const ranked = usable
     .filter((f) => !seen.has(String(f.id)))
@@ -160,7 +161,7 @@ function titleRanked(
     // matches nothing falls back to pure recency and the sheet ends up
     // citing random files. Better no source than a fake one.
     .filter(({ score, f }) => score > 0 && titleOverlap(f.title || '', tokens) > 0)
-    .sort((a, b) => b.score - a.score || new Date(b.f.created_at || 0).getTime() - new Date(a.f.created_at || 0).getTime());
+    .sort((a, b) => b.score - a.score || (ownIds && (ownIds.has(String(b.f.id)) ? 1 : 0) - (ownIds.has(String(a.f.id)) ? 1 : 0)) || new Date(b.f.created_at || 0).getTime() - new Date(a.f.created_at || 0).getTime());
   const out: FileRow[] = [];
   for (const { f } of ranked) {
     if (out.length >= limit) break;
@@ -212,17 +213,32 @@ export async function fetchNoteSourcesForQuery(opts: FetchOpts): Promise<NoteSou
       }
     }
 
-    // 3. Title-match fill from recent vault notes (relevance-barred).
+    // 3. Title-match fill from recent vault + community notes
+    // (relevance-barred). Community rows are readable via the community
+    // RLS policy and ranked exactly like own notes — own copies win ties.
     if (picked.length < need) {
-      const { data } = await supabase
-        .from('files')
-        .select('id, title, extracted_text, unit_id, created_at')
-        .eq('uploader_id', userId)
-        .not('extracted_text', 'is', null)
-        .order('created_at', { ascending: false })
-        .limit(24);
+      const [{ data }, { data: shared }] = await Promise.all([
+        supabase
+          .from('files')
+          .select('id, title, extracted_text, unit_id, created_at')
+          .eq('uploader_id', userId)
+          .not('extracted_text', 'is', null)
+          .order('created_at', { ascending: false })
+          .limit(24),
+        supabase
+          .from('files')
+          .select('id, title, extracted_text, unit_id, created_at')
+          .eq('ownership_scope', 'community')
+          .neq('category', 'OTHER')
+          .not('category', 'is', null)
+          .not('extracted_text', 'is', null)
+          .order('created_at', { ascending: false })
+          .limit(30),
+      ]);
+      const ownIds = new Set(((data as any[]) || []).map((f: any) => String(f.id)));
+      const combined = [...((data as any[]) || []), ...(((shared as any[]) || []).filter((f: any) => !ownIds.has(String(f.id))))];
       const tokens = queryTokens(query);
-      for (const f of titleRanked(usableRows(data), tokens, unitId || null, seen, need - picked.length)) {
+      for (const f of titleRanked(usableRows(combined), tokens, unitId || null, seen, need - picked.length, new Set(combined.slice(0, (data as any[]).length).map((f: any) => String(f.id))))) {
         picked.push(toSource(f, false));
         if (picked.length >= need) break;
       }

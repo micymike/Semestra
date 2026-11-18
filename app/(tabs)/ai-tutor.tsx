@@ -1000,8 +1000,29 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       await enhancedAIContext.initialize(user.id);
       const { data: files } = await supabase
         .from("files").select("id, title").eq("uploader_id", user.id);
-      if (files)
-        setUserFiles(files.map((f: any) => ({ id: f.id, label: `@${f.title}`, type: "file" })));
+      const mine = (files || []).map((f: any) => ({ id: f.id, label: `@${f.title}`, type: "file" }));
+      // Community notes are @-mentionable too (readable via the community
+      // RLS policy). Own notes win on duplicates — same normalized title.
+      let shared: any[] = [];
+      try {
+        const { data: community } = await supabase
+          .from("files").select("id, title")
+          .eq("ownership_scope", "community")
+          .neq("category", "OTHER")
+          .not("category", "is", null)
+          .order("created_at", { ascending: false })
+          .limit(40);
+        const seen = new Set(mine.map((f: any) => String(f.label).toLowerCase().replace(/^@/, '').replace(/[^a-z0-9]+/g, ' ')));
+        shared = (community || [])
+          .filter((f: any) => {
+            const key = String(f.title || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ');
+            if (!key || seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          })
+          .map((f: any) => ({ id: f.id, label: `@${f.title}`, type: "file", shared: true }));
+      } catch { shared = []; }
+      setUserFiles([...mine, ...shared]);
       try {
       await vaultAIContext.syncWithVault(unitId);
       await enhancedAIContext.syncEnhancedContext(unitId);
@@ -3485,7 +3506,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 <IconSymbol name="magnifyingglass" size={13} color={palette.muted} />
                 <TextInput
                   style={{ flex: 1, fontSize: 13.5, color: palette.text, paddingVertical: 4 }}
-                  placeholder="Search your notes…"
+                  placeholder="Search your notes & community…"
                   placeholderTextColor={palette.muted}
                   value={mentionSearch}
                   onChangeText={setMentionSearch}
@@ -3515,7 +3536,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       onPress={() => insertMention(f)}
                       activeOpacity={0.7}
                     >
-                      <IconSymbol name="doc.text.fill" size={15} color={palette.primary} />
+                      <IconSymbol name={f?.shared ? "globe" : "doc.text.fill"} size={15} color={palette.primary} />
                       <Text style={{ flex: 1, fontSize: 13.5, fontWeight: '600', color: palette.text }} numberOfLines={1}>{title}</Text>
                     </TouchableOpacity>
                   );
