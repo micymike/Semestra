@@ -4,6 +4,7 @@ import { appendFileToFormData } from '@/lib/form-data-file';
 import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
+import { ExamSimulatorService, type ExamResult } from '@/lib/exam-simulator-service';
 import type { ExamSourceMode } from '@/lib/exam-source-stash';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
@@ -39,6 +40,11 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
   const [showExam, setShowExam] = useState(false);
   const [examMode, setExamMode] = useState<ExamSourceMode>('notes');
   const [topicText, setTopicText] = useState('');
+  // Previous exams: local history list (read-only review). 'sources' is the
+  // normal note/file/deck list; 'history' replaces it with past results.
+  const [listMode, setListMode] = useState<'sources' | 'history'>('sources');
+  const [history, setHistory] = useState<ExamResult[]>([]);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   // Semestra (community) list: server search + pages, same pattern as
   // the podcast picker (20/page, debounced). My Notes stays a single
   // in-memory load (capped at 50) — small enough to scroll.
@@ -64,6 +70,9 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
 
   const reset = () => {
     setStep('options');
+    setListMode('sources');
+    setHistory([]);
+    setExpandedId(null);
     setSources([]);
     setLoading(false);
     setQuery('');
@@ -79,6 +88,23 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
   const handleClose = () => {
     reset();
     onClose();
+  };
+
+  const loadHistory = async () => {
+    if (isGuest) { promptGuest(); return; }
+    setLoading(true);
+    setStep('list');
+    setListMode('history');
+    setExpandedId(null);
+    try {
+      const rows = await ExamSimulatorService.getExamHistory();
+      setHistory(rows);
+    } catch {
+      Alert.alert('Error', 'Failed to load previous exams.');
+      setStep('options');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const loadMyNotes = async () => {
@@ -390,6 +416,15 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                   <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
+                <TouchableOpacity style={styles.optionCard} onPress={loadHistory} disabled={loading}>
+                  <IconSymbol name="clock.arrow.circlepath" size={22} color="#64748b" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionTitle}>Previous exams</Text>
+                    <Text style={styles.optionSub}>Review your past results</Text>
+                  </View>
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+                </TouchableOpacity>
+
               </>
             )}
 
@@ -430,10 +465,10 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
             {step === 'list' && (
               <>
                 <View style={styles.listHeader}>
-                  <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); setQuery(''); setPage(0); setHasMore(false); setListKind(null); }}>
+                  <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); setSources([]); setQuery(''); setPage(0); setHasMore(false); setListKind(null); setListMode('sources'); setHistory([]); setExpandedId(null); }}>
                     <IconSymbol name="chevron.left" size={16} color="#0F766E" />
                   </TouchableOpacity>
-                  <Text style={styles.listTitle}>Select a source</Text>
+                  <Text style={styles.listTitle}>{listMode === 'history' ? 'Previous exams' : 'Select a source'}</Text>
                 </View>
 
                 {listKind === 'semestra' && (
@@ -465,6 +500,59 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                     <ActivityIndicator size="large" color="#0F766E" />
                     <Text style={styles.loadingText}>Loading...</Text>
                   </View>
+                ) : listMode === 'history' ? (
+                  history.length === 0 ? (
+                    <View style={styles.emptyState}>
+                      <IconSymbol name="doc.text.fill" size={32} color="#4B5563" />
+                      <Text style={styles.emptyTitle}>No exams yet</Text>
+                      <Text style={styles.emptySub}>Finish a mock exam and it will show up here</Text>
+                    </View>
+                  ) : (
+                    <ScrollView style={styles.sourceList} showsVerticalScrollIndicator={false}>
+                      {history.map((h) => {
+                        const open = expandedId === h.examId;
+                        const when = h.completedAt ? new Date(h.completedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : '';
+                        const pct = Math.round(h.scorePercentage || 0);
+                        return (
+                          <View key={h.examId} style={styles.sourceCard}>
+                            <TouchableOpacity
+                              onPress={() => setExpandedId(open ? null : h.examId)}
+                              activeOpacity={0.7}
+                            >
+                              <View style={styles.sourceHeader}>
+                                <IconSymbol name="doc.text.fill" size={14} color="#0F766E" />
+                                <Text style={[styles.sourceTitle, { flex: 1 }]} numberOfLines={1}>{h.title || 'Mock exam'}</Text>
+                                <Text style={[styles.historyScore, pct >= 70 ? styles.historyScoreGood : pct >= 40 ? styles.historyScoreMid : styles.historyScoreLow]}>{pct}%</Text>
+                              </View>
+                              <Text style={styles.historyMeta} numberOfLines={1}>
+                                {[when, `${h.correctCount}/${h.totalQuestions} correct`].filter(Boolean).join('  •  ')}
+                              </Text>
+                              <View style={styles.selectHint}>
+                                <Text style={styles.selectHintText}>{open ? 'Hide review ↑' : 'Tap to review ↓'}</Text>
+                              </View>
+                            </TouchableOpacity>
+                            {open ? (
+                              <View style={styles.reviewWrap}>
+                                {(h.breakdown || []).map((b, bi) => (
+                                  <View key={`${h.examId}-q${bi}`} style={styles.reviewRow}>
+                                    <Text style={[styles.reviewMark, b.correct ? styles.reviewGood : styles.reviewBad]}>
+                                      {b.correct ? '✓' : '✗'}
+                                    </Text>
+                                    <View style={{ flex: 1 }}>
+                                      <Text style={styles.reviewQ} numberOfLines={2}>{b.question}</Text>
+                                      <Text style={styles.reviewA} numberOfLines={2}>
+                                        You: {String(b.userAnswer ?? '—')}  •  Answer: {String(b.correctAnswer ?? '—')}
+                                      </Text>
+                                    </View>
+                                  </View>
+                                ))}
+                              </View>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </ScrollView>
+                  )
                 ) : sources.length === 0 ? (
                   <View style={styles.emptyState}>
                     <IconSymbol name="doc.text.fill" size={32} color="#4B5563" />
@@ -579,4 +667,16 @@ const styles = StyleSheet.create({
   },
   generateBtnOff: { opacity: 0.45 },
   generateBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  historyScore: { fontSize: 15, fontWeight: '800', marginLeft: 8 },
+  historyScoreGood: { color: '#0F766E' },
+  historyScoreMid: { color: '#d97706' },
+  historyScoreLow: { color: '#ef4444' },
+  historyMeta: { color: '#4B5563', fontSize: 11, marginTop: 2, fontWeight: '600' },
+  reviewWrap: { marginTop: 10, gap: 8, borderTopWidth: 1, borderTopColor: '#E5E7EB', paddingTop: 10 },
+  reviewRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  reviewMark: { fontSize: 13, fontWeight: '800', width: 16, textAlign: 'center' },
+  reviewGood: { color: '#0F766E' },
+  reviewBad: { color: '#ef4444' },
+  reviewQ: { fontSize: 12.5, color: '#11181C', fontWeight: '600' },
+  reviewA: { fontSize: 12, color: '#4B5563', marginTop: 2 },
 });

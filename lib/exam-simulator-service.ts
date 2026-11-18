@@ -53,6 +53,10 @@ export interface ExamSessionState {
 
 export interface ExamResult {
   examId: string;
+  /** Human label shown in history (source title at generation time). */
+  title?: string;
+  /** ms epoch when the exam was submitted. */
+  completedAt?: number;
   totalQuestions: number;
   correctCount: number;
   scorePercentage: number;

@@ -71,13 +71,13 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
       const r = await ExamSimulatorService.calculateResultWithAIGrading(state);
       setResult(r);
       setPhase('results');
-      ExamSimulatorService.saveExamResult(r);
+      ExamSimulatorService.saveExamResult({ ...r, title: sourceTitle, completedAt: Date.now() });
       ExamSimulatorService.clearActiveExam();
     } catch {
       const r = ExamSimulatorService.calculateResult(state);
       setResult(r);
       setPhase('results');
-      ExamSimulatorService.saveExamResult(r);
+      ExamSimulatorService.saveExamResult({ ...r, title: sourceTitle, completedAt: Date.now() });
       ExamSimulatorService.clearActiveExam();
     }
   };
@@ -174,7 +174,7 @@ export function ExamSimulator({ visible, onClose, sourceId, sourceTitle, sourceC
     }
     setResult(r);
     setPhase('results');
-    ExamSimulatorService.saveExamResult(r);
+    ExamSimulatorService.saveExamResult({ ...r, title: sourceTitle, completedAt: Date.now() });
     ExamSimulatorService.clearActiveExam();
     for (let i = 0; i < r.totalQuestions; i++) {
       GoalTrackerService.onCardStudied(sourceId, r.breakdown[i]?.correct ? 3 : 0);
