@@ -1128,13 +1128,24 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     (mentionAt === 0 || /\s/.test(input[mentionAt - 1])) &&
     !mentionTail.includes('\n');
   const mentionQuery = mentionSearchFocused ? mentionSearch : mentionTail;
-  const mentionResults = (userFiles || [])
-    .filter((f: any) => {
+  const mentionResults = (() => {
+    const q = mentionQuery.trim().toLowerCase();
+    const all = (userFiles || []).filter((f: any) => {
       const title = String(f?.label || '').replace(/^@/, '').toLowerCase();
-      const q = mentionQuery.trim().toLowerCase();
       return q ? title.includes(q) : true;
-    })
-    .slice(0, 6);
+    });
+    if (q) return all.slice(0, 6);
+    // Bare "@": mix own + community so shared notes are visible without
+    // typing (own notes used to fill all 6 slots and bury community ones).
+    const mine = all.filter((f: any) => !f.shared).slice(0, 3);
+    const shared = all.filter((f: any) => f.shared).slice(0, 3);
+    const mixed: any[] = [];
+    for (let i = 0; i < 3; i++) {
+      if (mine[i]) mixed.push(mine[i]);
+      if (shared[i]) mixed.push(shared[i]);
+    }
+    return mixed;
+  })();
 
   // Open on a fresh @ (or a different @), close when the token is gone.
   // Seeds the popup search from the main-input @query until the user takes
