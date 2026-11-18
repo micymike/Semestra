@@ -73,7 +73,7 @@ export async function fetchNoteSourcesForQuery(opts: FetchOpts): Promise<NoteSou
 
     const picked: any[] = [];
     const seen = new Set<string>();
-    // 1. Pinned (@-mentioned) files first — explicit user intent.
+    // 1. Pinned (@-mentioned) files first — explicit user intent, always kept.
     for (const pid of pinnedFileIds) {
       const f = usable.find((u) => String(u.id) === String(pid));
       if (f && !seen.has(String(f.id))) {
@@ -81,7 +81,11 @@ export async function fetchNoteSourcesForQuery(opts: FetchOpts): Promise<NoteSou
         picked.push(f);
       }
     }
-    // 2. Title keyword matches, same-unit preferred.
+    // 2. Title keyword matches, same-unit preferred — BUT with a relevance
+    // bar. Without it, a query matching nothing falls back to pure recency
+    // and the sheet ends up citing random files ("Exam timetable" for a
+    // Real Analysis question). Better no source than a fake one: the model
+    // then correctly answers from general knowledge with no markers.
     const tokens = queryTokens(query);
     const rest = usable
       .filter((f) => !seen.has(String(f.id)))
@@ -91,6 +95,7 @@ export async function fetchNoteSourcesForQuery(opts: FetchOpts): Promise<NoteSou
           titleOverlap(f.title || '', tokens) * 10 +
           (unitId && f.unit_id === unitId ? 3 : 0),
       }))
+      .filter(({ score }) => score > 0)
       .sort((a, b) => b.score - a.score || new Date(b.f.created_at).getTime() - new Date(a.f.created_at).getTime());
     for (const { f } of rest) {
       if (picked.length >= limit) break;

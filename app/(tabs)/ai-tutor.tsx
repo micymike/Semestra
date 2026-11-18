@@ -2045,14 +2045,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             pinnedFileIds: pinnedIds,
             limit: 5,
           });
+          const normalizeTitle = (t: string) =>
+            t.toLowerCase()
+              .replace(/\.(pdf|docx|txt)$/, '')
+              .replace(/\bnotes?\b/g, '')
+              .replace(/[^a-z0-9]+/g, ' ')
+              .replace(/\s+/g, ' ')
+              .trim();
           const seenTitles = new Set(
-            consultedSources.map((s) => s.title.toLowerCase().replace(/\.(pdf|docx)$/, '')),
+            consultedSources.map((s) => normalizeTitle(s.title)),
           );
           const seenIds = new Set(consultedSources.map((s) => s.id));
           for (const ns of noteSources) {
             if (consultedSources.length >= TUTOR_NOTE_SOURCE_LIMIT) break;
-            const key = ns.title.toLowerCase().replace(/\.(pdf|docx)$/, '');
-            if (seenTitles.has(key) || seenIds.has(ns.id)) continue;
+            const key = normalizeTitle(ns.title);
+            if (!key || seenTitles.has(key) || seenIds.has(ns.id)) continue;
             seenTitles.add(key);
             seenIds.add(ns.id);
             consultedSources.push({
@@ -2065,10 +2072,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
           // Semantic hits the ranker missed still ride along (thin excerpt;
           // the sheet lazy-loads their full text on tap by file id).
+          // Title-deduped too: the same note under a slightly different
+          // title ("X Notes" vs "X") must not appear twice.
           for (const vs of tutorContext.vaultSources || []) {
             if (consultedSources.length >= TUTOR_NOTE_SOURCE_LIMIT) break;
             if (!vs || seenIds.has(String(vs.id))) continue;
+            const vkey = normalizeTitle(String(vs.title || ''));
+            if (vkey && seenTitles.has(vkey)) continue;
             seenIds.add(String(vs.id));
+            if (vkey) seenTitles.add(vkey);
             consultedSources.push({
               id: String(vs.id),
               title: String(vs.title || 'Untitled note').slice(0, 120),
