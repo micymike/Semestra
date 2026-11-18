@@ -436,7 +436,7 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                   <Text style={styles.listTitle}>Select a source</Text>
                 </View>
 
-                {listKind === 'semestra' && !loading && (
+                {listKind === 'semestra' && (
                   <View style={styles.searchRow}>
                     <IconSymbol name="magnifyingglass" size={14} color="#4B5563" />
                     <TextInput
