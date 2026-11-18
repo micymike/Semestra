@@ -238,7 +238,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [completedEssayTopic, setCompletedEssayTopic] = useState('');
   const [isExporting, setIsExporting] = useState(false);
   const [showModePicker, setShowModePicker] = useState(false);
-  const [showAISettings, setShowAISettings] = useState(false);
+
 
 
   // ── Inline Guided Learning state ──────────────────────────────────────────
@@ -690,7 +690,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     // ── Normal mode: fire LLM classification in parallel, don't block ────────
     let classifiedIntent: QueryIntent | undefined;
     let intentPromise: Promise<QueryIntent> | null = null;
-    if (currentAIMode === 'normal' && textContent && !isGuest) {
+    const isShortMessage = textContent.length < 60;
+    if (currentAIMode === 'normal' && textContent && !isGuest && !isShortMessage) {
       const history = messages.slice(-5).map(m => ({
         role: m.role === "user" ? "user" : "assistant",
         content: m.content,
@@ -1145,8 +1146,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </Modal>
       )}
 
-      {/* AI Settings Modal */}
-      <AISettingsModal isVisible={showAISettings} onClose={() => setShowAISettings(false)} />
+
 
       {/* Essay Page Count Modal */}
       <Modal
@@ -1404,15 +1404,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 {isWeb && <Text style={styles.iconTooltip}>File</Text>}
               </TouchableOpacity>
             )}
-            <TouchableOpacity
-              style={styles.attachBtn}
-              onPress={() => setShowAISettings(true)}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityLabel="AI settings"
-            >
-              <IconSymbol name="gearshape" size={14} color="#6b7280" />
-              {isWeb && <Text style={styles.iconTooltip}>AI</Text>}
-            </TouchableOpacity>
+
             <TouchableOpacity
               style={styles.clearBtn}
               onPress={clearHistory}
@@ -2071,6 +2063,7 @@ const styles = StyleSheet.create({
   msgCard: {
     maxWidth: "80%", borderRadius: 14,
     flexDirection: "row", overflow: "hidden",
+    flexShrink: 1,
   },
   msgCardUser: {
     backgroundColor: "#10b981",
@@ -2085,7 +2078,7 @@ const styles = StyleSheet.create({
     width: 3,
     backgroundColor: "#10b981",
   },
-  msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11 },
+  msgContent: { flex: 1, paddingHorizontal: 14, paddingVertical: 11, minWidth: 0 },
   msgText: { fontSize: 13.5, color: "#d1fae5", lineHeight: 21, fontWeight: "400" },
   msgTextUser: { color: "#000000", fontWeight: "500" },
   msgTime: { fontSize: 9, color: "#374151", marginTop: 5, fontWeight: "500", letterSpacing: 0.3 },
