@@ -221,4 +221,105 @@ export class EmbeddingService {
   async searchSimilarEmbeddings(queryEmbedding: number[], threshold: number = 0.7): Promise<any[]> {
     return [];
   }
+
+  // ─── Hybrid retrieval (Phase 1 port: sp-ai-assistant hybrid retriever) ────
+  // Three pools fused by weighted deterministic blend (cosine 0.55 / FTS 0.35
+  // / trigram 0.10), then gated by an evidence threshold. Anything below the
+  // gate is dropped — a "no good evidence" empty set beats citing junk.
+  // The old searchSimilarEmbeddings above stays untouched (legacy callers).
+  private static readonly HYBRID_VECTOR_TOP = 100;
+  private static readonly HYBRID_KEYWORD_TOP = 100;
+  private static readonly HYBRID_TRIGRAM_TOP = 40;
+  private static readonly HYBRID_W_VECTOR = 0.55;
+  private static readonly HYBRID_W_KEYWORD = 0.35;
+  private static readonly HYBRID_W_TRIGRAM = 0.10;
+
+  static hybridThreshold(): number {
+    const raw = Number(process.env.RETRIEVAL_MIN_SCORE ?? '0.40');
+    return Number.isFinite(raw) ? Math.min(Math.max(raw, 0), 1) : 0.4;
+  }
+
+  static fuseScore(doc: {
+    vec_score?: number | null;
+    kw_score?: number | null;
+    tg_score?: number | null;
+  }): number {
+    // Clamp FTS/trigram raws to 1.0 (not pool-normalized) so scores are
+    // stable across queries — a single-signal doc sits on the same 0-1 scale.
+    let score = 0;
+    if (typeof doc.vec_score === 'number') score += EmbeddingService.HYBRID_W_VECTOR * doc.vec_score;
+    if (typeof doc.kw_score === 'number') score += EmbeddingService.HYBRID_W_KEYWORD * Math.min(1, doc.kw_score);
+    if (typeof doc.tg_score === 'number') score += EmbeddingService.HYBRID_W_TRIGRAM * Math.min(1, doc.tg_score);
+    return Math.round(score * 10000) / 10000;
+  }
+
+  async hybridSearch(
+    query: string,
+    userId: string,
+    unitId?: string | null,
+    topK: number = 5,
+    threshold?: number,
+  ): Promise<Array<{
+    chunkId: string;
+    fileId: string;
+    title: string;
+    content: string;
+    chunkIndex: number;
+    vecScore: number | null;
+    kwScore: number | null;
+    tgScore: number | null;
+    score: number;
+  }>> {
+    const gate = threshold ?? EmbeddingService.hybridThreshold();
+    const k = Math.min(Math.max(topK || 5, 1), 10);
+    const q = (query || '').trim().slice(0, 1000);
+    if (!q || !userId) return [];
+
+    // Query embedding first — the vector leg needs it. Throws when Azure
+    // embeddings aren't configured; callers treat that as "no evidence".
+    const queryEmbedding = await this.generateEmbedding(q);
+    const vecText = `[${queryEmbedding.join(',')}]`;
+
+    const client = this.supabaseService.getClient();
+    const { data, error } = await client.rpc('hybrid_search_chunks', {
+      query_vec: vecText,
+      query_text: q,
+      uid: userId,
+      unit_filter: unitId || null,
+      v_top: EmbeddingService.HYBRID_VECTOR_TOP,
+      k_top: EmbeddingService.HYBRID_KEYWORD_TOP,
+      t_top: EmbeddingService.HYBRID_TRIGRAM_TOP,
+    });
+    if (error || !Array.isArray(data)) {
+      this.logger.warn(`hybrid_search_chunks failed: ${error?.message || 'no rows'}`);
+      return [];
+    }
+
+    // One row per (pool, chunk) — merge pools by chunk id, then fuse.
+    const pool: Record<string, any> = {};
+    for (const row of data as any[]) {
+      const id = String(row.chunk_id);
+      if (!pool[id]) {
+        pool[id] = {
+          chunkId: id,
+          fileId: String(row.file_id || ''),
+          title: String(row.title || 'Untitled'),
+          content: String(row.content || ''),
+          chunkIndex: Number(row.chunk_index || 0),
+          vecScore: null as number | null,
+          kwScore: null as number | null,
+          tgScore: null as number | null,
+        };
+      }
+      if (row.pool === 'vector' && typeof row.vec_score === 'number') pool[id].vecScore = row.vec_score;
+      if (row.pool === 'keyword' && typeof row.kw_score === 'number') pool[id].kwScore = row.kw_score;
+      if (row.pool === 'trigram' && typeof row.tg_score === 'number') pool[id].tgScore = row.tg_score;
+    }
+
+    return Object.values(pool)
+      .map((d: any) => ({ ...d, score: EmbeddingService.fuseScore(d) }))
+      .filter((d: any) => d.score >= gate && d.content.trim().length > 0)
+      .sort((a: any, b: any) => b.score - a.score)
+      .slice(0, k);
+  }
 }

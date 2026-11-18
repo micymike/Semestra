@@ -34,6 +34,24 @@ class SearchEmbeddingDto {
   threshold?: number;
 }
 
+class HybridSearchDto {
+  @IsString()
+  @IsNotEmpty()
+  query: string;
+
+  @IsOptional()
+  @IsString()
+  unitId?: string;
+
+  @IsOptional()
+  @IsNumber()
+  topK?: number;
+
+  @IsOptional()
+  @IsNumber()
+  threshold?: number;
+}
+
 @Controller('embeddings')
 @ApiTags('embeddings')
 export class EmbeddingController {
@@ -106,6 +124,31 @@ export class EmbeddingController {
         threshold,
       },
     };
+  }
+
+  @Post('hybrid-search')
+  @ApiOperation({ summary: 'Hybrid retrieval: vector + FTS + trigram, fused and threshold-gated' })
+  @ApiBody({ type: HybridSearchDto })
+  @ApiResponse({ status: 200, description: 'Ranked chunks (may be empty when nothing passes the gate)' })
+  async hybridSearch(
+    @Body() dto: HybridSearchDto,
+    @Headers('authorization') auth: string,
+  ) {
+    // Fail soft by contract: retrieval is an enhancement — the tutor answers
+    // from general knowledge when there is no grounded evidence. Never 500.
+    try {
+      const user = await this.supabaseService.getCurrentUser(auth);
+      const results = await this.embeddingService.hybridSearch(
+        dto.query,
+        user?.id,
+        dto.unitId,
+        dto.topK,
+        dto.threshold,
+      );
+      return { success: true, data: { results, count: results.length } };
+    } catch (e: any) {
+      return { success: true, data: { results: [], count: 0, fallback: true, reason: e?.message || 'retrieval unavailable' } };
+    }
   }
 
   @Get('similarity')
