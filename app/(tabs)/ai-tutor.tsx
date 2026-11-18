@@ -54,6 +54,7 @@ import { extractTextFromFile } from "@/lib/extract-text";
 import { pickVaultFile, VAULT_IMAGE_TYPES, VAULT_DOC_TYPES } from "@/lib/vault-file-picker";
 import { withStaleEdgeBypass } from "@/lib/tutor-image";
 import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
+import { collectNoteSources, parseNoteSources, toExcerpt, type TutorNoteSource } from "@/lib/tutor-note-sources";
 import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
 import { generateConversationSummary } from "@/lib/services/ai-service";
@@ -113,6 +114,8 @@ type Message = {
    *  retry answered blind ("I need a bit more to go on"). */
   imageDataUrl?: string;
   videos?: YouTubeVideo[];
+  /** Notes consulted for this AI answer — rendered as "Sources" chips. */
+  sources?: TutorNoteSource[];
   artifact?: Artifact;
   feedback?: AIFeedback | null;
   /** True when the student stopped generation mid-stream. */
@@ -248,6 +251,70 @@ async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality 
     });
   }
   return uriToBase64DataUrl(uri, 'image/jpeg');
+}
+
+/**
+ * Fetch @-mentioned files' content for the prompt and record them as answer
+ * sources. Shared by the essay + normal flows so both cite identically.
+ */
+async function fetchMentionedFileBlocks(
+  mentionedFiles: Array<{ id: string }>,
+  unitId: string | undefined,
+): Promise<{ blocks: string[]; sources: Array<{ id: string; title: string; excerpt?: string }> }> {
+  const blocks: string[] = [];
+  const sources: Array<{ id: string; title: string; excerpt?: string }> = [];
+  for (const file of mentionedFiles) {
+    try {
+      const { data: fileData } = await supabase.from("files")
+        .select("title, description, file_url, file_type, category").eq("id", file.id).single();
+      if (fileData) {
+        const processResult = await enhancedAIContext.processFileForAI(
+          file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
+        );
+        const fileContent = processResult.success && processResult.extractedText
+          ? processResult.extractedText
+          : await vaultAIContext.getEmbeddedContent(file.id);
+        let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
+        if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
+        else if (fileData.description) fc += `Description: ${fileData.description}\n`;
+        else fc += `Link: ${fileData.file_url || "N/A"}\n`;
+        blocks.push(fc);
+        sources.push({ id: file.id, title: fileData.title, excerpt: toExcerpt(fileContent || fileData.description) });
+      }
+    } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
+  }
+  return { blocks, sources };
+}
+
+/** "Sources" chips under an AI answer — tap a chip to see the excerpt used. */
+function NoteSourcesBlock({ sources, palette }: { sources?: TutorNoteSource[]; palette: any }) {
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  if (!sources || sources.length === 0) return null;
+  return (
+    <View style={styles.sourceWrap}>
+      <Text style={[styles.sourceLabel, { color: palette.muted }]}>📚 Sources</Text>
+      <View style={styles.sourceChips}>
+        {sources.map((s, si) => (
+          <TouchableOpacity
+            key={`${s.id}-${si}`}
+            style={[styles.sourceChip, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
+            onPress={() => setOpenIndex(openIndex === si ? null : si)}
+            accessibilityLabel={`Source ${si + 1}: ${s.title}`}
+          >
+            <Text style={[styles.sourceChipText, { color: palette.primary }]} numberOfLines={1}>[{si + 1}] {s.title}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {openIndex !== null && sources[openIndex] && (
+        <View style={[styles.sourceCard, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}>
+          <Text style={[styles.sourceCardTitle, { color: palette.text }]}>{sources[openIndex].title}</Text>
+          <Text style={[styles.sourceCardText, { color: palette.muted }]}>
+            {sources[openIndex].excerpt ? `…${sources[openIndex].excerpt}…` : 'No excerpt available.'}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
 }
 
 // ── Memoized message row ──────────────────────────────────────────────────────
@@ -496,6 +563,9 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
                 </TouchableOpacity>
               ))}
             </View>
+          )}
+          {msg.role === "ai" && !isEditing && (
+            <NoteSourcesBlock sources={msg.sources} palette={palette} />
           )}
           <Text style={[styles.msgTime, { color: palette.muted }, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
             {formatTime(msg.timestamp)}
@@ -851,6 +921,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               content: msg.content,
               timestamp: new Date(msg.created_at),
               imageUri: msg.image_url ?? undefined,
+              sources: parseNoteSources(msg.sources),
             }));
             setMessages(activeTranscript);
             // Dangling user message (Nov 5): history ends on the student's own
@@ -1113,11 +1184,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Save a message to Supabase (fire-and-forget) ─────────────────────────
-  const saveMessageToSupabase = async (role: 'user' | 'ai', content: string, convoId?: string | null, imageUri?: string | null): Promise<string | null> => {
+  const saveMessageToSupabase = async (role: 'user' | 'ai', content: string, convoId?: string | null, imageUri?: string | null, sources?: TutorNoteSource[] | null): Promise<string | null> => {
     const cid = convoId || conversationId;
     if (!cid) return null;
     try {
-      return await AIConversationService.saveMessage(cid, role, content, imageUri);
+      return await AIConversationService.saveMessage(cid, role, content, imageUri, sources);
     } catch (e) {
       console.error('[AITutor] Failed to save message to Supabase:', e);
       return null;
@@ -1248,6 +1319,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
           content: msg.content,
           timestamp: new Date(msg.created_at),
+          sources: parseNoteSources(msg.sources),
         }));
         setMessages(parsedMessages);
       }
@@ -1757,6 +1829,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     // can see whether we attempted a server-side ref (for CAS fallback).
     let imageData: string | undefined;
     let imageRefsToSend: { bucket: string; path: string }[] | undefined;
+    // Notes injected into this send's prompt — stamped onto the AI bubble as
+    // "Sources". Outside try so the stopped-partial save in catch sees it too.
+    let consultedSources: TutorNoteSource[] = [];
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) {
@@ -1788,28 +1863,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Handle @ mentions for document context
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
+        let mentionedSources: Array<{ id: string; title: string; excerpt?: string }> = [];
         if (mentionedFiles.length > 0) {
-          const fileContents: string[] = [];
-          for (const file of mentionedFiles) {
-            try {
-              const { data: fileData } = await supabase.from("files")
-                .select("title, description, file_url, file_type, category").eq("id", file.id).single();
-              if (fileData) {
-                const processResult = await enhancedAIContext.processFileForAI(
-                  file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
-                );
-                let fileContent = processResult.success && processResult.extractedText
-                  ? processResult.extractedText
-                  : await vaultAIContext.getEmbeddedContent(file.id);
-                let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
-                if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
-                else if (fileData.description) fc += `Description: ${fileData.description}\n`;
-                else fc += `Link: ${fileData.file_url || "N/A"}\n`;
-                fileContents.push(fc);
-              }
-            } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
-          }
-          if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
+          const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
+          if (fetched.blocks.length > 0) extraContext.retrievedContext = fetched.blocks.join("\n---\n");
+          mentionedSources = fetched.sources;
         }
         // The attached note/PDF must ride along in normal & essay chat — runs
         // whether or not anything was @-mentioned. (It previously sat INSIDE
@@ -1821,6 +1879,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             ? `${extraContext.retrievedContext}\n---\n${docBlock}`
             : docBlock;
         }
+        consultedSources = collectNoteSources({
+          mentioned: mentionedSources,
+          attached: extractedPDFText
+            ? {
+                id: `attached:${pendingFile?.name || "attached document"}`,
+                title: pendingFile?.name || "attached document",
+                excerpt: toExcerpt(extractedPDFText),
+              }
+            : null,
+          vault: tutorContext.vaultSources,
+        });
 
         const conversationHistory = priorMessages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
@@ -1879,7 +1948,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-            updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined };
+            updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined, ...(consultedSources.length > 0 ? { sources: consultedSources } : {}) };
           }
           return updated;
         });
@@ -1888,7 +1957,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setCompletedEssayTopic(userText);
         openEssayInCanvas(fullEssayText, userText);
 
-        await saveMessageToSupabase('ai', fullEssayText, activeConvoId);
+        await saveMessageToSupabase('ai', fullEssayText, activeConvoId, undefined, consultedSources);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
         maybeRetitleConversation([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
       } else {
@@ -1897,28 +1966,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const tutorContext = await buildAITutorContext(user.id, userText, unitId);
 
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
+        let mentionedSources: Array<{ id: string; title: string; excerpt?: string }> = [];
         if (mentionedFiles.length > 0) {
-          const fileContents: string[] = [];
-          for (const file of mentionedFiles) {
-            try {
-              const { data: fileData } = await supabase.from("files")
-                .select("title, description, file_url, file_type, category").eq("id", file.id).single();
-              if (fileData) {
-                const processResult = await enhancedAIContext.processFileForAI(
-                  file.id, fileData.title, fileData.file_url || "", unitId || "", fileData.file_type || "application/pdf",
-                );
-                let fileContent = processResult.success && processResult.extractedText
-                  ? processResult.extractedText
-                  : await vaultAIContext.getEmbeddedContent(file.id);
-                let fc = `File: ${fileData.title}\nType: ${fileData.file_type || "Document"}\nCategory: ${fileData.category}\n`;
-                if (fileContent?.length > 0) fc += `Content:\n${fileContent.substring(0, 3000)}...\n`;
-                else if (fileData.description) fc += `Description: ${fileData.description}\n`;
-                else fc += `Link: ${fileData.file_url || "N/A"}\n`;
-                fileContents.push(fc);
-              }
-            } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
-          }
-          if (fileContents.length > 0) extraContext.retrievedContext = fileContents.join("\n---\n");
+          const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
+          if (fetched.blocks.length > 0) extraContext.retrievedContext = fetched.blocks.join("\n---\n");
+          mentionedSources = fetched.sources;
         }
         // The attached note/PDF must ride along in normal & essay chat — runs
         // whether or not anything was @-mentioned. (It previously sat INSIDE
@@ -1930,6 +1982,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             ? `${extraContext.retrievedContext}\n---\n${docBlock}`
             : docBlock;
         }
+        consultedSources = collectNoteSources({
+          mentioned: mentionedSources,
+          attached: extractedPDFText
+            ? {
+                id: `attached:${pendingFile?.name || "attached document"}`,
+                title: pendingFile?.name || "attached document",
+                excerpt: toExcerpt(extractedPDFText),
+              }
+            : null,
+          vault: tutorContext.vaultSources,
+        });
 
         const conversationHistory = historyBase.slice(-30).map(m => ({
           role: m.role === "user" ? "user" : "assistant",
@@ -2099,12 +2162,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               content: safeAIResponse,
               videos: videos.length > 0 ? videos : undefined,
               ...(quizShortfall ? { requestedQuizCount: quizShortfall } : {}),
+              ...(consultedSources.length > 0 ? { sources: consultedSources } : {}),
             };
           }
           return updated;
         });
 
-        await saveMessageToSupabase('ai', safeAIResponse, activeConvoId).then((rowId) => attachIdToLastAi(rowId, gen));
+        await saveMessageToSupabase('ai', safeAIResponse, activeConvoId, undefined, consultedSources).then((rowId) => attachIdToLastAi(rowId, gen));
         maybeUpdateSummary([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
         maybeRetitleConversation([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
       }
@@ -2119,11 +2183,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             const updated = [...prev];
             const lastIdx = updated.length - 1;
             if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-              updated[lastIdx] = { ...updated[lastIdx], content: stoppedContent, stopped: true };
+              updated[lastIdx] = { ...updated[lastIdx], content: stoppedContent, stopped: true, ...(consultedSources.length > 0 ? { sources: consultedSources } : {}) };
             }
             return updated;
           });
-          const partialId = await saveMessageToSupabase('ai', stoppedContent, activeConvoId);
+          const partialId = await saveMessageToSupabase('ai', stoppedContent, activeConvoId, undefined, consultedSources);
           attachIdToLastAi(partialId, gen);
         }
       } else if (
@@ -4010,6 +4074,16 @@ const styles = StyleSheet.create({
   videoInfo: { flex: 1, justifyContent: "center" },
   videoTitle: { color: "#11181C", fontSize: 12, fontWeight: "500", marginBottom: 2 },
   videoChannel: { color: "#4B5563", fontSize: 10 },
+
+  // ── Answer sources ────────────────────────────────────────────────────────
+  sourceWrap: { marginTop: 10, gap: 8 },
+  sourceLabel: { fontSize: 12, fontWeight: "600", marginBottom: 2 },
+  sourceChips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  sourceChip: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 5, maxWidth: "100%" },
+  sourceChipText: { fontSize: 12, fontWeight: "700" },
+  sourceCard: { borderWidth: 1, borderRadius: 10, padding: 10, gap: 4 },
+  sourceCardTitle: { fontSize: 12, fontWeight: "800" },
+  sourceCardText: { fontSize: 12, lineHeight: 17, fontStyle: "italic" },
 
   // ── Quick prompts ─────────────────────────────────────────────────────────
   quickSection: {

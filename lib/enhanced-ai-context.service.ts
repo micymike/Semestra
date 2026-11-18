@@ -6,6 +6,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { embeddingClient } from "./embedding-client";
 import { extractionClient } from "./extraction-client";
+import { toExcerpt, type TutorNoteSource } from "./tutor-note-sources";
 import { vaultAIContext, VaultNote } from "./vault-ai-context.service";
 
 interface SemanticSearchResult {
@@ -244,7 +245,23 @@ export class EnhancedAIContextService {
       includeStarred?: boolean;
     } = {}
   ): Promise<string> {
-    if (!this.userId) return "";
+    return (await this.getContextWithSourcesForAI(query, unitId, options)).text;
+  }
+
+  /**
+   * Same prompt text as getEnhancedContextForAI, plus the structured notes
+   * that were injected — the tutor stamps these onto its answer as "Sources".
+   */
+  async getContextWithSourcesForAI(
+    query: string,
+    unitId?: string,
+    options: {
+      maxSemanticResults?: number;
+      includeRecent?: boolean;
+      includeStarred?: boolean;
+    } = {}
+  ): Promise<{ text: string; sources: TutorNoteSource[] }> {
+    if (!this.userId) return { text: "", sources: [] };
 
     try {
       const {
@@ -262,20 +279,27 @@ export class EnhancedAIContextService {
         includeContent: true,
       });
 
+      const sources: TutorNoteSource[] = semanticResults.map((result) => ({
+        id: result.note.id,
+        title: result.note.title || "Untitled",
+        excerpt: toExcerpt(result.matchedChunks?.[0] || result.note.description),
+        via: 'vault',
+      }));
+
       if (semanticResults.length > 0) {
         context += "SEMANTICALLY RELEVANT DOCUMENTS:\n";
         semanticResults.forEach((result, index) => {
           context += `${index + 1}. ${result.note.title} (Relevance: ${(result.relevanceScore * 100).toFixed(1)}%)\n`;
           context += `   Type: ${result.note.file_type || 'Document'} | Category: ${result.note.category}\n`;
-          
+
           if (result.matchedChunks && result.matchedChunks.length > 0) {
             context += `   Relevant Content: ${result.matchedChunks[0].substring(0, 300)}...\n`;
           }
-          
+
           if (result.note.description) {
             context += `   Description: ${result.note.description.substring(0, 200)}...\n`;
           }
-          
+
           context += "\n";
         });
         context += "---\n\n";
@@ -287,11 +311,11 @@ export class EnhancedAIContextService {
         context += traditionalContext;
       }
 
-      return context;
+      return { text: context, sources };
     } catch (error) {
       console.error("[EnhancedAI] Error getting enhanced context:", error);
       // Fallback to traditional context
-      return vaultAIContext.getContextForAI();
+      return { text: vaultAIContext.getContextForAI(), sources: [] };
     }
   }
 
