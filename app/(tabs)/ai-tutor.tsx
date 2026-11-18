@@ -12,11 +12,12 @@ import { supabase } from "@/lib/supabase-client";
 import { storage } from "@/lib/storage";
 import { aiTutorTools, AITool, ToolExecution } from "@/lib/ai-tutor-tools";
 import { useAuth } from "@/contexts/auth-context";
+import { useTheme } from "@/contexts/theme-context";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -195,6 +196,7 @@ async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality 
 // ── Component ─────────────────────────────────────────────────────────────────
 export default function AITutorScreen(props: AITutorScreenProps) {
   const { user } = useAuth();
+  const { palette } = useTheme();
   const router = useRouter();
   const params = useLocalSearchParams();
   const unitName = (params.unitName as string) || props.unitName;
@@ -202,6 +204,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const [selectedCourse] = useState<any>(null);
   const [input, setInput] = useState("");
+  // @-mention popup: small searchable picker over the user's own notes.
+  // The main-input @query seeds the popup search on open; once the popup
+  // search is focused it wins (both can't be typed at once). Inserting
+  // closes the popup for the inserted tail so it doesn't spring back open.
+  const [mentionSearch, setMentionSearch] = useState('');
+  const [mentionSearchFocused, setMentionSearchFocused] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [userFiles, setUserFiles] = useState<any[]>([]);
@@ -380,6 +388,59 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setInput(input.slice(0, input.lastIndexOf("@")) + suggestion + " ");
     setSuggestions([]);
   };
+
+  // ── @-mention popup state ──────────────────────────────────────────────────
+  // Active token: an @ starting a word (no newline in the token). The popup
+  // OPENS on a fresh @ (token inactive → active, or a different @ position
+  // than the one already adopted) and stays shut after a select until the
+  // token disappears or a new @ appears — typing the rest of the question
+  // never springs it back open.
+  const [mentionOpen, setMentionOpen] = useState(false);
+  const mentionOpenAtRef = useRef(-1);
+  const mentionAt = input.lastIndexOf('@');
+  const mentionTail = mentionAt >= 0 ? input.slice(mentionAt + 1) : '';
+  const mentionTokenActive =
+    mentionAt >= 0 &&
+    (mentionAt === 0 || /\s/.test(input[mentionAt - 1])) &&
+    !mentionTail.includes('\n');
+  const mentionQuery = mentionSearchFocused ? mentionSearch : mentionTail;
+  const mentionResults = (userFiles || [])
+    .filter((f: any) => {
+      const title = String(f?.label || '').replace(/^@/, '').toLowerCase();
+      const q = mentionQuery.trim().toLowerCase();
+      return q ? title.includes(q) : true;
+    })
+    .slice(0, 6);
+
+  // Open on a fresh @ (or a different @), close when the token is gone.
+  // Seeds the popup search from the main-input @query until the user takes
+  // over the popup search box (one field focused at a time — no fighting).
+  useEffect(() => {
+    if (!mentionTokenActive) {
+      if (mentionOpen) setMentionOpen(false);
+      mentionOpenAtRef.current = -1;
+      return;
+    }
+    if (mentionAt !== mentionOpenAtRef.current) {
+      mentionOpenAtRef.current = mentionAt;
+      if (!mentionOpen) setMentionOpen(true);
+      if (!mentionSearchFocused) setMentionSearch(mentionTail);
+    }
+  }, [input, mentionTokenActive, mentionAt, mentionTail, mentionOpen, mentionSearchFocused]);
+
+  const insertMention = useCallback((file: any) => {
+    const rawTitle = String(file?.label || '').replace(/^@/, '');
+    setInput((prev) => {
+      const at = prev.lastIndexOf('@');
+      if (at < 0) return prev;
+      const tailLen = prev.length - (at + 1);
+      return `${prev.slice(0, at)}@${rawTitle} ${prev.slice(at + 1 + tailLen)}`;
+    });
+    mentionOpenAtRef.current = mentionAt;
+    setMentionOpen(false);
+    setSuggestions([]);
+    setTimeout(() => inputRef.current?.focus(), 100);
+  }, [mentionAt]);
 
   // ── Clear ─────────────────────────────────────────────────────────────────
   const clearHistory = async () => {
@@ -704,6 +765,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const userMsg: Message = { role: "user", content: userText, timestamp: new Date(), imageUri: pendingImage?.uri };
     setMessages(prev => [...prev, userMsg]);
     setInput("");
+    setMentionOpen(false);
+    mentionOpenAtRef.current = -1;
     setSuggestions([]);
 
     const imageSnapshot = pendingImage;
@@ -1734,6 +1797,54 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </View>
             </View>
           )}
+
+          {/* ── @-mention popup: small searchable picker over your own notes.
+              Opens on a fresh @, filters as you type in either box, tap to
+              insert. Typing the rest of the question never reopens it. */}
+          {mentionOpen ? (
+            <View style={{ marginHorizontal: 16, marginBottom: 8, borderRadius: 12, borderWidth: 1, borderColor: palette.tintBorder, backgroundColor: palette.card, overflow: 'hidden' }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 }}>
+                <IconSymbol name="magnifyingglass" size={13} color={palette.muted} />
+                <TextInput
+                  style={{ flex: 1, fontSize: 13.5, color: palette.text, paddingVertical: 4 }}
+                  placeholder="Search your notes…"
+                  placeholderTextColor={palette.muted}
+                  value={mentionSearch}
+                  onChangeText={setMentionSearch}
+                  onFocus={() => setMentionSearchFocused(true)}
+                  onBlur={() => setMentionSearchFocused(false)}
+                  returnKeyType="search"
+                />
+                <TouchableOpacity
+                  onPress={() => { setMentionOpen(false); mentionOpenAtRef.current = mentionAt; }}
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                  accessibilityLabel="Close mentions"
+                >
+                  <IconSymbol name="xmark.circle.fill" size={16} color={palette.muted} />
+                </TouchableOpacity>
+              </View>
+              {mentionResults.length === 0 ? (
+                <Text style={{ fontSize: 12.5, color: palette.muted, paddingHorizontal: 12, paddingBottom: 10 }}>
+                  {userFiles.length === 0 ? 'No notes yet — upload from Study Hub first.' : 'No notes match that search.'}
+                </Text>
+              ) : (
+                mentionResults.map((f: any) => {
+                  const title = String(f?.label || '').replace(/^@/, '');
+                  return (
+                    <TouchableOpacity
+                      key={String(f?.id || title)}
+                      style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 9, borderTopWidth: 1, borderTopColor: palette.border }}
+                      onPress={() => insertMention(f)}
+                      activeOpacity={0.7}
+                    >
+                      <IconSymbol name="doc.text.fill" size={15} color={palette.primary} />
+                      <Text style={{ flex: 1, fontSize: 13.5, fontWeight: '600', color: palette.text }} numberOfLines={1}>{title}</Text>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </View>
+          ) : null}
 
           {/* ── Input bar ─────────────────────────────────────────────────── */}
           <View

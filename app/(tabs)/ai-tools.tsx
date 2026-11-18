@@ -15,6 +15,7 @@ import { Animated, Linking, ScrollView, StyleSheet, Text, TouchableOpacity, View
 import { ExamSourcePicker } from '@/components/study-hub/exam-source-picker';
 import { NotesSummaryPicker } from '@/components/study-hub/notes-summary-picker';
 import { QuizSourcePicker } from '@/components/study-hub/quiz-source-picker';
+import { CommunityNotesSheet } from '@/components/study-hub/community-notes-sheet';
 import { StudySessionPill } from '@/components/study-session-pill';
 import { StudySessionSheet } from '@/components/study-session-sheet';
 import { useStudyHall } from '@/lib/study-hall';
@@ -30,6 +31,7 @@ export default function StudyHubScreen() {
   const [showExamPicker, setShowExamPicker] = useState(false);
   const [showNotesSummaryPicker, setShowNotesSummaryPicker] = useState(false);
   const [showQuizPicker, setShowQuizPicker] = useState(false);
+  const [showCommunityNotes, setShowCommunityNotes] = useState(false);
   const [showMoreTools, setShowMoreTools] = useState(false);
   const [dueCount, setDueCount] = useState(0);
   const [deckCount, setDeckCount] = useState(0);
@@ -246,6 +248,23 @@ export default function StudyHubScreen() {
         </View>
       </TouchableOpacity>
 
+      {/* Community Notes — shared notes & past papers, searchable, tap to summarize */}
+      <TouchableOpacity
+        style={[styles.toolsSection, { borderColor: palette.border, backgroundColor: palette.card }]}
+        onPress={() => setShowCommunityNotes(true)}
+        activeOpacity={0.8}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <IconSymbol name="globe" size={26} color={isDark ? palette.primary : '#3b82f6'} />
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : '#3b82f6' }]}>COMMUNITY NOTES</Text>
+            <Text style={[styles.toolsTitle, { color: palette.text, marginTop: 2, marginBottom: 0 }]}>Community Notes</Text>
+            <Text style={[styles.heroSub, { color: palette.muted, marginBottom: 0 }]}>Shared notes & past papers. Tap to browse and summarize.</Text>
+          </View>
+          <Text style={[styles.moreChevron, { color: palette.primary, fontSize: 20 }]}>›</Text>
+        </View>
+      </TouchableOpacity>
+
       {/* Community — WhatsApp channel for study tips, feature drops & announcements */}
       <TouchableOpacity
         style={[styles.toolsSection, { borderColor: palette.border, backgroundColor: palette.card }]}
@@ -340,6 +359,7 @@ export default function StudyHubScreen() {
       <ExamSourcePicker visible={showExamPicker} onClose={() => setShowExamPicker(false)} />
       <NotesSummaryPicker visible={showNotesSummaryPicker} onClose={() => setShowNotesSummaryPicker(false)} />
       <QuizSourcePicker visible={showQuizPicker} onClose={() => setShowQuizPicker(false)} />
+      <CommunityNotesSheet visible={showCommunityNotes} onClose={() => setShowCommunityNotes(false)} />
 
       </ScrollView>
       {/* Scroll-down nudge — floats until the user starts scrolling */}

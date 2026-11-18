@@ -1,4 +1,5 @@
 import { deliverFile } from '@/lib/file-delivery';
+import { Document, HeadingLevel, Packer, Paragraph, TextRun } from 'docx';
 
 
 /**
@@ -261,6 +262,59 @@ export async function exportEssayPdf(
     });
   } catch (error) {
     console.error('[EssayExport] PDF export failed:', error);
+    throw error;
+  }
+}
+
+/**
+ * Word (.docx) twin of exportEssayPdf: title heading + body paragraphs via
+ * the `docx` package, delivered through the same cache + share-sheet path.
+ * Uses Packer.toArrayBuffer (pure JS) — toBuffer needs node Buffer and
+ * toBase64String needs btoa, neither of which exists in Hermes.
+ */
+export async function exportEssayDocx(
+  title: string,
+  text: string,
+  _pages: number,
+): Promise<string | null> {
+  try {
+    const essayTitle = extractEssayTitle(text, title);
+    const bodyText = stripEssayTitle(text);
+    const paras = bodyText
+      .split(/\n\n+/)
+      .map((p) => p.trim())
+      .filter((p) => p.length > 0);
+
+    const doc = new Document({
+      sections: [
+        {
+          children: [
+            new Paragraph({
+              heading: HeadingLevel.TITLE,
+              children: [new TextRun({ text: essayTitle, bold: true })],
+            }),
+            ...paras.map(
+              (p) => new Paragraph({ children: [new TextRun(p)] }),
+            ),
+          ],
+        },
+      ],
+    });
+    const buf = await Packer.toArrayBuffer(doc);
+
+    const safeName = title.replace(/[^a-zA-Z0-9]/g, '_').substring(0, 50);
+
+    return await deliverFile({
+      kind: 'bytes',
+      bytes: new Uint8Array(buf),
+      fileName: `${safeName}.docx`,
+      mimeType:
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      dialogTitle: 'Save Essay as Word',
+      uti: 'org.openxmlformats.wordprocessingml.document',
+    });
+  } catch (error) {
+    console.error('[EssayExport] DOCX export failed:', error);
     throw error;
   }
 }
