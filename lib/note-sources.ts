@@ -29,19 +29,26 @@ const DEFAULT_LIMIT = 5;
 const MAX_CHARS_PER_NOTE = 2500;
 const MIN_USABLE_CHARS = 200;
 const HYBRID_TIMEOUT_MS = 8000;
+const QUERY_STOP_WORDS = new Set([
+  'about', 'an', 'and', 'are', 'can', 'could', 'describe', 'did', 'do', 'document',
+  'does', 'explain', 'file', 'for', 'from', 'how', 'i', 'in', 'is', 'it', 'me',
+  'my', 'of', 'on', 'or', 'please', 'read', 'show', 'tell', 'that', 'the', 'their',
+  'this', 'to', 'use', 'using', 'what', 'when', 'where', 'which', 'who', 'why',
+  'with', 'would', 'you', 'your', 'pdf', 'docx', 'note', 'notes',
+]);
 
 function queryTokens(query: string): string[] {
   return (query || '')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((t) => t.length >= 3);
+    .filter((t) => t.length >= 3 && !QUERY_STOP_WORDS.has(t));
 }
 
 function titleOverlap(title: string, tokens: string[]): number {
-  const lower = (title || '').toLowerCase();
+  const titleTokens = new Set((title || '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean));
   let score = 0;
   for (const t of tokens) {
-    if (lower.includes(t)) score += t.length >= 6 ? 2 : 1;
+    if (titleTokens.has(t)) score += t.length >= 6 ? 2 : 1;
   }
   return score;
 }
@@ -195,7 +202,15 @@ export async function fetchNoteSourcesForQuery(opts: FetchOpts): Promise<NoteSou
           if (picked.length >= need) return picked;
         }
       }
+      // An @mention is an explicit source choice. Don't dilute it with
+      // unrelated hybrid/title matches from the rest of the student's vault.
+      return picked.slice(0, need);
     }
+
+    const tokens = queryTokens(query);
+    // Vague requests such as "can you read this document" are not a useful
+    // retrieval query. Returning no auto-sources is safer than injecting junk.
+    if (tokens.length === 0) return picked;
 
     // 2. Hybrid evidence (vector + FTS + trigram, threshold-gated server-side).
     const hybrid = await hybridFileIds(query, unitId || null, need);
@@ -237,7 +252,6 @@ export async function fetchNoteSourcesForQuery(opts: FetchOpts): Promise<NoteSou
       ]);
       const ownIds = new Set(((data as any[]) || []).map((f: any) => String(f.id)));
       const combined = [...((data as any[]) || []), ...(((shared as any[]) || []).filter((f: any) => !ownIds.has(String(f.id))))];
-      const tokens = queryTokens(query);
       for (const f of titleRanked(usableRows(combined), tokens, unitId || null, seen, need - picked.length, new Set(combined.slice(0, (data as any[]).length).map((f: any) => String(f.id))))) {
         picked.push(toSource(f, false));
         if (picked.length >= need) break;

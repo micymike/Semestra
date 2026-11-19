@@ -57,6 +57,8 @@ import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
 import { collectNoteSources, parseNoteSources, toExcerpt, TUTOR_NOTE_SOURCE_LIMIT, type TutorNoteSource } from "@/lib/tutor-note-sources";
 import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
+import { takePhotoWithCamera } from "@/lib/take-photo";
+import { TutorCameraModal } from "@/components/ai/tutor-camera-modal";
 import { generateConversationSummary } from "@/lib/services/ai-service";
 import { fetchNoteSourcesForQuery } from "@/lib/note-sources";
 import { StudySessionPill } from "@/components/study-session-pill";
@@ -127,6 +129,32 @@ type Message = {
   /** Quiz batch shortfall: student asked for N, model emitted fewer. */
   requestedQuizCount?: number;
 };
+
+// TEMPORARY diagnostics for the current tutor/source investigation. Kept
+// development-only so user prompts and note excerpts never reach production logs.
+const AI_TUTOR_DEBUG = __DEV__;
+
+function debugAITutor(event: string, details: Record<string, unknown>) {
+  if (AI_TUTOR_DEBUG) console.log(`[AITutor:debug] ${event}`, details);
+}
+
+function debugSourceRows(sources: TutorNoteSource[]) {
+  return sources.map((source, index) => {
+    const text = (source.content ?? source.excerpt ?? '').replace(/\s+/g, ' ').trim();
+    return {
+      number: index + 1,
+      id: source.id,
+      title: source.title,
+      via: source.via,
+      contentChars: source.content?.length ?? 0,
+      excerpt: text.slice(0, 320),
+    };
+  });
+}
+
+function citationNumbersIn(text: string): number[] {
+  return [...new Set(Array.from(text.matchAll(/\[(\d{1,2})\]/g), (match) => Number(match[1])))];
+}
 
 type UploadedFile = {
   uri: string;
@@ -492,9 +520,8 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
                       }
 
                       return (
-                        <AskableText quote={seg.text} onAsk={onOpenAsk}>
+                        <AskableText key={si} quote={seg.text} onAsk={onOpenAsk}>
                           <MathMarkdownText
-                            key={si}
                             text={seg.text}
                             fontSize={15.5}
                             color={aiTextColor}
@@ -784,6 +811,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
   const [showModePicker, setShowModePicker] = useState(false);
   const [showAttachMenu, setShowAttachMenu] = useState(false);
+  const [showCameraModal, setShowCameraModal] = useState(false);
   // Model picker state (null = Auto/default routing)
   const [selectedModel, setSelectedModel] = useState<string | null>(null);
   const [showModelPicker, setShowModelPicker] = useState(false);
@@ -1417,11 +1445,39 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
-  // ── Camera REMOVED (Nov 2026) ─────────────────────────────────────────────
-  // lib/take-photo still exists but nothing calls it: launching the external
-  // camera app backgrounds us hard and the OS kills the process on return
-  // (white flash → Study Hub, pick lost). Photos come from the picker now;
-  // the camera returns with the native-side hardening (next AAB).
+  // ── Take a photo in-app ───────────────────────────────────────────────────
+  // Native uses CameraView so we don't background the app into an external
+  // camera activity (which could kill the process and lose the selected photo).
+  // Web keeps the browser's native capture/file input path.
+  const takePhoto = async () => {
+    if (!requireAuth("Taking photos", router, isGuest)) return;
+    if (Platform.OS !== "web") {
+      setShowCameraModal(true);
+      return;
+    }
+    void markPickerLaunch();
+    try {
+      const photo = await takePhotoWithCamera();
+      if (photo?.uri) {
+        setPendingImage({
+          uri: photo.uri,
+          name: photo.fileName,
+          size: photo.size,
+          mimeType: photo.mimeType,
+        });
+        setTimeout(() => inputRef.current?.focus(), 300);
+      }
+    } catch (e) {
+      logError("[AITutor] takePhoto failed:", e);
+      Alert.alert("Error", "Couldn't open the camera. Please try again.");
+    }
+  };
+
+  const attachCapturedPhoto = (photo: { uri: string; mimeType: string; fileName: string; size: number }) => {
+    if (!photo.uri) return;
+    setPendingImage({ uri: photo.uri, name: photo.fileName, size: photo.size, mimeType: photo.mimeType });
+    setTimeout(() => inputRef.current?.focus(), 300);
+  };
 
   // ── Pick Document (PDF or DOCX) ─────────────────────────────────────────
   // Same shared picker as the vault tab (lib/vault-file-picker).
@@ -1693,6 +1749,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   ) => {
     const gen = convoGenRef.current;
     const textContent = (overrideText || input).trim();
+    const debugTurnId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const hasImage = !!pendingImage || !!opts?.imageUri;
     if (!textContent && !hasImage) return;
     if (isLoading) return;
@@ -1745,6 +1802,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     let activeMode = currentAIMode;
 
     const userText = textContent || "Please analyze this image and describe what you see.";
+    debugAITutor("turn:start", {
+      turnId: debugTurnId,
+      query: userText,
+      mode: currentAIMode,
+      selectedModel: selectedModel ?? "auto",
+      unitId: unitId ?? null,
+      attachedImage: hasImage,
+      attachedFile: pendingFile?.name ?? null,
+      extractedDocumentChars: extractedPDFText?.length ?? 0,
+      historyTurns: messages.length,
+    });
     const skipUserMessage = !!opts?.skipUserMessage;
     const userMsg: Message = {
       role: "user",
@@ -1933,11 +2001,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Handle @ mentions for document context
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
+        const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText;
         let mentionedSources: Array<{ id: string; title: string; excerpt?: string }> = [];
         if (mentionedFiles.length > 0) {
           const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
           if (fetched.blocks.length > 0) extraContext.retrievedContext = fetched.blocks.join("\n---\n");
           mentionedSources = fetched.sources;
+          debugAITutor("essay:mentioned-files", {
+            turnId: debugTurnId,
+            requested: mentionedFiles.map((file: any) => ({ id: file.id, title: file.label })),
+            resolved: mentionedSources.map((source) => ({ id: source.id, title: source.title, excerpt: source.excerpt?.slice(0, 320) })),
+            retrievedContextChars: String(extraContext.retrievedContext || "").length,
+          });
         }
         // The attached note/PDF must ride along in normal & essay chat — runs
         // whether or not anything was @-mentioned. (It previously sat INSIDE
@@ -1958,7 +2033,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 excerpt: toExcerpt(extractedPDFText),
               }
             : null,
-          vault: tutorContext.vaultSources,
+          // Explicitly attached/@-mentioned files are the intended evidence;
+          // don't pad their source list with automatic vault matches.
+          vault: hasExplicitFileContext ? [] : tutorContext.vaultSources,
+        });
+
+        debugAITutor("essay:sources-for-prompt", {
+          turnId: debugTurnId,
+          sources: debugSourceRows(consultedSources),
+          retrievedContextChars: String(extraContext.retrievedContext || "").length,
+          researchSources: selectedEssaySourcesRef.current.map((source) => ({
+            title: source.title,
+            url: source.url,
+          })),
         });
 
         const conversationHistory = priorMessages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
@@ -1971,7 +2058,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           searchScope: ["notifications", "notes", "pdfs", "assignments"],
           conversationHistory,
           conversationSummary: currentConvo?.summary,
-          vaultContext: tutorContext.vaultContext,
+          vaultContext: hasExplicitFileContext ? undefined : tutorContext.vaultContext,
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
           announcements: tutorContext.announcements,
@@ -1984,6 +2071,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           customInstructions: memoryContext.customInstructions,
           ...extraContext,
         };
+
+        debugAITutor("essay:request-context", {
+          turnId: debugTurnId,
+          query: userText,
+          pages: essayPages,
+          historyTurns: conversationHistory.length,
+          tutorSources: debugSourceRows(consultedSources),
+          vaultContextChars: String(context.vaultContext || "").length,
+          retrievedContextChars: String(extraContext.retrievedContext || "").length,
+          researchSourceCount: selectedEssaySourcesRef.current.length,
+        });
 
         // Add a streaming message placeholder
         setMessages(prev => [...prev, { role: "ai", content: "", timestamp: new Date() }]);
@@ -2014,6 +2112,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setIsEssayStreaming(false);
         setStreamingEssayText('');
 
+        const essayCitationNumbers = citationNumbersIn(fullEssayText);
+        debugAITutor("essay:response-citations", {
+          turnId: debugTurnId,
+          citedNumbers: essayCitationNumbers,
+          matchingTutorSources: essayCitationNumbers.map((number) => ({
+            number,
+            source: consultedSources[number - 1]
+              ? { id: consultedSources[number - 1].id, title: consultedSources[number - 1].title, via: consultedSources[number - 1].via }
+              : null,
+          })),
+          responsePreview: fullEssayText.slice(0, 700),
+        });
+
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
@@ -2036,11 +2147,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const tutorContext = await buildAITutorContext(user.id, userText, unitId);
 
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
+        const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText;
         let mentionedSources: Array<{ id: string; title: string; excerpt?: string }> = [];
         if (mentionedFiles.length > 0) {
           const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
           if (fetched.blocks.length > 0) extraContext.retrievedContext = fetched.blocks.join("\n---\n");
           mentionedSources = fetched.sources;
+          debugAITutor("sources:mentioned-files", {
+            turnId: debugTurnId,
+            requested: mentionedFiles.map((file: any) => ({ id: file.id, title: file.label })),
+            resolved: mentionedSources.map((source) => ({ id: source.id, title: source.title, excerpt: source.excerpt?.slice(0, 320) })),
+            retrievedContextChars: String(extraContext.retrievedContext || "").length,
+          });
         }
         // The attached note/PDF must ride along in normal & essay chat — runs
         // whether or not anything was @-mentioned. (It previously sat INSIDE
@@ -2070,12 +2188,30 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             });
           }
           const pinnedIds = mentionedFiles.map((f: any) => String(f.id));
-          const noteSources = await fetchNoteSourcesForQuery({
-            userId: user.id,
-            query: userText,
-            unitId: unitId || null,
+          const noteSources = extractedPDFText && pinnedIds.length === 0
+            ? []
+            : await fetchNoteSourcesForQuery({
+                userId: user.id,
+                query: userText,
+                unitId: unitId || null,
+                pinnedFileIds: pinnedIds,
+                limit: 5,
+              });
+          debugAITutor("sources:retrieval-results", {
+            turnId: debugTurnId,
             pinnedFileIds: pinnedIds,
-            limit: 5,
+            rankedResults: noteSources.map((source) => ({
+              id: source.id,
+              title: source.title,
+              pinned: source.pinned,
+              contentChars: source.content.length,
+              excerpt: source.content.replace(/\s+/g, " ").slice(0, 320),
+            })),
+            tutorContextFallback: (tutorContext.vaultSources || []).map((source: any) => ({
+              id: source.id,
+              title: source.title,
+              excerpt: source.excerpt?.slice(0, 320),
+            })),
           });
           const normalizeTitle = (t: string) =>
             t.toLowerCase()
@@ -2106,7 +2242,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           // the sheet lazy-loads their full text on tap by file id).
           // Title-deduped too: the same note under a slightly different
           // title ("X Notes" vs "X") must not appear twice.
-          for (const vs of tutorContext.vaultSources || []) {
+          for (const vs of hasExplicitFileContext ? [] : tutorContext.vaultSources || []) {
             if (consultedSources.length >= TUTOR_NOTE_SOURCE_LIMIT) break;
             if (!vs || seenIds.has(String(vs.id))) continue;
             const vkey = normalizeTitle(String(vs.title || ''));
@@ -2122,6 +2258,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
         } catch (e) {
           console.warn('[AITutor] Answer sources failed (non-fatal):', (e as Error)?.message);
+          debugAITutor("sources:retrieval-error", {
+            turnId: debugTurnId,
+            message: (e as Error)?.message ?? String(e),
+          });
           consultedSources = [];
         }
 
@@ -2132,6 +2272,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         numberedSources = consultedSources.filter((s) =>
           (s.content ?? s.excerpt ?? '').trim(),
         );
+        debugAITutor("sources:numbered-for-model", {
+          turnId: debugTurnId,
+          sources: debugSourceRows(numberedSources),
+        });
 
         const conversationHistory = historyBase.slice(-30).map(m => ({
           role: m.role === "user" ? "user" : "assistant",
@@ -2158,7 +2302,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           conversationSummary: (isQuizTurn || (!!currentConvo?.summary && parseMCQ(currentConvo.summary) !== null)) && currentConvo?.summary
             ? sanitizeQuizResponse(currentConvo.summary, false, quizBatchSize(currentConvo.summary))
             : currentConvo?.summary,
-          vaultContext: tutorContext.vaultContext,
+          vaultContext: hasExplicitFileContext ? undefined : tutorContext.vaultContext,
           citationSources: numberedSources.map((s) => ({ title: s.title, content: (s.content ?? s.excerpt ?? '').slice(0, 8000) })),
           academicContext: tutorContext.academicContext,
           units: tutorContext.units,
@@ -2171,6 +2315,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           customInstructions: memoryContext.customInstructions,
           ...extraContext,
         };
+
+        debugAITutor("turn:request-context", {
+          turnId: debugTurnId,
+          intent: classifiedIntent ?? null,
+          activeMode,
+          model: selectedModel ?? "auto",
+          query: userText,
+          unit: { id: unitId ?? null, name: unitName ?? selectedCourse?.name ?? "Main Dashboard" },
+          historyTurns: conversationHistory.length,
+          citationSourcesSent: debugSourceRows(numberedSources),
+          legacyVaultContextChars: String(context.vaultContext || "").length,
+          retrievedContextChars: String(extraContext.retrievedContext || "").length,
+          imageAttached: !!imageSnapshot,
+        });
 
         imageData = undefined;
         imageRefsToSend = undefined;
@@ -2276,6 +2434,23 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }, imageData, classifiedIntent, streamControl, imageRefsToSend);
 
         const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest, quizBatchSize(aiResponse));
+        const citedNumbers = citationNumbersIn(safeAIResponse);
+        const responseSourceMentions = numberedSources
+          .filter((source) => source.title && safeAIResponse.toLowerCase().includes(source.title.toLowerCase()))
+          .map((source) => ({ id: source.id, title: source.title, via: source.via }));
+        debugAITutor("turn:response-sources", {
+          turnId: debugTurnId,
+          responsePreview: safeAIResponse.slice(0, 900),
+          citedNumbers,
+          citations: citedNumbers.map((number) => ({
+            number,
+            source: numberedSources[number - 1]
+              ? { id: numberedSources[number - 1].id, title: numberedSources[number - 1].title, via: numberedSources[number - 1].via }
+              : null,
+          })),
+          titleMentions: responseSourceMentions,
+          availableSources: debugSourceRows(numberedSources),
+        });
         // Quiz shortfall detection: student asked for N, model emitted fewer.
         // Stamp the request on the bubble so it can offer a one-tap continue
         // instead of leaving the student to retype the ask.
@@ -3226,7 +3401,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             iOS only. */}
         <KeyboardAvoidingView
           style={styles.kav}
-          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          behavior={Platform.OS === "ios" ? "padding" : "height"}
           keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
         >
           {/* Chat scroll */}
@@ -3581,23 +3756,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </Text>
             </TouchableOpacity>
             <View style={[styles.inputShell, { backgroundColor: palette.card, borderColor: palette.border }, inputFocused && { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
-              {/* Gallery button — photo library via the shared vault picker.
-                  (Camera removed for now: launching it gets the app killed
-                  on return. It comes back with the native hardening.) */}
-              <TouchableOpacity
-                style={[styles.attachPlusBtn, isLoading && styles.sendBtnOff]}
-                onPress={pickImage}
-                disabled={isLoading}
-                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel="Attach a photo"
-                accessibilityHint="Pick a photo from your gallery to attach to your message"
-              >
-                <IconSymbol
-                  name="photo"
-                  size={16}
-                  color={isLoading ? palette.muted : "#9ca3af"}
-                />
-              </TouchableOpacity>
               {/* Paperclip attach button — opens the menu; when an
                   attachment is pending it becomes "×" to remove it fast. */}
               <TouchableOpacity
@@ -3860,8 +4018,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       <IconSymbol name="xmark" size={13} color={palette.muted} />
                     </TouchableOpacity>
                   </View>
-                  {/* Camera removed for now (OS kills the app on return).
-                      Photos come from the gallery picker below. */}
+                  <TouchableOpacity
+                    style={modePickerStyles.option}
+                    activeOpacity={0.7}
+                    onPress={() => { setShowAttachMenu(false); void takePhoto(); }}
+                  >
+                    <View style={[attachSheetStyles.rowIcon, { backgroundColor: palette.card, borderColor: palette.border }]}>
+                      <IconSymbol name="camera" size={15} color={palette.muted} />
+                    </View>
+                    <View style={modePickerStyles.optionTextWrap}>
+                      <Text style={[modePickerStyles.optionLabel, { color: palette.text }]}>Take Photo</Text>
+                      <Text style={[modePickerStyles.optionDesc, { color: palette.muted }]}>Use the camera without leaving Semestra</Text>
+                    </View>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={modePickerStyles.option}
                     activeOpacity={0.7}
@@ -3927,6 +4096,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           </View>
         </View>
       </LinearGradient>
+
+      <TutorCameraModal
+        visible={showCameraModal}
+        onClose={() => setShowCameraModal(false)}
+        onCapture={attachCapturedPhoto}
+      />
 
       {isFocusedMode && (
         <TouchableOpacity

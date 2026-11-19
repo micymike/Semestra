@@ -121,7 +121,11 @@ export async function scheduleTestReminder() {
         sound: "default",
         data: { type: "study_reminder_test" },
       },
-      trigger: testTime as any,
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: testTime,
+        ...(Platform.OS === "android" ? { channelId: REMINDER_CHANNEL_ID } : {}),
+      },
     });
 
     console.log("[StudyReminder] Test notification scheduled for 6:00 PM");
