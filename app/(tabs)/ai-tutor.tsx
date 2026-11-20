@@ -53,8 +53,8 @@ import { uploadTutorImage } from "@/lib/tutor-image-upload";
 import { markPickerLaunch } from "@/lib/boot-diagnostics";
 import { extractTextFromFile } from "@/lib/extract-text";
 import { pickVaultFile, VAULT_IMAGE_TYPES, VAULT_DOC_TYPES } from "@/lib/vault-file-picker";
-import { compressImageToDataUrl, isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
-import { collectNoteSources, parseNoteSources, toExcerpt, TUTOR_NOTE_SOURCE_LIMIT, type TutorNoteSource } from "@/lib/tutor-note-sources";
+import { compressImageToDataUrl, isUsableImageDataUrl, refFromPublicUrl, withStaleEdgeBypass } from "@/lib/tutor-image";
+import { collectNoteSources, extractCitedNumbers, parseNoteSources, stripDeadMarkers, toExcerpt, verifyNoteSources, TUTOR_NOTE_SOURCE_LIMIT, type SourceEvidence, type TutorNoteSource } from "@/lib/tutor-note-sources";
 import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
 import { takePhotoWithCamera } from "@/lib/take-photo";
@@ -232,9 +232,10 @@ const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
 async function fetchMentionedFileBlocks(
   mentionedFiles: Array<{ id: string }>,
   unitId: string | undefined,
-): Promise<{ blocks: string[]; sources: Array<{ id: string; title: string; excerpt?: string }> }> {
+): Promise<{ blocks: string[]; sources: Array<{ id: string; title: string; excerpt?: string }>; evidence: SourceEvidence[] }> {
   const blocks: string[] = [];
   const sources: Array<{ id: string; title: string; excerpt?: string }> = [];
+  const evidence: SourceEvidence[] = [];
   for (const file of mentionedFiles) {
     try {
       const { data: fileData } = await supabase.from("files")
@@ -252,10 +253,13 @@ async function fetchMentionedFileBlocks(
         else fc += `Link: ${fileData.file_url || "N/A"}\n`;
         blocks.push(fc);
         sources.push({ id: file.id, title: fileData.title, excerpt: toExcerpt(fileContent || fileData.description) });
+        // Evidence mirrors the injected slice exactly — the attribution gate
+        // verifies against what the model saw, not the whole document.
+        evidence.push({ id: file.id, text: fileContent?.length > 0 ? fileContent.substring(0, 3000) : (fileData.description || '') });
       }
     } catch (err) { console.error(`Failed to fetch file ${file.id}:`, err); }
   }
-  return { blocks, sources };
+  return { blocks, sources, evidence };
 }
 
 /** "Sources" chips under an AI answer — tap a chip to see the excerpt used. */
@@ -266,18 +270,23 @@ function NoteSourcesBlock({ sources, palette, onOpen }: { sources?: TutorNoteSou
     <View style={styles.sourceWrap}>
       <Text style={[styles.sourceLabel, { color: palette.muted }]}>📚 Sources</Text>
       <View style={styles.sourceChips}>
-        {sources.map((s, si) => (
-          <TouchableOpacity
-            key={`${s.id}-${si}`}
-            style={[styles.sourceChip, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
-            // Tap opens the full source sheet (same as [N] markers). Without
-            // a sheet handler, fall back to the inline excerpt expand.
-            onPress={() => (onOpen ? onOpen(si) : setOpenIndex(openIndex === si ? null : si))}
-            accessibilityLabel={`Source ${si + 1}: ${s.title}`}
-          >
-            <Text style={[styles.sourceChipText, { color: palette.primary }]} numberOfLines={1}>[{si + 1}] {s.title}</Text>
-          </TouchableOpacity>
-        ))}
+        {sources.map((s, si) => {
+          // Stable citation number (filtering never renumbers); array index
+          // is the fallback for messages saved before n existed.
+          const num = s.n ?? si + 1;
+          return (
+            <TouchableOpacity
+              key={`${s.id}-${si}`}
+              style={[styles.sourceChip, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
+              // Tap opens the full source sheet (same as [N] markers). Without
+              // a sheet handler, fall back to the inline excerpt expand.
+              onPress={() => (onOpen ? onOpen(num) : setOpenIndex(openIndex === si ? null : si))}
+              accessibilityLabel={`Source ${num}: ${s.title}`}
+            >
+              <Text style={[styles.sourceChipText, { color: palette.primary }]} numberOfLines={1}>[{num}] {s.title}</Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
       {!onOpen && openIndex !== null && sources[openIndex] && (
         <View style={[styles.sourceCard, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}>
@@ -546,7 +555,7 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
             </View>
           )}
           {msg.role === "ai" && !isEditing && (
-            <NoteSourcesBlock sources={msg.sources} palette={palette} onOpen={(i) => onCitePress(msg, i + 1)} />
+            <NoteSourcesBlock sources={msg.sources} palette={palette} onOpen={(n) => onCitePress(msg, n)} />
           )}
           <Text style={[styles.msgTime, { color: palette.muted }, msg.role === "user" && styles.msgTimeUser, robotoLoaded && { fontFamily: "Roboto_400Regular", fontWeight: undefined }]}>
             {formatTime(msg.timestamp)}
@@ -1744,8 +1753,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // reloads) lazy-load their full text by file id on open.
   const openCite = useCallback((msg: Message, n: number) => {
     const sources = msg.sources ?? [];
-    if (n < 1 || n > sources.length) return;
-    setCiteSheet({ sources, initial: n - 1 });
+    // Resolve by stable citation number (filtering never renumbers); fall
+    // back to array position for messages saved before n existed.
+    const idx = sources.findIndex((s, i) => (s.n ?? i + 1) === n);
+    if (idx < 0) return;
+    setCiteSheet({ sources, initial: idx });
   }, []);
 
   // Full text for a thin source (history reloads keep excerpts only).
@@ -2095,10 +2107,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
         const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText;
         let mentionedSources: Array<{ id: string; title: string; excerpt?: string }> = [];
+        let mentionedEvidence: SourceEvidence[] = [];
         if (mentionedFiles.length > 0) {
           const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
           if (fetched.blocks.length > 0) extraContext.retrievedContext = fetched.blocks.join("\n---\n");
           mentionedSources = fetched.sources;
+          mentionedEvidence = fetched.evidence;
           debugAITutor("essay:mentioned-files", {
             turnId: debugTurnId,
             requested: mentionedFiles.map((file: any) => ({ id: file.id, title: file.label })),
@@ -2139,6 +2153,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             url: source.url,
           })),
         });
+        // Injected texts the essay attribution gate verifies against.
+        const consultedEvidence: SourceEvidence[] = [
+          ...mentionedEvidence,
+          ...(extractedPDFText
+            ? [{ id: `attached:${pendingFile?.name || "attached document"}`, text: extractedPDFText }]
+            : []),
+          ...tutorContext.vaultSources
+            .filter((s) => !!s.excerpt)
+            .map((s) => ({ id: s.id, text: s.excerpt as string })),
+        ];
 
         const conversationHistory = priorMessages.slice(-30).map(m => ({ role: m.role === "user" ? "user" : "assistant", content: m.content }));
         const currentConvo = conversations.find(c => c.id === (activeConvoId || conversationId));
@@ -2218,10 +2242,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         });
 
         const videos = await videosPromise;
+        // Attribution gate (strict: essays carry no [N] markers): chips keep
+        // only notes the final text demonstrably draws on.
+        const verifiedSources = verifyNoteSources(fullEssayText, consultedSources, consultedEvidence);
         setMessages(prev => {           const updated = [...prev];
           const lastIdx = updated.length - 1;
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-            updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined, ...(consultedSources.length > 0 ? { sources: consultedSources } : {}) };
+            updated[lastIdx] = { ...updated[lastIdx], content: fullEssayText, videos: videos.length > 0 ? videos : undefined, ...(verifiedSources.length > 0 ? { sources: verifiedSources } : {}) };
           }
           return updated;
         });
@@ -2230,7 +2257,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         setCompletedEssayTopic(userText);
         openEssayInCanvas(fullEssayText, userText);
 
-        await saveMessageToSupabase('ai', fullEssayText, activeConvoId, undefined, consultedSources);
+        await saveMessageToSupabase('ai', fullEssayText, activeConvoId, undefined, verifiedSources);
         maybeUpdateSummary([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
         maybeRetitleConversation([...summaryHistory, { role: 'ai', content: fullEssayText, timestamp: new Date() }], activeConvoId);
       } else {
@@ -2359,8 +2386,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Single source of truth for numbering: drop anything with no
         // verifiable text so a [N] chip can never point at an empty source.
-        // Prompt blocks, chips row, message record and sheet all read this
-        // same array in this same order.
+        // Prompt SOURCE blocks read this array in this order; the finalize
+        // attribution gate then filters it to cited-and-verified, keeping
+        // each source's original number in `n` (never renumbered).
         numberedSources = consultedSources.filter((s) =>
           (s.content ?? s.excerpt ?? '').trim(),
         );
@@ -2539,15 +2567,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         }, imageData, classifiedIntent, streamControl, imageRefsToSend);
 
         const safeAIResponse = sanitizeTutorFinalResponse(aiResponse, isQuizTurn, isQuizQuestionRequest, quizBatchSize(aiResponse));
-        const citedNumbers = citationNumbersIn(safeAIResponse);
+        // Naive marker scan for diagnostics only (keeps out-of-range slips
+        // visible); the attribution gate below uses extractCitedNumbers.
+        const debugCitedNumbers = citationNumbersIn(safeAIResponse);
         const responseSourceMentions = numberedSources
           .filter((source) => source.title && safeAIResponse.toLowerCase().includes(source.title.toLowerCase()))
           .map((source) => ({ id: source.id, title: source.title, via: source.via }));
         debugAITutor("turn:response-sources", {
           turnId: debugTurnId,
           responsePreview: safeAIResponse.slice(0, 900),
-          citedNumbers,
-          citations: citedNumbers.map((number) => ({
+          citedNumbers: debugCitedNumbers,
+          citations: debugCitedNumbers.map((number) => ({
             number,
             source: numberedSources[number - 1]
               ? { id: numberedSources[number - 1].id, title: numberedSources[number - 1].title, via: numberedSources[number - 1].via }
@@ -2572,8 +2602,16 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           emittedQuizCount < requestedQuizCount
             ? requestedQuizCount
             : undefined;
-        // Message record carries the SAME numbered array the prompt used —
-        // chips, [N] markers and the sheet all read numberedSources.
+        // Attribution gate: chips keep only cited [N] backed by a quotable
+        // phrase; dead markers are stripped so every marker opens a real
+        // chip. Numbers stay stable via source.n (no renumbering).
+        const citedNumbers = extractCitedNumbers(safeAIResponse, numberedSources.length);
+        const verifiedSources = verifyNoteSources(safeAIResponse, numberedSources, undefined, new Set(citedNumbers));
+        const validN = new Set(verifiedSources.flatMap((s) => (typeof s.n === 'number' ? [s.n] : [])));
+        const citedText = stripDeadMarkers(safeAIResponse, validN, numberedSources.length);
+        if (citedNumbers.length !== validN.size) {
+          console.warn(`[AITutor] Citations filtered: cited [${citedNumbers.join(',')}] → verified [${[...validN].sort((a, b) => a - b).join(',')}]`);
+        }
         // Add videos to the final message
         const videos = await videosPromise;
         setMessages(prev => {           const updated = [...prev];
@@ -2581,18 +2619,18 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
             updated[lastIdx] = {
               ...updated[lastIdx],
-              content: safeAIResponse,
+              content: citedText,
               videos: videos.length > 0 ? videos : undefined,
               ...(quizShortfall ? { requestedQuizCount: quizShortfall } : {}),
-              ...(numberedSources.length ? { sources: numberedSources } : {}),
+              ...(verifiedSources.length ? { sources: verifiedSources } : {}),
             };
           }
           return updated;
         });
 
-        await saveMessageToSupabase('ai', safeAIResponse, activeConvoId, undefined, numberedSources).then((rowId) => attachIdToLastAi(rowId, gen));
-        maybeUpdateSummary([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
-        maybeRetitleConversation([...safeSummaryHistory, { role: 'ai', content: safeAIResponse, timestamp: new Date() }], activeConvoId);
+        await saveMessageToSupabase('ai', citedText, activeConvoId, undefined, verifiedSources).then((rowId) => attachIdToLastAi(rowId, gen));
+        maybeUpdateSummary([...safeSummaryHistory, { role: 'ai', content: citedText, timestamp: new Date() }], activeConvoId);
+        maybeRetitleConversation([...safeSummaryHistory, { role: 'ai', content: citedText, timestamp: new Date() }], activeConvoId);
       }
     } catch (error: any) {
       // Stopping is intentional: keep the partial reply, flag it, and save
@@ -2601,15 +2639,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const partial = activeStreamTextRef.current?.trim();
         if (partial && convoGenRef.current === gen) {
           const stoppedContent = `${partial}\n\n⏹ Stopped.`;
+          const citedNumbers = extractCitedNumbers(stoppedContent, numberedSources.length);
+          const verifiedSources = verifyNoteSources(stoppedContent, numberedSources, undefined, new Set(citedNumbers));
+          const validN = new Set(verifiedSources.flatMap((s) => (typeof s.n === 'number' ? [s.n] : [])));
+          const citedText = stripDeadMarkers(stoppedContent, validN, numberedSources.length);
           setMessages(prev => {
             const updated = [...prev];
             const lastIdx = updated.length - 1;
             if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
-              updated[lastIdx] = { ...updated[lastIdx], content: stoppedContent, stopped: true, ...(numberedSources.length ? { sources: numberedSources } : {}) };
+              updated[lastIdx] = { ...updated[lastIdx], content: citedText, stopped: true, ...(verifiedSources.length ? { sources: verifiedSources } : {}) };
             }
             return updated;
           });
-          const partialId = await saveMessageToSupabase('ai', stoppedContent, activeConvoId, undefined, numberedSources);
+          const partialId = await saveMessageToSupabase('ai', citedText, activeConvoId, undefined, verifiedSources);
           attachIdToLastAi(partialId, gen);
         }
       } else if (

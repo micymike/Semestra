@@ -282,7 +282,11 @@ export class EnhancedAIContextService {
       const sources: TutorNoteSource[] = semanticResults.map((result) => ({
         id: result.note.id,
         title: result.note.title || "Untitled",
-        excerpt: toExcerpt(result.matchedChunks?.[0] || result.note.description),
+        // Chunk head + description head: mirrors the injected block and gives
+        // the attribution gate the full passage the model actually saw.
+        excerpt: toExcerpt(
+          [result.matchedChunks?.[0], result.note.description].filter(Boolean).join(' '),
+        ),
         via: 'vault',
       }));
 

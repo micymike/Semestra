@@ -78,6 +78,7 @@ Rules:
 - mainIdea: One clear sentence summarizing the entire material
 - keyPoints: ${pages <= 1 ? '5-10' : `${pages * 5}-${pages * 10}`} key points, each ${pages <= 1 ? 'concise' : 'thorough (3-5 sentences)'}
 - definitions: Key terms and their definitions (empty object if none found)${wantsDetailed ? '\n- detailedSummary: The full detailed summary in markdown format with headings and paragraphs' : ''}
+- Use LaTeX for ALL math, formulas and equations: $...$ for inline, $$...$$ for display. Escape backslashes as valid JSON (\\\\frac, \\\\sqrt).
 - Do NOT include markdown formatting inside the JSON values (except detailedSummary which uses markdown)
 - Return ONLY the JSON, no preamble or explanation`;
 
@@ -158,7 +159,7 @@ Rules:
 
 ${STYLE_INSTRUCTIONS[style]}
 
-Write approximately ${targetWords} words (${pages} page(s)). Use headings (##), bullet points, and paragraphs as needed. Do NOT over-summarize — preserve all important concepts, examples, and explanations.
+Write approximately ${targetWords} words (${pages} page(s)). Use headings (##), bullet points, and paragraphs as needed. Do NOT over-summarize — preserve all important concepts, examples, and explanations. Use LaTeX for ALL math, formulas and equations: $...$ for inline, $$...$$ for display.
 
 Title: ${sourceTitle}
 

@@ -17,7 +17,13 @@ import {
   View,
 } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
+import { MathMarkdownText } from '@/components/math-markdown';
 import type { TutorNoteSource } from '@/lib/tutor-note-sources';
+
+/** True when source text carries LaTeX math delimiters worth typesetting. */
+function hasMath(text: string): boolean {
+  return /\$\$|\\\[|\\\(|\\begin\{/.test(text) || /\$[^$\n]{1,120}\$/.test(text);
+}
 
 interface Props {
   visible: boolean;
@@ -96,9 +102,9 @@ export function CiteSheet({ visible, sources, initial, onClose, onNeedFullText, 
                   styles.tab,
                   { borderColor: c.border, backgroundColor: i === active ? '#0F766E' : c.card },
                 ]}
-                accessibilityLabel={`Source ${i + 1}: ${s.title}`}
+                accessibilityLabel={`Source ${s.n ?? i + 1}: ${s.title}`}
               >
-                <Text style={[styles.tabText, { color: i === active ? '#fff' : c.muted }]}>{i + 1}</Text>
+                <Text style={[styles.tabText, { color: i === active ? '#fff' : c.muted }]}>{s.n ?? i + 1}</Text>
               </TouchableOpacity>
             ))}
           </View>
@@ -115,6 +121,8 @@ export function CiteSheet({ visible, sources, initial, onClose, onNeedFullText, 
                 <ActivityIndicator size="small" color="#0F766E" />
                 <Text style={[styles.loadingText, { color: c.muted }]}>Loading full text…</Text>
               </View>
+            ) : body && hasMath(body) ? (
+              <MathMarkdownText text={body} fontSize={13.5} color={c.text} lineHeight={21} fontWeight="400" />
             ) : (
               <Text style={[styles.sourceBody, { color: c.text }]} selectable>{body || 'No source text available.'}</Text>
             )}

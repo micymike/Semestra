@@ -49,4 +49,24 @@ describe('SummaryService', () => {
     expect(result.mainIdea).toContain('Life tables');
     expect(result.sourceId).toBe('file-1');
   });
+
+  it('instructs the model to use LaTeX for math and preserves it through JSON parsing', async () => {
+    complete.mockResolvedValue({
+      model: 'test-model',
+      choices: [{ message: { content: JSON.stringify({
+        mainIdea: 'Means and variances describe a distribution.',
+        keyPoints: ['The sample mean is $\\bar{x} = \\frac{1}{n}\\sum x_i$.'],
+        definitions: {},
+      }) } }],
+    });
+
+    const result = await service.generate(
+      'user-1', 'file-1', 'Actual readable study content. '.repeat(10), 'Stats', 'bullet',
+    );
+
+    const systemPrompt = String(complete.mock.calls[0][0].messages[0].content);
+    expect(systemPrompt).toMatch(/LaTeX/);
+    expect(systemPrompt).toContain('$...$');
+    expect(result.keyPoints[0]).toContain('$\\bar{x}');
+  });
 });

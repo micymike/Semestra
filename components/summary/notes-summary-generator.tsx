@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { SummaryService, SummaryResult, SummaryStyle } from '@/lib/summary-service';
-import { MarkdownText } from '@/components/markdown-text';
+import { MathMarkdownText } from '@/components/math-markdown';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
 import * as Clipboard from 'expo-clipboard';
@@ -192,13 +192,13 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
               {result.detailedSummary && (
                 <>
                   <Text style={styles.sectionLabel}>Detailed Summary</Text>
-                  <MarkdownText text={result.detailedSummary} fontSize={13} color="#4B5563" lineHeight={20} />
+                  <MathMarkdownText text={result.detailedSummary} fontSize={13} color="#4B5563" lineHeight={20} />
                 </>
               )}
 
               <View style={styles.mainIdeaBox}>
                 <Text style={styles.mainIdeaLabel}>MAIN IDEA</Text>
-                <MarkdownText text={result.mainIdea} fontSize={14} color="#11181C" lineHeight={20} />
+                <MathMarkdownText text={result.mainIdea} fontSize={14} color="#11181C" lineHeight={20} />
               </View>
 
               <Text style={styles.sectionLabel}>Key Points</Text>
@@ -207,7 +207,7 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
                   <View style={styles.keyPointNum}>
                     <Text style={styles.keyPointNumText}>{i + 1}</Text>
                   </View>
-                  <MarkdownText text={point} fontSize={13} color="#4B5563" lineHeight={18} style={{ flex: 1 }} />
+                  <MathMarkdownText text={point} fontSize={13} color="#4B5563" lineHeight={18} style={{ flex: 1 }} />
                 </View>
               ))}
 
@@ -217,7 +217,7 @@ export function NotesSummaryGenerator({ visible, onClose, sourceId, sourceTitle,
                   {Object.entries(result.definitions).map(([term, def], i) => (
                     <View key={i} style={styles.defRow}>
                       <Text style={styles.defTerm}>{term}</Text>
-                      <MarkdownText text={def} fontSize={12} color="#4B5563" lineHeight={16} />
+                      <MathMarkdownText text={def} fontSize={12} color="#4B5563" lineHeight={16} />
                     </View>
                   ))}
                 </>

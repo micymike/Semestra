@@ -112,7 +112,13 @@ export default function StudyDocChatScreen() {
               key={key}
               style={[styles.citeCard, { backgroundColor: palette.primarySoft, borderColor: palette.tintBorder }]}
             >
-              <Text style={[styles.citeText, { color: palette.muted }]}>…{c.excerpt}…</Text>
+              <MathMarkdownText
+                text={`…${c.excerpt}…`}
+                fontSize={12}
+                color={palette.muted}
+                lineHeight={17}
+                fontWeight="400"
+              />
             </View>
           );
         })}

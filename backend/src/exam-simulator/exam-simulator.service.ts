@@ -94,7 +94,7 @@ Return ONLY a valid JSON object with this exact structure:
         {"label": "(b)", "question": "Find the method of moments estimator for...", "marks": 4},
         {"label": "(c)", "question": "Show that the estimator is consistent", "marks": 5}
       ],
-      "correctAnswer": "Model answer covering all sub-parts",
+      "correctAnswer": "(a) Full worked answer to (a), showing each step. (b) Full worked answer to (b), showing each step. (c) Full worked answer to (c), showing each step.",
       "acceptableAnswers": []
     },
     {
@@ -109,7 +109,7 @@ Return ONLY a valid JSON object with this exact structure:
         {"label": "(b)", "question": "Obtain the MLE of the parameter", "marks": 8},
         {"label": "(c)", "question": "Find the Cramer-Rao lower bound", "marks": 9}
       ],
-      "correctAnswer": "Model answer covering all sub-parts",
+      "correctAnswer": "(a) Full worked answer to (a), showing each step. (b) Full worked answer to (b), showing each step. (c) Full worked answer to (c), showing each step.",
       "acceptableAnswers": []
     }
   ]
@@ -121,9 +121,11 @@ RULES:
 - All other questions are Section B (20 marks each), not compulsory
 - Every question MUST have subParts with individual marks
 - Sub-part marks must sum to the question's total marks
+- The JSON "marks" field is the single source of truth for marks. Never write per-item marks inside question text (no "(3 marks each)", no "(2 marks)" after items) — if a sub-part lists several items, the text states the task only.
 - Questions should test understanding, application, and analysis — not just recall
 - Use proper mathematical/statistical notation in question text
-- correctAnswer should be a comprehensive model answer covering all sub-parts
+- Present data sets as a markdown table: a header row starting with |, then a |---|---| separator row, then one |...| row per record. NEVER use LaTeX tabular/array environments — the renderer cannot display them.
+- correctAnswer must be a comprehensive, fully worked model answer with one labeled section per sub-part ((a), (b), ...), showing derivations, calculations and final results — never a stub, outline, or one-line summary
 - Return ONLY the JSON, no preamble`;
 
 
@@ -211,7 +213,7 @@ RULES:
               role: 'user',
               // If attempt 1 truncated, attempt 2 must be SHORTER to fit:
               // cap model answers so the JSON completes inside the token budget.
-              content: 'That response was not valid JSON (it may have been cut off). Return ONLY the JSON object with no conversational text, no preamble, and no explanations. Start your response with { and end it with }. Keep each correctAnswer under 60 words so the response fits.',
+              content: 'That response was not valid JSON (it may have been cut off). Return ONLY the JSON object with no conversational text, no preamble, and no explanations. Start your response with { and end it with }. Keep each correctAnswer tight but complete — key steps plus final result per sub-part, roughly 300 words max per question — so the response fits.',
             });
           }
         }
