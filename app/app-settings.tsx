@@ -399,7 +399,7 @@ export default function AppSettingsScreen() {
               <ARow
                 icon="info.circle"
                 label="Version"
-                right={<Text style={[s.metaValue, { color: palette.muted }]}>{appVersion || '1.0.9'}</Text>}
+                right={<Text style={[s.metaValue, { color: palette.muted }]}>{appVersion || '1.0.10'}</Text>}
               />
               <ARow
                 icon="hammer"
