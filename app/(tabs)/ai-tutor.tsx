@@ -24,6 +24,7 @@ import { useEntitlements } from "@/hooks/use-entitlements";
 import { LinearGradient } from "expo-linear-gradient";
 import { useRouter, useLocalSearchParams, useFocusEffect } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { LegendList, type LegendListRef } from "@legendapp/list";
 import { ActivityIndicator, Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -37,7 +38,7 @@ import { simpleFreeAI, createStreamControl, isImageUnresolvedError, type EssayRe
 import { classifyAIError } from "@/lib/ai-errors";
 import { checkAndIncrementUsage } from "@/lib/ai-usage-guard";
 import { getConversationFeedback, setMessageFeedback, type AIFeedback } from "@/lib/ai-feedback";
-import { MCQBlock, QuizAnswerInput, getMCQPreamble, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse, countQuestionHeaders } from "@/components/ai/mcq-block";
+import { MCQBlock, QuizAnswerInput, getMCQPreamble, maybeHasQuiz, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse, countQuestionHeaders } from "@/components/ai/mcq-block";
 import { extractRequestedCount } from "@/lib/tutor-context";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
 import { MarkingResult } from "@/components/ai/marking-result";
@@ -52,8 +53,7 @@ import { uploadTutorImage } from "@/lib/tutor-image-upload";
 import { markPickerLaunch } from "@/lib/boot-diagnostics";
 import { extractTextFromFile } from "@/lib/extract-text";
 import { pickVaultFile, VAULT_IMAGE_TYPES, VAULT_DOC_TYPES } from "@/lib/vault-file-picker";
-import { withStaleEdgeBypass } from "@/lib/tutor-image";
-import { isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
+import { compressImageToDataUrl, isUsableImageDataUrl, refFromPublicUrl } from "@/lib/tutor-image";
 import { collectNoteSources, parseNoteSources, toExcerpt, TUTOR_NOTE_SOURCE_LIMIT, type TutorNoteSource } from "@/lib/tutor-note-sources";
 import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
@@ -172,12 +172,24 @@ type UploadedFile = {
 const quizBatchSize = (text: string | undefined | null): number =>
   Math.max(countQuestionHeaders(text || ''), 1);
 
+// Stable row identity for the virtualized chat list: the DB id once saved,
+// else role+timestamp (unique per send; retries/edits slice rows away rather
+// than reusing them). Content is deliberately NOT part of the key — it
+// changes every stream chunk and must not remount the row.
+function messageRowKey(msg: Message): string {
+  return msg.id ?? `u:${msg.role}:${msg.timestamp.getTime()}`;
+}
+
 // ── AI Enhancement Tools ─────────────────────────────────────────────────────
 const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
 type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 'image';
 
 const HISTORY_PAGE_SIZE = 50;
+
+// Min gap between follow-bottom scrolls while streaming (see
+// requestAutoscroll). Per-chunk scrolling used to hammer the UI thread.
+const AUTOSCROLL_THROTTLE_MS = 250;
 
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
@@ -208,60 +220,10 @@ const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
   return false;
 };
 
-async function uriToBase64DataUrl(uri: string, mimeType: string): Promise<string> {
-  const fetchUri = withStaleEdgeBypass(uri);
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.responseType = "blob";
-    xhr.onload = () => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        if (typeof reader.result === "string") resolve(reader.result);
-        else reject(new Error("FileReader did not return a string"));
-      };
-      reader.onerror = () => reject(new Error("FileReader error"));
-      reader.readAsDataURL(xhr.response);
-    };
-    xhr.onerror = () => reject(new Error("XHR error loading file URI"));
-    xhr.open("GET", fetchUri);
-    xhr.send();
-  });
-}
-
-/**
- * Compress and resize an image before sending to the AI vision endpoint.
- * On web: uses canvas to cap at 1024px and JPEG quality 0.8 (50-100x smaller).
- * On native: falls back to raw base64 (install expo-image-manipulator for native compression).
- */
-async function compressImageToDataUrl(uri: string, maxDimension = 1024, quality = 0.8): Promise<string> {
-  if (Platform.OS === 'web') {
-    return new Promise((resolve, reject) => {
-      const img: any = document.createElement('img');
-      img.crossOrigin = 'anonymous';
-      img.onload = () => {
-        let width: number = img.naturalWidth || img.width;
-        let height: number = img.naturalHeight || img.height;
-        if (width > maxDimension || height > maxDimension) {
-          const ratio = Math.min(maxDimension / width, maxDimension / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
-        }
-        const canvas: any = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) { reject(new Error('Canvas context not available')); return; }
-        ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', quality));
-      };
-      img.onerror = () => reject(new Error('Failed to load image for compression'));
-      // Bypass any stale Cloudflare edge entry cached without CORS headers —
-      // without this the cross-origin <img> load is blocked on reloaded chats.
-      img.src = withStaleEdgeBypass(uri);
-    });
-  }
-  return uriToBase64DataUrl(uri, 'image/jpeg');
-}
+// Image compression lives in lib/tutor-image (imported above): canvas on web,
+// expo-image-manipulator on native. (This file previously carried a local
+// copy whose native path sent RAW full-resolution base64 — multi-MB strings
+// on the JS thread, freezing the app on every photo send.)
 
 /**
  * Fetch @-mentioned files' content for the prompt and record them as answer
@@ -347,6 +309,9 @@ type MessageRowProps = {
   userFontFamily: string | undefined;
   boldFontFamily: string | undefined;
   robotoLoaded: boolean;
+  /** True for the actively-streaming AI bubble: renders math as cheap
+      Unicode so no KaTeX WebView mounts/reloads mid-stream. */
+  deferMath: boolean;
   onEditStart: (idx: number) => void;
   onEditChange: (t: string) => void;
   onEditCancel: () => void;
@@ -362,7 +327,7 @@ type MessageRowProps = {
 };
 
 const MessageRow = memo(function MessageRow(p: MessageRowProps) {
-  const { msg, index: i, palette, isLoading, isEditing, editDraft, isRetryMenuOpen, aiTextColor, aiFontFamily, userFontFamily, boldFontFamily, robotoLoaded, onEditStart, onEditChange, onEditCancel, onEditSave, onCopy, onRetry, onToggleFeedback, onRetryMenuToggle, onArtifactOpen, onSendText, onOpenAsk, onCitePress } = p;
+  const { msg, index: i, palette, isLoading, isEditing, editDraft, isRetryMenuOpen, aiTextColor, aiFontFamily, userFontFamily, boldFontFamily, robotoLoaded, deferMath, onEditStart, onEditChange, onEditCancel, onEditSave, onCopy, onRetry, onToggleFeedback, onRetryMenuToggle, onArtifactOpen, onSendText, onOpenAsk, onCitePress } = p;
   // Skip empty streaming placeholders (rendered by the status indicators instead)
   if (msg.role === "ai" && !msg.content?.trim() && !msg.imageUri && !msg.videos?.length) return null;
   return (
@@ -464,6 +429,7 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
                                 fontWeight="400"
                                 fontFamily={aiFontFamily}
                                 boldFontFamily={boldFontFamily}
+                                deferMath={deferMath}
                               />
                             </AskableText>
                             <QuizAnswerInput
@@ -488,6 +454,7 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
                                   fontWeight="400"
                                   fontFamily={aiFontFamily}
                                   boldFontFamily={boldFontFamily}
+                                  deferMath={deferMath}
                                 />
                               </AskableText>
                             ) : null}
@@ -510,6 +477,7 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
                             fontFamily={aiFontFamily}
                             boldFontFamily={boldFontFamily}
                             onCitePress={msg.sources?.length ? (n) => onCitePress(msg, n) : undefined}
+                            deferMath={deferMath}
                           />
                         </AskableText>
                       );
@@ -721,6 +689,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // Last successfully built vision payload, keyed by source uri: retry sends
   // reuse the exact bytes instead of re-fetching a dead URI.
   const imageDataCacheRef = useRef<{ uri: string; dataUrl: string } | null>(null);
+  // Latest-value refs for memo-stable row callbacks. MessageRow is
+  // React.memo'd: its props must keep identity while a reply streams, or
+  // EVERY history row re-renders on EVERY chunk (each re-running the full
+  // markdown/math/quiz parse — the mobile freeze). These let the row
+  // callbacks read current values from empty-dep useCallbacks. Synced
+  // post-commit; handlers only ever run after commit, so they see fresh data.
+  const messagesRef = useRef<Message[]>([]);
+  const isLoadingRef = useRef(false);
+  const conversationIdRef = useRef<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   // Previous-chat loading is paginated so long conversations do not block the UI.
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -848,7 +825,35 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // Conversations already auto-retitled this session (avoid repeat LLM calls).
   const retitledConvosRef = useRef<Set<string>>(new Set());
 
-  const scrollRef = useRef<ScrollView>(null);
+  // Virtualized chat list ref (same scrollToEnd API as ScrollView).
+  const scrollRef = useRef<LegendListRef>(null);
+  // ── Autoscroll (throttled, respects manual scroll-up) ────────────────────
+  // Streaming grows the content every chunk; scrolling on every chunk/layout
+  // pins the UI thread and yanks the user while they read back. This follows
+  // the bottom at most ~4x/sec and pauses while scrolled up.
+  const lastAutoscrollRef = useRef(0);
+  const autoscrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const nearBottomRef = useRef(true);
+  const requestAutoscroll = useCallback((animated = false) => {
+    if (!nearBottomRef.current) return;
+    const now = Date.now();
+    const wait = AUTOSCROLL_THROTTLE_MS - (now - lastAutoscrollRef.current);
+    if (wait <= 0) {
+      lastAutoscrollRef.current = now;
+      scrollRef.current?.scrollToEnd({ animated });
+      return;
+    }
+    if (autoscrollTimerRef.current) return; // one trailing scroll pending
+    autoscrollTimerRef.current = setTimeout(() => {
+      autoscrollTimerRef.current = null;
+      if (!nearBottomRef.current) return;
+      lastAutoscrollRef.current = Date.now();
+      scrollRef.current?.scrollToEnd({ animated });
+    }, wait);
+  }, []);
+  useEffect(() => () => {
+    if (autoscrollTimerRef.current) clearTimeout(autoscrollTimerRef.current);
+  }, []);
   const inputRef = useRef<TextInput>(null);
   const sendMessageRef = useRef<((text?: string, opts?: any) => Promise<void>) | null>(null);
   const { setMode: setTabBarMode } = useTabBarVisibility();
@@ -908,6 +913,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     );
     return () => { show.remove(); hide.remove(); };
   }, []);
+
+  // Keep the latest-value refs (see above) in sync post-commit.
+  useEffect(() => {
+    messagesRef.current = messages;
+    isLoadingRef.current = isLoading;
+    conversationIdRef.current = conversationId;
+  }, [messages, isLoading, conversationId]);
 
   // Load messages from storage on mount or when user becomes available
   const historyLoadedRef = useRef<string | null>(null);
@@ -1003,31 +1015,30 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     loadMessages();
   }, [user?.id]);
 
-  // Save messages to storage whenever they change
+  // Persist a bounded cache for instant chat paint on the next launch.
+  // Debounced (trailing 1.5s): while streaming, `messages` changes on every
+  // chunk, and an immediate save per chunk meant a getUser() NETWORK call +
+  // JSON.stringify + AsyncStorage write per chunk — a major mobile freeze
+  // source. Uses the already-loaded auth user id (same key the load path
+  // reads), so this never touches the network.
   useEffect(() => {
-    const saveMessages = async () => {
-      try {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user || messages.length === 0) return;
-        
-        // Keep a bounded cache for instant chat paint on the next launch.
-        await storage.saveData(`ai_tutor_cache_${user.id}`, {
-          conversationId,
-          updatedAt: new Date().toISOString(),
-          messages: messages.slice(-HISTORY_PAGE_SIZE).map((message) => ({
-            ...message,
-            imageDataUrl: undefined,
-          })),
-        });
-      } catch (error) {
-        console.error("[AITutor] Error saving messages:", error);
-      }
-    };
-    
-    if (messages.length > 0) {
-      saveMessages();
-    }
-  }, [messages, conversationId]);
+    if (messages.length === 0) return;
+    const uid = user?.id;
+    if (!uid) return;
+    const snapshot = messages.slice(-HISTORY_PAGE_SIZE).map((message) => ({
+      ...message,
+      imageDataUrl: undefined,
+    }));
+    const cid = conversationId;
+    const timer = setTimeout(() => {
+      storage.saveData(`ai_tutor_cache_${uid}`, {
+        conversationId: cid,
+        updatedAt: new Date().toISOString(),
+        messages: snapshot,
+      }).catch((error) => console.error("[AITutor] Error saving messages:", error));
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [messages, conversationId, user?.id]);
 
   // ── Fetch user class and files ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1294,19 +1305,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const messageKey = (m: Message): string => m.id ?? `ts:${m.timestamp.getTime()}`;
 
   // ── Answer feedback (thumbs up/down, tap again to clear) ────────────────
+  // Reads state via latest-refs (empty-ish deps): this is a MessageRow prop,
+  // so a new identity on every stream chunk would re-render ALL history rows.
   const toggleFeedback = useCallback(async (index: number, value: AIFeedback) => {
-    const msg = messages[index];
+    const msg = messagesRef.current[index];
     if (!msg || msg.role !== "ai") return;
     const next = msg.feedback === value ? null : value;
     setMessages((prev) => prev.map((m, i) => (i === index ? { ...m, feedback: next } : m)));
     try {
       if (user?.id) {
-        await setMessageFeedback(conversationId, messageKey(msg), user.id, next, msg.id);
+        await setMessageFeedback(conversationIdRef.current, messageKey(msg), user.id, next, msg.id);
       }
     } catch (e) {
       console.error("[AITutor] Failed to save feedback:", e);
     }
-  }, [messages, conversationId, user?.id]);
+  }, [user?.id]);
 
   // ── Stop the in-flight generation (keeps partial text) ───────────────────
   const stopGeneration = () => {
@@ -1919,8 +1932,38 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     suggestionsRef.current = [];
     setSuggestions([]);
 
+    // Thinking state goes up BEFORE the persist/upload round trips: those can
+    // take seconds on mobile data, and without this the send looks dead (user
+    // message shown, no indicator, send locked). Every early return below
+    // resets isLoading; the try/catch/finally covers the rest.
+    setIsLoading(true);
+    activeStreamTextRef.current = '';
+    const streamControl = createStreamControl();
+    streamControlRef.current = streamControl;
+
+    // Vision routing for this send. Declared outside try so the catch block
+    // can see whether we attempted a server-side ref (for CAS fallback).
+    let imageData: string | undefined;
+    let imageRefsToSend: { bucket: string; path: string }[] | undefined;
+    // Notes injected into this send's prompt — stamped onto the AI bubble as
+    // "Sources". Outside try so the stopped-partial save in catch sees it too.
+    let consultedSources: TutorNoteSource[] = [];
+    // Numbered, text-verified subset of consultedSources: the single list
+    // behind prompt SOURCE blocks, chips, [N] markers and the sheet.
+    let numberedSources: TutorNoteSource[] = [];
+    // The whole send (persist, upload, context, stream) runs inside try so a
+    // failure anywhere surfaces an error bubble and releases the send lock
+    // via finally — instead of stranding the chat in a stuck "sending" state
+    // (or failing silent, as context-build errors used to).
+    // activeConvoId lives outside try: catch references it, and a const
+    // declared inside try is invisible there.
+    let activeConvoId: string | null = null;
+    try {
+    // Auth user first: everything below (persist, upload, context, stream)
+    // shares this one validated session instead of shadowing outer `user`.
+    const { data: { user } } = await supabase.auth.getUser();
     // ── Persist user message to Supabase ──────────────────────────────────────
-    const activeConvoId = await ensureConversation(userText);
+    activeConvoId = await ensureConversation(userText);
     // Back up a freshly picked image to durable storage so it survives
     // reloads (local cache URIs do not). Already-remote URIs (retries)
     // need no upload. Failures keep the local URI — this-session display
@@ -1945,10 +1988,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       ? { uri: opts.imageUri, name: 'retry-image', size: 0, mimeType: 'image/jpeg' }
       : null);
     setPendingImage(null);
-    setIsLoading(true);
-    activeStreamTextRef.current = '';
-    const streamControl = createStreamControl();
-    streamControlRef.current = streamControl;
+    // (isLoading + streamControl were armed above, before the upload.)
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
     // ── Image mode: generate a visual instead of streaming text ─────────────
@@ -2023,18 +2063,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       || isExplicitQuizRequest(userText)
       || userText.toLowerCase().startsWith('my answers:');
 
-    // Vision routing for this send. Declared outside try so the catch block
-    // can see whether we attempted a server-side ref (for CAS fallback).
-    let imageData: string | undefined;
-    let imageRefsToSend: { bucket: string; path: string }[] | undefined;
-    // Notes injected into this send's prompt — stamped onto the AI bubble as
-    // "Sources". Outside try so the stopped-partial save in catch sees it too.
-    let consultedSources: TutorNoteSource[] = [];
-    // Numbered, text-verified subset of consultedSources: the single list
-    // behind prompt SOURCE blocks, chips, [N] markers and the sheet.
-    let numberedSources: TutorNoteSource[] = [];
-    try {
-      const { data: { user } } = await supabase.auth.getUser();
+    // (inside the try opened above; `user` was fetched at its top)
       if (!user) {
         setMessages(prev => [...prev, { role: "ai", content: buildGuestTutorResponse(userText), timestamp: new Date() }]);
         return;
@@ -2422,7 +2451,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             void casPutFromDataUrl(imageSnapshot.uri, imageData);
           } else {
             try {
-              const built = await compressImageToDataUrl(imageSnapshot.uri);
+              // lib/tutor-image: canvas-compressed on web, manipulator-sized
+              // on native (previously raw full-res here — the photo freeze).
+              // Explicit 1024/0.8 keeps the long-standing vision payload size.
+              const built = await compressImageToDataUrl(imageSnapshot.uri, 1024, 0.8);
               if (isUsableImageDataUrl(built)) {
                 imageData = built;
                 imageDataCacheRef.current = { uri: imageSnapshot.uri, dataUrl: built };
@@ -2481,9 +2513,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             streamedText += chunk.data;
             activeStreamTextRef.current = streamedText;
             if (!isQuizTurn) {
-                const safeStream = parseMCQ(streamedText, quizBatchSize(streamedText))
-                  ? sanitizeQuizResponse(streamedText, false, quizBatchSize(streamedText))
-                  : streamedText;
+              // Gate the expensive quiz parse/sanitize behind one cheap test:
+              // ordinary replies skip 3 full-text parses per chunk (and the
+              // batch size is computed once, not twice). Never under-fires —
+              // see maybeHasQuiz.
+              let safeStream = streamedText;
+              if (maybeHasQuiz(streamedText)) {
+                const batch = quizBatchSize(streamedText);
+                if (parseMCQ(streamedText, batch)) {
+                  safeStream = sanitizeQuizResponse(streamedText, false, batch);
+                }
+              }
                 setMessages(prev => { if (convoGenRef.current !== gen) return prev;               const updated = [...prev];
                 const lastIdx = updated.length - 1;
                 if (lastIdx >= 0 && updated[lastIdx].role === 'ai') {
@@ -2491,7 +2531,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 }
                 return updated;
               });
-              setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 50);
+              // Throttled follow-bottom (a raw scrollToEnd per chunk used to
+              // hammer the UI thread dozens of times per second).
+              requestAutoscroll();
             }
           }
         }, imageData, classifiedIntent, streamControl, imageRefsToSend);
@@ -2602,6 +2644,22 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           }
           return [...updated, { role: "ai", content: errorText, timestamp: new Date(), failed: true }];
         });
+      } else {
+        // Persist/upload/context/stream failure that isn't a stop or an image
+        // fallback: surface a retryable bubble instead of failing silent
+        // (context-build errors used to vanish here, leaving a stuck spinner).
+        console.error("[AITutor] AI request failed:", error);
+        const errorText = "Sorry, I encountered an error. Please try again.";
+        setMessages(prev => {
+          if (convoGenRef.current !== gen) return prev;
+          const updated = [...prev];
+          const lastIdx = updated.length - 1;
+          if (lastIdx >= 0 && updated[lastIdx].role === 'ai' && !updated[lastIdx].content) {
+            updated[lastIdx] = { ...updated[lastIdx], content: errorText, failed: true };
+            return updated;
+          }
+          return [...updated, { role: "ai", content: errorText, timestamp: new Date(), failed: true }];
+        });
       }
     } finally {
       streamControlRef.current = null;
@@ -2682,17 +2740,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     }
   };
 
+  // MessageRow prop — latest-refs keep its identity stable across stream
+  // chunks so memoized history rows skip re-rendering (see refs above).
   const retryAIMessage = useCallback((aiMessageIndex: number, modifier?: "longer" | "shorter" | "think") => {
-    if (isLoading) return;
+    if (isLoadingRef.current) return;
+    const current = messagesRef.current;
     setRetryMenuIndex(null);
     let userText = "";
     let imageUri: string | undefined;
     let imageDataUrl: string | undefined;
     for (let j = aiMessageIndex - 1; j >= 0; j--) {
-      if (messages[j].role === "user") {
-        userText = messages[j].content;
-        imageUri = messages[j].imageUri;
-        imageDataUrl = messages[j].imageDataUrl;
+      if (current[j].role === "user") {
+        userText = current[j].content;
+        imageUri = current[j].imageUri;
+        imageDataUrl = current[j].imageDataUrl;
         break;
       }
     }
@@ -2702,7 +2763,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       modifier === "shorter" ? "\n\n[Give a shorter, more concise response.]" :
       modifier === "think" ? "\n\n[Think step by step and give a thorough, well-reasoned response.]" :
       "";
-    const base = sliceBefore(messages, aiMessageIndex);
+    const base = sliceBefore(current, aiMessageIndex);
     setMessages(base);
     sendMessageRef.current?.(userText + suffix, {
       skipUserMessage: true,
@@ -2711,7 +2772,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       imageDataUrl,
       historyOverride: base,
     });
-  }, [isLoading, messages]);
+  }, []);
 
   // ── Dangling-message retry: history ends on the student's own message
   // (no AI bubble after it). Resends without duplicating the user bubble —
@@ -2737,25 +2798,28 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   };
 
   // ── Edit prompt (ChatGPT-style): rewrite + resubmit as a new branch ──────
+  // MessageRow props — latest-refs keep identity stable across stream chunks
+  // (editDraft only changes while the edit box is open, never mid-stream).
   const startEditPrompt = useCallback((idx: number) => {
-    if (isLoading) return;
+    if (isLoadingRef.current) return;
     setEditingIndex(idx);
-    setEditDraft(messages[idx]?.content ?? "");
-  }, [isLoading, messages]);
+    setEditDraft(messagesRef.current[idx]?.content ?? "");
+  }, []);
 
   const saveEditedPrompt = useCallback((idx: number) => {
     const newText = editDraft.trim();
-    if (!newText || isLoading) return;
+    if (!newText || isLoadingRef.current) return;
     // Replace the prompt, drop everything after it, and resend without
     // appending a second user bubble. forceSaveUser persists the edited
     // prompt (append-only store) since the skip path doesn't save.
-    const base = replaceMessageAt(messages, idx, newText);
-    if (base === messages) return;
+    const current = messagesRef.current;
+    const base = replaceMessageAt(current, idx, newText);
+    if (base === current) return;
     setEditingIndex(null);
     setEditDraft("");
     setMessages(base);
     sendMessageRef.current?.(newText, { skipUserMessage: true, historyOverride: base, forceSaveUser: true });
-  }, [editDraft, isLoading, messages]);
+  }, [editDraft]);
 
   const handleEditCancel = useCallback(() => {
     setEditingIndex(null);
@@ -2929,47 +2993,55 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const lastRenderMessage = messages[messages.length - 1];
   const answerStreaming = isLoading && lastRenderMessage?.role === "ai" && !!lastRenderMessage?.content;
 
-  // Memoized message list — recreated only when history or row chrome changes,
-  // NOT when the composer input changes. Individual rows are also React.memo'd,
-  // so typing skips KaTeX entirely for everything already on screen.
-  const messagesContent = useMemo(
-    () =>
-      messages.map((msg, i) => (
-        <MessageRow
-          key={i}
-          msg={msg}
-          index={i}
-          palette={palette}
-          isLoading={isLoading}
-          isEditing={editingIndex === i}
-          editDraft={editDraft}
-          isRetryMenuOpen={retryMenuIndex === i}
-          aiTextColor={aiTextColor}
-          aiFontFamily={aiFontFamily}
-          userFontFamily={userFontFamily}
-          boldFontFamily={boldFontFamily}
-          robotoLoaded={robotoLoaded}
-          onEditStart={startEditPrompt}
-          onEditChange={setEditDraft}
-          onEditCancel={handleEditCancel}
-          onEditSave={saveEditedPrompt}
-          onCopy={copyAIMessage}
-          onRetry={retryAIMessage}
-          onToggleFeedback={toggleFeedback}
-          onRetryMenuToggle={handleRetryMenuToggle}
-          onArtifactOpen={setCanvasArtifact}
-          onSendText={stableSendText}
-          onOpenAsk={openAsk}
-          onCitePress={openCite}
-        />
-      )),
-    [
-      messages,
-      palette,
+  // Non-data inputs to row rendering, as one memoized object for the
+  // virtualized list's extraData: stable across stream chunks (only the
+  // streaming row's msg identity changes), so off-screen AND unchanged
+  // visible rows skip re-rendering entirely. Individual rows are also
+  // React.memo'd, so typing skips KaTeX for everything already on screen.
+  const rowChrome = useMemo(
+    () => ({
       isLoading,
       editingIndex,
       editDraft,
       retryMenuIndex,
+      total: messages.length,
+    }),
+    [isLoading, editingIndex, editDraft, retryMenuIndex, messages.length],
+  );
+
+  const renderMessageRow = useCallback(
+    ({ item: msg, index: i }: { item: Message; index: number }) => (
+      <MessageRow
+        msg={msg}
+        index={i}
+        palette={palette}
+        isLoading={rowChrome.isLoading}
+        isEditing={rowChrome.editingIndex === i}
+        editDraft={rowChrome.editDraft}
+        isRetryMenuOpen={rowChrome.retryMenuIndex === i}
+        aiTextColor={aiTextColor}
+        aiFontFamily={aiFontFamily}
+        userFontFamily={userFontFamily}
+        boldFontFamily={boldFontFamily}
+        robotoLoaded={robotoLoaded}
+        deferMath={rowChrome.isLoading && msg.role === "ai" && i === rowChrome.total - 1 && !!msg.content}
+        onEditStart={startEditPrompt}
+        onEditChange={setEditDraft}
+        onEditCancel={handleEditCancel}
+        onEditSave={saveEditedPrompt}
+        onCopy={copyAIMessage}
+        onRetry={retryAIMessage}
+        onToggleFeedback={toggleFeedback}
+        onRetryMenuToggle={handleRetryMenuToggle}
+        onArtifactOpen={setCanvasArtifact}
+        onSendText={stableSendText}
+        onOpenAsk={openAsk}
+        onCitePress={openCite}
+      />
+    ),
+    [
+      rowChrome,
+      palette,
       aiTextColor,
       aiFontFamily,
       userFontFamily,
@@ -2986,6 +3058,147 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       openAsk,
       openCite,
     ],
+  );
+
+  // Chat list header: empty state, "load earlier", and the history-loading
+  // skeleton. Plain consts (fresh closures, cheap elements) — React
+  // reconciles them in place without remounting, same as ScrollView children.
+  const chatHeader = (
+    <>
+      {/* Empty state */}
+      {!hasMessages && !loadingHistory && (
+        <View style={styles.emptyState}>
+          <View style={styles.emptyGlow}>
+            <View style={styles.emptyIconBox}>
+              <IconSymbol name="sparkles" size={28} color="#0F766E" />
+            </View>
+          </View>
+          <Text style={[styles.emptyTitle, { color: palette.text }]}>Your AI study partner</Text>
+          <Text style={[styles.emptySub, { color: palette.muted }]}>
+            Ask about your courses, deadlines, or notes.{"\n"}Use @ to reference files.
+          </Text>
+
+        </View>
+      )}
+
+      {hasMoreHistory ? (
+        <TouchableOpacity
+          style={[styles.loadOlderBtn, { borderColor: palette.border, backgroundColor: palette.card }]}
+          onPress={() => void loadOlderHistory()}
+          disabled={loadingOlderHistory}
+          activeOpacity={0.8}
+        >
+          <Text style={[styles.loadOlderText, { color: palette.primary }]}>
+            {loadingOlderHistory ? 'Loading…' : 'Load earlier messages'}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
+
+      {/* Previous-chat loading skeleton — proves the app is working,
+          not hung, while history fetches on slow networks. */}
+      {loadingHistory && !hasMessages ? (
+        <View style={{ paddingTop: 24, gap: 12 }}>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+            <View style={[styles.msgAvatar, { opacity: 0.5 }]} />
+            <View style={[styles.msgBubbleAI, { opacity: 0.7 }]}>
+              <View style={[styles.msgContentAI, { gap: 8 }]}>
+                <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '85%' }} />
+                <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '60%' }} />
+                <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '72%' }} />
+              </View>
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
+            <View style={[styles.msgCard, styles.msgCardUser, { opacity: 0.5, width: '55%', height: 40 }]} />
+          </View>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 4 }}>
+            <ActivityIndicator size="small" color="#0F766E" />
+            <Text style={{ fontSize: 12.5, color: palette.muted }}>Loading conversation…</Text>
+          </View>
+        </View>
+      ) : null}
+    </>
+  );
+
+  // Chat list footer: thinking row, essay progress, and the essay download bar.
+  const chatFooter = (
+    <>
+      {isLoading && !isEssayStreaming && !answerStreaming && (
+        <View style={[styles.msgRow, styles.msgRowAI]}>
+          <View style={styles.msgAvatar}>
+            <IconSymbol name="sparkles" size={10} color="#0F766E" />
+          </View>
+          <View style={styles.msgBubbleAI}>
+            <View style={styles.msgContentAI}>
+              {streamReasoning ? (
+                <>
+                  <ThinkingStatus color="#64748b" />
+                  <Text style={styles.reasoningStreamText} numberOfLines={5}>
+                    {streamReasoning
+                      .replace(/\*\*/g, "")
+                      .replace(/\\(\(|\))/g, "")
+                      .replace(/^[\s-*]+/, "")}
+                  </Text>
+                </>
+              ) : (
+                <ThinkingStatus />
+              )}
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Essay streaming progress */}
+      {isEssayStreaming && (
+        <View style={[styles.msgRow, styles.msgRowAI]}>
+          <View style={styles.msgAvatar}>
+            <IconSymbol name="sparkles" size={10} color="#0F766E" />
+          </View>
+          <View style={styles.msgBubbleAI}>
+            <View style={styles.msgContentAI}>
+              <View style={essayStreamStyles.progressRow}>
+                <View style={essayStreamStyles.progressDot} />
+                <Text style={essayStreamStyles.progressText}>
+                  Writing essay ({essayPages} pages)...
+                </Text>
+              </View>
+              <Text style={essayStreamStyles.wordCount}>
+                {streamingEssayText ? `~${Math.round(streamingEssayText.split(/\s+/).length)} words` : 'Starting...'}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* Download bar after essay completes */}
+      {!isLoading && !isEssayStreaming && completedEssayText && (
+        <View style={essayStreamStyles.downloadBar}>
+          <Text style={essayStreamStyles.downloadLabel}>Essay ready</Text>
+          <View style={essayStreamStyles.downloadBtns}>
+            <TouchableOpacity
+              style={[essayStreamStyles.downloadBtn, essayStreamStyles.downloadBtnOutline]}
+              onPress={() => openEssayInCanvas(completedEssayText, completedEssayTopic)}
+              activeOpacity={0.8}
+            >
+              <Text style={essayStreamStyles.downloadBtnText}>
+                EDIT
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
+              onPress={() => handleExportEssay()}
+              disabled={isExporting}
+              activeOpacity={0.8}
+            >
+              <Text style={essayStreamStyles.downloadBtnText}>
+                {isExporting ? '...' : 'PDF'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+        </View>
+      )}
+    </>
   );
 
   return (
@@ -3467,9 +3680,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           behavior={Platform.OS === "ios" ? "padding" : "height"}
           keyboardVerticalOffset={Platform.OS === "ios" ? insets.top : 0}
         >
-          {/* Chat scroll */}
-          <ScrollView
+          {/* Chat list — virtualized: off-screen rows (and their KaTeX
+              WebViews) unmount instead of piling up, so long math-heavy
+              chats stop exhausting the phone. Follow-bottom behavior is
+              unchanged (throttled autoscroll above). */}
+          <LegendList
             ref={scrollRef}
+            data={messages}
+            keyExtractor={messageRowKey}
+            renderItem={renderMessageRow}
+            extraData={rowChrome}
+            estimatedItemSize={160}
+            maintainVisibleContentPosition
+            ListHeaderComponent={chatHeader}
+            ListFooterComponent={chatFooter}
             style={styles.chatScroll}
             contentContainerStyle={[
               styles.chatContent,
@@ -3477,141 +3701,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
-            onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: false })}
-          >
-            {/* Empty state */}
-            {!hasMessages && !loadingHistory && (
-              <View style={styles.emptyState}>
-                <View style={styles.emptyGlow}>
-                  <View style={styles.emptyIconBox}>
-                    <IconSymbol name="sparkles" size={28} color="#0F766E" />
-                  </View>
-                </View>
-                <Text style={[styles.emptyTitle, { color: palette.text }]}>Your AI study partner</Text>
-                <Text style={[styles.emptySub, { color: palette.muted }]}>
-                  Ask about your courses, deadlines, or notes.{"\n"}Use @ to reference files.
-                </Text>
-
-              </View>
-            )}
-
-            {hasMoreHistory ? (
-              <TouchableOpacity
-                style={[styles.loadOlderBtn, { borderColor: palette.border, backgroundColor: palette.card }]}
-                onPress={() => void loadOlderHistory()}
-                disabled={loadingOlderHistory}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.loadOlderText, { color: palette.primary }]}>
-                  {loadingOlderHistory ? 'Loading…' : 'Load earlier messages'}
-                </Text>
-              </TouchableOpacity>
-            ) : null}
-
-            {/* Messages — memoized, typing-stable */}
-            {messagesContent}
-
-            {/* Previous-chat loading skeleton — proves the app is working,
-                not hung, while history fetches on slow networks. */}
-            {loadingHistory && !hasMessages ? (
-              <View style={{ paddingTop: 24, gap: 12 }}>
-                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
-                  <View style={[styles.msgAvatar, { opacity: 0.5 }]} />
-                  <View style={[styles.msgBubbleAI, { opacity: 0.7 }]}>
-                    <View style={[styles.msgContentAI, { gap: 8 }]}>
-                      <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '85%' }} />
-                      <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '60%' }} />
-                      <View style={{ height: 12, borderRadius: 6, backgroundColor: palette.border, width: '72%' }} />
-                    </View>
-                  </View>
-                </View>
-                <View style={{ flexDirection: 'row', justifyContent: 'flex-end' }}>
-                  <View style={[styles.msgCard, styles.msgCardUser, { opacity: 0.5, width: '55%', height: 40 }]} />
-                </View>
-                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingTop: 4 }}>
-                  <ActivityIndicator size="small" color="#0F766E" />
-                  <Text style={{ fontSize: 12.5, color: palette.muted }}>Loading conversation…</Text>
-                </View>
-              </View>
-            ) : null}
-
-            {isLoading && !isEssayStreaming && !answerStreaming && (
-              <View style={[styles.msgRow, styles.msgRowAI]}>
-                <View style={styles.msgAvatar}>
-                  <IconSymbol name="sparkles" size={10} color="#0F766E" />
-                </View>
-                <View style={styles.msgBubbleAI}>
-                  <View style={styles.msgContentAI}>
-                    {streamReasoning ? (
-                      <>
-                        <ThinkingStatus color="#64748b" />
-                        <Text style={styles.reasoningStreamText} numberOfLines={5}>
-                          {streamReasoning
-                            .replace(/\*\*/g, "")
-                            .replace(/\\(\(|\))/g, "")
-                            .replace(/^[\s-*]+/, "")}
-                        </Text>
-                      </>
-                    ) : (
-                      <ThinkingStatus />
-                    )}
-                  </View>
-                </View>
-              </View>
-            )}
-
-            {/* Essay streaming progress */}
-            {isEssayStreaming && (
-              <View style={[styles.msgRow, styles.msgRowAI]}>
-                <View style={styles.msgAvatar}>
-                  <IconSymbol name="sparkles" size={10} color="#0F766E" />
-                </View>
-                <View style={styles.msgBubbleAI}>
-                  <View style={styles.msgContentAI}>
-                    <View style={essayStreamStyles.progressRow}>
-                      <View style={essayStreamStyles.progressDot} />
-                      <Text style={essayStreamStyles.progressText}>
-                        Writing essay ({essayPages} pages)...
-                      </Text>
-                    </View>
-                    <Text style={essayStreamStyles.wordCount}>
-                      {streamingEssayText ? `~${Math.round(streamingEssayText.split(/\s+/).length)} words` : 'Starting...'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
-            )}
-
-            {/* Download bar after essay completes */}
-            {!isLoading && !isEssayStreaming && completedEssayText && (
-              <View style={essayStreamStyles.downloadBar}>
-                <Text style={essayStreamStyles.downloadLabel}>Essay ready</Text>
-                <View style={essayStreamStyles.downloadBtns}>
-                  <TouchableOpacity
-                    style={[essayStreamStyles.downloadBtn, essayStreamStyles.downloadBtnOutline]}
-                    onPress={() => openEssayInCanvas(completedEssayText, completedEssayTopic)}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={essayStreamStyles.downloadBtnText}>
-                      EDIT
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[essayStreamStyles.downloadBtn, isExporting && essayStreamStyles.downloadBtnDisabled]}
-                    onPress={() => handleExportEssay()}
-                    disabled={isExporting}
-                    activeOpacity={0.8}
-                  >
-                    <Text style={essayStreamStyles.downloadBtnText}>
-                      {isExporting ? '...' : 'PDF'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-              </View>
-            )}
-
-          </ScrollView>
+            scrollEventThrottle={100}
+            onScroll={(e) => {
+              const { layoutMeasurement, contentOffset, contentSize } = e.nativeEvent;
+              nearBottomRef.current =
+                layoutMeasurement.height + contentOffset.y >= contentSize.height - 120;
+            }}
+            onContentSizeChange={() => requestAutoscroll(false)}
+          />
 
           {/* Quick prompts */}
           {!hasMessages && (

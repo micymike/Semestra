@@ -12,4 +12,9 @@ export interface MathMarkdownTextProps {
   /** NotebookLM-style citation tap: fired with the 1-based source number
       when the student taps a [N] marker. Absent = markers render plain. */
   onCitePress?: (n: number) => void;
+  /** Native only (web ignores): while true, display math renders as cheap
+      Unicode text instead of mounting a WebView per block. The tutor sets
+      this on the actively-streaming bubble so WebViews mount once with the
+      final text instead of reloading on every chunk. */
+  deferMath?: boolean;
 }

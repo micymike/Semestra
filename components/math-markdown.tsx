@@ -21,16 +21,21 @@ import type { MathMarkdownTextProps } from './math-markdown.types';
 export * from './math-markdown.types';
 
 export function MathMarkdownText(props: MathMarkdownTextProps) {
-  const { text, fontSize = 15, color = '#11181C', ...rest } = props;
+  const { text, fontSize = 15, color = '#11181C', deferMath, ...rest } = props;
 
   const segments = useMemo(() => {
+    // Deferred (actively streaming): skip block splitting entirely — no
+    // WebView may mount until the text settles (see deferMath docs).
+    if (deferMath) return null;
     const normalised = mathNormalise(props.text ?? '');
     return splitDisplaySegments(extractDisplayMath(normalised));
-  }, [props.text]);
+  }, [props.text, deferMath]);
 
-  // Fast path: no display math — identical output to the old renderer.
-  if (segments.length === 1 && segments[0].type === 'text') {
-    return <MarkdownText {...props} text={renderLatex(mathNormalise(props.text ?? ''))} />;
+  // Fast path: deferred, or no display math — identical output to the old
+  // renderer, zero WebViews.
+  if (deferMath || !segments || (segments.length === 1 && segments[0].type === 'text')) {
+    const { deferMath: _deferred, ...markdownProps } = props;
+    return <MarkdownText {...markdownProps} text={renderLatex(mathNormalise(props.text ?? ''))} />;
   }
 
   return (

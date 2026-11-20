@@ -200,6 +200,22 @@ const QUESTION_HEADER = /^\s*(?:Q(?:uestion)?\s*\d*\s*[:.)–—-]|Question\s+\d
 const OPTION_LINE = /^\s*(?:[-*+]\s+)?(?:\*\*)?([A-D])(?:[).:]|\s+-)(?:\*\*)?\s*(.+?)\s*$/i;
 const ANSWER_SECTION = /^\s*(?:answer(?:\s*(?:key|sketch|s))?|correct answers?|solutions?|explanations?)(?:\s*:|\s*$|\s+(?:follows?|below|are)\b)/i;
 
+// Single-test gate for the per-chunk stream path: parseMCQ and
+// sanitizeQuizResponse can only change text that contains a question header,
+// an answer-key section, or an A-option line (the headerless A–D fallback
+// requires all four options, so an A line must exist). Ordinary replies skip
+// 3+ full-text parses per chunk. Composed from the real marker sources (no
+// drift); may only over-fire (harmless — that just runs the old path),
+// never under-fire. The parser strips ** before matching, so the gate does
+// too — otherwise **Question 1:** would slip through.
+const MAYBE_QUIZ_RE = new RegExp(
+  `(?:${QUESTION_HEADER.source})|(?:${ANSWER_SECTION.source})|(?:^\\s*(?:[-*+]\\s+)?A(?:[).:]|\\s+-))`,
+  'im',
+);
+export function maybeHasQuiz(text: string): boolean {
+  return MAYBE_QUIZ_RE.test(text.indexOf('**') === -1 ? text : text.replace(/\*\*/g, ''));
+}
+
 export interface ParsedMCQ {
   question: MCQQuestion;
   startLine: number;
