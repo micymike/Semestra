@@ -74,15 +74,24 @@ export const AIConversationService = {
     return data || [];
   },
 
-  async loadMessages(conversationId: string): Promise<AIMessage[]> {
-    const { data, error } = await supabase
+  async loadMessages(
+    conversationId: string,
+    options: { limit?: number; before?: string } = {},
+  ): Promise<AIMessage[]> {
+    const limit = Math.min(Math.max(options.limit ?? 50, 1), 200);
+    let query = supabase
       .from('ai_messages')
       .select('*')
       .eq('conversation_id', conversationId)
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .limit(limit);
 
+    if (options.before) query = query.lt('created_at', options.before);
+
+    const { data, error } = await query;
     if (error) { console.error('[AIConversation] Load messages failed:', error); return []; }
-    return data || [];
+    return (data || []).slice().reverse();
   },
 
   async loadGuidedSession(conversationId: string): Promise<StudySession | null> {

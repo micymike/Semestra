@@ -1,8 +1,6 @@
 import 'dotenv/config'
 import { existsSync } from 'fs';
 
-declare const process: { env: Record<string, string | undefined> };
-
 // Fail fast if a production build is about to bake a LAN/loopback backend URL
 // (e.g. http://192.168.1.5:3001 from a local .env override) into the app bundle.
 const privateHostPattern = /^(localhost$|127\.|0\.0\.0\.0$|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/;
@@ -26,7 +24,8 @@ export default {
   expo: {
     name: 'semestra',
     slug: 'semestra', 
-    version: '1.0.10',
+    version: '1.0.12',
+    orientation: 'default',
     scheme: 'semestra',
     icon: './assets/images/new_icon.png',
     splash: {
@@ -108,6 +107,7 @@ export default {
           cameraPermission: 'Allow $(PRODUCT_NAME) to use the camera so you can take a photo for the AI Tutor.',
         },
       ],
+      './plugins/withOptionalScreenFeatures.cjs',
     ],
     android: {
       package: 'com.semestra.app',
@@ -153,7 +153,7 @@ export default {
     },
     ios: {
       bundleIdentifier: 'com.micymike.semestra',
-      buildNumber: '1.0.10'
+      buildNumber: '1.0.12'
     },
     web: {
       bundler: 'metro',

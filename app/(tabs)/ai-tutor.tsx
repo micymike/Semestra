@@ -177,6 +177,8 @@ const getAllTools = (): AITool[] => aiTutorTools.getAllTools();
 
 type AIMode = 'normal' | 'thinking' | 'human' | 'essay' | 'slides' | 'report' | 'image';
 
+const HISTORY_PAGE_SIZE = 50;
+
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
   { icon: "clock.arrow.circlepath", label: "Announcements", text: "Summarize recent announcements for my units." },
@@ -720,10 +722,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // reuse the exact bytes instead of re-fetching a dead URI.
   const imageDataCacheRef = useRef<{ uri: string; dataUrl: string } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  // Previous-chat loading: without a visible state the screen sits empty
-  // while history fetches — looks hung on slow networks, and a failed load
-  // leaves a blank chat with no explanation.
+  // Previous-chat loading is paginated so long conversations do not block the UI.
   const [loadingHistory, setLoadingHistory] = useState(false);
+  const [hasMoreHistory, setHasMoreHistory] = useState(false);
+  const [loadingOlderHistory, setLoadingOlderHistory] = useState(false);
+  const historyGenerationRef = useRef(0);
   const [readingAloud, setReadingAloud] = useState(false);
   const readRun = useRef(0);
   const [streamReasoning, setStreamReasoning] = useState<string | null>(null);
@@ -915,10 +918,34 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     historyLoadedRef.current = user.id;
 
     const loadMessages = async () => {
+      const generation = ++historyGenerationRef.current;
       setLoadingHistory(true);
+      setHasMoreHistory(false);
+      setLoadingOlderHistory(false);
       try {
+        // Paint the local cache first, then refresh from Supabase in the background.
+        const cachedPayload: any = await storage.getData(`ai_tutor_cache_${user.id}`)
+          ?? await storage.getData(`ai_tutor_messages_${user.id}`);
+        const cachedMessages: any[] = Array.isArray(cachedPayload)
+          ? cachedPayload
+          : Array.isArray(cachedPayload?.messages)
+            ? cachedPayload.messages
+            : [];
+        if (cachedMessages.length > 0) {
+          const cachedTranscript = cachedMessages.slice(-HISTORY_PAGE_SIZE).map((msg: any) => ({
+            ...msg,
+            timestamp: new Date(msg.timestamp),
+          }));
+          setMessages(cachedTranscript);
+          if (typeof cachedPayload?.conversationId === 'string') {
+            setConversationId(cachedPayload.conversationId);
+          }
+          setHasMoreHistory(cachedMessages.length >= HISTORY_PAGE_SIZE);
+        }
+
         // Load conversation list from Supabase
         const convos = await AIConversationService.listConversations();
+        if (historyGenerationRef.current !== generation) return;
         setConversations(convos);
 
         // Restore the visible chat.
@@ -928,9 +955,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           const latest = convos[0];
           activeConversationId = latest.id;
           setConversationId(latest.id);
-          const dbMessages = await AIConversationService.loadMessages(latest.id);
+          const dbMessages = await AIConversationService.loadMessages(latest.id, {
+            limit: HISTORY_PAGE_SIZE,
+          });
+          if (historyGenerationRef.current !== generation) return;
+          setHasMoreHistory(dbMessages.length >= HISTORY_PAGE_SIZE);
           if (dbMessages.length > 0) {
             activeTranscript = dbMessages.map((msg) => ({
+              id: msg.id,
               role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
               content: msg.content,
               timestamp: new Date(msg.created_at),
@@ -946,18 +978,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             setDanglingRetry(!!lastLoaded && lastLoaded.role === 'user' && Date.now() - lastAt > 45000);
           }
         } else {
-          // Fallback to AsyncStorage for migration
-          const cachedMessages = await storage.getData(`ai_tutor_messages_${user.id}`);
-          if (cachedMessages && Array.isArray(cachedMessages)) {
-            activeTranscript = cachedMessages.map((msg: any) => ({
-              ...msg,
-              timestamp: new Date(msg.timestamp)
-            }));
-            setMessages(activeTranscript);
-            const lastCached = activeTranscript[activeTranscript.length - 1];
-            const lastTs = lastCached?.timestamp ? new Date(lastCached.timestamp).getTime() : 0;
-            setDanglingRetry(!!lastCached && lastCached.role === 'user' && Date.now() - lastTs > 45000);
-          }
+          // Cache-first fallback: the cached transcript was already painted above.
+          activeTranscript = messages;
         }
 
         // Load available AI tools
@@ -968,9 +990,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const history = aiTutorTools.getExecutionHistory();
         setToolHistory(history);
       } catch (error) {
-        console.error("[AITutor] Error loading messages:", error);
+        if (historyGenerationRef.current === generation) {
+          console.error("[AITutor] Error loading messages:", error);
+        }
       } finally {
-        setLoadingHistory(false);
+        if (historyGenerationRef.current === generation) {
+          setLoadingHistory(false);
+        }
       }
     };
     
@@ -984,8 +1010,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user || messages.length === 0) return;
         
-        // Save to AsyncStorage as backup
-        await storage.saveData(`ai_tutor_messages_${user.id}`, messages);
+        // Keep a bounded cache for instant chat paint on the next launch.
+        await storage.saveData(`ai_tutor_cache_${user.id}`, {
+          conversationId,
+          updatedAt: new Date().toISOString(),
+          messages: messages.slice(-HISTORY_PAGE_SIZE).map((message) => ({
+            ...message,
+            imageDataUrl: undefined,
+          })),
+        });
       } catch (error) {
         console.error("[AITutor] Error saving messages:", error);
       }
@@ -994,7 +1027,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     if (messages.length > 0) {
       saveMessages();
     }
-  }, [messages]);
+  }, [messages, conversationId]);
 
   // ── Fetch user class and files ───────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1351,7 +1384,10 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const loadConversation = async (convoId: string) => {
     const prevMessages = messages;
     const prevConvoId = conversationId;
+    const generation = ++historyGenerationRef.current;
     setLoadingHistory(true);
+    setHasMoreHistory(false);
+    setLoadingOlderHistory(false);
     try {
       streamControlRef.current?.abort();
       streamControlRef.current = null;
@@ -1359,26 +1395,75 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setConversationId(convoId);
       setMessages([]);
       setCurrentAIMode('normal');
-      const dbMessages = await AIConversationService.loadMessages(convoId);
+      const dbMessages = await AIConversationService.loadMessages(convoId, {
+        limit: HISTORY_PAGE_SIZE,
+      });
+      if (historyGenerationRef.current !== generation) return;
+      setHasMoreHistory(dbMessages.length >= HISTORY_PAGE_SIZE);
       if (dbMessages.length > 0) {
         const parsedMessages: Message[] = dbMessages.map((msg) => ({
+          id: msg.id,
           role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
           content: msg.content,
           timestamp: new Date(msg.created_at),
+          imageUri: msg.image_url ?? undefined,
           sources: parseNoteSources(msg.sources),
         }));
         setMessages(parsedMessages);
       }
       const convos = await AIConversationService.listConversations();
+      if (historyGenerationRef.current !== generation) return;
       setConversations(convos);
     } catch (e) {
+      if (historyGenerationRef.current !== generation) return;
       console.error('[AITutor] Failed to load conversation:', e);
       // Don't strand the user on an empty chat — put back what was there.
       setMessages(prevMessages);
       setConversationId(prevConvoId);
+      setHasMoreHistory(false);
       Alert.alert('Could not load chat', 'Check your connection and try again.');
     } finally {
-      setLoadingHistory(false);
+      if (historyGenerationRef.current === generation) {
+        setLoadingHistory(false);
+      }
+    }
+  };
+
+  const loadOlderHistory = async () => {
+    const convoId = conversationId;
+    const oldestMessage = messages[0];
+    if (!convoId || !oldestMessage || loadingOlderHistory || !hasMoreHistory) return;
+
+    const generation = historyGenerationRef.current;
+    setLoadingOlderHistory(true);
+    try {
+      const olderMessages = await AIConversationService.loadMessages(convoId, {
+        limit: HISTORY_PAGE_SIZE,
+        before: oldestMessage.timestamp.toISOString(),
+      });
+      if (historyGenerationRef.current !== generation || conversationId !== convoId) return;
+
+      const parsedMessages: Message[] = olderMessages.map((msg) => ({
+        id: msg.id,
+        role: msg.role === 'ai' ? 'ai' : msg.role as 'user' | 'ai',
+        content: msg.content,
+        timestamp: new Date(msg.created_at),
+        imageUri: msg.image_url ?? undefined,
+        sources: parseNoteSources(msg.sources),
+      }));
+      const existingIds = new Set(messages.filter((message) => message.id).map((message) => message.id!));
+      const newMessages = parsedMessages.filter((message) => !message.id || !existingIds.has(message.id));
+      if (newMessages.length > 0) setMessages((prev) => [...newMessages, ...prev]);
+      setHasMoreHistory(olderMessages.length >= HISTORY_PAGE_SIZE);
+    } catch (error) {
+      if (historyGenerationRef.current === generation) {
+        console.error('[AITutor] Failed to load older messages:', error);
+        Alert.alert('Could not load older messages', 'Check your connection and try again.');
+      }
+    } finally {
+      if (historyGenerationRef.current === generation) {
+        setLoadingOlderHistory(false);
+      }
     }
   };
 
@@ -3410,6 +3495,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </View>
             )}
 
+            {hasMoreHistory ? (
+              <TouchableOpacity
+                style={[styles.loadOlderBtn, { borderColor: palette.border, backgroundColor: palette.card }]}
+                onPress={() => void loadOlderHistory()}
+                disabled={loadingOlderHistory}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.loadOlderText, { color: palette.primary }]}>
+                  {loadingOlderHistory ? 'Loading…' : 'Load earlier messages'}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
             {/* Messages — memoized, typing-stable */}
             {messagesContent}
 
@@ -4190,6 +4288,14 @@ const styles = StyleSheet.create({
   kav: { flex: 1 },
   chatScroll: { flex: 1 },
   chatContent: { paddingHorizontal: 14, paddingTop: 8, gap: 14, width: "100%", maxWidth: 768, alignSelf: "center" },
+  loadOlderBtn: {
+    alignSelf: 'center',
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  loadOlderText: { fontSize: 12.5, fontWeight: '700' },
 
   // ── Web Split Layout ──────────────────────────────────────────────────────
   webSplitContainer: { flex: 1, flexDirection: "row" },
