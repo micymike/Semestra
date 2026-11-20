@@ -29,6 +29,8 @@ yarn-error.*
 pnpm-debug.*
 
 # pnpm
+# This repo uses pnpm only; do not commit npm's lockfile.
+package-lock.json
 # pnpm-lock.yaml is committed on purpose — publish-webapp.sh installs with
 # --frozen-lockfile and the web build fails without a lockfile.
 
