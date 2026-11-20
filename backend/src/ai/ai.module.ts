@@ -5,11 +5,13 @@ import { AiGatewayService } from './ai-gateway.service';
 import { YouTubeSearchService } from './youtube-search.service';
 import { EssayResearchService } from './essay-research.service';
 import { MemoriesModule } from '../memories/memories.module';
+import { EmbeddingModule } from '../embedding/embedding.module';
+import { HelpSemestraService } from './help-semestra/help-semestra.service';
 
 @Module({
-  imports: [SupabaseModule, MemoriesModule],
+  imports: [SupabaseModule, MemoriesModule, EmbeddingModule],
   controllers: [AiController],
-  providers: [AiGatewayService, YouTubeSearchService, EssayResearchService],
-  exports: [AiGatewayService, YouTubeSearchService, EssayResearchService],
+  providers: [AiGatewayService, YouTubeSearchService, EssayResearchService, HelpSemestraService],
+  exports: [AiGatewayService, YouTubeSearchService, EssayResearchService, HelpSemestraService],
 })
 export class AiModule {}

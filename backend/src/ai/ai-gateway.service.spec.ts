@@ -38,8 +38,8 @@ function supabaseMock(loggedRows: any[]) {
   return { getClient: () => ({ from: () => chain }) } as any;
 }
 
-function buildService(values: MockConfig, loggedRows: any[] = []) {
-  return new AiGatewayService(configMock(values), redisMock(), supabaseMock(loggedRows));
+function buildService(values: MockConfig, loggedRows: any[] = [], helpSemestra?: any) {
+  return new AiGatewayService(configMock(values), redisMock(), supabaseMock(loggedRows), undefined, helpSemestra);
 }
 
 const AZURE_CHAT = {
@@ -176,6 +176,97 @@ describe('AiGatewayService tutor routing (explicit AZURE_TUTOR_MODEL)', () => {
     expect(row.model).toBe('claude-haiku-5-5');
     expect(row.fallback_used).toBe(false);
     expect(row.output_tokens).toBe(50);
+  });
+});
+
+describe('help_semestra LangChain tool', () => {
+  it('retrieves official help and feeds it back to the model before answering', async () => {
+    const helpSemestra = {
+      search: jest.fn().mockResolvedValue(JSON.stringify({
+        found: true,
+        matches: [{ source: 'Getting started in Semestra', guidance: 'Start in the Study Hub.' }],
+      })),
+    };
+    const service = buildService(AZURE_CHAT, [], helpSemestra);
+    mockedAxios.post
+      .mockResolvedValueOnce({
+        data: {
+          content: [{
+            type: 'tool_use',
+            id: 'help_1',
+            name: 'help_semestra',
+            input: { question: 'How do I use Semestra?' },
+          }],
+          usage: { input_tokens: 100, output_tokens: 20 },
+          stop_reason: 'tool_use',
+        },
+      } as any)
+      .mockResolvedValueOnce({
+        data: {
+          content: [{ type: 'text', text: 'Start in the Study Hub.' }],
+          usage: { input_tokens: 150, output_tokens: 10 },
+          stop_reason: 'end_turn',
+        },
+      } as any);
+
+    const result = await service.complete({
+      userId: 'student-1',
+      action: 'ai_chat',
+      messages: [
+        { role: 'system', content: 'You are Semestra AI.' },
+        { role: 'user', content: 'How do I use Semestra?' },
+      ],
+    });
+
+    expect(helpSemestra.search).toHaveBeenCalledWith('How do I use Semestra?');
+    expect(result.choices[0].message.content).toBe('Start in the Study Hub.');
+    expect(mockedAxios.post).toHaveBeenCalledTimes(2);
+    const firstBody = mockedAxios.post.mock.calls[0][1] as any;
+    expect(firstBody.tools.some((tool: any) => tool.name === 'help_semestra')).toBe(true);
+    const secondBody = mockedAxios.post.mock.calls[1][1] as any;
+    expect(JSON.stringify(secondBody.messages)).toContain('Start in the Study Hub.');
+  });
+
+  it('routes product how-to turns from the streaming tutor through the tool loop', async () => {
+    const helpSemestra = {
+      search: jest.fn().mockResolvedValue(JSON.stringify({
+        found: true,
+        matches: [{ source: 'Getting started in Semestra', guidance: 'Start in the Study Hub.' }],
+      })),
+    };
+    const service = buildService(AZURE_CHAT, [], helpSemestra);
+    mockedAxios.post
+      .mockResolvedValueOnce({
+        data: {
+          content: [{ type: 'tool_use', id: 'help_2', name: 'help_semestra', input: { question: 'How do I use Semestra?' } }],
+          usage: { input_tokens: 100, output_tokens: 20 },
+          stop_reason: 'tool_use',
+        },
+      } as any)
+      .mockResolvedValueOnce({
+        data: {
+          content: [{ type: 'text', text: 'Start in the Study Hub.' }],
+          usage: { input_tokens: 150, output_tokens: 10 },
+          stop_reason: 'end_turn',
+        },
+      } as any);
+
+    const chunks: any[] = [];
+    await new Promise<void>((resolve, reject) => {
+      service.completeStream({
+        userId: 'student-1',
+        feature: 'general',
+        messages: [{ role: 'user', content: 'How do I use Semestra?' }],
+      }).subscribe({
+        next: (chunk) => chunks.push(chunk),
+        error: reject,
+        complete: resolve,
+      });
+    });
+
+    expect(helpSemestra.search).toHaveBeenCalledWith('How do I use Semestra?');
+    expect(chunks.map((chunk) => chunk.data).join('')).toBe('Start in the Study Hub.');
+    expect(chunks[chunks.length - 1].done).toBe(true);
   });
 });
 

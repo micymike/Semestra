@@ -10,6 +10,14 @@ import { SupabaseService } from '../supabase/supabase.service';
 import { estimateCostKes } from './model-pricing';
 import { MemoriesService } from '../memories/memories.service';
 import { WRITE_MEMORY_TOOL, executeWriteMemory } from '../memories/write-memory.tool';
+import { HelpSemestraService } from './help-semestra/help-semestra.service';
+import {
+  anthropicHelpSemestraToolDefinition,
+  createHelpSemestraTool,
+  HELP_SEMESTRA_TOOL_NAME,
+  HELP_SEMESTRA_TOOL_SCHEMA,
+} from './help-semestra/help-semestra.tool';
+import { SEMESTRA_HELP_KNOWLEDGE_VERSION } from './help-semestra/semestra-help.knowledge';
 
 type AiToolCall = { id: string; type?: string; function?: { name?: string; arguments?: string | Record<string, unknown> } };
 type AiMessage = {
@@ -34,6 +42,14 @@ function lastUserText(messages: AiMessage[]): string {
       .join('\n');
   }
   return String(lastUser.content ?? '');
+}
+
+/** Product-help questions use the bounded, tool-capable completion path. */
+function hasSemestraHelpSignal(messages: AiMessage[]): boolean {
+  const text = lastUserText(messages);
+  const productTerm = /\b(semestra|app|study hub|ai tutor|my notes|flashcards?|quizzes?|mock exams?|notes summary|visuals|google drive|pdf|docx|attachment|upload)\b/i;
+  const helpIntent = /\b(how|where|find|open|use|navigate|access|attach|upload|turn on|set up|setup)\b/i;
+  return productTerm.test(text) && helpIntent.test(text);
 }
 
 /** Server-derived remember signal — the model's own flags are never trusted. */
@@ -102,7 +118,12 @@ function anthropicToolDefs(): Array<Record<string, unknown>> {
       description: WRITE_MEMORY_TOOL.function.description,
       input_schema: WRITE_MEMORY_TOOL.function.parameters,
     },
+    anthropicHelpSemestraToolDefinition(),
   ];
+}
+
+function openAiToolDefs(): Array<Record<string, unknown>> {
+  return [WRITE_MEMORY_TOOL, HELP_SEMESTRA_TOOL_SCHEMA];
 }
 
 type ContentPart = { type: string };
@@ -198,7 +219,12 @@ export class AiGatewayService {
     private readonly redis: RedisService,
     private readonly supabaseService: SupabaseService,
     @Optional() @Inject(MemoriesService) private readonly memories?: MemoriesService,
-  ) {}
+    @Optional() @Inject(HelpSemestraService) helpSemestra?: HelpSemestraService,
+  ) {
+    this.helpSemestraTool = helpSemestra ? createHelpSemestraTool(helpSemestra) : undefined;
+  }
+
+  private readonly helpSemestraTool?: ReturnType<typeof createHelpSemestraTool>;
 
   /**
    * Prepend the row-level STUDENT MEMORY block so the model treats it as
@@ -343,7 +369,9 @@ export class AiGatewayService {
     const action = input.action || 'ai_chat';
     const feature = input.feature || action;
     const tutorModel = this.defaultTutorModel();
-    const cacheAction = action === 'ai_chat' && tutorModel ? `${action}#${tutorModel}` : action;
+    const cacheAction = action === 'ai_chat' && tutorModel
+      ? `${action}#${tutorModel}#help-${SEMESTRA_HELP_KNOWLEDGE_VERSION}`
+      : action;
     const cacheable = !hasImages && (action === 'ai_chat' || action === 'quiz_generator');
 
     if (cacheable) {
@@ -458,10 +486,10 @@ export class AiGatewayService {
       return { result: runResult, provider: runProvider, modelUsed: runModelUsed };
     };
 
-    // write_memory tool loop (tutor text turns only): first pass may emit a
-    // tool call, which we execute server-side and feed back so the model can
-    // acknowledge it. Capped at 2 tool rounds; userId is always the JWT user.
-    const toolsEnabled = !!this.memories && action === 'ai_chat' && !hasImages;
+    // Tutor tools (product-help RAG and durable memory) are available only for
+    // authenticated, text-only AI chat. The current gateway remains the
+    // provider orchestrator; LangChain tools execute the grounded help search.
+    const toolsEnabled = (!!this.memories || !!this.helpSemestraTool) && action === 'ai_chat' && !hasImages;
     if (!toolsEnabled) {
       const once = await runOnce(messages, false);
       result = once.result;
@@ -483,10 +511,21 @@ export class AiGatewayService {
         const toolMessages: AiMessage[] = [];
         for (const call of toolCalls) {
           let toolResult: string;
-          if (call.name !== WRITE_MEMORY_TOOL.function.name) {
-            toolResult = JSON.stringify({ saved: false, reason: `Unknown tool: ${call.name}` });
-          } else {
-            toolResult = await executeWriteMemory(this.memories!, input.userId, {
+          if (call.name === HELP_SEMESTRA_TOOL_NAME) {
+            if (!this.helpSemestraTool) {
+              toolResult = JSON.stringify({ found: false, reason: 'Semestra product help is unavailable.' });
+            } else {
+              try {
+                toolResult = await this.helpSemestraTool.invoke({
+                  question: typeof call.args.question === 'string' ? call.args.question : '',
+                });
+              } catch (error) {
+                this.logger.warn(`help_semestra failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+                toolResult = JSON.stringify({ found: false, reason: 'Semestra product help search failed.' });
+              }
+            }
+          } else if (call.name === WRITE_MEMORY_TOOL.function.name && this.memories) {
+            toolResult = await executeWriteMemory(this.memories, input.userId, {
               text: typeof call.args.text === 'string' ? call.args.text : '',
               kind: typeof call.args.kind === 'string' ? call.args.kind : undefined,
               source_conversation_id:
@@ -494,6 +533,8 @@ export class AiGatewayService {
               rememberSignal,
               sourceIsDocument: false,
             });
+          } else {
+            toolResult = JSON.stringify({ saved: false, reason: `Unknown tool: ${call.name}` });
           }
           toolMessages.push({ role: 'tool' as const, content: toolResult, tool_call_id: call.id });
         }
@@ -573,6 +614,32 @@ export class AiGatewayService {
           }
         }
         const hasImages = streamMessages.some((m) => containsImagePart(m.content));
+        if (!hasImages && hasSemestraHelpSignal(streamMessages) && this.helpSemestraTool) {
+          // Provider streaming APIs don't share one portable tool-call format.
+          // Route product-help turns through the gateway's normalized tool loop,
+          // then emit its grounded short answer as one completed stream chunk.
+          try {
+            const result = await this.complete({
+              userId: input.userId,
+              messages: streamMessages,
+              action: 'ai_chat',
+              feature: input.feature,
+              options: input.options,
+              model: input.model,
+            });
+            const content = result?.choices?.[0]?.message?.content ?? '';
+            observer.next({ data: content, done: false });
+            observer.next({ data: '', done: true, ...(result?.choices?.[0]?.finish_reason === 'length' ? { truncated: true } : {}) });
+            observer.complete();
+            return;
+          } catch (error) {
+            this.logger.warn(`Semestra help tool turn failed (${error instanceof Error ? error.message : 'unknown error'})`);
+            observer.next({ data: "I couldn't look up the official Semestra steps just now. Please try again in a moment.", done: false });
+            observer.next({ data: '', done: true });
+            observer.complete();
+            return;
+          }
+        }
         let chunksEmitted = false;
         let provider = 'azure';
         let modelUsed = '';
@@ -1474,7 +1541,7 @@ export class AiGatewayService {
         body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
       }
       if (withTools) {
-        body.tools = [WRITE_MEMORY_TOOL];
+        body.tools = openAiToolDefs();
         body.tool_choice = 'auto';
       }
 
@@ -1552,7 +1619,7 @@ export class AiGatewayService {
       body.temperature = Math.max(0, Math.min(options?.temperature ?? 0.6, 2));
     }
     if (withTools) {
-      body.tools = [WRITE_MEMORY_TOOL];
+      body.tools = openAiToolDefs();
       body.tool_choice = 'auto';
     }
 

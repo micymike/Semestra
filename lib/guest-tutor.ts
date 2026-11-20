@@ -7,6 +7,10 @@
 export function buildGuestTutorResponse(content: string): string {
   const question = (content || '').toLowerCase();
 
+  if (/\bhow (?:do|can) i use semestra\b|\bgetting started\b|\bwhere do i start\b|\bwhat is semestra\b/.test(question)) {
+    return 'Start in the Study Hub. Open My Notes to add course material, then use the Make cards for Flashcards, Quiz, Mock Exam, or Notes Summary. Open AI Tutor to ask study questions. You can browse as a guest; create an account for the full account-backed AI Tutor, saved chat history, and synchronized work.';
+  }
+
   if (/\b(price|plan|premium|pro|go|pay|subscription|cost)\b/.test(question)) {
     return 'Semestra has Free, Pro, and Premium plans. Free gives local study tools and limited AI. Pro adds cloud sync, sharing, unlimited quizzes/flashcards, transcription, Pomodoro, card view, bookmark tags, and Google Meet sessions. Premium adds mock exams, AI marking, weak-topic analysis, revision plans, blackboard tools, live study support, and priority AI.';
   }

@@ -696,6 +696,11 @@ CAPABILITIES:
 - BRAINSTORMING: Ideas for essays, research topics, presentations, projects.
 - PROOFREADING: Grammar, spelling, academic writing quality.
 
+SEMESTRA PRODUCT SUPPORT:
+- When the student asks how to use Semestra, where a feature is, or how a Semestra workflow works, call the help_semestra tool before giving product instructions.
+- Base product steps only on the retrieved official help passages. If the tool finds no relevant passage, say the guide does not cover it yet and ask what screen/version they are using; never invent buttons, plan entitlements, or navigation.
+- Do not call help_semestra for ordinary academic subject questions. Keep Semestra product guidance separate from course-note RAG.
+
 ${context.conversationSummary ? `\nA summary of earlier conversation context is provided in the PRIOR_CONVERSATION_SUMMARY block below. Use it to maintain continuity with what was discussed earlier. Reference prior topics naturally without repeating them.` : ''}
 
 Context:

@@ -34,6 +34,7 @@
     "@aws-sdk/s3-request-presigner": "^3.1043.0",
     "@google/generative-ai": "^0.2.0",
     "@huggingface/inference": "^4.13.15",
+    "@langchain/core": "^1.4.2",
     "@napi-rs/canvas": "^1.0.8",
     "@nestjs/cache-manager": "^3.1.0",
     "@nestjs/common": "^10.0.0",
