@@ -11,9 +11,10 @@ import { storage } from './storage';
  *  - Meter increments are in-memory cache updates (synchronous) with AsyncStorage
  *    writes fired in the background (fire-and-forget, cancelable on unmount).
  * Any TTS or AI explanation is explicitly NOT on the submit critical path:
- * PracticeSession fires it in a background effect after the instant roast,
- * with an AbortController + generation token so navigating away cancels it.
- * Therefore a slow Azure/TTS call can never delay the roast the user sees.
+ * PracticeSession prefetches TTS for the previewed lines while the question
+ * renders (previewRoastForWrong) and plays cached audio on the tap, with a
+ * generation token so navigating away cancels it. Therefore a slow
+ * Azure/TTS call can never delay the roast the user sees.
  *
  * METER MODEL (logging only):
  *  - Per-topicId score 0..100, persisted in AsyncStorage (@semestra_frustration_meters).
@@ -104,24 +105,24 @@ export const FRUSTRATION_BANKS: Record<FrustrationTier, string[]> = {
     "Small miss, it's {correct}. You picked {wrong} — {analogy}.",
   ],
   2: [
-    "Man, I'm over this one — it's {correct}. You picked {wrong} — {analogy}.",
-    "Ngl, I'm tired of this one — it's {correct}. You picked {wrong} — {analogy}.",
-    "We did this in tutorial already — it's {correct}. You picked {wrong} — {analogy}.",
-    "I'm not even surprised anymore — it's {correct}. You picked {wrong} — {analogy}.",
-    "I swear we covered this — it's {correct}. You picked {wrong} — {analogy}.",
-    "Bro, I'm begging you for this one — it's {correct}. You picked {wrong} — {analogy}.",
-    "We've literally been over this — it's {correct}. You picked {wrong} — {analogy}.",
-    "I'm just gonna say it, it's {correct}. That pick was {wrong} — {analogy}.",
+    "What the hell was that pick — it's {correct}. I can't believe you picked {wrong} — {analogy}.",
+    "I'm not gonna lie, that pick was crap — it's {correct}. You picked {wrong} — {analogy}.",
+    "Damn, we did this in tutorial already — it's {correct}. You picked {wrong} — {analogy}.",
+    "I swear I just taught you this — it's {correct}. And you still picked {wrong} — {analogy}.",
+    "Bro, I'm embarrassed for that answer — it's {correct}. You picked {wrong} — {analogy}.",
+    "We've literally been over this crap — it's {correct}. You picked {wrong} — {analogy}.",
+    "Nah, that answer is trash — it's {correct}. You picked {wrong}, I'm staring — {analogy}.",
+    "I know you didn't just do this — it's {correct}. You picked {wrong} — {analogy}.",
   ],
   3: [
-    "At this point I'm disappointed — it's {correct}. You picked {wrong} — {analogy}.",
-    "I'm gonna be real — it's {correct}. You picked {wrong} — {analogy}.",
-    "We covered this for the exam already — it's {correct}. You picked {wrong} — {analogy}.",
-    "I can't keep watching this miss — it's {correct}. You picked {wrong} — {analogy}.",
-    "Bro, we're too old for this one — it's {correct}. You picked {wrong} — {analogy}.",
-    "I'm just gonna call it, it's {correct}. You picked {wrong} — {analogy}.",
-    "Listen, we're stuck here with this one — it's {correct}. You picked {wrong} — {analogy}.",
-    "I know you've seen this slide — it's {correct}. You picked {wrong} — {analogy}.",
+    "I gotta ask, what the fuck did you study — it's {correct}. You picked {wrong} — {analogy}.",
+    "I'm sorry, but what the fuck was that — it's {correct}. You picked {wrong} — {analogy}.",
+    "No way you picked that shit — it's {correct}. That was {wrong} and I saw it — {analogy}.",
+    "Bro, I've taught a brick wall faster — it's {correct}. You picked {wrong} — {analogy}.",
+    "This shit is not that hard — it's {correct}. I can't believe you picked {wrong} — {analogy}.",
+    "What the hell are we even doing here — it's {correct}. You picked {wrong} — {analogy}.",
+    "I'm genuinely pissed off now — it's {correct}. You picked {wrong} — {analogy}.",
+    "Fuck it, I'm saying it again — it's {correct}. You picked {wrong} — {analogy}.",
   ],
 };
 
@@ -396,6 +397,45 @@ export function pickLine(
   return rendered.slice(0, 199).trimEnd() + '…';
 }
 
+export interface RoastLineParams {
+  topicId: string;
+  topicLabel?: string;
+  correctAnswer: string;
+  workedSolution?: string;
+  hint?: string;
+  userAnswer?: string;
+}
+
+/**
+ * Build the served line for a tier WITHOUT touching the meter. Shared by
+ * getRoastForWrong (submit path) and previewRoastForWrong (prefetch path)
+ * so prefetched audio can never drift from the served line.
+ * Safety net: never render a banned (or over-budget) line, and never fall
+ * back to Teach — the fallback is Roast tier 2, same immediate energy.
+ */
+export function buildSafeRoastLine(tier: FrustrationTier, params: RoastLineParams): string {
+  const stamp = params.topicLabel || params.topicId;
+  const roastLine = pickLine(tier, stamp, params.correctAnswer, params.workedSolution, params.hint, params.userAnswer);
+  if (isSafeLine(roastLine) && roastLine.length <= 200) return roastLine;
+  return pickLine(IMMEDIATE_TIER, stamp, params.correctAnswer);
+}
+
+/**
+ * Predict the next wrong-answer line WITHOUT advancing the meter: the meter
+ * this submit WOULD produce (peek + wrong step, capped), its served tier,
+ * and the exact line getRoastForWrong will serve. PracticeSession prefetches
+ * TTS for these lines while the student reads the question, so the roast
+ * voice plays instantly on a wrong submit instead of fetching after the tap.
+ * If the meter hydrates from storage between prefetch and submit (cold
+ * cache), the preview can miss — the submit path then falls back to an
+ * on-demand fetch, so correctness never depends on the prediction.
+ */
+export function previewRoastForWrong(params: RoastLineParams): { tier: FrustrationTier; roastLine: string } {
+  const meter = Math.min(METER_MAX, getMeterSync(params.topicId) + METER_STEP_WRONG);
+  const tier = servedTierForMeter(meter);
+  return { tier, roastLine: buildSafeRoastLine(tier, params) };
+}
+
 /**
  * Convenience: full instant wrong-answer payload (roast + correct answer).
  * No network. The meter still advances (logging), but the SERVED line is
@@ -404,24 +444,10 @@ export function pickLine(
  * Pass `userAnswer` (the actual wrong pick) so the roast can reference it:
  * "The answer is X. You picked Y — {analogy}."
  */
-export function getRoastForWrong(params: {
-  topicId: string;
-  topicLabel?: string;
-  correctAnswer: string;
-  workedSolution?: string;
-  hint?: string;
-  userAnswer?: string;
-}): { meter: number; tier: FrustrationTier; roastLine: string; correctAnswer: string } {
+export function getRoastForWrong(params: RoastLineParams): { meter: number; tier: FrustrationTier; roastLine: string; correctAnswer: string } {
   const { meter } = recordWrong(params.topicId);
   const tier = servedTierForMeter(meter);
-  const roastLine = pickLine(tier, params.topicLabel || params.topicId, params.correctAnswer, params.workedSolution, params.hint, params.userAnswer);
-  // Safety net: never render a banned (or over-budget) line, and never fall
-  // back to Teach — the fallback is Roast tier 2, same immediate energy.
-  const safeLine =
-    isSafeLine(roastLine) && roastLine.length <= 200
-      ? roastLine
-      : pickLine(IMMEDIATE_TIER, params.topicLabel || params.topicId, params.correctAnswer);
-  return { meter, tier, roastLine: safeLine, correctAnswer: params.correctAnswer };
+  return { meter, tier, roastLine: buildSafeRoastLine(tier, params), correctAnswer: params.correctAnswer };
 }
 
 export function _frustrationInternals() {
@@ -432,7 +458,7 @@ export function _frustrationInternals() {
  * Tight SPOKEN version of a roast line (on-screen text keeps the full line).
  *
  * TTS prosody: the frustrated-peer delivery lives in the voice call, not in
- * this text module — speakRoast() passes ROAST_SPEAK_OPTIONS (rate 112%,
+ * this text module — speakRoast() passes ROAST_SPEAK_OPTIONS (rate 95%,
  * pitch -5%) to VoiceService.speakToUri, and the backend routes roast to
  * Azure SSML prosody (see voice.service.ts isRoastSpeak).
  * The only text-side delivery lever left is length: if the full line exceeds the 200-char

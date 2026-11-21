@@ -8,6 +8,7 @@ jest.mock('expo-file-system/legacy', () => ({
   writeAsStringAsync: jest.fn(),
   uploadAsync: jest.fn(),
   deleteAsync: jest.fn().mockResolvedValue(undefined),
+  readDirectoryAsync: jest.fn().mockResolvedValue([]),
   cacheDirectory: 'file:///cache/',
   EncodingType: { Base64: 'base64' },
 }));
@@ -29,6 +30,10 @@ import { supabase } from '@/lib/supabase-client';
 import {
   VoiceService,
   playVoiceUri,
+  prefetchRoastAudio,
+  takeRoastAudioUri,
+  roastAudioKey,
+  _clearRoastAudioForTest,
   stopVoicePlayback,
   startNativeRecording,
   startWebRecording,
@@ -40,6 +45,7 @@ const mockedGetSession = supabase.auth.getSession as unknown as jest.Mock;
 const mockedUploadAsync = FileSystemLegacy.uploadAsync as unknown as jest.Mock;
 const mockedWrite = FileSystemLegacy.writeAsStringAsync as unknown as jest.Mock;
 const mockedDeleteLegacy = FileSystemLegacy.deleteAsync as unknown as jest.Mock;
+const mockedReadDir = FileSystemLegacy.readDirectoryAsync as unknown as jest.Mock;
 const mockedCreateSound = Audio.Sound.createAsync as unknown as jest.Mock;
 const mockedRequestPerms = Audio.requestPermissionsAsync as unknown as jest.Mock;
 const mockFetch = jest.fn();
@@ -130,6 +136,82 @@ describe('VoiceService.speakToUri', () => {
     } finally {
       now.mockRestore();
     }
+  });
+});
+
+describe('roast audio prefetch cache', () => {
+  beforeEach(async () => {
+    await _clearRoastAudioForTest();
+  });
+
+  afterEach(() => {
+    mockFetch.mockReset();
+  });
+
+  it('fetches each unique line once with the roast preset and serves it synchronously', async () => {
+    (Platform as any).OS = 'ios';
+    mockFetch.mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'SUQz', seconds: 1 }));
+
+    await prefetchRoastAudio(['line one', 'line one', '  ']);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const [url, init] = mockFetch.mock.calls[0];
+    expect(url).toBe(`${BACKEND_URL}/voice/speak`);
+    expect(JSON.parse(init.body)).toMatchObject({ text: 'line one', preset: 'roast' });
+    expect(takeRoastAudioUri('line one')).toBe(`file:///cache/roast_v2_${roastAudioKey('line one')}.mp3`);
+    expect(takeRoastAudioUri('never fetched')).toBeNull();
+  });
+
+  it('sweeps roast files from older delivery versions once per session', async () => {
+    (Platform as any).OS = 'ios';
+    mockedReadDir.mockResolvedValueOnce(['roast_abc123.mp3', 'roast_v2_def456.mp3', 'voice_1.mp3', 'notes.txt']);
+    mockFetch.mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'AAA', seconds: 1 }));
+
+    await prefetchRoastAudio(['sweep me']);
+    // Flush the fire-and-forget sweep.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(mockedDeleteLegacy).toHaveBeenCalledWith('file:///cache/roast_abc123.mp3', { idempotent: true });
+    expect(mockedDeleteLegacy).not.toHaveBeenCalledWith(
+      expect.stringContaining('roast_v2_def456.mp3'),
+      expect.anything(),
+    );
+    expect(mockedReadDir).toHaveBeenCalledTimes(1);
+
+    // Second prefetch does not sweep again.
+    mockFetch.mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'BBB', seconds: 1 }));
+    await prefetchRoastAudio(['sweep me too']);
+    expect(mockedReadDir).toHaveBeenCalledTimes(1);
+  });
+
+  it('dedupes concurrent prefetches and evicts the oldest file beyond capacity', async () => {
+    (Platform as any).OS = 'ios';
+    mockFetch.mockImplementation(() => Promise.resolve(okJson({ engine: 'azure', audioBase64: 'AAA', seconds: 1 })));
+
+    const lines = Array.from({ length: 10 }, (_, i) => `roast ${i}`);
+    await Promise.all([prefetchRoastAudio(lines), prefetchRoastAudio(lines)]);
+    expect(mockFetch).toHaveBeenCalledTimes(10);
+    expect(takeRoastAudioUri('roast 0')).toBeNull();
+    expect(takeRoastAudioUri('roast 1')).toBeNull();
+    expect(takeRoastAudioUri('roast 9')).toBe(`file:///cache/roast_v2_${roastAudioKey('roast 9')}.mp3`);
+    expect(mockedDeleteLegacy).toHaveBeenCalledWith(
+      `file:///cache/roast_v2_${roastAudioKey('roast 0')}.mp3`,
+      { idempotent: true },
+    );
+  });
+
+  it('never throws: fetch failures just miss the cache', async () => {
+    (Platform as any).OS = 'ios';
+    mockFetch.mockRejectedValueOnce(new Error('offline'));
+    await expect(prefetchRoastAudio(['x'])).resolves.toBeUndefined();
+    expect(takeRoastAudioUri('x')).toBeNull();
+  });
+
+  it('degrades gracefully on web blob-URL failures', async () => {
+    (Platform as any).OS = 'web';
+    mockFetch.mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'SUQz', seconds: 1 }));
+    await expect(prefetchRoastAudio(['w1'])).resolves.toBeUndefined();
+    // Either cached as a blob URL or skipped — never throws, never a file path.
+    const uri = takeRoastAudioUri('w1');
+    expect(uri === null || (uri as string).startsWith('blob:')).toBe(true);
   });
 });
 

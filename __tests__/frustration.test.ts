@@ -24,15 +24,18 @@ jest.mock('@/lib/storage', () => {
 
 import {
   getTier,
+  getMeterSync,
   recordWrong,
   recordRight,
   getRoastForWrong,
+  previewRoastForWrong,
   pickLine,
   buildAnalogy,
   isSafeLine,
   toSpokenRoastLine,
   FRUSTRATION_BANKS,
   clearMetersForTest,
+  _setMeterForTest,
 } from '@/lib/frustration';
 
 const TOPIC = 'bile-where-made';
@@ -340,8 +343,8 @@ describe('analogy rule — fridge only for bile (assembly screenshot case)', () 
  */
 describe('frozen campus-voice golden lines', () => {
   const GOLDEN = {
-    2: "Man, I'm over this one — it's Liver. You picked Gallbladder — the gallbladder is just the fridge, LIVER cooks.",
-    3: "I'm gonna be real — it's Liver. You picked Gallbladder — the gallbladder is just the fridge, LIVER cooks.",
+    2: "What the hell was that pick — it's Liver. I can't believe you picked Gallbladder — the gallbladder is just the fridge, LIVER cooks.",
+    3: "I'm sorry, but what the fuck was that — it's Liver. You picked Gallbladder — the gallbladder is just the fridge, LIVER cooks.",
   } as const;
   const worked = 'Bile is made in the liver and stored in the gallbladder.';
 
@@ -368,5 +371,42 @@ describe('frozen campus-voice golden lines', () => {
     expect(tight.length).toBeLessThanOrEqual(200);
     expect(tight).not.toContain('fridge'); // analogy clause gone
     expect(tight).toContain('Liver');
+  });
+});
+
+describe('previewRoastForWrong (TTS prefetch parity)', () => {
+  const PARAMS = {
+    topicId: 'physics-newton',
+    topicLabel: 'Newton laws',
+    correctAnswer: 'F equals m a',
+    workedSolution: 'Force equals mass times acceleration.',
+    hint: 'Think mass.',
+  };
+
+  it('predicts the exact line the next wrong will serve, without touching the meter', () => {
+    const preview = previewRoastForWrong({ ...PARAMS, userAnswer: 'F equals m v' });
+    expect(preview.tier).toBe(2);
+    expect(getMeterSync(PARAMS.topicId)).toBe(0);
+    const actual = getRoastForWrong({ ...PARAMS, userAnswer: 'F equals m v' });
+    expect(actual.tier).toBe(preview.tier);
+    expect(actual.roastLine).toBe(preview.roastLine);
+    expect(getMeterSync(PARAMS.topicId)).toBe(15);
+  });
+
+  it('predicts the savage line once the meter is already there', () => {
+    _setMeterForTest(PARAMS.topicId, 95);
+    const preview = previewRoastForWrong({ ...PARAMS, userAnswer: 'nope' });
+    expect(preview.tier).toBe(3);
+    const actual = getRoastForWrong({ ...PARAMS, userAnswer: 'nope' });
+    expect(actual.roastLine).toBe(preview.roastLine);
+  });
+
+  it('mirrors the safety fallback identically when the pick is banned', () => {
+    const nasty = { ...PARAMS, userAnswer: 'dumb luck' };
+    const preview = previewRoastForWrong(nasty);
+    const actual = getRoastForWrong(nasty);
+    expect(actual.roastLine).toBe(preview.roastLine);
+    expect(isSafeLine(actual.roastLine)).toBe(true);
+    expect(actual.roastLine).not.toContain('dumb luck');
   });
 });

@@ -7,9 +7,9 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
 import { AnimatedProgressBar } from '@/components/ui/animated-progress-bar';
 import { FeedbackToast } from '@/components/ui/feedback-toast';
-import { answerForProblem, isTextEntryProblem } from '@/lib/practice-problem-utils';
-import { getRoastForWrong, recordRight, getTier, TIER_NAMES, toSpokenRoastLine } from '@/lib/frustration';
-import { VoiceService, playVoiceUri, stopVoicePlayback, ROAST_SPEAK_OPTIONS } from '@/lib/voice-service';
+import { answerForProblem, isTextEntryProblem, normalizeProblemType } from '@/lib/practice-problem-utils';
+import { getRoastForWrong, previewRoastForWrong, recordRight, getTier, TIER_NAMES, toSpokenRoastLine } from '@/lib/frustration';
+import { VoiceService, playVoiceUri, prefetchRoastAudio, stopVoicePlayback, takeRoastAudioUri, ROAST_SPEAK_OPTIONS } from '@/lib/voice-service';
 import { storage } from '@/lib/storage';
 
 interface PracticeSessionProps {
@@ -88,7 +88,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   // Fire-and-forget roast read-aloud — reuses the AI Tutor voice path
   // (VoiceService.speakToUri -> playVoiceUri, same stop mechanism) but with
   // the ROAST preset: frustrated-peer delivery (backend forces the Azure
-  // SSML path with rate 112% / pitch -5% / volume 95% — see
+  // SSML path with rate 95% / pitch -5% / volume 95% — see
   // voice.service.ts isRoastSpeak). The general tutor read-aloud in
   // ai-tutor.tsx passes no options and keeps its calm Gemini delivery.
   // Never awaited by handleSubmit: text renders sync, voice follows.
@@ -96,46 +96,54 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   // servedTierForMeter) — the spoken line is short by construction
   // (≤2 sentences); toSpokenRoastLine() keeps it inside the ≤200-char
   // TTS budget by stripping the analogy clause first when it would overflow.
-  // DISABLED: roast TTS playback removed — roast is text-only now.
-  // Text path (setRoastLine -> roastBox) is untouched and still instant.
-  // To re-enable voice, delete the `return;` guard and the /* ... */ wrapper.
+  // INSTANT: the line's audio was prefetched while the question rendered
+  // (see the prefetch effect below), so a cache hit plays within a frame of
+  // the tap. Misses (stale meter preview, unmuted mid-question) fall back to
+  // one on-demand fetch — slower, but the text verdict never waits for it.
   const speakRoast = (line: string, backgroundToken: number) => {
-    return; // TTS off: no /voice/speak fetch, no playback. Text roast still shows.
-    /* --- original TTS body (disabled) ---
     if (roastMutedRef.current) return;
-    const text = (line || '').trim();
+    const text = toSpokenRoastLine((line || '').trim());
     if (!text) return;
     const run = ++roastVoiceRunRef.current;
     // Rapid wrong submits: kill the previous utterance before fetching the new one.
     void stopVoicePlayback().catch(() => {});
     setSpeakingRoast(true);
+    const playUri = (uri: string | null) => {
+      // Superseded by a newer wrong / Next / close / mute, or background retired?
+      if (roastVoiceRunRef.current !== run) return;
+      if (backgroundTokenRef.current !== backgroundToken) return;
+      if (roastMutedRef.current || !uri) {
+        if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
+        return;
+      }
+      void playVoiceUri(uri, () => {
+        if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
+      }).catch(() => {
+        if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
+      });
+    };
+    const cached = takeRoastAudioUri(text);
+    if (cached) {
+      playUri(cached);
+      return;
+    }
     (async () => {
       try {
-        const uri = await VoiceService.speakToUri(toSpokenRoastLine(text), ROAST_SPEAK_OPTIONS);
-        // Superseded by a newer wrong / Next / close / mute, or background retired?
-        if (roastVoiceRunRef.current !== run) return;
-        if (backgroundTokenRef.current !== backgroundToken) return;
-        if (roastMutedRef.current) return;
-        await playVoiceUri(uri, () => {
-          if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
-        });
+        playUri(await VoiceService.speakToUri(text, ROAST_SPEAK_OPTIONS));
       } catch {
         // No voice permission / no session / TTS down — skip silently, text already shown.
         if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
       }
     })();
-    --- end disabled TTS body --- */
   };
 
-  // Roast voice is disabled (speakRoast above is a no-op): the toggle only
-  // flips + persists the mute preference. Tapping is harmless — nothing to
-  // speak, nothing to stop. Kept so re-enabling voice is a one-line revert.
+  // Mute toggle: flips + persists the preference, and cuts any live roast.
   const toggleRoastMute = () => {
     const next = !roastMutedRef.current;
     roastMutedRef.current = next;
     setRoastMuted(next);
     void storage.saveRawData(ROAST_VOICE_MUTE_KEY, next).catch(() => {});
-    if (next) cancelRoastVoice(); // no-op while TTS disabled; stops a live roast if restored
+    if (next) cancelRoastVoice();
   };
 
   // Cancel any background roast explanation when moving to next question or unmounting.
@@ -148,6 +156,40 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       void stopVoicePlayback().catch(() => {});
     };
   }, []);
+
+  // Roast TTS prefetch — the instant-voice trick: roast lines are
+  // deterministic local templates, so while the student reads the question
+  // we synthesize the line each plausible wrong pick would serve. A wrong
+  // submit then plays cached audio within a frame of the tap. Skipped while
+  // muted (nothing would play) and after the verdict shows (nothing left to
+  // predict); a meter that hydrates mid-question can shift the tier, and
+  // then speakRoast falls back to one on-demand fetch for that line.
+  useEffect(() => {
+    if (!visible || phase !== 'study' || showSolution || roastMutedRef.current) return;
+    const problem = problems[currentIdx];
+    if (!problem) return;
+    const topicId = problem.topic || sourceId;
+    const base = {
+      topicId,
+      topicLabel: problem.topic || topicsFromSource(sourceTitle),
+      correctAnswer: problem.correctAnswer,
+      workedSolution: problem.workedSolution,
+      hint: problem.hints?.[0],
+    };
+    // One candidate per wrong MCQ/true-false option (capped); free-text and
+    // proof answers can't be predicted, so prefetch the generic line.
+    const kind = normalizeProblemType(problem.type);
+    const candidates: (string | undefined)[] =
+      (kind === 'mcq' || kind === 'true-false') && problem.options?.length
+        ? problem.options
+            .filter((o) => (o || '').trim().toLowerCase() !== (problem.correctAnswer || '').trim().toLowerCase())
+            .slice(0, 4)
+        : [undefined];
+    const lines = (candidates.length ? candidates : [undefined]).map((userAnswer) =>
+      toSpokenRoastLine(previewRoastForWrong({ ...base, userAnswer }).roastLine),
+    );
+    void prefetchRoastAudio(lines).catch(() => {});
+  }, [visible, phase, currentIdx, showSolution, problems, sourceId, sourceTitle]);
 
   const toggleType = (t: ProblemType) => {
     setTypes(prev => prev.includes(t) ? prev.filter(x => x !== t) : [...prev, t]);

@@ -276,7 +276,10 @@ export class TextExtractionService {
       }
     };
     try {
-      const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      // any: under node10 module resolution the v6 .mjs build types as a
+      // default-only namespace, hiding the named getDocument the runtime
+      // namespace actually carries. Consistent with the anys around it.
+      const pdfjsLib: any = await import('pdfjs-dist/legacy/build/pdf.mjs');
       const opts: any = { data: new Uint8Array(dataBuffer) };
       // pdfjs-dist v6 needs the bundled standard fonts for reliable glyph
       // mapping in non-embedded-font PDFs.

@@ -1,10 +1,14 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
 import {
   VoiceService,
+  buildAzureSpeakSsml,
+  resolveRoastVoice,
   resolveSpeechConfig,
   resolveMaiConfig,
   parseDialogueTurns,
   buildAzureDialogueSsml,
+  ROAST_VOICE_STYLE,
+  DEFAULT_ROAST_VOICE,
 } from './voice.service';
 
 const REAL_FETCH = global.fetch;
@@ -121,6 +125,55 @@ describe('resolveMaiConfig', () => {
   it('throws a setup error when key or resource is missing', () => {
     expect(() => resolveMaiConfig(configWith({}))).toThrow(/not set up/);
     expect(() => resolveMaiConfig(configWith({ AZURE_EMBEDDING_API_KEY: 'ek' }))).toThrow(/not set up/);
+  });
+});
+
+describe('buildAzureSpeakSsml', () => {
+  it('keeps default prosody byte-identical with no style', () => {
+    expect(buildAzureSpeakSsml('en-US-JennyNeural', 'Hi there', { rate: 1, pitch: 0, volume: 100 })).toBe(
+      `<speak version='1.0' xml:lang='en-US'><voice name='en-US-JennyNeural'>Hi there</voice></speak>`,
+    );
+  });
+
+  it('wraps non-default prosody without a style namespace', () => {
+    const ssml = buildAzureSpeakSsml('en-US-JennyNeural', 'Hey', { rate: 1.12, pitch: -5, volume: 95 });
+    expect(ssml).toContain(`<prosody rate='112%' pitch='-5%' volume='95%'>Hey</prosody>`);
+    expect(ssml).not.toContain('mstts');
+  });
+
+  it('wraps roast delivery in the expressive style with its namespace', () => {
+    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'You picked that', { rate: 1.12, pitch: -5, volume: 95 }, 'unfriendly');
+    expect(ssml).toContain(`xmlns:mstts='http://www.w3.org/2001/mstts'`);
+    expect(ssml).toContain(
+      `<prosody rate='112%' pitch='-5%' volume='95%'><mstts:express-as style='unfriendly' styledegree='1'>You picked that</mstts:express-as></prosody>`,
+    );
+  });
+
+  it('ignores style values that are not lowercase tokens', () => {
+    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'Hey', { rate: 1.12, pitch: -5, volume: 95 }, `unfriendly'><!x`);
+    expect(ssml).not.toContain('mstts');
+    expect(ssml).toContain(`<prosody rate='112%' pitch='-5%' volume='95%'>Hey</prosody>`);
+  });
+});
+
+describe('resolveRoastVoice', () => {
+  let saved: string | undefined;
+
+  beforeEach(() => {
+    saved = process.env.AZURE_ROAST_VOICE;
+    delete process.env.AZURE_ROAST_VOICE;
+  });
+
+  afterEach(() => {
+    if (saved === undefined) delete process.env.AZURE_ROAST_VOICE;
+    else process.env.AZURE_ROAST_VOICE = saved;
+  });
+
+  it('defaults to the roast character voice and honors the override', () => {
+    expect(DEFAULT_ROAST_VOICE).toBe('en-US-GuyNeural');
+    expect(ROAST_VOICE_STYLE).toBe('unfriendly');
+    expect(resolveRoastVoice(configWith({}))).toBe('en-US-GuyNeural');
+    expect(resolveRoastVoice(configWith({ AZURE_ROAST_VOICE: 'en-US-DavisNeural' }))).toBe('en-US-DavisNeural');
   });
 });
 
@@ -328,5 +381,59 @@ describe('VoiceService', () => {
     await expect(service.speak('u1', '   ')).rejects.toThrow(BadRequestException);
     await expect(service.speak('u1', 'x'.repeat(2001))).rejects.toThrow(/too long/);
     expect(speak).not.toHaveBeenCalled();
+  });
+
+  it('roast speak uses the roast voice and expressive style, never Gemini', async () => {
+    const saved = process.env.AZURE_ROAST_VOICE;
+    delete process.env.AZURE_ROAST_VOICE;
+    try {
+      const { service, speak } = buildService({ AZURE_SPEECH_KEY: 'sk', AZURE_SPEECH_REGION: 'westeurope' });
+      mockFetchOnce(200, Buffer.from([0x49, 0x44, 0x33]), true);
+
+      const res = await service.speak('u1', 'You picked that one', { preset: 'roast' });
+      expect(res.engine).toBe('azure');
+      expect(speak).not.toHaveBeenCalled();
+
+      const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+      expect(init.body).toContain(`<voice name='en-US-GuyNeural'>`);
+      expect(init.body).toContain(`<mstts:express-as style='unfriendly'`);
+      expect(init.body).toContain(`rate='95%'`);
+    } finally {
+      if (saved === undefined) delete process.env.AZURE_ROAST_VOICE;
+      else process.env.AZURE_ROAST_VOICE = saved;
+    }
+  });
+
+  it('roast speak retries without the style when Azure 400s (custom voice)', async () => {
+    const { service } = buildService({
+      AZURE_SPEECH_KEY: 'sk',
+      AZURE_SPEECH_REGION: 'westeurope',
+      AZURE_ROAST_VOICE: 'en-US-DavisNeural',
+    });
+    mockFetchOnce(400, {});
+    mockFetchOnce(200, Buffer.from([0x49, 0x44, 0x33]), true);
+
+    const res = await service.speak('u1', 'Try again', { preset: 'roast' });
+    expect(res.engine).toBe('azure');
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+
+    const firstBody = String((global.fetch as jest.Mock).mock.calls[0][1].body);
+    const secondBody = String((global.fetch as jest.Mock).mock.calls[1][1].body);
+    expect(firstBody).toContain(`<voice name='en-US-DavisNeural'>`);
+    expect(firstBody).toContain('mstts:express-as');
+    expect(secondBody).toContain(`<voice name='en-US-DavisNeural'>`);
+    expect(secondBody).not.toContain('mstts');
+  });
+
+  it('tutor Azure fallback keeps the plain tutor voice without any style', async () => {
+    const { service, speak } = buildService({ AZURE_SPEECH_KEY: 'sk', AZURE_SPEECH_REGION: 'westeurope' });
+    speak.mockRejectedValue(new Error('down'));
+    mockFetchOnce(200, Buffer.from([1]), true);
+
+    await service.speak('u1', 'Hello there');
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(init.body).toContain(`<voice name='en-US-JennyNeural'>`);
+    expect(init.body).not.toContain('mstts');
+    expect(init.body).not.toContain('GuyNeural');
   });
 });

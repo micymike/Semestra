@@ -26,23 +26,50 @@ function escapeSsml(text: string): string {
  * the text starts and ends immediately inside the prosody container.
  * Non-roast callers with default prosody get plain SSML with no <prosody>
  * wrapper, byte-identical to the pre-roast delivery.
+ * An optional expressive `style` (roast only) wraps the text in
+ * <mstts:express-as>; anything but a lowercase style token is ignored so a
+ * bad value can never break the document.
  */
 export function buildAzureSpeakSsml(
   voice: string,
   text: string,
   prosody: { rate: number; pitch: number; volume: number },
+  style?: string,
 ): string {
   const escaped = escapeSsml(text.trim());
+  const express = style && /^[a-z][a-z-]*$/.test(style) ? style : undefined;
   const isDefault = prosody.rate === 1 && prosody.pitch === 0 && prosody.volume === 100;
-  if (isDefault) {
+  if (isDefault && !express) {
     return `<speak version='1.0' xml:lang='en-US'><voice name='${voice}'>${escaped}</voice></speak>`;
   }
   const pct = (n: number) => `${Math.round(n)}%`;
   const signedPct = (n: number) => `${n < 0 ? '-' : ''}${Math.round(Math.abs(n))}%`;
+  const body = express
+    ? `<mstts:express-as style='${express}' styledegree='1'>${escaped}</mstts:express-as>`
+    : escaped;
+  const mstts = express ? ` xmlns:mstts='http://www.w3.org/2001/mstts'` : '';
   return (
-    `<speak version='1.0' xml:lang='en-US'><voice name='${voice}'>` +
+    `<speak version='1.0'${mstts} xml:lang='en-US'><voice name='${voice}'>` +
     `<prosody rate='${pct(prosody.rate * 100)}' pitch='${signedPct(prosody.pitch)}' volume='${pct(prosody.volume)}'>` +
-    `${escaped}</prosody></voice></speak>`
+    `${body}</prosody></voice></speak>`
+  );
+}
+
+/**
+ * Roast delivery character: an annoyed older brother, not the calm tutor
+ * voice. GuyNeural carries the 'unfriendly' expressive style (verified
+ * against the Azure voice gallery); AZURE_ROAST_VOICE overrides the voice
+ * for operators, and the speak() path retries without the style when a
+ * custom voice 400s on it.
+ */
+export const ROAST_VOICE_STYLE = 'unfriendly';
+export const DEFAULT_ROAST_VOICE = 'en-US-GuyNeural';
+
+export function resolveRoastVoice(config: ConfigService): string {
+  return (
+    config.get<string>('AZURE_ROAST_VOICE') ||
+    process.env.AZURE_ROAST_VOICE ||
+    DEFAULT_ROAST_VOICE
   );
 }
 
