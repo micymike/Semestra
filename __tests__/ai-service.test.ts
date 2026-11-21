@@ -295,7 +295,7 @@ describe('classifyIntentWithLLM', () => {
 
   it('sends recent history and caches per query+history', async () => {
     chatCompletion.mockResolvedValue(llmReply('quiz'));
-    const history = [{ role: 'assistant', content: 'we were drilling mitosis phases' }];
+    const history = [{ role: 'user', content: 'we were drilling mitosis phases' }];
     const first = await classifyIntentWithLLM('part b then', history);
     expect(first).toBe('quiz');
     const sent = chatCompletion.mock.calls[0][0][1].content as string;

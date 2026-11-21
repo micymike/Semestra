@@ -28,18 +28,17 @@ import { LegendList, type LegendListRef } from "@legendapp/list";
 import { ActivityIndicator, Animated, Image, Keyboard, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, Pressable } from "react-native";
 import { Alert } from '@/lib/alert';
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, isImageGenerationRequest, QueryIntent, getCrisisInterventionMessage } from "../../lib/services/ai-service";
+import { queryAI, queryEssayStream, queryAIStream, classifyIntentWithLLM, intentToAIMode, isImageGenerationRequest, QueryIntent, getCrisisInterventionMessage , generateConversationSummary } from "../../lib/services/ai-service";
 import { vaultAIContext, VaultNote } from "../../lib/vault-ai-context.service";
 import { exportEssayPdf } from "../../lib/essay-export";
 import { suggestVideos, YouTubeVideo } from "@/lib/youtube-search";
 
-import { isExplicitQuizRequest } from "@/lib/tutor-context";
+import { isExplicitQuizRequest , extractRequestedCount } from "@/lib/tutor-context";
 import { simpleFreeAI, createStreamControl, isImageUnresolvedError, type EssayResearchSource, type StreamControl } from "@/lib/simple-free-ai";
 import { classifyAIError } from "@/lib/ai-errors";
 import { checkAndIncrementUsage } from "@/lib/ai-usage-guard";
 import { getConversationFeedback, setMessageFeedback, type AIFeedback } from "@/lib/ai-feedback";
 import { MCQBlock, QuizAnswerInput, getMCQPreamble, maybeHasQuiz, parseMCQ, parseOpenQuizQuestion, sanitizeQuizResponse, sanitizeTutorFinalResponse, countQuestionHeaders } from "@/components/ai/mcq-block";
-import { extractRequestedCount } from "@/lib/tutor-context";
 import { ChallengeBlock } from "@/components/ai/challenge-block";
 import { MarkingResult } from "@/components/ai/marking-result";
 import { TutorVisualCard } from "@/components/ai/tutor-visual";
@@ -59,7 +58,6 @@ import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
 import { takePhotoWithCamera } from "@/lib/take-photo";
 import { TutorCameraModal } from "@/components/ai/tutor-camera-modal";
-import { generateConversationSummary } from "@/lib/services/ai-service";
 import { buildGuestTutorResponse } from "@/lib/guest-tutor";
 import { fetchNoteSourcesForQuery } from "@/lib/note-sources";
 import { StudySessionPill } from "@/components/study-session-pill";
@@ -230,11 +228,11 @@ const requireAuth = (actionLabel: string, router: any, isGuest: boolean) => {
  * sources. Shared by the essay + normal flows so both cite identically.
  */
 async function fetchMentionedFileBlocks(
-  mentionedFiles: Array<{ id: string }>,
+  mentionedFiles: { id: string }[],
   unitId: string | undefined,
-): Promise<{ blocks: string[]; sources: Array<{ id: string; title: string; excerpt?: string }>; evidence: SourceEvidence[] }> {
+): Promise<{ blocks: string[]; sources: { id: string; title: string; excerpt?: string }[]; evidence: SourceEvidence[] }> {
   const blocks: string[] = [];
-  const sources: Array<{ id: string; title: string; excerpt?: string }> = [];
+  const sources: { id: string; title: string; excerpt?: string }[] = [];
   const evidence: SourceEvidence[] = [];
   for (const file of mentionedFiles) {
     try {
@@ -1650,7 +1648,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Helper: strip non-printable characters ─────────────────────────────
   const stripNonPrintable = (text: string): string => {
     // Keep printable ASCII + tab + newline
-    // eslint-disable-next-line no-control-regex
+
     return text.replace(/[^\x09\x0A\x0D\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim();
   };
 
@@ -2106,7 +2104,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // Handle @ mentions for document context
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
         const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText;
-        let mentionedSources: Array<{ id: string; title: string; excerpt?: string }> = [];
+        let mentionedSources: { id: string; title: string; excerpt?: string }[] = [];
         let mentionedEvidence: SourceEvidence[] = [];
         if (mentionedFiles.length > 0) {
           const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
@@ -2267,7 +2265,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
         const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText;
-        let mentionedSources: Array<{ id: string; title: string; excerpt?: string }> = [];
+        let mentionedSources: { id: string; title: string; excerpt?: string }[] = [];
         if (mentionedFiles.length > 0) {
           const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
           if (fetched.blocks.length > 0) extraContext.retrievedContext = fetched.blocks.join("\n---\n");

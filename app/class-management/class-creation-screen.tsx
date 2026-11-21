@@ -5,6 +5,9 @@ import { storage } from '@/lib/storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
+import { ActivityIndicator, Clipboard, Dimensions, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert } from '@/lib/alert';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 // Constants for better maintainability
 const MAX_GENERATION_ATTEMPTS = 10;
@@ -18,9 +21,6 @@ const RANDOM_CODE_NUMBERS = 3;
 const FALLBACK_COURSE_INITIALS = 'XX';
 const POSTGRES_NOT_FOUND_CODE = 'PGRST116';
 const DEFAULT_UNIT_CODE = 'GEN';
-import { ActivityIndicator, Clipboard, Dimensions, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
-import { Alert } from '@/lib/alert';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
 
@@ -714,7 +714,7 @@ export default function ClassCreationScreen() {
 
                 {showCustomCourseInput && (
                   <View style={styles.customCourseBox}>
-                    <Text style={styles.customCourseTitle}>Can't find your course? Add it:</Text>
+                    <Text style={styles.customCourseTitle}>Can&apos;t find your course? Add it:</Text>
                     <TextInput
                       style={styles.input}
                       value={customCourseName}
@@ -871,7 +871,7 @@ export default function ClassCreationScreen() {
 
               <View style={styles.infoBox}>
                 <Text style={styles.infoText}>
-                  <Text style={styles.boldText}>Units are your subjects.</Text> For example: "Abstract Algebra", "Linear Algebra", "OS 2", etc. Each unit acts as a dedicated channel for that subject.
+                  <Text style={styles.boldText}>Units are your subjects.</Text> For example: &quot;Abstract Algebra&quot;, &quot;Linear Algebra&quot;, &quot;OS 2&quot;, etc. Each unit acts as a dedicated channel for that subject.
                 </Text>
               </View>
 

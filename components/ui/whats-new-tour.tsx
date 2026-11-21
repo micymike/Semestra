@@ -103,7 +103,7 @@ export function WhatsNewTour() {
         <View style={[styles.card, tourColors.card]}>
           <LinearGradient colors={['#07140e', '#020403']} style={styles.hero}>
             <View style={styles.heroTop}>
-              <Text style={styles.eyebrow}>WHAT'S NEW</Text>
+              <Text style={styles.eyebrow}>WHAT&apos;S NEW</Text>
               <TouchableOpacity onPress={close} hitSlop={10}>
                 <Text style={styles.closeText}>SKIP</Text>
               </TouchableOpacity>

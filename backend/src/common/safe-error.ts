@@ -61,7 +61,7 @@ export function safePublicMessage(error: unknown, fallback: string, logContext?:
   // Not an HttpException (or its message looked internal): keep full detail
   // in the logs only.
   const detail = error instanceof Error ? error.message : JSON.stringify(error);
-  // eslint-disable-next-line no-console
+
   console.error(
     `[safePublicMessage]${logContext ? ` ${logContext}` : ''} suppressed: ${detail}`,
   );

@@ -45,13 +45,13 @@ interface VaultAIChatModalProps {
    *  used when files.extracted_text is empty so the AI can still read it. */
   fallbackContent?: string;
   viewerOnly?: boolean;
-  resources?: Array<{
+  resources?: {
     id: string;
     title: string;
     description?: string;
     category: string;
     downloadUrl?: string;
-  }>;
+  }[];
 }
 
 interface ChatMessage {

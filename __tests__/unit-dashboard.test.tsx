@@ -1,42 +1,44 @@
-import UnitDashboard from '@/app/(tabs)/unit-dashboard';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import UnitExplorer from '@/app/(tabs)/unit-dashboard';
+import { render, screen } from '@testing-library/react-native';
 import React from 'react';
 
-// Mock the tab components
-jest.mock('@/components/tabs/bulletin-tab', () => 'BulletinTab');
-jest.mock('@/components/tabs/vault-tab', () => 'VaultTab');
-jest.mock('@/components/tabs/commons-tab', () => 'CommonsTab');
-jest.mock('@/components/ai/ai-tutor-fab', () => 'AITutorFab');
-jest.mock('@/components/ai/ai-tutor-modal', () => 'AITutorModal');
-jest.mock('@/components/ai/ai-charts-interface', () => 'AIChartsInterface');
+jest.mock('@/contexts/auth-context', () => ({
+  useAuth: () => ({ user: null, role: 'student', isEnrolled: false, loading: false, bootstrapped: true }),
+}));
+jest.mock('@/contexts/active-course-context', () => ({
+  useActiveCourse: () => ({ activeClassId: null, setActiveClassId: jest.fn(), activeCourse: null }),
+}));
+jest.mock('@/lib/supabase-client', () => require('./fixtures/supabase-mock'));
+jest.mock('@/lib/baas-service', () => ({
+  __esModule: true,
+  default: { getUnitFiles: jest.fn(() => Promise.resolve([])), subscribeToFiles: jest.fn(() => ({ unsubscribe: jest.fn() })) },
+}));
+jest.mock('@/lib/vault-ai-context.service', () => ({ vaultAIContext: { initialize: jest.fn(), updateContext: jest.fn() } }));
+jest.mock('@/components/tabs/vault-ai-chat-modal', () => ({ VaultAIChatModal: () => null }));
+jest.mock('@/components/tabs/unit-bulletin-tab', () => ({ UnitBulletinTab: () => null }));
+jest.mock('@/components/tabs/vault-tab', () => ({ VaultTab: () => null }));
+jest.mock('@/components/ai/ai-tutor-modal', () => ({ AITutorModal: () => null }));
+jest.mock('@/contexts/theme-context', () => ({
+  useTheme: () => ({
+    theme: 'light',
+    isDark: false,
+    palette: require('@/lib/app-theme').AppColors.light,
+    navigationTheme: {},
+    setTheme: jest.fn(),
+  }),
+}));
 
-describe('UnitDashboard', () => {
-  it('renders correctly', () => {
-    render(<UnitDashboard />);
-    expect(screen.getByText('Unit Dashboard')).toBeTruthy();
-    expect(screen.getByText('Academic Stream Management')).toBeTruthy();
+describe('UnitExplorer', () => {
+  it('renders the current units landing view', () => {
+    render(<UnitExplorer />);
+
+    expect(screen.getByText('My Units')).toBeTruthy();
+    expect(screen.getByText('Loading units...')).toBeTruthy();
   });
 
-  it('shows all tabs', () => {
-    render(<UnitDashboard />);
-    expect(screen.getByText('Bulletin')).toBeTruthy();
-    expect(screen.getByText('Vault')).toBeTruthy();
-    expect(screen.getByText('Commons')).toBeTruthy();
-    expect(screen.getByText('AI Analytics')).toBeTruthy();
-  });
+  it('does not show the parked smart bulk upload action', () => {
+    render(<UnitExplorer />);
 
-  it('opens AI tutor modal', () => {
-    render(<UnitDashboard />);
-    // FAB should be present
-    const fab = screen.getByTestId('ai-tutor-fab');
-    fireEvent.press(fab);
-    // Modal should appear (would need to mock modal visibility)
-  });
-
-  it('navigates between tabs', () => {
-    render(<UnitDashboard />);
-    const vaultTab = screen.getByText('Vault');
-    fireEvent.press(vaultTab);
-    // Should navigate to vault tab
+    expect(screen.queryByText('Smart Bulk Upload')).toBeNull();
   });
 });

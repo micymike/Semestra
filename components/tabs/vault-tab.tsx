@@ -1124,7 +1124,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   // Smart Upload state
   const [showSmartUploadModal, setShowSmartUploadModal] = useState(false);
   const [isSmartRouting, setIsSmartRouting] = useState(false);
-  const [smartRoutes, setSmartRoutes] = useState<Array<{
+  const [smartRoutes, setSmartRoutes] = useState<{
     fileName: string;
     fileUri?: any;
     fileType?: string;
@@ -1135,7 +1135,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
     confidence: number;
     reason: string;
     needsReview: boolean;
-  }>>([]);
+  }[]>([]);
   const [smartUploadProgress, setSmartUploadProgress] = useState(0);
   const [smartUploadStage, setSmartUploadStage] = useState("");
   const [isSmartUploading, setIsSmartUploading] = useState(false);

@@ -508,7 +508,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
               <Text style={styles.cookTitle}>Cooking your episode…</Text>
               <Text style={styles.cookHint}>{statusLine}</Text>
               {longNotice && (
-                <Text style={styles.longNotice}>We'll summarize this to ~10 minutes automatically.</Text>
+                <Text style={styles.longNotice}>We&apos;ll summarize this to ~10 minutes automatically.</Text>
               )}
               <Text style={styles.cookHint}>Script → two voices → mix. Keep this open.</Text>
             </View>

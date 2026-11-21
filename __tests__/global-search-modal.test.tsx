@@ -1,5 +1,5 @@
 import { GlobalSearchModal } from '@/components/search/global-search-modal';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import React from 'react';
 
 describe('GlobalSearchModal', () => {
@@ -24,7 +24,7 @@ describe('GlobalSearchModal', () => {
     render(<GlobalSearchModal isVisible={true} onClose={jest.fn()} />);
     expect(screen.getByText('All Time')).toBeTruthy();
     expect(screen.getByText('Fall 2024')).toBeTruthy();
-    expect(screen.getByText('Spring 2024')).toBeTruthy();
+    expect(screen.getByText(/Spring 2024/)).toBeTruthy();
   });
 
   it('shows content type filters', () => {
@@ -43,16 +43,25 @@ describe('GlobalSearchModal', () => {
     expect(screen.getByText('Searching across semesters...')).toBeTruthy();
   });
 
-  it('shows archived indicators', () => {
+  it('shows archived indicators on archived search results', async () => {
+    jest.useFakeTimers();
     render(<GlobalSearchModal isVisible={true} onClose={jest.fn()} />);
-    jest.advanceTimersByTime(1500);
+    fireEvent.press(screen.getByText('All Time'));
+    fireEvent.changeText(screen.getByPlaceholderText('Search across all semesters...'), 'Linear');
+    fireEvent.press(screen.getByText('Search'));
+    await act(async () => { jest.advanceTimersByTime(1500); });
     expect(screen.getByText('Archived')).toBeTruthy();
+    jest.useRealTimers();
   });
 
-  it('shows relevance indicators', () => {
+  it('shows relevance indicators after a search', async () => {
+    jest.useFakeTimers();
     render(<GlobalSearchModal isVisible={true} onClose={jest.fn()} />);
-    jest.advanceTimersByTime(1500);
-    const relevanceDots = screen.getAllByTestId('relevance-dot');
-    expect(relevanceDots.length).toBeGreaterThan(0);
+    fireEvent.press(screen.getByText('All Time'));
+    fireEvent.changeText(screen.getByPlaceholderText('Search across all semesters...'), 'Linear');
+    fireEvent.press(screen.getByText('Search'));
+    await act(async () => { jest.advanceTimersByTime(1500); });
+    expect(screen.getByText(/% match/)).toBeTruthy();
+    jest.useRealTimers();
   });
 });

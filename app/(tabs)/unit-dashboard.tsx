@@ -563,7 +563,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
   // Smart Upload state
   const [showSmartUploadModal, setShowSmartUploadModal] = useState(false);
   const [isSmartRouting, setIsSmartRouting] = useState(false);
-  const [smartRoutes, setSmartRoutes] = useState<Array<{
+  const [smartRoutes, setSmartRoutes] = useState<{
     fileName: string;
     fileUri?: any;
     fileType?: string;
@@ -574,7 +574,7 @@ function CurrentUnitsView({ onSelectUnit }: { onSelectUnit: (unit: Unit) => void
     confidence: number;
     reason: string;
     needsReview: boolean;
-  }>>([]);
+  }[]>([]);
   const [smartUploadProgress, setSmartUploadProgress] = useState(0);
   const [smartUploadStage, setSmartUploadStage] = useState("");
   const [isSmartUploading, setIsSmartUploading] = useState(false);
@@ -1740,8 +1740,14 @@ function UnitDashboard({ unit, onBack }: { unit: Unit; onBack: () => void }) {
             },
           }}
         >
-          <Tab.Screen name="Bulletin" children={() => <UnitBulletinTab unitId={unit.id} readOnly={!!unit.isArchived} />} />
-          <Tab.Screen name="Vault" children={() => <VaultTab unitId={unit.id} readOnly={!!unit.isArchived} />} />
+          <Tab.Screen
+            name="Bulletin"
+            component={() => <UnitBulletinTab unitId={unit.id} readOnly={!!unit.isArchived} />}
+          />
+          <Tab.Screen
+            name="Vault"
+            component={() => <VaultTab unitId={unit.id} readOnly={!!unit.isArchived} />}
+          />
         </Tab.Navigator>
       </LinearGradient>
       <AITutorModal

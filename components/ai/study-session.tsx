@@ -406,7 +406,7 @@ export function StudySessionUI({ topic, onClose, unitContext, vaultContext }: St
           {showHintPanel && (
             <View style={s.hintPanel}>
               <Text style={s.hintPanelTitle}>Need help?</Text>
-              <Text style={s.hintPanelSub}>I'll ask the tutor to explain more</Text>
+              <Text style={s.hintPanelSub}>I&apos;ll ask the tutor to explain more</Text>
               <TouchableOpacity
                 style={s.hintConfirmBtn}
                 onPress={handleHint}

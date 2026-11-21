@@ -78,9 +78,32 @@ React Native mobile app for Class Representatives with orange & black theme.
 
 ```bash
 cd Semestra
-npm install
-npm start
+pnpm install
+pnpm start
 ```
+
+### Push quality gate
+
+Husky installs a `pre-push` hook. Before each `git push`, it runs the app
+typecheck, app lint, app Jest suite, then the backend TypeScript build, ESLint,
+and Jest suite. On a fresh clone, install the root app dependencies and the
+backend's independent dependencies before pushing:
+
+```bash
+pnpm install
+pnpm --dir backend install
+```
+
+The hook blocks on command failures. Existing lint warnings are reported but
+do not block; lint errors do. For a one-off, visible bypass when a check is
+unrelated to the change:
+
+```bash
+SKIP_PUSH_GATE=1 git push
+```
+
+`git push --no-verify` is also available as an emergency escape hatch, but is
+less visible in the command history.
 
 ## Tech Stack
 - React Native (Expo)

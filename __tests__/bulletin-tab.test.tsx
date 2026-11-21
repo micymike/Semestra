@@ -1,98 +1,34 @@
 import { BulletinTab } from '@/components/tabs/bulletin-tab';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { render, screen } from '@testing-library/react-native';
 import React from 'react';
 
-// Mock data for testing
-const mockBulletins = [
-  {
-    id: '1',
-    title: 'Test Bulletin 1',
-    content: 'Test content for bulletin 1',
-    timestamp: '1 hour ago',
-    priority: 'high' as const,
-    category: 'Academic'
-  },
-  {
-    id: '2',
-    title: 'Test Bulletin 2',
-    content: 'Test content for bulletin 2',
-    timestamp: '2 hours ago',
-    priority: 'medium' as const,
-    category: 'Facilities'
-  }
-];
+jest.mock('@/contexts/auth-context', () => ({
+  useAuth: () => ({ user: null, role: 'student', isEnrolled: false, loading: false, bootstrapped: true }),
+}));
+jest.mock('@/lib/supabase-client', () => require('./fixtures/supabase-mock'));
+jest.mock('@/contexts/theme-context', () => ({
+  useTheme: () => ({
+    theme: 'light',
+    isDark: false,
+    palette: require('@/lib/app-theme').AppColors.light,
+    navigationTheme: {},
+    setTheme: jest.fn(),
+  }),
+}));
 
-describe('BulletinTab', () => {
-  beforeEach(() => {
-    jest.useFakeTimers();
-  });
-
-  afterEach(() => {
-    jest.runOnlyPendingTimers();
-  });
-
-  it('renders correctly with initial state', () => {
+describe('BulletinTab guest state', () => {
+  it('explains that class bulletins require sign-in and class access', () => {
     render(<BulletinTab />);
-    
-    expect(screen.getByText('Active Bulletins')).toBeTruthy();
-    expect(screen.getByText('2 announcements')).toBeTruthy();
+
+    expect(screen.getByText('Bulletins are class-based')).toBeTruthy();
+    expect(screen.getByText(/announcements and class bulletin boards become available after sign in/)).toBeTruthy();
+    expect(screen.getByText('Sign in to view your class announcements.')).toBeTruthy();
   });
 
-  it('displays bulletin items correctly', () => {
+  it('does not expose private bulletin content to a guest', () => {
     render(<BulletinTab />);
-    
-    expect(screen.getByText('Test Bulletin 1')).toBeTruthy();
-    expect(screen.getByText('Test Bulletin 2')).toBeTruthy();
-    expect(screen.getByText('Test content for bulletin 1')).toBeTruthy();
-  });
 
-  it('shows priority indicators correctly', () => {
-    render(<BulletinTab />);
-    
-    // Check for priority dots (they should exist but we can't easily test colors)
-    const priorityDots = screen.getAllByTestId('priority-dot');
-    expect(priorityDots).toHaveLength(2);
-  });
-
-  it('handles pull-to-refresh', () => {
-    render(<BulletinTab />);
-    
-    const scrollView = screen.getByTestId('bulletin-scroll-view');
-    fireEvent(scrollView, 'refresh');
-    
-    // Should show refreshing state
-    expect(screen.getByText('No bulletins available at the moment.')).toBeTruthy();
-  });
-
-  it('shows empty state when no bulletins', () => {
-    render(<BulletinTab />);
-    
-    // Clear bulletins by setting empty array
-    // This would require mocking the useState hook
-    expect(screen.getByText('No bulletins available at the moment.')).toBeTruthy();
-  });
-
-  it('categorizes bulletins correctly', () => {
-    render(<BulletinTab />);
-    
-    expect(screen.getByText('Academic')).toBeTruthy();
-    expect(screen.getByText('Facilities')).toBeTruthy();
-  });
-
-  it('displays timestamps correctly', () => {
-    render(<BulletinTab />);
-    
-    expect(screen.getByText('1 hour ago')).toBeTruthy();
-    expect(screen.getByText('2 hours ago')).toBeTruthy();
-  });
-
-  it('handles read more button interactions', () => {
-    render(<BulletinTab />);
-    
-    const readMoreButtons = screen.getAllByText('Read More');
-    expect(readMoreButtons).toHaveLength(2);
-    
-    fireEvent.press(readMoreButtons[0]);
-    // Should trigger some action (would need to mock the function)
+    expect(screen.queryByText('Test Bulletin 1')).toBeNull();
+    expect(screen.queryByText('Test Bulletin 2')).toBeNull();
   });
 });

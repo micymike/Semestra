@@ -199,7 +199,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
         )}
         <View style={scrollContentStyle}>
           <Text style={styles.brand}>SEMESTRA</Text>
-          <Text style={titleStyle}>You're on</Text>
+          <Text style={titleStyle}>You&apos;re on</Text>
           <Text style={titleAccentStyle}>Premium 🎉</Text>
           <Text style={disclaimerStyle}>
             You have access to all features including AI Essay Writer, answer marking, and unlimited podcasts.
@@ -219,7 +219,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
         )}
         <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={scrollContentStyle}>
           <Text style={styles.brand}>SEMESTRA</Text>
-          <Text style={titleStyle}>You're on Pro</Text>
+          <Text style={titleStyle}>You&apos;re on Pro</Text>
           <Text style={titleAccentStyle}>Upgrade to Premium</Text>
 
           <View style={featuresListStyle}>
@@ -324,7 +324,7 @@ export function WebPaywallContent({ onClose, tier = 'free' }: WebPaywallContentP
         {error && <Text style={styles.errorText}>{error}</Text>}
 
         <Text style={disclaimerStyle}>
-          You'll be redirected to Pesapal to complete payment via M-Pesa, card, or Airtel Money. Cancel anytime.
+          You&apos;ll be redirected to Pesapal to complete payment via M-Pesa, card, or Airtel Money. Cancel anytime.
         </Text>
       </ScrollView>
     </View>

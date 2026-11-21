@@ -80,7 +80,7 @@ export class PracticeService {
     const seenQuestions = new Set<string>();
     try {
       for (const [batchIndex, batch] of batchPlan.entries()) {
-        let batchProblems: PracticeProblem[] = [];
+        const batchProblems: PracticeProblem[] = [];
         let attempts = 0;
 
         while (batchProblems.length < batch.count && attempts < 2) {

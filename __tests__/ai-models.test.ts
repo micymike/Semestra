@@ -63,7 +63,8 @@ describe('tutor AI model list', () => {
   });
 
   it('lists the default tutor model first', () => {
-    expect(TUTOR_AI_MODELS[0].id).toBe('claude-haiku-5-5');
-    expect(TUTOR_AI_MODELS[0].blurb).toMatch(/default/i);
+    const defaultModel = TUTOR_AI_MODELS.find((model) => /default/i.test(model.blurb));
+    expect(defaultModel?.id).toBe('claude-haiku-5-5');
+    expect(TUTOR_AI_MODELS[0].id).toBe('image-creator');
   });
 });

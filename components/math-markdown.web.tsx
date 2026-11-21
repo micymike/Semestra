@@ -23,8 +23,8 @@ import { parseBlocks, type Block } from './markdown-text';
 import type { MathMarkdownTextProps } from './math-markdown.types';
 import { looksLikeMath, renderLatex } from '@/lib/latex-renderer';
 import { MATH_BLOCK_PREFIX, extractDisplayMath, findInlineMathEnd } from '@/lib/math-display';
-export { extractDisplayMath };
 import { mathNormalise } from '@/lib/math-normalize';
+export { extractDisplayMath };
 
 // ─── Styles (injected once) ──────────────────────────────────────────
 // Theme-aware via CSS variables: the static sheet only defines structure +
@@ -318,9 +318,9 @@ export function MathMarkdownText({
   boldFontFamily,
   onCitePress,
 }: MathMarkdownTextProps) {
+  const { palette } = useTheme();
   if (!text) return null;
 
-  const { palette } = useTheme();
   // Explicit color wins (e.g. white on teal user bubbles); otherwise follow
   // the theme so AI content is readable in dark mode.
   const color = incomingColor ?? palette.text;

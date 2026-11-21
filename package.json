@@ -9,13 +9,14 @@
     "seed-courses": "node ./scripts/seed-courses.js",
     "test-db": "node __tests__/database-test-node.js",
     "typecheck": "npx tsc --noEmit --skipLibCheck --excludeDirectories 'backend'",
-    "test": "jest",
+    "test": "cross-env NODE_OPTIONS=--experimental-vm-modules jest",
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
     "windows": "npx react-native run-windows",
     "lint": "expo lint",
-    "test:windows": "jest --config jest.config.windows.js"
+    "test:windows": "jest --config jest.config.windows.js",
+    "prepare": "husky"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1007.0",
@@ -94,13 +95,16 @@
     "@babel/core": "^7.25.2",
     "@react-native-windows/cli": "0.81.0",
     "@rnx-kit/jest-preset": "^0.1.17",
+    "@testing-library/react-native": "^12.9.0",
     "@types/node": "^25.3.0",
     "@types/react": "~19.1.10",
     "babel-plugin-transform-remove-console": "^6.9.4",
     "babel-preset-expo": "~54.0.10",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~10.0.0",
+    "husky": "^9.1.7",
     "jest": "^29.7.0",
+    "react-test-renderer": "19.1.0",
     "typescript": "~5.9.2"
   },
   "engines": {
