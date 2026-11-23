@@ -21,6 +21,7 @@ import { VoiceModule } from './voice/voice.module';
 import { ImageModule } from './image/image.module';
 import { DiagnosticModule } from './diagnostic/diagnostic.module';
 import { MemoriesModule } from './memories/memories.module';
+import { HumanizeModule } from './humanize/humanize.module';
 
 
 @Module({
@@ -52,6 +53,7 @@ import { MemoriesModule } from './memories/memories.module';
     ImageModule,
     DiagnosticModule,
     MemoriesModule,
+    HumanizeModule,
 
   ],
   providers: [

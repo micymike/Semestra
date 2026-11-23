@@ -1,0 +1,41 @@
+{
+  "$comment": "Provisional fusion + mapping defaults. Every number here is a starting point with a stated provenance, NOT a calibrated result. Run the procedure in CALIBRATION.md on labeled data, then replace these values and record the dataset + FPR in the 'calibrated' block.",
+  "fusionWeights": {
+    "llm_judge": 0.55,
+    "perplexity_model": 0.25,
+    "linguistics": 0.2,
+    "provenance": "Heuristic: judge carries the semantic load; model perplexity is the strongest statistical signal; linguistics is explainable tiebreak. Renormalized over present signals when one abstains."
+  },
+  "agreementBands": {
+    "highMaxSpread": 18,
+    "mediumMaxSpread": 35,
+    "provenance": "Heuristic on 0-100 scale. A spread above 35 means signals fundamentally disagree — verdict must say UNCERTAIN."
+  },
+  "scoreBands": {
+    "likely_human_max": 15,
+    "mixed_or_uncertain_max": 40,
+    "likely_ai_assisted_max": 70,
+    "provenance": "Conservative by design: it takes strong agreement to push a student text above 40. Tune only with labeled data at a fixed false-positive budget (suggested FPR <= 5%)."
+  },
+  "perplexityMapping": {
+    "lowPpl": 20,
+    "highPpl": 200,
+    "provenance": "Log-space ramp. GPTZero's public guidance (~85 = leaning human on their model) sits inside this range; exact endpoints MUST be refit to the local GPT-2 scorer — do not treat as calibrated."
+  },
+  "humanizer": {
+    "defaultTargetScore": 5,
+    "defaultMaxRounds": 3,
+    "absoluteMaxRounds": 4,
+    "rewriteTemperature": 0.8,
+    "judgeTemperature": 0.6,
+    "judgeSamples": 3,
+    "provenance": "Cost/quality tradeoff: a full run costs at most 1 detect + 4x(rewrite+rescore) gateway calls; the per-user gateway rate limit (30/60s) is the hard ceiling."
+  },
+  "limits": {
+    "minChars": 200,
+    "maxChars": 6000,
+    "provenance": "Below ~200 chars every detector is noise (false-positive factory). Above 6000 chars costs explode and CPU perplexity gets slow."
+  },
+  "cacheTtlSeconds": 86400,
+  "calibrated": null
+}

@@ -227,6 +227,11 @@ export default function StudyHubScreen() {
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>VISUALS</Text>
             <Text style={[styles.toolHint, { color: palette.muted }]}>Generate AI images to help you study</Text>
           </TouchableOpacity>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]} onPress={() => { if (!requireAuth("Humanizer")) return; router.push('/humanizer'); }} activeOpacity={0.8}>
+            <IconSymbol name="pencil" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>HUMANIZER</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Check your AI score, then sound like you</Text>
+          </TouchableOpacity>
         </View>
       </View>
 
