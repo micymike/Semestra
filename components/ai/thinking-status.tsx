@@ -3,7 +3,7 @@ import { StyleSheet, Text } from "react-native";
 
 // Claude-style spinner verbs shown while the AI is thinking
 const THINKING_WORDS = [
-  "Pondering",
+  "Wantam",
   "Cogitating",
   "Contemplating",
   "Ruminating",
