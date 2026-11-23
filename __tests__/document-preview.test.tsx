@@ -22,6 +22,10 @@ jest.mock('@/components/web-view', () => ({
   },
 }));
 
+// Signed-link refresh involves promises plus UI re-render; on a fully loaded
+// parallel worker this can exceed Jest's 5s default test timeout.
+jest.setTimeout(15000);
+
 const getDownloadUrl = r2FileUploadService.getDownloadUrl as jest.Mock;
 const signedUrl = 'https://storage.example/large%20notes.pdf?X-Amz-Signature=abc&X-Amz-Expires=3600';
 
