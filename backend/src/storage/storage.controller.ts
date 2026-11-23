@@ -359,7 +359,7 @@ export class StorageController {
       }
       
       // Generate presigned download URL
-      const downloadUrl = await this.r2Service.generatePresignedDownloadUrl(key);
+      const downloadUrl = await this.r2Service.generatePresignedDownloadUrl(key, 3600, fileRecord.file_type);
 
       return {
         success: true,

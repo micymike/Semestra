@@ -393,14 +393,16 @@ class R2FileUploadService {
   }
 
   // Get download URL for a file
-  async getDownloadUrl(fileId: string): Promise<{
+  async getDownloadUrl(fileId: string, signal?: AbortSignal): Promise<{
     downloadUrl: string;
     fileName: string;
+    fileType?: string;
     fileSize?: number;
   }> {
     try {
       const response = await this.fetchWithAuth(`${BACKEND_URL}/storage/download-url/${fileId}`, {
         method: 'GET',
+        signal,
       });
 
       if (!response.ok) {

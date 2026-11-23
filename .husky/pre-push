@@ -1,0 +1,52 @@
+#!/bin/sh
+# Semestra push gate: typecheck + lint + tests for the Expo app and backend.
+# Pushes are infrequent; correctness beats speed here.
+#
+# Skip once:  SKIP_PUSH_GATE=1 git push
+# Skip always for a push:  git push --no-verify
+
+# GUI git clients (VS Code, GitHub Desktop) strip nvm/volta/homebrew paths.
+# Re-add every common Node location that exists on this machine.
+for d in "$HOME/.nvm/versions/node"/*/bin "$HOME/.volta/bin" "$HOME/.fnm" "$HOME/.local/bin" "$HOME/bin" /opt/homebrew/bin /usr/local/bin; do
+  [ -d "$d" ] && case ":$PATH:" in *":$d:"*) ;; *) PATH="$d:$PATH" ;; esac
+done
+export PATH
+
+if [ -n "$SKIP_PUSH_GATE" ]; then
+  echo "push gate skipped (SKIP_PUSH_GATE is set)"
+  exit 0
+fi
+
+fail=0
+step() { echo ""; echo "==> $1"; }
+run() { "$@" || { echo "FAILED: $*"; fail=1; }; }
+
+step "app: typecheck (tsc --noEmit)"
+run pnpm run typecheck
+
+step "app: lint (expo lint)"
+run pnpm run lint
+
+step "app: tests (jest)"
+run pnpm run test
+
+if [ -f backend/package.json ]; then
+  step "backend: typecheck (tsc build)"
+  run pnpm --dir backend run build
+
+  step "backend: lint (eslint)"
+  run pnpm --dir backend run lint
+
+  step "backend: tests (jest)"
+  run pnpm --dir backend run test
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo ""
+  echo "Push gate FAILED — fix the errors above, or bypass once with:"
+  echo "  SKIP_PUSH_GATE=1 git push   (preferred, visible)"
+  echo "  git push --no-verify        (emergency only)"
+  exit 1
+fi
+echo ""
+echo "Push gate passed."

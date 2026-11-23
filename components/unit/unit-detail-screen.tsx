@@ -115,7 +115,7 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
                     >
                         <Tab.Screen
                             name="Bulletin"
-                            children={() => <UnitBulletinTab unitId={unit.id} />}
+                            component={() => <UnitBulletinTab unitId={unit.id} />}
                             options={{
                                 tabBarIcon: ({ color }) => (
                                     <IconSymbol name="megaphone" size={14} color={color} />
@@ -124,7 +124,7 @@ export function UnitDetailScreen({ unit, onBack }: { unit: Unit; onBack: () => v
                         />
                         <Tab.Screen
                             name="Vault"
-                            children={() => <VaultTab unitId={unit.id} />}
+                            component={() => <VaultTab unitId={unit.id} />}
                             options={{
                                 tabBarIcon: ({ color }) => (
                                     <IconSymbol name="folder" size={14} color={color} />

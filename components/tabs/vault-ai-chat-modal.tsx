@@ -30,7 +30,7 @@ import {
 
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WebView } from "@/components/web-view";
+import { DocumentPreview } from '@/components/documents/document-preview';
 import * as DocumentPicker from "expo-document-picker";
 
 const isWeb = Platform.OS === "web";
@@ -45,13 +45,13 @@ interface VaultAIChatModalProps {
    *  used when files.extracted_text is empty so the AI can still read it. */
   fallbackContent?: string;
   viewerOnly?: boolean;
-  resources?: Array<{
+  resources?: {
     id: string;
     title: string;
     description?: string;
     category: string;
     downloadUrl?: string;
-  }>;
+  }[];
 }
 
 interface ChatMessage {
@@ -664,27 +664,13 @@ export function VaultAIChatModal({
           <View style={[styles.splitContainer, isWeb && styles.splitContainerWeb]}>
             {/* PDF Viewer (flex: 1 when chat hidden, 0.4 when visible) */}
             <View style={[styles.pdfContainer, isWeb && styles.pdfContainerWeb, !chatVisible && styles.pdfContainerFull]}>
-              <View style={styles.pdfHeader}>
-                <Text style={styles.pdfHeaderText}>📄 Document Preview</Text>
-              </View>
-              {pdfUrl ? (
-                <WebView
-                  source={{ uri: `https://docs.google.com/viewer?url=${encodeURIComponent(pdfUrl)}&embedded=true` }}
-                  style={styles.pdfViewer}
-                  startInLoadingState
-                  renderLoading={() => (
-                    <View style={styles.pdfLoading}>
-                      <ActivityIndicator color="#0F766E" size="large" />
-                      <Text style={styles.pdfLoadingText}>Loading document…</Text>
-                    </View>
-                  )}
-                  onError={() => {}}
+              {visible && (
+                <DocumentPreview
+                  fileId={fileId}
+                  url={pdfUrl}
+                  title={pdfTitle}
+                  fallbackContent={fallbackContent}
                 />
-              ) : (
-                <View style={styles.pdfLoading}>
-                  <IconSymbol name="doc.fill" size={32} color="#4B5563" />
-                  <Text style={styles.pdfLoadingText}>No document selected</Text>
-                </View>
               )}
             </View>
 

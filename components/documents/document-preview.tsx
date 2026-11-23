@@ -1,0 +1,137 @@
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Image, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { WebView } from '@/components/web-view';
+import { r2FileUploadService } from '@/lib/r2-file-upload';
+import { getDocumentPreviewKind } from '@/lib/document-preview';
+import { PdfPreview } from './pdf-preview';
+
+interface DocumentPreviewProps {
+  fileId?: string;
+  url?: string;
+  title?: string;
+  fallbackContent?: string;
+}
+
+// Bound the small link-refresh request, not the large PDF download.
+const LINK_TIMEOUT_MS = 15000;
+
+/** Shared by the split-screen AI chat and standalone file preview. */
+export function DocumentPreview({ fileId, url, title, fallbackContent }: DocumentPreviewProps) {
+  const [resolved, setResolved] = useState<{ url: string; fileType?: string } | null>(null);
+  const [resolving, setResolving] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [externalFailed, setExternalFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    const original = url ? { url, fileType: undefined as string | undefined } : null;
+    setResolving(true);
+    setResolved(null);
+    setFailed(false);
+    setExternalFailed(false);
+    const finish = (next: typeof original) => {
+      if (!active) return;
+      active = false;
+      clearTimeout(timeout);
+      setResolved(next);
+      setResolving(false);
+      setFailed(!next && !fallbackContent);
+    };
+    const timeout = setTimeout(() => {
+      controller.abort();
+      finish(original);
+    }, LINK_TIMEOUT_MS);
+    const resolve = async () => {
+      let next = original;
+      if (fileId) {
+        try {
+          const fresh = await r2FileUploadService.getDownloadUrl(fileId, controller.signal);
+          if (fresh.downloadUrl) next = { url: fresh.downloadUrl, fileType: fresh.fileType };
+        } catch {
+          // Local/legacy notes can still have a usable original link.
+        }
+      }
+      finish(next);
+    };
+    void resolve();
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [fileId, url, fallbackContent, attempt]);
+
+  const kind = getDocumentPreviewKind(resolved?.fileType, title, resolved?.url);
+  const showText = !resolving && Boolean(fallbackContent)
+    && (!resolved || kind === 'unsupported' || failed);
+  const openExternally = async () => {
+    if (!resolved) return;
+    try {
+      await Linking.openURL(resolved.url);
+    } catch {
+      setExternalFailed(true);
+    }
+  };
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.toolbar}>
+        <Text style={styles.caption}>Document Preview</Text>
+        <TouchableOpacity accessibilityRole="button" onPress={() => setAttempt((n) => n + 1)} style={styles.button}>
+          <Text style={styles.action}>Retry</Text>
+        </TouchableOpacity>
+        {resolved && (
+          <TouchableOpacity accessibilityRole="button" onPress={openExternally} style={styles.button}>
+            <Text style={styles.action}>Open in browser ↗</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      {externalFailed && <Text accessibilityRole="alert" style={styles.notice}>Could not open the link. Try refreshing it with Retry.</Text>}
+      {resolving ? (
+        <View style={styles.center}>
+          <ActivityIndicator color="#0F766E" size="large" />
+          <Text style={styles.label}>Preparing document…</Text>
+        </View>
+      ) : showText ? (
+        <ScrollView style={styles.container} contentContainerStyle={styles.textContent}>
+          <Text style={styles.notice}>Showing saved note text{resolved ? ' — the original is available in your browser.' : '.'}</Text>
+          <Text selectable style={styles.noteText}>{fallbackContent}</Text>
+        </ScrollView>
+      ) : failed || !resolved || kind === 'unsupported' ? (
+        <View style={styles.center}>
+          <Text style={styles.label}>{kind === 'unsupported' && !failed
+            ? 'This file format cannot be previewed here. Open the original in your browser.'
+            : 'Could not load this document. Retry to refresh the link, or open it in your browser.'}</Text>
+          <Text style={styles.notice}>You can still use the AI chat.</Text>
+        </View>
+      ) : kind === 'pdf' ? (
+        <PdfPreview key={`${resolved.url}:${attempt}`} url={resolved.url} onLoad={() => {}} onError={() => setFailed(true)} />
+      ) : kind === 'image' && Platform.OS !== 'web' ? (
+        <Image source={{ uri: resolved.url }} style={styles.container} resizeMode="contain" onError={() => setFailed(true)} />
+      ) : (
+        <WebView
+          key={`${resolved.url}:${attempt}`}
+          source={{ uri: resolved.url }}
+          style={styles.container}
+          onError={() => setFailed(true)}
+          onHttpError={() => setFailed(true)}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: '#FFFFFF' },
+  toolbar: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, padding: 10, borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
+  caption: { flexGrow: 1, color: '#0F766E', fontSize: 12, fontWeight: '600' },
+  button: { padding: 6 },
+  action: { color: '#0F766E', fontSize: 12, fontWeight: '600' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 },
+  label: { color: '#4B5563', fontSize: 13, textAlign: 'center' },
+  notice: { color: '#6B7280', fontSize: 12, padding: 8 },
+  textContent: { padding: 16 },
+  noteText: { color: '#111827', fontSize: 14, lineHeight: 22 },
+});

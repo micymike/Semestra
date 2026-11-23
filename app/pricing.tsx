@@ -32,7 +32,7 @@ export default function PricingScreen() {
         <Text style={styles.emoji}>📋</Text>
         <Text style={styles.title}>Coming soon</Text>
         <Text style={styles.body}>
-          We're polishing a few things. Subscriptions will be available shortly.
+          We&apos;re polishing a few things. Subscriptions will be available shortly.
         </Text>
       </View>
     </View>

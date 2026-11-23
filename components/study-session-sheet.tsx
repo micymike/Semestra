@@ -114,7 +114,7 @@ export function StudySessionSheet({ visible, onClose, nickname, peers, dms, send
               contentContainerStyle={styles.thread}
               ListEmptyComponent={
                 <Text style={[styles.empty, { color: c.muted }]}>
-                  Say hey — ask what they're learning. Short bursts only ({MAX_DM_CHARS} chars), {MAX_DM_PER_PERSON} each.
+                  Say hey — ask what they&apos;re learning. Short bursts only ({MAX_DM_CHARS} chars), {MAX_DM_PER_PERSON} each.
                 </Text>
               }
               renderItem={({ item }) => (
@@ -158,7 +158,7 @@ export function StudySessionSheet({ visible, onClose, nickname, peers, dms, send
             contentContainerStyle={styles.list}
             ListEmptyComponent={
               <Text style={[styles.empty, { color: c.muted }]}>
-                You're the first one here — stay on this screen and others studying will appear. 🌱
+                You&apos;re the first one here — stay on this screen and others studying will appear. 🌱
               </Text>
             }
             renderItem={({ item }) => {

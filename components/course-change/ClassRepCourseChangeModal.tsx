@@ -128,7 +128,7 @@ export function ClassRepCourseChangeModal({
             {/* Confirmation input */}
             <View style={s.confirmSection}>
               <Text style={s.confirmLabel}>
-                Type <Text style={s.confirmPhrase}>"{REQUIRED_PHRASE}"</Text> to confirm:
+                Type <Text style={s.confirmPhrase}>&quot;{REQUIRED_PHRASE}&quot;</Text> to confirm:
               </Text>
               <TextInput
                 style={[s.confirmInput, confirmed && s.confirmInputValid]}

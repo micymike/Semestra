@@ -358,7 +358,7 @@ export function ManageSemestersModal({
               </View>
             ) : loadError ? (
               <View style={s.errorCard}>
-                <Text style={s.errorTitle}>Couldn't load semesters</Text>
+                <Text style={s.errorTitle}>Couldn&apos;t load semesters</Text>
                 <Text style={s.errorText}>{loadError}</Text>
                 <View style={s.errorBtns}>
                   <Pressable

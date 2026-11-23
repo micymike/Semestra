@@ -1,4 +1,4 @@
-import '@/lib/global-error-handler';
+import { LAST_FATAL_KEY } from '@/lib/global-error-handler';
 import SplashScreen from '@/components/splash-screen';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { AuthProvider, useAuth } from '@/contexts/auth-context';
@@ -18,7 +18,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, AppState, InteractionManager } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import { LAST_FATAL_KEY } from '@/lib/global-error-handler';
 import { getLastBootReport, recordBoot } from '@/lib/boot-diagnostics';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as Font from 'expo-font';

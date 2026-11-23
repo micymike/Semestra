@@ -65,7 +65,7 @@ export function OfflineModal({
             </View>
           </View>
 
-          <Text style={styles.title}>You're offline</Text>
+          <Text style={styles.title}>You&apos;re offline</Text>
           <Text style={styles.message}>{message}</Text>
 
           <View style={styles.hintRow}>

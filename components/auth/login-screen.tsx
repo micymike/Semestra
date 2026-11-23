@@ -470,7 +470,7 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
             <FadeIn delay={340}>
               <View style={s.footnoteContainer}>
                 <Text style={s.footnote}>
-                  By continuing you agree to Semestra's{' '}
+                  By continuing you agree to Semestra&apos;s{' '}
                 </Text>
                 <TouchableOpacity 
                   onPress={() => Linking.openURL('https://semestra.co.ke/terms')}
