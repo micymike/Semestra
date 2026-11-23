@@ -153,11 +153,17 @@ export class R2Service {
   async generatePresignedDownloadUrl(
     key: string,
     expiresIn: number = 3600,
+    fileType?: string,
   ): Promise<string> {
     try {
+      const mime = (fileType || '').split(';')[0].trim().toLowerCase();
+      const isPdf = mime === 'application/pdf' || mime === 'pdf' || /\.pdf$/i.test(key);
       const command = new GetObjectCommand({
         Bucket: this.bucketName,
         Key: key,
+        // Override legacy attachment/octet-stream metadata for PDFs so the
+        // browser can display the signed URL inline instead of downloading it.
+        ...(isPdf ? { ResponseContentDisposition: 'inline', ResponseContentType: 'application/pdf' } : {}),
       });
 
       return await getSignedUrl(this.s3, command, { expiresIn });

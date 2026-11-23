@@ -156,11 +156,11 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
    * Streams via FileSystem.uploadAsync on native (reliable for content://
    * URIs + big files), plain multipart fetch on web. See lib/extract-text.
    */
-  const extractDocumentContent = async (fileUri: string, fileName: string, mimeType: string): Promise<string> => {
+  const extractDocumentContent = async (fileUri: string, fileName: string, mimeType: string, webFile?: File | Blob | null): Promise<string> => {
     try {
       setExtractionProgress('Extracting text from document...');
 
-      const { text: extractedText } = await extractTextFromFile(fileUri, fileName, mimeType);
+      const { text: extractedText } = await extractTextFromFile(fileUri, fileName, mimeType, { webFile });
 
       if (extractedText && extractedText.length > 100) {
         setExtractionProgress(`Extracted ${extractedText.length} characters`);
@@ -202,7 +202,7 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
 
       let extractedBody: string | null = null;
       if (isExtractableDoc && asset.uri) {
-        const extractedText = await extractDocumentContent(asset.uri, asset.name || 'document', asset.mimeType || 'application/pdf');
+        const extractedText = await extractDocumentContent(asset.uri, asset.name || 'document', asset.mimeType || 'application/pdf', asset.file);
         if (extractedText) {
           documentBody = extractedText;
           extractedBody = extractedText;
@@ -467,19 +467,6 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
     } finally {
       setOpeningFile(false);
     }
-  };
-
-  const resolveFileUrl = async (note: OrganizedNote): Promise<string> => {
-    if (note.fileUrl) return note.fileUrl;
-    if (note.fileId) {
-      try {
-        const { downloadUrl } = await r2FileUploadService.getDownloadUrl(note.fileId);
-        return downloadUrl || '';
-      } catch {
-        return '';
-      }
-    }
-    return '';
   };
 
   const folderCounts: Record<string, number> = {};
@@ -749,12 +736,11 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       {selectedNote.fileId && (
                         <TouchableOpacity
                           style={[styles.detailActionBtn, { flex: 1 }]}
-                          onPress={async () => {
-                            const url = await resolveFileUrl(selectedNote);
-                            if (!url) { Alert.alert('Error', 'Could not load document. The file may have been moved or deleted.'); return; }
+                          onPress={() => {
                             setModalFileId(selectedNote.fileId || selectedNote.id);
-                            setModalPdfUrl(url);
+                            setModalPdfUrl(selectedNote.fileUrl || '');
                             setModalPdfTitle(selectedNote.title);
+                            setModalNoteBody(selectedNote.body || '');
                             setSelectedNote(null);
                             setViewerVisible(true);
                           }}
@@ -768,11 +754,9 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                     <View style={{ flexDirection: 'row', gap: 8 }}>
                       <TouchableOpacity
                         style={[styles.detailActionBtn, { flex: 1 }]}
-                        onPress={async () => {
-                          const url = await resolveFileUrl(selectedNote);
-                          if (!url) { Alert.alert('Error', 'Could not load document. The file may have been moved or deleted.'); return; }
+                        onPress={() => {
                           setModalFileId(selectedNote.fileId || selectedNote.id);
-                          setModalPdfUrl(url);
+                          setModalPdfUrl(selectedNote.fileUrl || '');
                           setModalPdfTitle(selectedNote.title);
                           setModalNoteBody(selectedNote.body || '');
                           setSelectedNote(null);
@@ -964,6 +948,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         fileId={modalFileId}
         pdfUrl={modalPdfUrl}
         pdfTitle={modalPdfTitle}
+        fallbackContent={modalNoteBody}
         viewerOnly
       />
 

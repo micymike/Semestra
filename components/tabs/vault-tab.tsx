@@ -22,7 +22,7 @@ import { ActivityIndicator, Animated, FlatList, KeyboardAvoidingView, Linking, M
 import { Alert } from '@/lib/alert';
 import { Share } from '@/lib/share';
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WebView } from "@/components/web-view";
+import { DocumentPreview } from '@/components/documents/document-preview';
 import { vaultAIContext } from "../../lib/vault-ai-context.service";
 import { VaultAIChatModal } from "./vault-ai-chat-modal";
 
@@ -1113,6 +1113,7 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   const [aiChatFileId, setAiChatFileId] = useState<string>("");
   const [aiChatPdfUrl, setAiChatPdfUrl] = useState<string>("");
   const [aiChatPdfTitle, setAiChatPdfTitle] = useState<string>("");
+  const [previewFileId, setPreviewFileId] = useState<string>('');
 
   // Edit description — cross-platform modal (Alert.prompt is iOS-only, so the
   // old flow was a silent no-op on Android).
@@ -1993,9 +1994,9 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
   // Open the AI chat for a file — used by the visible Ask AI button and the
   // More menu. Previously the menu path failed silently when no link existed.
   const openAiChat = (resource: ResourceItem | null) => {
-    if (resource?.downloadUrl) {
+    if (resource && (resource.id || resource.downloadUrl)) {
       setAiChatFileId(resource.id);
-      setAiChatPdfUrl(resource.downloadUrl);
+      setAiChatPdfUrl(resource.downloadUrl || '');
       setAiChatPdfTitle(resource.title);
       setShowAIChat(true);
     } else {
@@ -3119,30 +3120,14 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
 
                   <TouchableOpacity
                     style={styles.menuItem}
-                    onPress={async () => {
+                    onPress={() => {
                       if (selectedResource) {
-                        let urlToOpen = selectedResource.downloadUrl || '';
-
-                        // Get fresh presigned URL to avoid 401 errors
-                        if (selectedResource.id) {
-                          try {
-                            const { r2FileUploadService } = await import('@/lib/r2-file-upload');
-                            const downloadResult = await r2FileUploadService.getDownloadUrl(selectedResource.id);
-                            if (downloadResult.downloadUrl) {
-                              urlToOpen = downloadResult.downloadUrl;
-                            }
-                          } catch (error) {
-                            console.warn('[VaultTab] Failed to get fresh download URL:', error);
-                          }
-                        }
-
-                        if (urlToOpen) {
-                          setPdfUrl(urlToOpen);
-                          setPdfTitle(selectedResource.title);
-                          setShowPdfViewer(true);
-                        } else {
-                          Alert.alert("Error", "Could not get file URL.");
-                        }
+                        // The preview refreshes its own link and exposes retry
+                        // controls, so opening must not wait on a network call.
+                        setPreviewFileId(selectedResource.id);
+                        setPdfUrl(selectedResource.downloadUrl || '');
+                        setPdfTitle(selectedResource.title);
+                        setShowPdfViewer(true);
                       }
                       setShowResourceMenu(false);
                     }}
@@ -3198,29 +3183,8 @@ export function VaultTab({ unitId, readOnly = false }: VaultTabProps) {
               <IconSymbol name="xmark" size={20} color={palette.text} />
             </TouchableOpacity>
           </View>
-          {pdfUrl ? (
-            <WebView
-              source={{ uri: `https://docs.google.com/viewer?url=${encodeURIComponent(pdfUrl)}&embedded=true` }}
-              style={styles.pdfViewer}
-              startInLoadingState
-              renderLoading={() => (
-                <View style={styles.pdfLoading}>
-                  <ActivityIndicator color={palette.primaryDark} size="large" />
-                  <Text style={styles.pdfLoadingText}>Loading document…</Text>
-                </View>
-              )}
-              onError={() => {
-                Alert.alert(
-                  "Can't preview",
-                  "This document couldn't be loaded. Try downloading it instead.",
-                );
-                setShowPdfViewer(false);
-              }}
-            />
-          ) : (
-            <View style={styles.pdfLoading}>
-              <Text style={styles.pdfLoadingText}>No document selected</Text>
-            </View>
+          {showPdfViewer && (
+            <DocumentPreview fileId={previewFileId} url={pdfUrl} title={pdfTitle} />
           )}
         </SafeAreaView>
       </Modal>

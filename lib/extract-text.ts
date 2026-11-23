@@ -11,6 +11,7 @@
  * backend's specific reason (password-protected, scanned image, too big).
  */
 import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
 import { BACKEND_URL } from './api-config';
 
 // expo-file-system v19 re-exports uploadAsync at the package root but NOT the
@@ -69,9 +70,18 @@ export async function extractTextFromFile(
 ): Promise<ExtractedDoc> {
   // Web: caller hands us the real File/Blob (expo-document-picker exposes it
   // as asset.file) — plain fetch multipart is correct there.
-  if (opts.webFile) {
+  if (Platform.OS === 'web' || opts.webFile) {
+    // Some callers only have the picker's blob:/data: URI. Resolve it to
+    // bytes on web; browsers serialize the native { uri, name, type } shape
+    // as a text field, leaving Multer with no uploaded file.
+    let webFile = opts.webFile;
+    if (!webFile) {
+      const fileResponse = await fetch(uri);
+      if (!fileResponse.ok) throw new Error('Could not read the selected file. Please select it again.');
+      webFile = await fileResponse.blob();
+    }
     const formData = new FormData();
-    formData.append('file', opts.webFile, fileName);
+    formData.append('file', webFile, fileName);
     const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
       method: 'POST',
       body: formData,
