@@ -221,7 +221,7 @@ export default function AppSettingsScreen() {
               <View style={s.headerTop}>
                 <TouchableOpacity
                   style={[s.backBtn, { borderColor: palette.border, backgroundColor: palette.card }]}
-                  onPress={() => router.back()}
+                  onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/settings'); }}
                   hitSlop={10}
                   activeOpacity={0.7}
                 >

@@ -672,7 +672,7 @@ export default function ClassCreationScreen() {
               keyboardShouldPersistTaps="handled"
             >
               <View style={styles.header}>
-                <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={12}>
+                <TouchableOpacity style={styles.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }} hitSlop={12}>
                   <Text style={styles.backBtnText}>‹</Text>
                 </TouchableOpacity>
                 <Text style={styles.title}>Create Your Class</Text>
@@ -862,7 +862,7 @@ export default function ClassCreationScreen() {
               keyboardShouldPersistTaps="handled"
             >
               <View style={styles.header}>
-                <TouchableOpacity style={styles.backBtn} onPress={() => router.back()} hitSlop={12}>
+                <TouchableOpacity style={styles.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }} hitSlop={12}>
                   <Text style={styles.backBtnText}>‹</Text>
                 </TouchableOpacity>
                 <Text style={styles.title}>Add Subjects</Text>

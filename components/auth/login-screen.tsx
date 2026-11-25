@@ -238,7 +238,7 @@ export default function LoginScreen({ onAuthSuccess, onSignUpSuccess, onShowOTP,
       {/* Back button — essential for PWA where there's no browser back */}
       <TouchableOpacity
         style={s.backBtn}
-        onPress={() => router.back()}
+        onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/'); }}
         hitSlop={12}
       >
         <Text style={s.backBtnText}>‹</Text>

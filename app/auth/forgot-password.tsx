@@ -46,7 +46,7 @@ export default function ForgotPasswordScreen() {
 
   return (
     <SafeAreaView style={s.container}>
-      <TouchableOpacity style={s.backBtn} onPress={() => router.back()} hitSlop={12}>
+      <TouchableOpacity style={s.backBtn} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/auth'); }} hitSlop={12}>
         <Text style={s.backBtnText}>‹</Text>
       </TouchableOpacity>
 

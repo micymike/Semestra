@@ -1,6 +1,6 @@
-import { Controller, Post, Get, Delete, Body, Param, HttpException, HttpStatus, Headers, UploadedFile, UseInterceptors, BadRequestException } from '@nestjs/common';
+import { Controller, Post, Get, Delete, Body, Param, HttpException, HttpStatus, Headers, UploadedFile, UploadedFiles, UseInterceptors, BadRequestException } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiConsumes } from '@nestjs/swagger';
-import { FileInterceptor } from '@nestjs/platform-express';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
 import { FlashcardService } from './flashcard.service';
 import { safePublicMessage } from '../common/safe-error';
 
@@ -53,6 +53,40 @@ export class FlashcardController {
         numQuestions || 10,
       );
       return { success: true, flashcards: result };
+    } catch (error) {
+      throw new HttpException(
+        { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
+  @Post('generate-from-photos')
+  @ApiOperation({ summary: 'Upload 1-5 note photos and generate flashcards via vision OCR + AI' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FilesInterceptor('photos', 5, { limits: { fileSize: 10 * 1024 * 1024 } }))
+  async generateFromPhotos(
+    @UploadedFiles() files: Express.Multer.File[],
+    @Body('numQuestions') numQuestions: number,
+    @Body('title') title: string,
+    @Headers('authorization') auth: string,
+  ) {
+    try {
+      if (!files || files.length === 0) throw new BadRequestException('No photos provided');
+      for (const file of files) {
+        if (!file.mimetype || !file.mimetype.startsWith('image/')) {
+          throw new BadRequestException('Only image files are supported');
+        }
+      }
+
+      const userId = await this.flashcardService.getUserIdFromAuth(auth);
+      const result = await this.flashcardService.generateFromPhotos(
+        userId,
+        files,
+        numQuestions || 10,
+        title,
+      );
+      return { success: true, flashcards: result.flashcards, skippedCount: result.skippedCount };
     } catch (error) {
       throw new HttpException(
         { success: false, message: safePublicMessage(error, 'Something went wrong. Please try again.', 'flashcards') },

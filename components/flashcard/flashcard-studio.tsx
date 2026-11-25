@@ -20,8 +20,13 @@ import { MarkdownText } from '@/components/markdown-text';
 import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Animated, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Alert } from '@/lib/alert';
+import { PhotoSourcePanel } from '@/components/flashcard/photo-source-panel';
+import { TutorCameraModal } from '@/components/ai/tutor-camera-modal';
+import { takePhotoWithCamera } from '@/lib/take-photo';
+import { markPickerLaunch } from '@/lib/boot-diagnostics';
+import { pickLibraryPhotos, preparePhotoForUpload, type PhotoNoteAsset } from '@/lib/study-photo-picker';
 
 interface SectionProps {
   isGuest: boolean;
@@ -80,9 +85,14 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
   const [celebrationMeta, setCelebrationMeta] = useState<{ correct: number; total: number }>({ correct: 0, total: 0 });
   const [showGradeHint, setShowGradeHint] = useState(false);
   // Oct 10: global queue (cross-deck due) + match race state.
-  const [createTab, setCreateTab] = useState<'file' | 'text' | 'notes'>('file');
+  const [createTab, setCreateTab] = useState<'file' | 'text' | 'notes' | 'photos'>('file');
   const [pastedText, setPastedText] = useState('');
   const [pastedTitle, setPastedTitle] = useState('');
+  // Photo notes source — session-scoped selection, survives picker cycles.
+  const MAX_PHOTOS = 5;
+  const [photoSelection, setPhotoSelection] = useState<PhotoNoteAsset[]>([]);
+  const [photoDeckTitle, setPhotoDeckTitle] = useState('');
+  const [showCameraModal, setShowCameraModal] = useState(false);
   // Oct 10: notes selector (same 3-source logic as podcast/notes-summary).
   const [noteKind, setNoteKind] = useState<'mine' | 'semestra'>('mine');
   const [noteQuery, setNoteQuery] = useState('');
@@ -145,6 +155,8 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
     setSelectedFile(null);
     setPastedText('');
     setPastedTitle('');
+    setPhotoSelection([]);
+    setPhotoDeckTitle('');
     setCreateTab('notes');
     setNoteKind('mine');
     setNoteQuery('');
@@ -353,6 +365,122 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
     } catch (e) {
       console.error('[FlashcardStudio] Generation failed:', e);
       Alert.alert('Error', 'Failed to generate flashcards. Check your connection and try again.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const appendPhotos = (photos: PhotoNoteAsset[]) => {
+    setPhotoSelection((prev) => [...prev, ...photos].slice(0, MAX_PHOTOS));
+  };
+
+  const handleTakePhoto = async () => {
+    if (isGuest) {
+      promptGuestSignIn();
+      return;
+    }
+    if (photoSelection.length >= MAX_PHOTOS) return;
+    if (Platform.OS !== 'web') {
+      setShowCameraModal(true);
+      return;
+    }
+    void markPickerLaunch();
+    try {
+      const photo = await takePhotoWithCamera();
+      if (photo?.uri) {
+        appendPhotos([{ ...photo, source: 'camera' }]);
+      }
+    } catch (e) {
+      console.error('[FlashcardPhotos] takePhoto failed:', e);
+      Alert.alert('Error', "Couldn't open the camera. Please try again.", [{ text: 'OK' }]);
+    }
+  };
+
+  const handlePickLibraryPhotos = async () => {
+    if (isGuest) {
+      promptGuestSignIn();
+      return;
+    }
+    const remaining = MAX_PHOTOS - photoSelection.length;
+    if (remaining <= 0) return;
+    try {
+      const photos = await pickLibraryPhotos(remaining);
+      if (photos) appendPhotos(photos);
+    } catch (e) {
+      console.error('[FlashcardPhotos] library pick failed:', e);
+      Alert.alert('Error', "Couldn't open your photo library. Please try again.", [{ text: 'OK' }]);
+    }
+  };
+
+  const handleRemovePhoto = (index: number) => {
+    setPhotoSelection((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleGenerateFromPhotos = async () => {
+    if (isGuest) {
+      promptGuestSignIn();
+      return;
+    }
+    if (photoSelection.length === 0) {
+      Alert.alert('Error', 'Add at least one photo first.');
+      return;
+    }
+
+    setGenerating(true);
+    try {
+      const safeCardCount = Math.min(cardCount, countConfig.max);
+      const payloads = [];
+      for (const photo of photoSelection) {
+        try {
+          payloads.push(await preparePhotoForUpload(photo));
+        } catch (e) {
+          console.error('[FlashcardPhotos] prepare failed:', e);
+          Alert.alert(
+            'Unsupported photo',
+            'This photo is too large / not supported. Try a different image.',
+            [{ text: 'OK' }],
+          );
+          return;
+        }
+      }
+
+      const { flashcards: aiCards, skippedCount } = await FlashcardApi.generateFromPhotos(
+        payloads,
+        safeCardCount,
+        photoDeckTitle.trim() || undefined,
+      );
+
+      const shortDate = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      const deck: FlashcardDeck = {
+        id: `deck-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        name: photoDeckTitle.trim() || `Photo Notes — ${shortDate}`,
+        description: `Generated from photo notes (${photoSelection.length} photo${photoSelection.length === 1 ? '' : 's'})`,
+        cards: toDeckCards(aiCards, 'photo-notes'),
+        createdAt: new Date().toISOString(),
+        totalReviews: 0,
+        averageScore: 0,
+      };
+
+      await FlashcardService.saveDeck(deck);
+      await FlashcardService.incrementTodayDeckCount();
+
+      setDecks((prev) => [...prev, deck]);
+      setCreateModal(false);
+      setPhotoSelection([]);
+      setPhotoDeckTitle('');
+      if (skippedCount > 0) {
+        Alert.alert('Heads up', `${skippedCount} photo${skippedCount === 1 ? ' was' : 's were'} skipped — we couldn't read them.`, [{ text: 'OK' }]);
+      }
+      await handleStartStudy(deck);
+    } catch (e: any) {
+      console.error('[FlashcardPhotos] Generation failed:', e);
+      const message = String(e?.message || '');
+      const friendly = message.includes("couldn't read any notes")
+        ? "We couldn't read any notes in these photos. Try clearer, well-lit images."
+        : message.includes('IMAGE_TOO_LARGE') || message.includes('extraction') || message.includes('read')
+          ? "We couldn't read your photos. Please try again."
+          : e?.message || 'Failed to generate flashcards. Check your connection and try again.';
+      Alert.alert('Error', friendly, [{ text: 'OK' }]);
     } finally {
       setGenerating(false);
     }
@@ -946,7 +1074,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
 
             {/* Source tabs — plain words, notes first (1-tap path) */}
             <View style={styles.srcTabs}>
-              {(['notes', 'file', 'text'] as const).map((t) => (
+              {(['notes', 'file', 'text', 'photos'] as const).map((t) => (
                 <TouchableOpacity
                   key={t}
                   style={[styles.srcTab, { backgroundColor: palette.card, borderColor: palette.border }, createTab === t && { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}
@@ -958,7 +1086,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   }}
                 >
                   <Text style={[styles.srcTabText, { color: palette.muted }, createTab === t && { color: palette.primary }]}>
-                    {t === 'file' ? '📄 Upload file' : t === 'text' ? '✏️ Paste text' : '📝 My notes'}
+                    {t === 'file' ? '📄 Upload file' : t === 'text' ? '✏️ Paste text' : t === 'photos' ? '📸 Photos' : '📝 My notes'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -1022,6 +1150,28 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   )}
                 </View>
               </TouchableOpacity>
+            )}
+
+            {/* Photo notes: take pics or pick from library, then generate */}
+            {createTab === 'photos' && (
+              <>
+                <TextInput
+                  style={styles.pasteTitle}
+                  placeholder="Deck title (optional)"
+                  placeholderTextColor="#4B5563"
+                  value={photoDeckTitle}
+                  onChangeText={setPhotoDeckTitle}
+                  maxLength={80}
+                />
+                <PhotoSourcePanel
+                  selectedPhotos={photoSelection}
+                  maxPhotos={MAX_PHOTOS}
+                  generating={generating}
+                  onTakePhoto={handleTakePhoto}
+                  onPickFromLibrary={handlePickLibraryPhotos}
+                  onRemovePhoto={handleRemovePhoto}
+                />
+              </>
             )}
 
             {/* Paste notes */}
@@ -1135,9 +1285,9 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
             )}
 
             <TouchableOpacity
-              style={[styles.generateBtn, (generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200) || createTab === 'notes') && { opacity: 0.5 }]}
-              onPress={createTab === 'file' ? handleGenerate : handleGenerateFromText}
-              disabled={generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200) || createTab === 'notes'}
+              style={[styles.generateBtn, (generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200) || (createTab === 'photos' && photoSelection.length === 0) || createTab === 'notes') && { opacity: 0.5 }]}
+              onPress={createTab === 'file' ? handleGenerate : createTab === 'photos' ? handleGenerateFromPhotos : handleGenerateFromText}
+              disabled={generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200) || (createTab === 'photos' && photoSelection.length === 0) || createTab === 'notes'}
             >
               {generating ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
@@ -1149,9 +1299,6 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
               )}
             </TouchableOpacity>
 
-            <Text style={{ color: '#4B5563', fontSize: 9, textAlign: 'center', marginBottom: 10 }}>
-              Document is processed server-side — no local extraction libraries needed
-            </Text>
 
             <TouchableOpacity style={styles.cancelBtn} onPress={() => setCreateModal(false)}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
@@ -1159,6 +1306,20 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
           </View>
         </View>
       </Modal>
+
+      {/* Native camera for the Photos tab — same capture flow as the AI Tutor */}
+      {Platform.OS !== 'web' && (
+        <TutorCameraModal
+          visible={showCameraModal}
+          onClose={() => setShowCameraModal(false)}
+          onCapture={(photo) => {
+            setShowCameraModal(false);
+            if (photo?.uri) {
+              appendPhotos([{ ...photo, source: 'camera' }]);
+            }
+          }}
+        />
+      )}
 
       {/* Study Options Modal */}
       <Modal transparent visible={showStudyOptions} animationType="fade" onRequestClose={() => setShowStudyOptions(false)}>

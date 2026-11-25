@@ -107,7 +107,7 @@ export default function HumanizerScreen() {
   return (
     <View style={[styles.root, { paddingTop: insets.top, backgroundColor: palette.bg }]}>
       <View style={[styles.header, { borderBottomColor: palette.border }]}>
-        <TouchableOpacity style={[styles.backBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]} onPress={() => router.back()} hitSlop={10}>
+        <TouchableOpacity style={[styles.backBtn, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]} onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/ai-tools'); }} hitSlop={10}>
           <IconSymbol name="chevron.left" size={18} color={palette.primary} />
         </TouchableOpacity>
         <View style={styles.headerText}>

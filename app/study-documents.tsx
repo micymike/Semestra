@@ -199,7 +199,7 @@ export default function StudyDocumentsScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={[styles.backBtn, { borderColor: palette.border, backgroundColor: palette.card }]}
-          onPress={() => router.back()}
+          onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/ai-tools'); }}
           hitSlop={10}
         >
           <IconSymbol name="chevron.left" size={16} color={palette.text} />

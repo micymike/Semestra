@@ -77,7 +77,7 @@ export default function PodcastScreen() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor="#0F766E" />}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} hitSlop={10} style={styles.backBtn}>
+        <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/ai-tools'); }} hitSlop={10} style={styles.backBtn}>
           <Text style={styles.backGlyph}>‹</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>

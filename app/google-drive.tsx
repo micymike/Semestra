@@ -184,7 +184,7 @@ export default function GoogleDriveScreen() {
           got.cleanup();
         }
         Alert.alert('Added to Study Documents', `"${file.name}" is ready — open Study Documents to chat with it.`, [
-          { text: 'Open it', onPress: () => router.back() },
+          { text: 'Open it', onPress: () => { if (router.canGoBack()) router.back(); else router.replace('/study-documents'); } },
         ]);
         setImportedIds((prev) => new Set(prev).add(file.id));
         return;
@@ -252,7 +252,7 @@ export default function GoogleDriveScreen() {
       <View style={styles.header}>
         <TouchableOpacity
           style={[styles.backBtn, { borderColor: palette.border, backgroundColor: palette.card }]}
-          onPress={() => router.back()}
+          onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }}
           hitSlop={10}
         >
           <IconSymbol name="chevron.left" size={16} color={palette.text} />

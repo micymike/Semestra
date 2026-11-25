@@ -3583,7 +3583,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 setTabBarMode('visible');
                 return;
               }
-              router.back();
+              if (router.canGoBack()) router.back();
+              else router.replace('/(tabs)/ai-tools');
             }}
             hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >

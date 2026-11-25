@@ -385,7 +385,7 @@ export default function StudyTimerScreen() {
       <LinearGradient colors={isDark ? ['#0B1413', '#071210', '#0B1413'] : ['#FFFFFF', '#F0FDFA', '#FFFFFF']} style={s.gradient}>
         {/* Header */}
         <View style={s.header}>
-          <TouchableOpacity onPress={() => router.back()} style={[s.backBtn, { backgroundColor: palette.card, borderColor: palette.border }]}>
+          <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/ai-tools'); }} style={[s.backBtn, { backgroundColor: palette.card, borderColor: palette.border }]}>
             <Ionicons name="chevron-back" size={22} color={palette.text} />
           </TouchableOpacity>
           <Text style={[s.headerTitle, { color: palette.text }]}>Study Timer</Text>

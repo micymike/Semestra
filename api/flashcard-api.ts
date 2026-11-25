@@ -2,6 +2,7 @@ import { BACKEND_URL } from '@/lib/api-config';
 import { Platform } from 'react-native';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { supabase } from '@/lib/supabase-client';
+import type { PhotoUploadPayload } from '@/lib/study-photo-picker';
 
 const API_BASE = BACKEND_URL;
 
@@ -56,6 +57,34 @@ export const FlashcardApi = {
     const result = await response.json();
     if (!result.success) throw new Error(result.message || 'File generation failed');
     return result.flashcards as any[];
+  },
+
+  async generateFromPhotos(payloads: PhotoUploadPayload[], numQuestions: number = 10, title?: string) {
+    const { data: { session } } = await supabase.auth.getSession();
+    const token = session?.access_token;
+    if (!token) throw new Error('Not authenticated');
+
+    const formData = new FormData();
+    for (const payload of payloads) {
+      await appendFileToFormData(
+        formData,
+        'photos',
+        String(payload.uriOrBlob),
+        payload.fileName,
+        payload.mimeType,
+      );
+    }
+    formData.append('numQuestions', String(numQuestions));
+    if (title) formData.append('title', title);
+
+    const response = await fetch(`${API_BASE}/flashcards/generate-from-photos`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    const result = await response.json();
+    if (!result.success) throw new Error(result.message || 'Photo generation failed');
+    return { flashcards: result.flashcards as any[], skippedCount: (result.skippedCount as number) || 0 };
   },
 
   async generateFromCloud(text: string, numQuestions: number = 10, title?: string) {

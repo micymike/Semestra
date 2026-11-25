@@ -168,7 +168,7 @@ export default function CreateUnitScreen() {
     } catch (err: any) {
       if (err instanceof UnitContextError && err.code === 'NOT_ENROLLED') {
         Alert.alert('Not Enrolled', err.message, [
-          { text: 'Go Back', onPress: () => router.back(), style: 'cancel' },
+          { text: 'Go Back', onPress: () => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }, style: 'cancel' },
           { text: 'Join Class', onPress: () => router.replace('/class-management/role-selection-screen') },
         ]);
         return;
@@ -190,7 +190,7 @@ export default function CreateUnitScreen() {
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
           <View style={styles.header}>
-            <TouchableOpacity onPress={() => router.back()} hitSlop={12}>
+            <TouchableOpacity onPress={() => { if (router.canGoBack()) router.back(); else router.replace('/(tabs)/unit-dashboard'); }} hitSlop={12}>
               <Text style={styles.backButton}>← BACK</Text>
             </TouchableOpacity>
             <View style={styles.headerTextWrap}>

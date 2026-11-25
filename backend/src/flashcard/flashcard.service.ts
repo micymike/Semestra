@@ -105,6 +105,73 @@ export class FlashcardService {
     }
   }
 
+  /**
+   * Photo notes → flashcards. Each image goes through vision OCR
+   * (`extractTextFromImage`); unreadable images are skipped and counted so
+   * the client can show "N photos were skipped". No DB writes, no image
+   * persistence — only the generated cards come back.
+   */
+  async generateFromPhotos(
+    userId: string,
+    files: Express.Multer.File[],
+    numQuestions: number,
+    title?: string,
+  ): Promise<{ flashcards: any[]; skippedCount: number }> {
+    const requestedCount = Math.min(Math.max(Math.floor(numQuestions || 10), 5), 80);
+
+    const fs = require('fs');
+    const path = require('path');
+
+    const tempDir = path.resolve(process.env.UPLOAD_ROOT || '/tmp/uploads');
+    if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+
+    const readableTexts: string[] = [];
+    let skippedCount = 0;
+    const tempPaths: string[] = [];
+
+    try {
+      for (const file of files) {
+        const extMatch = /^image\/([a-zA-Z0-9+.-]+)$/.exec(file.mimetype || '');
+        const ext = extMatch ? `.${extMatch[1].replace('jpeg', 'jpg')}` : '.jpg';
+        const filePath = path.join(
+          tempDir,
+          `flashcard_photo_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`,
+        );
+        tempPaths.push(filePath);
+        fs.writeFileSync(filePath, file.buffer);
+        try {
+          const text = await this.textExtraction.extractTextFromImage(filePath);
+          if (text && text.trim().length >= 50) {
+            readableTexts.push(text.trim());
+          } else {
+            skippedCount++;
+          }
+        } catch (err) {
+          this.logger.warn(
+            `Photo OCR failed for ${filePath}: ${err instanceof Error ? err.message : String(err)}`,
+          );
+          skippedCount++;
+        }
+      }
+
+      if (readableTexts.length === 0) {
+        throw new BadRequestException(
+          "We couldn't read any notes in these photos. Try clearer, well-lit images.",
+        );
+      }
+
+      const combinedText = readableTexts.join('\n\n---\n\n');
+      const prompt = this.buildExamReadyFlashcardPrompt(combinedText, requestedCount);
+      const flashcards = await this.callAIAndParse(userId, prompt, requestedCount, 'photo processing');
+
+      return { flashcards, skippedCount };
+    } finally {
+      for (const tempPath of tempPaths) {
+        try { fs.rmSync(tempPath, { force: true }); } catch {}
+      }
+    }
+  }
+
   private async callAIAndParse(
     userId: string,
     prompt: string,
