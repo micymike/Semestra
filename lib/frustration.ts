@@ -69,13 +69,18 @@ const BANNED_SUBSTRINGS = ['moron', 'idiot', 'dumb', 'stupid', 'slur'];
 
 /**
  * Line banks — ~8 per tier. All target the ANSWER.
- * Format: ≤2 short sentences per line, campus peer voice.
+ * Format: ≤2 short sentences per line, campus peer voice. Served tiers (2/3)
+ * deliberately vary their shape (reaction-first, pick-first, question
+ * opener, answer-last) so consecutive wrongs never read like Mad-Libs.
  * Placeholders (tiers 1–3):
- *   {topic}  — topic name (or "this one" fallback)
+ *   {topic}   — topic name, budgeted to ~28 chars (or "this one" fallback)
  *   {correct} — the correct answer (truncated if long)
- *   {wrong}  — the user's wrong pick if supplied, else "that"
+ *   {wrong}   — the user's wrong pick if supplied, else "that"
  *   {analogy} — short clause derived from workedSolution/hint (bile → fridge,
  *               other topics → their own explanation, missing → generic banter).
+ *               Lowercase-first so it flows mid-sentence after "—"/"because".
+ *   {Analogy} — same clause with a capital start, for templates that put the
+ *               teaching clause in its own sentence.
  *               Banks never hardcode fridge/liver — the clause carries it only
  *               for bile topics.
  *
@@ -105,24 +110,24 @@ export const FRUSTRATION_BANKS: Record<FrustrationTier, string[]> = {
     "Small miss, it's {correct}. You picked {wrong} — {analogy}.",
   ],
   2: [
-    "What the hell was that pick — it's {correct}. I can't believe you picked {wrong} — {analogy}.",
-    "I'm not gonna lie, that pick was crap — it's {correct}. You picked {wrong} — {analogy}.",
-    "Damn, we did this in tutorial already — it's {correct}. You picked {wrong} — {analogy}.",
-    "I swear I just taught you this — it's {correct}. And you still picked {wrong} — {analogy}.",
-    "Bro, I'm embarrassed for that answer — it's {correct}. You picked {wrong} — {analogy}.",
-    "We've literally been over this crap — it's {correct}. You picked {wrong} — {analogy}.",
-    "Nah, that answer is trash — it's {correct}. You picked {wrong}, I'm staring — {analogy}.",
-    "I know you didn't just do this — it's {correct}. You picked {wrong} — {analogy}.",
+    "I can't believe this shit — you picked {wrong}, but it's {correct}. {Analogy}.",
+    "Damn, I saw you picked {wrong}. It's {correct} — {analogy}.",
+    "You picked {wrong}?? Damn, I'm crying — it's {correct}, {analogy}.",
+    "Bro, I'm embarrassed — you picked {wrong} and it's literally {correct}. {Analogy}.",
+    "We've been over this crap and you still picked {wrong} — it's {correct}, {analogy}.",
+    "Nah, that pick was trash — I know it's {correct}, not {wrong}. {Analogy}.",
+    "I swear I just taught you this — it's {correct}, yet you picked {wrong}. {Analogy}.",
+    "That answer is crap and I'm tired — you picked {wrong} when it's {correct}. {Analogy}.",
   ],
   3: [
-    "I gotta ask, what the fuck did you study — it's {correct}. You picked {wrong} — {analogy}.",
-    "I'm sorry, but what the fuck was that — it's {correct}. You picked {wrong} — {analogy}.",
-    "No way you picked that shit — it's {correct}. That was {wrong} and I saw it — {analogy}.",
-    "Bro, I've taught a brick wall faster — it's {correct}. You picked {wrong} — {analogy}.",
-    "This shit is not that hard — it's {correct}. I can't believe you picked {wrong} — {analogy}.",
-    "What the hell are we even doing here — it's {correct}. You picked {wrong} — {analogy}.",
-    "I'm genuinely pissed off now — it's {correct}. You picked {wrong} — {analogy}.",
-    "Fuck it, I'm saying it again — it's {correct}. You picked {wrong} — {analogy}.",
+    "I gotta ask, what the fuck did you study for {topic} — it's {correct}, and you picked {wrong}. {Analogy}.",
+    "I'm sorry, but what the fuck — you picked {wrong}? It's {correct}, {analogy}.",
+    "You picked {wrong} and I felt that shit — it's {correct}. {Analogy}.",
+    "Bro, I've taught a brick wall faster — you picked {wrong} but it's {correct}. {Analogy}.",
+    "This shit is easy and I know you know — it's {correct}. You picked {wrong} though: {Analogy}.",
+    "What the hell are we even doing — you picked {wrong}. It's {correct}, because {analogy}.",
+    "I'm genuinely pissed — you picked {wrong} for {topic}. It's {correct}: {Analogy}.",
+    "Fuck it, I'm saying it slow — it's {correct}. You picked {wrong}, so {analogy}.",
   ],
 };
 
@@ -136,12 +141,23 @@ function shortAnswer(ans: string): string {
   return cut.trimEnd() + '…';
 }
 
-/** Shorten any string to `max` chars at a word boundary (ellipsis if cut). */
+/**
+ * Shorten any string to `max` chars (ellipsis if cut). Prefers a clause edge
+ * past the halfway mark so clipping lands on a thought boundary ("…at run
+ * time…") instead of mid-phrase ("…at run…"), then falls back to a word
+ * boundary. Periods never count as edges (they'd fake a sentence break),
+ * and neither do digit-flanked commas ("3,14" stays intact).
+ */
 function shorten(s: string, max: number): string {
   const t = (s || '').trim().replace(/\s+/g, ' ');
   if (t.length <= max) return t;
   if (max <= 4) return t.slice(0, max);
   const cut = t.slice(0, max - 1);
+  let edge = Math.max(cut.lastIndexOf(';'), cut.lastIndexOf('—'), cut.lastIndexOf('–'));
+  let ci = cut.lastIndexOf(',');
+  while (ci > 0 && /\d/.test(cut[ci - 1]) && /\d/.test(t[ci + 1] ?? '')) ci = cut.lastIndexOf(',', ci - 1);
+  edge = Math.max(edge, ci);
+  if (edge > max * 0.5) return cut.slice(0, edge).trimEnd() + '…';
   const lastSpace = cut.lastIndexOf(' ');
   if (lastSpace > max * 0.5) return cut.slice(0, lastSpace).trimEnd() + '…';
   return cut.trimEnd() + '…';
@@ -168,29 +184,71 @@ function pickGenericClause(seed: string): string {
   return GENERIC_ANALOGIES[h % GENERIC_ANALOGIES.length];
 }
 
+/** Conclusion openers — restate the answer, never the teaching sentence. */
+const CONCLUSION_OPENERS = /^(therefore|thus|hence|in conclusion|so)\b/i;
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** True when the sentence names the answer as a standalone term. */
+function sentenceMentions(sentence: string, answer: string): boolean {
+  const a = (answer || '').trim().replace(/\s+/g, ' ');
+  if (!a) return false;
+  return new RegExp(`(?:^|[^A-Za-z0-9])${escapeRegExp(a)}(?:$|[^A-Za-z0-9])`, 'i').test(sentence);
+}
+
+/**
+ * Drop a leading restatement of the answer ("Interpretation, i.e., ..." →
+ * "i.e., ..."): the template already stated it. Keeps the original when too
+ * little would remain.
+ */
+function stripLeadingAnswer(clause: string, answer: string): string {
+  const a = (answer || '').trim().replace(/\s+/g, ' ');
+  if (!a || !clause) return clause;
+  const stripped = clause
+    .replace(new RegExp(`^(?:(?:the|a|an)\\s+)?${escapeRegExp(a)}[\\s,;:.?!\\-—–]+`, 'i'), '')
+    .trim();
+  return stripped.length >= 20 ? stripped : clause;
+}
+
 /**
  * Derive the short {analogy} clause for tiers 1–3 from local data only.
  *  - bile-related → fridge clause (contains fridge + liver + cook)
- *  - otherwise → the workedSolution's own first sentence (assembly → assembly
- *    explanation, photo → photo explanation, etc.), kept in original case
- *    for the after-dash clause ("— MOV moves..." stays readable)
+ *  - otherwise → the workedSolution sentence that actually names the answer
+ *    (a "NOT belong" question's first sentence often describes the wrong
+ *    context), conclusions skipped; else the first substantial sentence.
+ *    A leading restatement of the answer is stripped (the template stated
+ *    it), and the start is lowercased so it flows mid-sentence after
+ *    "—"/"because"/"so" instead of reading like pasted textbook.
+ *    Acronym leads (MOV, DNA) keep their case. Templates that start a
+ *    sentence with the clause use {Analogy} (capitalized) instead.
  *  - no workedSolution/hint → generic campus banter (never fridge/liver)
  * Always returns a clause without trailing period, ≤70 chars when rendered.
  */
-function deriveAnalogyClause(workedSolution?: string, hint?: string, topicStamp?: string): string {
+function deriveAnalogyClause(workedSolution?: string, hint?: string, topicStamp?: string, correctAnswer = ''): string {
   const source = (workedSolution || hint || '').trim();
   const combined = `${source} ${topicStamp || ''}`;
   if (!source) return pickGenericClause(topicStamp || '');
   if (isBileRelated(combined)) {
     return 'the gallbladder is just the fridge, LIVER cooks';
   }
-  const firstSentence = source.split(/(?<=[.!?])\s+/)[0]?.trim() || source.slice(0, 240);
-  const clause = firstSentence.replace(/[.!?]+$/, '').trim();
-  // Lower-case a leading "It " for the after-dash clause ("— it uses..."),
-  // but never break acronyms (MOV, ADD, DNA) or other all-caps starts.
+  const sentences = source
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim().replace(/\s+/g, ' '))
+    .filter(Boolean);
+  const body = sentences.filter((s) => !CONCLUSION_OPENERS.test(s));
+  const pool = body.length > 0 ? body : sentences;
+  const picked =
+    pool.find((s) => sentenceMentions(s, correctAnswer)) ??
+    pool.find((s) => s.length >= 25) ??
+    pool[0] ??
+    '';
+  if (!picked) return pickGenericClause(topicStamp || '');
+  const clause = stripLeadingAnswer(picked.replace(/[.!?]+$/, '').trim(), correctAnswer);
   let displayClause = clause;
-  if (/^It\s/.test(clause)) {
-    displayClause = 'it' + clause.slice(2);
+  if (displayClause && !/^[A-Z]{2,}/.test(displayClause)) {
+    displayClause = displayClause.charAt(0).toLowerCase() + displayClause.slice(1);
   }
   const lowerClause = displayClause.toLowerCase();
   // Safety: a non-bile clause must never leak fridge/liver (e.g. workedSolution
@@ -328,10 +386,14 @@ function renderTemplate(template: string, topic: string, correctAnswer: string):
  * Pick a roast line LOCALLY (no network). Deterministic per (tier, topic, correctAnswer)
  * so the same miss doesn't show identical text twice in a row, but stable across re-renders.
  *
- * Tiers 1–3 are two sentences: "It's {correct}. You picked {wrong} — {analogy}."
+ * Tiers 1–3 vary their shape per template, but every served line states the
+ * correct answer, names the wrong pick ("picked"), and lands one teaching
+ * clause:
  *  - {wrong} is the user's actual pick when supplied (userAnswer), else "that".
  *  - {analogy} comes ONLY from workedSolution/hint (bile → fridge clause,
- *    other topics → their own explanation, missing → generic campus banter).
+ *    other topics → their own explanation, missing → generic campus banter);
+ *    {Analogy} is the same clause capitalized for sentence-start templates.
+ *  - {topic} names the topic in a few templates (budgeted, never overflows).
  * Guarantees ≤2 sentences and ≤200 chars (TTS budget) via budget fitting.
  */
 export function pickLine(
@@ -353,30 +415,34 @@ export function pickLine(
   if (tier === 0) return renderTemplate(template, topicStamp, correctAnswer);
 
   // Tiers 1–3: compose with topic-derived analogy (never hardcodes fridge/liver).
-  const analogyFull = deriveAnalogyClause(workedSolution, hint, topicStamp);
+  const analogyFull = deriveAnalogyClause(workedSolution, hint, topicStamp, correctAnswer);
   const wrongRaw = (userAnswer || '').trim() ? (userAnswer as string) : 'that';
 
-  // Budget fit: overhead + correct + wrong + analogy must be ≤200.
+  // Budget fit: overhead + topic + correct + wrong + analogy must be ≤200.
   // Prioritise keeping the analogy (topic explanation) intact over long answers.
-  const overhead = template.replace(/\{topic\}|\{correct\}|\{wrong\}|\{analogy\}/g, '').length;
+  const overhead = template.replace(/\{topic\}|\{correct\}|\{wrong\}|\{analogy\}|\{Analogy\}/g, '').length;
+  // Only templates with a {topic} slot pay for it — otherwise long topics
+  // would shrink other slots for text that never renders.
+  const hasTopic = template.includes('{topic}');
+  let topicShort = hasTopic ? shorten(topicStamp || 'this one', 28) : '';
   let wrongShort = shorten(wrongRaw, 40);
   let analogyShort = shorten(analogyFull, 70);
   let correctShort = shorten(correctAnswer, 60);
-  let total = overhead + correctShort.length + wrongShort.length + analogyShort.length;
+  let total = overhead + topicShort.length + correctShort.length + wrongShort.length + analogyShort.length;
   if (total > 200) {
     const excess = total - 200;
     // Shrink analogy first (keep at least 20 chars so topic point survives).
     const shrinkAnalogy = Math.min(excess, Math.max(0, analogyShort.length - 20));
     if (shrinkAnalogy > 0) {
       analogyShort = shorten(analogyFull, Math.max(20, analogyShort.length - shrinkAnalogy));
-      total = overhead + correctShort.length + wrongShort.length + analogyShort.length;
+      total = overhead + topicShort.length + correctShort.length + wrongShort.length + analogyShort.length;
     }
     if (total > 200) {
       const excess2 = total - 200;
       const shrinkCorrect = Math.min(excess2, Math.max(0, correctShort.length - 20));
       if (shrinkCorrect > 0) {
         correctShort = shorten(correctAnswer, Math.max(20, correctShort.length - shrinkCorrect));
-        total = overhead + correctShort.length + wrongShort.length + analogyShort.length;
+        total = overhead + topicShort.length + correctShort.length + wrongShort.length + analogyShort.length;
       }
     }
     if (total > 200) {
@@ -384,15 +450,33 @@ export function pickLine(
       const shrinkWrong = Math.min(excess3, Math.max(0, wrongShort.length - 8));
       if (shrinkWrong > 0) {
         wrongShort = shorten(wrongRaw, Math.max(8, wrongShort.length - shrinkWrong));
+        total = overhead + topicShort.length + correctShort.length + wrongShort.length + analogyShort.length;
+      }
+    }
+    if (total > 200 && hasTopic) {
+      const excess4 = total - 200;
+      const shrinkTopic = Math.min(excess4, Math.max(0, topicShort.length - 8));
+      if (shrinkTopic > 0) {
+        topicShort = shorten(topicStamp || 'this one', Math.max(8, topicShort.length - shrinkTopic));
       }
     }
   }
 
-  const rendered = template
-    .replaceAll('{topic}', topicStamp || 'this one')
+  // {Analogy} re-capitalizes the (lowercase-first) clause for templates that
+  // start a sentence with it. Same length as {analogy}, so the budget holds.
+  // Latin abbreviations keep their shape ("i.e." never becomes "I.e.").
+  const analogyCap = analogyShort && !/^(i\.e\.|e\.g\.)/i.test(analogyShort)
+    ? analogyShort.charAt(0).toUpperCase() + analogyShort.slice(1)
+    : analogyShort;
+  let rendered = template
+    .replaceAll('{topic}', topicShort)
     .replaceAll('{correct}', correctShort)
     .replaceAll('{wrong}', wrongShort)
+    .replaceAll('{Analogy}', analogyCap)
     .replaceAll('{analogy}', analogyShort);
+  // A truncated final clause plus the template's period reads "…." — the
+  // ellipsis already terminates the line, so swallow the stray period.
+  rendered = rendered.replace(/…\.+$/, '…');
   if (rendered.length <= 200) return rendered;
   return rendered.slice(0, 199).trimEnd() + '…';
 }
@@ -451,29 +535,31 @@ export function getRoastForWrong(params: RoastLineParams): { meter: number; tier
 }
 
 export function _frustrationInternals() {
-  return { meterCache, METER_KEY, BANNED_SUBSTRINGS };
+  return { meterCache, METER_KEY, BANNED_SUBSTRINGS, shorten };
 }
 
 /**
  * Tight SPOKEN version of a roast line (on-screen text keeps the full line).
  *
  * TTS prosody: the frustrated-peer delivery lives in the voice call, not in
- * this text module — speakRoast() passes ROAST_SPEAK_OPTIONS (rate 95%,
- * pitch -5%) to VoiceService.speakToUri, and the backend routes roast to
+ * this text module — speakRoast() passes ROAST_SPEAK_OPTIONS (pitch -5%,
+ * volume 95%) to VoiceService.speakToUri, and the backend routes roast to
  * Azure SSML prosody (see voice.service.ts isRoastSpeak).
- * The only text-side delivery lever left is length: if the full line exceeds the 200-char
- * TTS budget, the analogy clause (" — ...") is stripped from the second
- * sentence first. pickLine()/getRoastForWrong() already cap at 200, so this
- * is a defensive no-op in practice; speakRoast() calls it so the voice never
- * reads a mid-word chopped line.
+ * The only text-side delivery lever left is length: if the full line exceeds
+ * the 200-char TTS budget, the trailing teaching sentence is shed and the
+ * voice reads the punchy first sentence only. pickLine()/getRoastForWrong()
+ * already cap at 200, so this is a defensive no-op in practice;
+ * speakRoast() calls it so the voice never reads a mid-word chopped line.
  */
 export function toSpokenRoastLine(line: string): string {
   const text = (line || '').trim();
   if (!text) return text;
   if (text.length <= 200) return text;
-  const dash = text.lastIndexOf(' — ');
-  if (dash > 0) {
-    const tight = text.slice(0, dash).trimEnd().replace(/[.!?]+$/, '') + '.';
+  // No lookbehind — Hermes (React Native) historically lacks it. Splitting
+  // on the terminator+space consumes the mark, so re-add one period.
+  const first = text.split(/[.!?]\s+/)[0]?.trim() || '';
+  if (first) {
+    const tight = `${first}.`;
     if (tight.length <= 200) return tight;
     return tight.slice(0, 200);
   }

@@ -137,6 +137,15 @@ describe('VoiceService.speakToUri', () => {
       now.mockRestore();
     }
   });
+
+  it('forwards the roast tier when provided, omits it otherwise', async () => {
+    mockFetch.mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'AAA', seconds: 1 }));
+    await VoiceService.speakToUri('x', { preset: 'roast', prosody: { pitch: -5, volume: 95 }, tier: 3 });
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body)).toMatchObject({ tier: 3 });
+    mockFetch.mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'BBB', seconds: 1 }));
+    await VoiceService.speakToUri('y', { preset: 'roast' });
+    expect(JSON.parse(mockFetch.mock.calls[1][1].body)).not.toHaveProperty('tier');
+  });
 });
 
 describe('roast audio prefetch cache', () => {
@@ -157,21 +166,34 @@ describe('roast audio prefetch cache', () => {
     const [url, init] = mockFetch.mock.calls[0];
     expect(url).toBe(`${BACKEND_URL}/voice/speak`);
     expect(JSON.parse(init.body)).toMatchObject({ text: 'line one', preset: 'roast' });
-    expect(takeRoastAudioUri('line one')).toBe(`file:///cache/roast_v2_${roastAudioKey('line one')}.mp3`);
+    expect(takeRoastAudioUri('line one')).toBe(`file:///cache/roast_v7_${roastAudioKey('line one')}.mp3`);
     expect(takeRoastAudioUri('never fetched')).toBeNull();
+  });
+
+  it('forwards the served tier so the backend can escalate style', async () => {
+    (Platform as any).OS = 'ios';
+    mockFetch.mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'AAA', seconds: 1 }));
+    await prefetchRoastAudio(['savage line'], 3);
+    const [, init] = mockFetch.mock.calls[0];
+    expect(JSON.parse(init.body)).toMatchObject({ text: 'savage line', preset: 'roast', tier: 3 });
   });
 
   it('sweeps roast files from older delivery versions once per session', async () => {
     (Platform as any).OS = 'ios';
-    mockedReadDir.mockResolvedValueOnce(['roast_abc123.mp3', 'roast_v2_def456.mp3', 'voice_1.mp3', 'notes.txt']);
+    mockedReadDir.mockResolvedValueOnce(['roast_abc123.mp3', 'roast_v2_def456.mp3', 'roast_v3_aaa111.mp3', 'roast_v4_bbb222.mp3', 'roast_v5_ccc333.mp3', 'roast_v6_ddd444.mp3', 'roast_v7_eee555.mp3', 'voice_1.mp3']);
     mockFetch.mockResolvedValueOnce(okJson({ engine: 'azure', audioBase64: 'AAA', seconds: 1 }));
 
     await prefetchRoastAudio(['sweep me']);
     // Flush the fire-and-forget sweep.
     await new Promise((r) => setTimeout(r, 0));
     expect(mockedDeleteLegacy).toHaveBeenCalledWith('file:///cache/roast_abc123.mp3', { idempotent: true });
+    expect(mockedDeleteLegacy).toHaveBeenCalledWith('file:///cache/roast_v2_def456.mp3', { idempotent: true });
+    expect(mockedDeleteLegacy).toHaveBeenCalledWith('file:///cache/roast_v3_aaa111.mp3', { idempotent: true });
+    expect(mockedDeleteLegacy).toHaveBeenCalledWith('file:///cache/roast_v4_bbb222.mp3', { idempotent: true });
+    expect(mockedDeleteLegacy).toHaveBeenCalledWith('file:///cache/roast_v5_ccc333.mp3', { idempotent: true });
+    expect(mockedDeleteLegacy).toHaveBeenCalledWith('file:///cache/roast_v6_ddd444.mp3', { idempotent: true });
     expect(mockedDeleteLegacy).not.toHaveBeenCalledWith(
-      expect.stringContaining('roast_v2_def456.mp3'),
+      expect.stringContaining('roast_v7_eee555.mp3'),
       expect.anything(),
     );
     expect(mockedReadDir).toHaveBeenCalledTimes(1);
@@ -191,9 +213,9 @@ describe('roast audio prefetch cache', () => {
     expect(mockFetch).toHaveBeenCalledTimes(10);
     expect(takeRoastAudioUri('roast 0')).toBeNull();
     expect(takeRoastAudioUri('roast 1')).toBeNull();
-    expect(takeRoastAudioUri('roast 9')).toBe(`file:///cache/roast_v2_${roastAudioKey('roast 9')}.mp3`);
+    expect(takeRoastAudioUri('roast 9')).toBe(`file:///cache/roast_v7_${roastAudioKey('roast 9')}.mp3`);
     expect(mockedDeleteLegacy).toHaveBeenCalledWith(
-      `file:///cache/roast_v2_${roastAudioKey('roast 0')}.mp3`,
+      `file:///cache/roast_v7_${roastAudioKey('roast 0')}.mp3`,
       { idempotent: true },
     );
   });
@@ -217,8 +239,9 @@ describe('roast audio prefetch cache', () => {
 
 describe('voice playback', () => {
   it('stops previous playback before starting new audio', async () => {
-    const first: any = { stopAsync: jest.fn(), unloadAsync: jest.fn(), setOnPlaybackStatusUpdate: jest.fn() };
-    const second: any = { stopAsync: jest.fn(), unloadAsync: jest.fn(), setOnPlaybackStatusUpdate: jest.fn() };
+    (Platform as any).OS = 'ios';
+    const first: any = { stopAsync: jest.fn(), unloadAsync: jest.fn(), playAsync: jest.fn(), setOnPlaybackStatusUpdate: jest.fn() };
+    const second: any = { stopAsync: jest.fn(), unloadAsync: jest.fn(), playAsync: jest.fn(), setOnPlaybackStatusUpdate: jest.fn() };
     mockedCreateSound.mockResolvedValueOnce({ sound: first }).mockResolvedValueOnce({ sound: second });
 
     await playVoiceUri('https://r2/a.wav');
@@ -231,9 +254,11 @@ describe('voice playback', () => {
   });
 
   it('unloads and notifies when playback finishes', async () => {
+    (Platform as any).OS = 'ios';
     const sound: any = {
       stopAsync: jest.fn().mockResolvedValue(undefined),
       unloadAsync: jest.fn().mockResolvedValue(undefined),
+      playAsync: jest.fn().mockResolvedValue(undefined),
       setOnPlaybackStatusUpdate: jest.fn(),
     };
     mockedCreateSound.mockResolvedValueOnce({ sound });
@@ -243,6 +268,56 @@ describe('voice playback', () => {
     cb({ didJustFinish: true });
     expect(sound.unloadAsync).toHaveBeenCalled();
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it('forces audible routing and starts explicitly on native', async () => {
+    (Platform as any).OS = 'ios';
+    const sound: any = {
+      stopAsync: jest.fn(),
+      unloadAsync: jest.fn(),
+      playAsync: jest.fn().mockResolvedValue(undefined),
+      setOnPlaybackStatusUpdate: jest.fn(),
+    };
+    mockedCreateSound.mockResolvedValueOnce({ sound, status: { isLoaded: true } });
+
+    await playVoiceUri('file:///cache/roast_v7_abc.mp3');
+    // Silent switch must not mute roasts; earpiece route must not whisper them.
+    expect(Audio.setAudioModeAsync).toHaveBeenCalledWith({
+      playsInSilentModeIOS: true,
+      playThroughEarpieceAndroid: false,
+    });
+    expect(sound.playAsync).toHaveBeenCalled();
+    await stopVoicePlayback();
+  });
+
+  it('skips the audio-mode call on web (no such gate in browsers)', async () => {
+    (Platform as any).OS = 'web';
+    const sound: any = {
+      stopAsync: jest.fn(),
+      unloadAsync: jest.fn(),
+      playAsync: jest.fn().mockResolvedValue(undefined),
+      setOnPlaybackStatusUpdate: jest.fn(),
+    };
+    mockedCreateSound.mockResolvedValueOnce({ sound, status: { isLoaded: true } });
+
+    await playVoiceUri('blob:roast');
+    expect(Audio.setAudioModeAsync).not.toHaveBeenCalled();
+    expect(sound.playAsync).toHaveBeenCalled();
+    await stopVoicePlayback();
+  });
+
+  it('throws a clear error when the sound fails to load', async () => {
+    (Platform as any).OS = 'ios';
+    const sound: any = {
+      stopAsync: jest.fn(),
+      unloadAsync: jest.fn(),
+      playAsync: jest.fn(),
+      setOnPlaybackStatusUpdate: jest.fn(),
+    };
+    mockedCreateSound.mockResolvedValueOnce({ sound, status: { isLoaded: false } });
+
+    await expect(playVoiceUri('file:///cache/broken.mp3')).rejects.toThrow(/failed to load/);
+    expect(sound.playAsync).not.toHaveBeenCalled();
   });
 });
 

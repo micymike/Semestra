@@ -13,6 +13,8 @@ import {
   resolveRoastVoice,
   resolveSpeechConfig,
   ROAST_VOICE_STYLE,
+  SAVAGE_VOICE_STYLE,
+  ROAST_STYLE_DEGREE,
 } from './azure-speech';
 
 // Re-exported so existing importers (voice.service.spec.ts, any external
@@ -24,6 +26,8 @@ export {
   parseDialogueTurns,
   buildAzureDialogueSsml,
   ROAST_VOICE_STYLE,
+  SAVAGE_VOICE_STYLE,
+  ROAST_STYLE_DEGREE,
   DEFAULT_ROAST_VOICE,
 } from './azure-speech';
 export type { SpeechConfig, DialogueTurn } from './azure-speech';
@@ -41,7 +45,6 @@ export interface SpeakResult {
  * Numeric only — validated/clamped into SSML below, never concatenated raw.
  */
 export interface SpeakProsody {
-  rate?: number;
   pitch?: number;
   volume?: number;
 }
@@ -49,22 +52,32 @@ export interface SpeakProsody {
 export interface SpeakOptions {
   preset?: 'tutor' | 'roast' | string;
   prosody?: SpeakProsody;
+  /** Frustration tier driving roast style escalation (2 roast, 3 savage). */
+  tier?: number;
 }
 
 /**
  * Frustrated-peer preset for the practice roast ONLY.
- *  - rate 0.95x — a touch under normal pace (Guy's natural delivery
- *    already sounds brisk; the roast lands better unhurried).
- *    Clamped to 0.90–1.00 for roast so a stray value can't sneak back in.
  *  - pitch -5% — slight drop for authority; clamped ≤ 0 (never sing-song up).
  *  - volume 95 — flat, slightly under, not a shout.
+ * No speed knob exists: the voice runs at its natural pace (a rate
+ * parameter kept making the roast sound rushed, so it was removed).
  * Tutor read-aloud sends no opts and is untouched (Gemini warm path).
  */
-export const ROAST_PROSODY = { rate: 0.95, pitch: -5, volume: 95 } as const;
-export const TUTOR_PROSODY = { rate: 1.0, pitch: 0, volume: 100 } as const;
+export const ROAST_PROSODY = { pitch: -5, volume: 95 } as const;
+export const TUTOR_PROSODY = { pitch: 0, volume: 100 } as const;
 
 export function isRoastSpeak(opts?: SpeakOptions): boolean {
   return (opts?.preset || '').toString().toLowerCase() === 'roast';
+}
+
+/**
+ * Roast style escalation: everyday wrongs get the dry `unfriendly` read,
+ * savage-tier streaks (meter ≥ 91) get full `angry`. Anything but tier ≥ 3
+ * falls back to unfriendly — never breaks on junk input.
+ */
+export function resolveRoastStyle(opts?: SpeakOptions): string {
+  return (opts?.tier ?? 2) >= 3 ? SAVAGE_VOICE_STYLE : ROAST_VOICE_STYLE;
 }
 
 function clampNum(n: number, min: number, max: number): number {
@@ -72,23 +85,29 @@ function clampNum(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
 }
 
+/** One-line transport diagnosis: undici's "fetch failed" alone never says why. */
+function ttsCause(e: any): string {
+  const cause = (e?.cause || {}) as any;
+  const code = cause.code || e?.code || e?.name || 'unknown';
+  const host = cause.host || cause.hostname || '';
+  return host ? `${code} (host ${host})` : String(code);
+}
+
 /**
  * Resolve the effective prosody for one speak call. Roast clamps are
- * deliberately tight (rate 0.90–1.00, pitch ≤ 0) so a client bug can't
- * reproduce the rushed 1.12x or the slow/upward childish delivery.
+ * deliberately tight (pitch ≤ 0) so a client bug can't reproduce the
+ * slow/upward childish delivery. Speed is not a parameter at all.
  */
-export function resolveSpeakProsody(opts?: SpeakOptions): { rate: number; pitch: number; volume: number } {
+export function resolveSpeakProsody(opts?: SpeakOptions): { pitch: number; volume: number } {
   const roast = isRoastSpeak(opts);
   const bar = opts?.prosody || {};
   if (roast) {
     return {
-      rate: clampNum(typeof bar.rate === 'number' ? bar.rate : ROAST_PROSODY.rate, 0.9, 1.0),
       pitch: clampNum(typeof bar.pitch === 'number' ? bar.pitch : ROAST_PROSODY.pitch, -20, 0),
       volume: clampNum(typeof bar.volume === 'number' ? bar.volume : ROAST_PROSODY.volume, 50, 100),
     };
   }
   return {
-    rate: clampNum(typeof bar.rate === 'number' ? bar.rate : TUTOR_PROSODY.rate, 0.5, 2.0),
     pitch: clampNum(typeof bar.pitch === 'number' ? bar.pitch : TUTOR_PROSODY.pitch, -50, 50),
     volume: clampNum(typeof bar.volume === 'number' ? bar.volume : TUTOR_PROSODY.volume, 0, 100),
   };
@@ -282,18 +301,20 @@ export class VoiceService {
     }
     const roast = isRoastSpeak(opts);
     const prosody = resolveSpeakProsody(opts);
+    const style = roast ? resolveRoastStyle(opts) : undefined;
     // Primary (tutor only): the warm Gemini tutor voice (already styled + R2-hosted).
     //
     // ROAST ROUTES STRAIGHT TO AZURE — deliberately. Gemini's speaking
     // voice is `Sulafat` (audio.service.ts) under a fixed "warm, cheerful,
-    // natural tone, like a friendly Kenyan tutor" prompt with no rate/pitch
+    // natural tone, like a friendly Kenyan tutor" prompt with no pitch
     // controls. That timbre + style IS the reported childish-slow delivery;
     // a style-prompt variant alone can't deterministically make it a dry
     // frustrated peer (and no drier Gemini voice is configured in env).
-    // Azure SSML <prosody rate/pitch> is the only path where "faster +
-    // pitch-down, no warmth lift" is exact and testable. Roast audio is
-    // ephemeral too, so the inline base64 reply (no R2 write/quota burn)
-    // is the right shape. General tutor read-aloud is untouched.
+    // Azure SSML pitch-down with no speed control is the only path where
+    // "natural pace, pitch-down, no warmth lift" is exact and testable.
+    // Roast audio is ephemeral too, so the inline base64 reply (no R2
+    // write/quota burn) is the right shape. General tutor read-aloud is
+    // untouched.
     if (!roast) {
       try {
         const g = await this.audio.speak({ text: clean.slice(0, 4000), userId });
@@ -303,7 +324,7 @@ export class VoiceService {
       }
     } else {
       this.logger.log(
-        `roast speak → Azure prosody rate=${Math.round(prosody.rate * 100)}% pitch=${prosody.pitch}% volume=${prosody.volume}% voice=${resolveRoastVoice(this.config)} style=${ROAST_VOICE_STYLE}`,
+        `roast speak → Azure pitch=${prosody.pitch}% volume=${prosody.volume}% voice=${resolveRoastVoice(this.config)} style=${style}`,
       );
     }
     // Azure Speech TTS, returned inline (voice replies are
@@ -314,21 +335,41 @@ export class VoiceService {
     // once without it rather than failing the roast.
     const speech = resolveSpeechConfig(this.config);
     const voice = roast ? resolveRoastVoice(this.config) : speech.voice;
+    // Full-band MP3 for neural voices: 16kHz/32kbps (the lowest tier)
+    // sounded robotic and telephone-like — no treble, heavy artifacts.
+    // 24kHz/96kbps keeps a ≤200-char roast under ~200KB for the prefetch cache.
     const ttsHeaders = {
       'Ocp-Apim-Subscription-Key': speech.key,
       'Content-Type': 'application/ssml+xml',
-      'X-Microsoft-OutputFormat': 'audio-16khz-32kbitrate-mono-mp3',
+      'X-Microsoft-OutputFormat': 'audio-24khz-96kbitrate-mono-mp3',
     };
+    let ttsHost = speech.ttsUrl;
+    try {
+      ttsHost = new URL(speech.ttsUrl).host;
+    } catch {
+      /* keep the raw URL */
+    }
     const postTts = async (ssml: string): Promise<Response> => {
-      try {
-        return await fetch(speech.ttsUrl, { method: 'POST', headers: ttsHeaders, body: ssml });
-      } catch (e: any) {
-        this.logger.error(`Azure TTS request failed: ${e?.message || e}`);
-        throw new BadRequestException('Read-aloud is unavailable right now.');
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          return await fetch(speech.ttsUrl, { method: 'POST', headers: ttsHeaders, body: ssml });
+        } catch (e: any) {
+          const detail = `attempt ${attempt}/2 → ${ttsHost}: ${e?.message || e} [${ttsCause(e)}]`;
+          if (attempt === 1) {
+            // Transient egress blips are common and synthesis is idempotent,
+            // so one quick retry beats failing the roast into silence.
+            this.logger.warn(`Azure TTS request failed (${detail}), retrying once...`);
+            await new Promise((r) => setTimeout(r, 300));
+            continue;
+          }
+          this.logger.error(`Azure TTS request failed (${detail})`);
+          throw new BadRequestException('Read-aloud is unavailable right now.');
+        }
       }
+      throw new BadRequestException('Read-aloud is unavailable right now.'); // unreachable
     };
     let res = await postTts(
-      buildAzureSpeakSsml(voice, clean, prosody, roast ? ROAST_VOICE_STYLE : undefined),
+      buildAzureSpeakSsml(voice, clean, prosody, style, ROAST_STYLE_DEGREE),
     );
     if (!res.ok && res.status === 400 && roast) {
       this.logger.warn('Azure TTS rejected roast style (400), retrying without it');
@@ -339,6 +380,9 @@ export class VoiceService {
       throw new BadRequestException('Read-aloud is unavailable right now.');
     }
     const bytes = Buffer.from(await res.arrayBuffer());
+    this.logger.debug(
+      `Azure TTS ok: ${bytes.length} bytes ${res.headers?.get?.('content-type') || ''} roast=${roast}`,
+    );
     return {
       engine: 'azure',
       audioBase64: bytes.toString('base64'),

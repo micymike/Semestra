@@ -24,45 +24,86 @@ function escapeSsml(text: string): string {
  * Build the Azure SSML payload. No <break> padding elements are emitted —
  * that (not a prosody attribute) is what keeps lead-in/end silence trimmed:
  * the text starts and ends immediately inside the prosody container.
+ * Speed is deliberately uncontrolled on this path: no rate attribute is
+ * ever emitted, so the voice runs at its natural pace (a rate knob kept
+ * making delivery sound rushed). Pitch and volume are the only levers.
+ * Dramatic beats are injected after escaping (mirroring the dialogue
+ * builder): `?` earns the long comedic pause, `.`/`!` the sentence beat,
+ * `:` a setup pause before the drop, and em-dash a deadpan hitch. Only
+ * punctuation followed by whitespace triggers, so decimals (`3.14`),
+ * times (`12:30`), and the final sentence never get one.
+ * Word stress follows: shouted ALL-CAPS words hit hard, and the opening
+ * word lands moderate (GuyNeural is one of three voices that honor word
+ * emphasis — verified against the Azure SSML docs).
  * Non-roast callers with default prosody get plain SSML with no <prosody>
  * wrapper, byte-identical to the pre-roast delivery.
  * An optional expressive `style` (roast only) wraps the text in
- * <mstts:express-as>; anything but a lowercase style token is ignored so a
- * bad value can never break the document.
+ * <mstts:express-as> at the given degree (clamped to Azure's 0.01–2);
+ * anything but a lowercase style token is ignored so a bad value can never
+ * break the document.
  */
+/**
+ * Pause map in milliseconds — tune by ear. `?` carries the roast's punchline
+ * beat, `.`/`!` the sentence breath, `:` the setup pause, em-dash the hitch.
+ */
+const BREAK_QUESTION_MS = 900;
+const BREAK_SENTENCE_MS = 450;
+const BREAK_COLON_MS = 400;
+const BREAK_DASH_MS = 350;
+
 export function buildAzureSpeakSsml(
   voice: string,
   text: string,
-  prosody: { rate: number; pitch: number; volume: number },
+  prosody: { pitch: number; volume: number },
   style?: string,
+  styleDegree = '1',
 ): string {
   const escaped = escapeSsml(text.trim());
   const express = style && /^[a-z][a-z-]*$/.test(style) ? style : undefined;
-  const isDefault = prosody.rate === 1 && prosody.pitch === 0 && prosody.volume === 100;
+  const degree = /^\d+(\.\d+)?$/.test(styleDegree)
+    ? String(Math.min(2, Math.max(0.01, parseFloat(styleDegree))))
+    : '1';
+  const isDefault = prosody.pitch === 0 && prosody.volume === 100;
   if (isDefault && !express) {
     return `<speak version='1.0' xml:lang='en-US'><voice name='${voice}'>${escaped}</voice></speak>`;
   }
   const pct = (n: number) => `${Math.round(n)}%`;
   const signedPct = (n: number) => `${n < 0 ? '-' : ''}${Math.round(Math.abs(n))}%`;
+  // Emphasis BEFORE beats: caps first, so a caps opener is already wrapped
+  // and the moderate pass (guarded by startsWith) never nests inside it.
+  let rich = escaped.replace(/\b([A-Z]{2,})\b/g, `<emphasis level='strong'>$1</emphasis>`);
+  if (!rich.startsWith('<')) {
+    rich = rich.replace(/^(\S+)/, `<emphasis level='moderate'>$1</emphasis>`);
+  }
+  // Beats AFTER markup: entities (`&gt;`) and decimals (`3.14`) pass intact.
+  const withBreaks = rich
+    .replace(/\?(\s)/g, `?<break time='${BREAK_QUESTION_MS}ms'/>$1`)
+    .replace(/([.!])(\s)/g, `$1<break time='${BREAK_SENTENCE_MS}ms'/>$2`)
+    .replace(/:(\s)/g, `:<break time='${BREAK_COLON_MS}ms'/>$1`)
+    .replace(/—(\s)/g, `—<break time='${BREAK_DASH_MS}ms'/>$1`);
   const body = express
-    ? `<mstts:express-as style='${express}' styledegree='1'>${escaped}</mstts:express-as>`
-    : escaped;
+    ? `<mstts:express-as style='${express}' styledegree='${degree}'>${withBreaks}</mstts:express-as>`
+    : withBreaks;
   const mstts = express ? ` xmlns:mstts='http://www.w3.org/2001/mstts'` : '';
   return (
     `<speak version='1.0'${mstts} xml:lang='en-US'><voice name='${voice}'>` +
-    `<prosody rate='${pct(prosody.rate * 100)}' pitch='${signedPct(prosody.pitch)}' volume='${pct(prosody.volume)}'>` +
+    `<prosody pitch='${signedPct(prosody.pitch)}' volume='${pct(prosody.volume)}'>` +
     `${body}</prosody></voice></speak>`
   );
 }
 
 /**
  * Roast delivery character: an annoyed older brother, not the calm tutor
- * voice. GuyNeural carries the 'unfriendly' expressive style (verified
- * against the Azure voice gallery); AZURE_ROAST_VOICE overrides the voice
- * for operators, and the speak() path retries without the style when a
- * custom voice 400s on it.
+ * voice. GuyNeural carries the 'unfriendly' expressive style for everyday
+ * wrongs and 'angry' for savage-tier streaks (both listed for GuyNeural in
+ * the Azure voice gallery); AZURE_ROAST_VOICE overrides the voice for
+ * operators, and the speak() path retries without the style when a custom
+ * voice 400s on it.
  */
 export const ROAST_VOICE_STYLE = 'unfriendly';
+export const SAVAGE_VOICE_STYLE = 'angry';
+/** Expressive strength for roast styles (Azure range 0.01–2, default 1). */
+export const ROAST_STYLE_DEGREE = '1.5';
 export const DEFAULT_ROAST_VOICE = 'en-US-GuyNeural';
 
 export function resolveRoastVoice(config: ConfigService): string {

@@ -22,6 +22,15 @@ interface PracticeSessionProps {
 
 export const ROAST_VOICE_MUTE_KEY = '@semestra_roast_voice_muted';
 
+/**
+ * TEMPORARY kill switches (user request): roast voice + tier badge are off
+ * while the voice pipeline is being reworked. Text roasts are unaffected.
+ * To restore: flip both back to true — voice prefetch resumes automatically
+ * and no backend change is needed.
+ */
+const ROAST_VOICE_ENABLED = false;
+const ROAST_TIER_BADGE_ENABLED = false;
+
 function topicsFromSource(sourceTitle: string): string {
   return (sourceTitle || 'this topic').trim() || 'this topic';
 }
@@ -88,9 +97,10 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   // Fire-and-forget roast read-aloud — reuses the AI Tutor voice path
   // (VoiceService.speakToUri -> playVoiceUri, same stop mechanism) but with
   // the ROAST preset: frustrated-peer delivery (backend forces the Azure
-  // SSML path with rate 95% / pitch -5% / volume 95% — see
-  // voice.service.ts isRoastSpeak). The general tutor read-aloud in
-  // ai-tutor.tsx passes no options and keeps its calm Gemini delivery.
+  // SSML path with pitch -5% / volume 95% and no speed control — see
+  // voice.service.ts isRoastSpeak). The served tier rides along so savage
+  // streaks escalate to the angry style; tier 2 keeps unfriendly. The
+  // general tutor read-aloud passes no options and keeps its calm delivery.
   // Never awaited by handleSubmit: text renders sync, voice follows.
   // Every wrong speaks Roast energy immediately (lib/frustration
   // servedTierForMeter) — the spoken line is short by construction
@@ -100,7 +110,8 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   // (see the prefetch effect below), so a cache hit plays within a frame of
   // the tap. Misses (stale meter preview, unmuted mid-question) fall back to
   // one on-demand fetch — slower, but the text verdict never waits for it.
-  const speakRoast = (line: string, backgroundToken: number) => {
+  const speakRoast = (line: string, backgroundToken: number, tier?: number) => {
+    if (!ROAST_VOICE_ENABLED) return; // TEMPORARY: voice off (see flags above).
     if (roastMutedRef.current) return;
     const text = toSpokenRoastLine((line || '').trim());
     if (!text) return;
@@ -118,7 +129,10 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       }
       void playVoiceUri(uri, () => {
         if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
-      }).catch(() => {
+      }).catch((e) => {
+        // Play failures are always unexpected (fetch misses are handled by
+        // the caller) — warn in Metro so a silent roast can be diagnosed.
+        console.warn('[roast] voice play failed:', e?.message || e);
         if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
       });
     };
@@ -129,9 +143,11 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
     }
     (async () => {
       try {
-        playUri(await VoiceService.speakToUri(text, ROAST_SPEAK_OPTIONS));
-      } catch {
-        // No voice permission / no session / TTS down — skip silently, text already shown.
+        playUri(await VoiceService.speakToUri(text, { ...ROAST_SPEAK_OPTIONS, tier }));
+      } catch (e) {
+        // No voice permission / no session / TTS down — text already shown,
+        // but warn in Metro so a silent roast can be diagnosed.
+        console.warn('[roast] on-demand voice unavailable:', (e as any)?.message || e);
         if (roastVoiceRunRef.current === run) setSpeakingRoast(false);
       }
     })();
@@ -165,6 +181,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
   // predict); a meter that hydrates mid-question can shift the tier, and
   // then speakRoast falls back to one on-demand fetch for that line.
   useEffect(() => {
+    if (!ROAST_VOICE_ENABLED) return; // TEMPORARY: no prefetch while voice is off (saves TTS calls).
     if (!visible || phase !== 'study' || showSolution || roastMutedRef.current) return;
     const problem = problems[currentIdx];
     if (!problem) return;
@@ -185,10 +202,12 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
             .filter((o) => (o || '').trim().toLowerCase() !== (problem.correctAnswer || '').trim().toLowerCase())
             .slice(0, 4)
         : [undefined];
-    const lines = (candidates.length ? candidates : [undefined]).map((userAnswer) =>
-      toSpokenRoastLine(previewRoastForWrong({ ...base, userAnswer }).roastLine),
+    const previews = (candidates.length ? candidates : [undefined]).map((userAnswer) =>
+      previewRoastForWrong({ ...base, userAnswer }),
     );
-    void prefetchRoastAudio(lines).catch(() => {});
+    // One meter read per question, so every candidate shares its tier.
+    const lines = previews.map((p) => toSpokenRoastLine(p.roastLine));
+    void prefetchRoastAudio(lines, previews[0].tier).catch(() => {});
   }, [visible, phase, currentIdx, showSolution, problems, sourceId, sourceTitle]);
 
   const toggleType = (t: ProblemType) => {
@@ -256,7 +275,10 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       const next = { ...prev, [problem.id]: correct };
       return next;
     });
-    setFeedback(fb);
+    // On a wrong answer the roast restates the answer, so the label stays a
+    // bare verdict — otherwise the answer shows three times in a row (label
+    // + roast + worked solution).
+    setFeedback(correct ? fb : 'Incorrect.');
     setShowSolution(true);
 
     const wasCorrect = correct;
@@ -271,7 +293,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       cancelRoastVoice();
     } else {
       // (b) Roast is local template + meter — sync, no LLM on critical path.
-      // Pass the actual wrong pick so the roast reads "The answer is X. You picked Y."
+      // Pass the actual wrong pick so the roast can riff on it by name.
       const { meter, tier, roastLine: line } = getRoastForWrong({
         topicId,
         topicLabel: problem.topic || topicsFromSource(sourceTitle),
@@ -284,7 +306,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
       setRoastTier(tier);
       setRoastLine(line);
       // Voice follows text (fire-and-forget, cancelable) — never blocks the render above.
-      speakRoast(line, token);
+      speakRoast(line, token, tier);
     }
 
     // Streak / toast — unchanged behavior, but now after instant render.
@@ -334,7 +356,7 @@ export function PracticeSession({ visible, onClose, sourceId, sourceTitle, sourc
               setRoastTier(roast.tier);
               setRoastLine(roast.roastLine);
               // Final roast wording — speak it (replaces the provisional instant one).
-              speakRoast(roast.roastLine, token);
+              speakRoast(roast.roastLine, token, roast.tier);
             }
           })
           .catch(() => {
@@ -610,8 +632,10 @@ function PracticeView({ problem, index, total, correctCount, userAnswer, setUser
             </Text>
             {!!roastLine && !results?.[problem.id] && (
               <View style={[styles.roastBox, { borderColor: tierColor + '55', backgroundColor: tierColor + '12' }]}>
-                <View style={styles.roastHeaderRow}>
-                  <Text style={[styles.roastBadge, { color: tierColor }]}>{tierName} level</Text>
+                <View style={[styles.roastHeaderRow, !ROAST_TIER_BADGE_ENABLED && styles.roastHeaderRowEnd]}>
+                  {ROAST_TIER_BADGE_ENABLED && (
+                    <Text style={[styles.roastBadge, { color: tierColor }]}>{tierName} level</Text>
+                  )}
                   <TouchableOpacity
                     onPress={onToggleRoastMute}
                     hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
@@ -735,6 +759,8 @@ const styles = StyleSheet.create({
   solutionTitle: { fontSize: 11, color: '#4B5563', fontWeight: '700', letterSpacing: 1, marginBottom: 6 },
   roastBox: { borderWidth: 1, borderRadius: 10, padding: 12, marginBottom: 10, marginTop: 4 },
   roastHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 },
+  // TEMPORARY: keeps the mute button right-aligned while the tier badge is hidden.
+  roastHeaderRowEnd: { justifyContent: 'flex-end' },
   roastBadge: { fontSize: 10, fontWeight: '800', letterSpacing: 1 },
   roastMuteBtn: { padding: 6, borderRadius: 6 },
   roastText: { fontSize: 13, color: '#11181C', lineHeight: 19, fontWeight: '600' },

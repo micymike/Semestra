@@ -3,6 +3,7 @@ import {
   VoiceService,
   buildAzureSpeakSsml,
   resolveRoastVoice,
+  resolveRoastStyle,
   resolveSpeechConfig,
   resolveMaiConfig,
   parseDialogueTurns,
@@ -130,29 +131,79 @@ describe('resolveMaiConfig', () => {
 
 describe('buildAzureSpeakSsml', () => {
   it('keeps default prosody byte-identical with no style', () => {
-    expect(buildAzureSpeakSsml('en-US-JennyNeural', 'Hi there', { rate: 1, pitch: 0, volume: 100 })).toBe(
+    expect(buildAzureSpeakSsml('en-US-JennyNeural', 'Hi there', { pitch: 0, volume: 100 })).toBe(
       `<speak version='1.0' xml:lang='en-US'><voice name='en-US-JennyNeural'>Hi there</voice></speak>`,
     );
   });
 
-  it('wraps non-default prosody without a style namespace', () => {
-    const ssml = buildAzureSpeakSsml('en-US-JennyNeural', 'Hey', { rate: 1.12, pitch: -5, volume: 95 });
-    expect(ssml).toContain(`<prosody rate='112%' pitch='-5%' volume='95%'>Hey</prosody>`);
+  it('emits pitch and volume only — no speed control exists on this path', () => {
+    const ssml = buildAzureSpeakSsml('en-US-JennyNeural', 'Hey', { pitch: -5, volume: 95 });
+    expect(ssml).toContain(`<prosody pitch='-5%' volume='95%'><emphasis level='moderate'>Hey</emphasis></prosody>`);
     expect(ssml).not.toContain('mstts');
+    expect(ssml).not.toContain('rate=');
   });
 
   it('wraps roast delivery in the expressive style with its namespace', () => {
-    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'You picked that', { rate: 1.12, pitch: -5, volume: 95 }, 'unfriendly');
+    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'You picked that', { pitch: -5, volume: 95 }, 'unfriendly', '1.5');
     expect(ssml).toContain(`xmlns:mstts='http://www.w3.org/2001/mstts'`);
     expect(ssml).toContain(
-      `<prosody rate='112%' pitch='-5%' volume='95%'><mstts:express-as style='unfriendly' styledegree='1'>You picked that</mstts:express-as></prosody>`,
+      `<prosody pitch='-5%' volume='95%'><mstts:express-as style='unfriendly' styledegree='1.5'><emphasis level='moderate'>You</emphasis> picked that</mstts:express-as></prosody>`,
     );
+    expect(ssml).not.toContain('rate=');
   });
 
   it('ignores style values that are not lowercase tokens', () => {
-    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'Hey', { rate: 1.12, pitch: -5, volume: 95 }, `unfriendly'><!x`);
+    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'Hey', { pitch: -5, volume: 95 }, `unfriendly'><!x`);
     expect(ssml).not.toContain('mstts');
-    expect(ssml).toContain(`<prosody rate='112%' pitch='-5%' volume='95%'>Hey</prosody>`);
+    expect(ssml).toContain(`<prosody pitch='-5%' volume='95%'><emphasis level='moderate'>Hey</emphasis></prosody>`);
+  });
+
+  it('inserts a spoken beat between sentences so the roast breathes', () => {
+    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'You picked that? It is over here. Wow.', { pitch: -5, volume: 95 });
+    expect(ssml).toContain(`<emphasis level='moderate'>You</emphasis> picked that?<break time='900ms'/> It is over here.<break time='450ms'/> Wow.`);
+    // No break inside decimals or after the final sentence.
+    const dec = buildAzureSpeakSsml('en-US-GuyNeural', 'Pi is 3.14 exactly.', { pitch: -5, volume: 95 });
+    expect(dec).toContain('3.14 exactly.');
+    expect(dec).not.toContain('3.<break');
+    expect(dec.match(/<break/g)?.length ?? 0).toBe(0);
+  });
+
+  it('adds deadpan beats after em-dash pivots and setup colons', () => {
+    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'No way — listen up: this is it. Done.', { pitch: -5, volume: 95 });
+    expect(ssml).toContain(`way —<break time='350ms'/> listen up:<break time='400ms'/> this is it.<break time='450ms'/> Done.`);
+    // Colons without a following space (times, URLs) never break.
+    const time = buildAzureSpeakSsml('en-US-GuyNeural', 'Meet at 12:30 sharp.', { pitch: -5, volume: 95 });
+    expect(time).toContain('12:30 sharp.');
+    expect(time.match(/<break/g)?.length ?? 0).toBe(0);
+  });
+
+  it('stresses shouted (ALL-CAPS) words strongly without touching single caps', () => {
+    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'I swear LIVER cooks everyday', { pitch: -5, volume: 95 });
+    expect(ssml).toContain(`<emphasis level='moderate'>I</emphasis> swear <emphasis level='strong'>LIVER</emphasis> cooks everyday`);
+  });
+
+  it('never double-wraps a caps word that opens the line', () => {
+    const ssml = buildAzureSpeakSsml('en-US-GuyNeural', 'LIVER cooks everyday', { pitch: -5, volume: 95 });
+    expect(ssml).toContain(`<emphasis level='strong'>LIVER</emphasis> cooks everyday`);
+    expect(ssml).not.toContain(`level='moderate'`);
+  });
+
+  it('validates the style degree into 0.01–2', () => {
+    const p = { pitch: -5, volume: 95 };
+    expect(buildAzureSpeakSsml('v', 'Hey there', p, 'unfriendly', 'bogus')).toContain(`styledegree='1'`);
+    expect(buildAzureSpeakSsml('v', 'Hey there', p, 'unfriendly', '2.5')).toContain(`styledegree='2'`);
+    expect(buildAzureSpeakSsml('v', 'Hey there', p, 'unfriendly')).toContain(`styledegree='1'`);
+  });
+});
+
+describe('resolveRoastStyle', () => {
+  it('serves unfriendly by default and angry for the savage tier', () => {
+    expect(resolveRoastStyle(undefined)).toBe('unfriendly');
+    expect(resolveRoastStyle({})).toBe('unfriendly');
+    expect(resolveRoastStyle({ preset: 'roast' })).toBe('unfriendly');
+    expect(resolveRoastStyle({ preset: 'roast', tier: 2 })).toBe('unfriendly');
+    expect(resolveRoastStyle({ preset: 'roast', tier: 3 })).toBe('angry');
+    expect(resolveRoastStyle({ preset: 'roast', tier: 99 })).toBe('angry');
   });
 });
 
@@ -397,11 +448,30 @@ describe('VoiceService', () => {
       const [, init] = (global.fetch as jest.Mock).mock.calls[0];
       expect(init.body).toContain(`<voice name='en-US-GuyNeural'>`);
       expect(init.body).toContain(`<mstts:express-as style='unfriendly'`);
-      expect(init.body).toContain(`rate='95%'`);
+      expect(init.body).toContain(`styledegree='1.5'`);
+      expect(init.body).toContain(`pitch='-5%'`);
+      expect(init.body).toContain(`volume='95%'`);
+      expect(init.body).not.toContain('rate=');
+      // Full-band MP3: the old 16kHz/32kbps tier sounded robotic/telephone-like.
+      expect(init.headers['X-Microsoft-OutputFormat']).toBe('audio-24khz-96kbitrate-mono-mp3');
     } finally {
       if (saved === undefined) delete process.env.AZURE_ROAST_VOICE;
       else process.env.AZURE_ROAST_VOICE = saved;
     }
+  });
+
+  it('roast speak escalates to the angry style at savage tier', async () => {
+    const { service, speak } = buildService({ AZURE_SPEECH_KEY: 'sk', AZURE_SPEECH_REGION: 'westeurope' });
+    mockFetchOnce(200, Buffer.from([0x49, 0x44, 0x33]), true);
+
+    const res = await service.speak('u1', 'You picked that one', { preset: 'roast', tier: 3 });
+    expect(res.engine).toBe('azure');
+    expect(speak).not.toHaveBeenCalled();
+
+    const [, init] = (global.fetch as jest.Mock).mock.calls[0];
+    expect(init.body).toContain(`<voice name='en-US-GuyNeural'>`);
+    expect(init.body).toContain(`<mstts:express-as style='angry'`);
+    expect(init.body).toContain(`styledegree='1.5'`);
   });
 
   it('roast speak retries without the style when Azure 400s (custom voice)', async () => {
@@ -423,6 +493,29 @@ describe('VoiceService', () => {
     expect(firstBody).toContain('mstts:express-as');
     expect(secondBody).toContain(`<voice name='en-US-DavisNeural'>`);
     expect(secondBody).not.toContain('mstts');
+  });
+
+  it('retries once when the Azure request fails on transport, then succeeds', async () => {
+    const { service } = buildService({ AZURE_SPEECH_KEY: 'sk', AZURE_SPEECH_REGION: 'westeurope' });
+    (global.fetch as jest.Mock).mockRejectedValueOnce(new Error('fetch failed'));
+    mockFetchOnce(200, Buffer.from([0x49, 0x44, 0x33]), true);
+
+    const res = await service.speak('u1', 'Try again', { preset: 'roast' });
+    expect(res.engine).toBe('azure');
+    expect(res.audioBase64).toBe(Buffer.from([0x49, 0x44, 0x33]).toString('base64'));
+    expect(global.fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails student-safe after the transport retry also fails', async () => {
+    const { service } = buildService({ AZURE_SPEECH_KEY: 'sk', AZURE_SPEECH_REGION: 'westeurope' });
+    (global.fetch as jest.Mock)
+      .mockRejectedValueOnce(new Error('fetch failed'))
+      .mockRejectedValueOnce(new Error('fetch failed'));
+
+    await expect(service.speak('u1', 'Try again', { preset: 'roast' })).rejects.toThrow(
+      /unavailable right now/,
+    );
+    expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
   it('tutor Azure fallback keeps the plain tutor voice without any style', async () => {

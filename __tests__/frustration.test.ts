@@ -35,6 +35,7 @@ import {
   toSpokenRoastLine,
   FRUSTRATION_BANKS,
   clearMetersForTest,
+  _frustrationInternals,
   _setMeterForTest,
 } from '@/lib/frustration';
 
@@ -343,8 +344,8 @@ describe('analogy rule — fridge only for bile (assembly screenshot case)', () 
  */
 describe('frozen campus-voice golden lines', () => {
   const GOLDEN = {
-    2: "What the hell was that pick — it's Liver. I can't believe you picked Gallbladder — the gallbladder is just the fridge, LIVER cooks.",
-    3: "I'm sorry, but what the fuck was that — it's Liver. You picked Gallbladder — the gallbladder is just the fridge, LIVER cooks.",
+    2: "I can't believe this shit — you picked Gallbladder, but it's Liver. The gallbladder is just the fridge, LIVER cooks.",
+    3: "I'm sorry, but what the fuck — you picked Gallbladder? It's Liver, the gallbladder is just the fridge, LIVER cooks.",
   } as const;
   const worked = 'Bile is made in the liver and stored in the gallbladder.';
 
@@ -363,14 +364,130 @@ describe('frozen campus-voice golden lines', () => {
     }
   });
 
-  it('toSpokenRoastLine strips the analogy clause only when over the TTS budget', () => {
+  it('toSpokenRoastLine sheds the teaching sentence only when over the TTS budget', () => {
     expect(toSpokenRoastLine(GOLDEN[2])).toBe(GOLDEN[2]); // already ≤200
     const longLine = GOLDEN[2] + ' ' + 'x'.repeat(120);
     expect(longLine.length).toBeGreaterThan(200);
     const tight = toSpokenRoastLine(longLine);
+    expect(tight).toBe("I can't believe this shit — you picked Gallbladder, but it's Liver.");
     expect(tight.length).toBeLessThanOrEqual(200);
-    expect(tight).not.toContain('fridge'); // analogy clause gone
+    expect(tight).not.toContain('fridge'); // teaching sentence gone
     expect(tight).toContain('Liver');
+  });
+});
+
+/**
+ * Served-line contract: every template in the served tiers states the
+ * answer, names the pick, keeps first-person voice, and fits the TTS
+ * budget — across many seeds, so no single template can hide a violation.
+ * Also proves real variety (not one Mad-Libs shape) and clean truncation.
+ */
+describe('served-line contract across seeds', () => {
+  const worked = 'The problem requires handling both continuous analog inputs and performing digital calculations for the simulation.';
+  const countSentences = (l: string) => l.split(/[.!?]+/).filter((s) => s.trim().length > 0).length;
+
+  it.each([2, 3] as const)('tier %i: every seed holds the contract', (tier) => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 48; i++) {
+      const line = pickLine(tier, `seed-topic-${i}`, 'Hybrid computer', worked, undefined, 'Supercomputer');
+      seen.add(line);
+      const lower = line.toLowerCase();
+      expect(line.length).toBeLessThanOrEqual(200);
+      expect(countSentences(line)).toBeLessThanOrEqual(2);
+      expect(line).toContain('Hybrid computer');
+      expect(lower).toContain('supercomputer');
+      expect(lower).toMatch(/picked|pick was/);
+      expect(lower).toMatch(/\b(i|we|i'm|we're|i've)\b/);
+      expect(isSafeLine(line)).toBe(true);
+      expect(line).not.toContain('….'); // ellipsis swallows the template period
+    }
+    // All 8 templates surface — consecutive wrongs read differently.
+    expect(seen.size).toBeGreaterThanOrEqual(7);
+    if (tier === 3) {
+      expect([...seen].some((l) => l.includes('seed-topic-'))).toBe(true);
+    }
+  });
+
+  it('long topic stamps never blow the 200-char budget', () => {
+    const longTopic = 'Introduction to Computer Architecture and Organization, Semester Two '.repeat(3).trim();
+    for (let i = 0; i < 32; i++) {
+      const line = pickLine(3, `${longTopic} #${i}`, 'Hybrid computer', worked, undefined, 'Supercomputer');
+      expect(line.length).toBeLessThanOrEqual(200);
+    }
+  });
+
+  it('teaching clause flows mid-sentence (lowercase) without breaking acronyms', () => {
+    for (let i = 0; i < 32; i++) {
+      const asm = pickLine(2, `asm-${i}`, 'Register transfer', 'MOV moves data between registers; ADD does arithmetic.', undefined, 'JMP');
+      expect(asm).toContain('MOV'); // acronym lead intact (only the analogy carries it here)
+      const line = pickLine(2, `types-${i}`, 'Hybrid', 'The problem requires handling both continuous analog inputs.', undefined, 'Analog');
+      expect(line).not.toMatch(/— The problem|because The problem|so The problem/);
+    }
+  });
+});
+
+/**
+ * Answer-aware teaching clause: the roast must explain the ANSWER, not
+ * parrot the question's first sentence (which for "NOT belong" questions
+ * describes the wrong context). Fixture is the reported Compilation case.
+ */
+describe('answer-aware teaching clause', () => {
+  const COMPILED_WORKED =
+    'For compiled languages the source code is first compiled into assembly (or directly into machine code). ' +
+    'The assembly is then assembled into machine code, and finally a linker combines object modules into an executable. ' +
+    'Interpretation, i.e., translating and executing statements one-by-one at run time, is characteristic of interpreted languages, not of the compiled translation pipeline. ' +
+    'Therefore the stage that does NOT belong is Interpretation.';
+  const lineFor = (seed: string) =>
+    pickLine(2, seed, 'Interpretation', COMPILED_WORKED, undefined, 'Compilation');
+
+  it('teaches from the sentence that names the answer, not the first sentence', () => {
+    for (let i = 0; i < 16; i++) {
+      const line = lineFor(`compile-${i}`);
+      expect(line.toLowerCase()).toContain('translating and executing');
+      expect(line.toLowerCase()).not.toContain('linker');
+    }
+  });
+
+  it('strips a leading restatement instead of stuttering the answer', () => {
+    for (let i = 0; i < 16; i++) {
+      const line = lineFor(`compile-${i}`);
+      expect(line).not.toMatch(/Interpretation,\s+[Ii]nterpretation/);
+      expect(line.match(/interpretation/gi)).toHaveLength(1);
+    }
+  });
+
+  it('falls back to the first substantial sentence when nothing names the answer', () => {
+    const line = pickLine(2, 'Proc', 'X', 'Alpha process runs first every time. Beta process runs second.', undefined, 'Y');
+    expect(line.toLowerCase()).toContain('alpha process');
+    const frag = pickLine(2, 'Proc', 'X', 'See e.g. the appendix. Real teaching lives here instead.', undefined, 'Y');
+    expect(frag.toLowerCase()).toContain('real teaching');
+  });
+
+  it('never teaches from a conclusion sentence', () => {
+    const line = pickLine(2, 'Sky', 'Blue', 'The sky scatters short wavelengths. Therefore the answer is Blue.', undefined, 'Red');
+    expect(line.toLowerCase()).toContain('scatters');
+    expect(line.toLowerCase()).not.toContain('therefore');
+  });
+});
+
+describe('shorten (clause-aware truncation)', () => {
+  const { shorten } = _frustrationInternals();
+
+  it('clips at a clause edge instead of mid-phrase', () => {
+    expect(shorten('The quick brown fox jumps over things, and then keeps running far away today', 50)).toBe(
+      'The quick brown fox jumps over things…',
+    );
+  });
+
+  it('never splits a decimal-style comma', () => {
+    expect(shorten('Value 3,14 is the ratio used here for all cases daily', 30)).toBe(
+      'Value 3,14 is the ratio used…',
+    );
+  });
+
+  it('falls back to word and hard cuts without commas', () => {
+    expect(shorten('abcdefghijklmnopqrstuvwxyz abcdefghij', 20)).toBe('abcdefghijklmnopqrs…');
+    expect(shorten('short', 20)).toBe('short');
   });
 });
 

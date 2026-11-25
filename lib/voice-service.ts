@@ -22,15 +22,13 @@ export interface SpeakResponse {
 /**
  * Optional delivery for read-aloud. Numeric (not SSML strings) so callers
  * can't inject markup — the backend validates/clamps into SSML.
- *  - rate:  multiplier, 1.0 = normal speech. Roast = 0.95: a touch
- *    under normal pace — Guy's natural delivery already sounds brisk,
- *    and the roast lands better when he takes his time.
  *  - pitch: percent offset, -5 = slight drop for frustrated authority.
  *    Roast never goes above 0 (no sing-song lift).
  *  - volume: percent, 100 = normal; roast slightly under (flat, not shouty).
+ * There is deliberately no speed knob: the voice runs at its natural pace
+ * (a rate parameter kept making the roast sound rushed, so it was removed).
  */
 export interface SpeakProsody {
-  rate?: number;
   pitch?: number;
   volume?: number;
 }
@@ -38,17 +36,19 @@ export interface SpeakProsody {
 export interface SpeakOptions {
   preset?: 'tutor' | 'roast';
   prosody?: SpeakProsody;
+  /** Frustration tier driving backend style escalation (2 roast, 3 savage). */
+  tier?: number;
 }
 
 /**
  * Frustrated-peer preset — PRACTICE ROAST ONLY. The general tutor
  * read-aloud passes no options and keeps its current calm delivery.
- * Backend (voice.service.ts) clamps roast to rate 0.90–1.00, pitch ≤ 0
- * and forces the Azure SSML path for roast (see there for why).
+ * Backend (voice.service.ts) clamps roast pitch ≤ 0 and forces the Azure
+ * SSML path for roast (see there for why). No speed knob: natural pace.
  */
 export const ROAST_SPEAK_OPTIONS: SpeakOptions = {
   preset: 'roast',
-  prosody: { rate: 0.95, pitch: -5, volume: 95 },
+  prosody: { pitch: -5, volume: 95 },
 };
 
 // expo-file-system v19: FileSystemUploadType enum is not re-exported at the
@@ -92,7 +92,7 @@ const roastAudioInflight = new Map<string, Promise<string | null>>();
  * delivery are never served: the key AND the filename carry the version,
  * and the first prefetch of a session sweeps files from older versions.
  */
-const ROAST_AUDIO_CACHE_VERSION = 'v2';
+const ROAST_AUDIO_CACHE_VERSION = 'v7';
 const ROAST_AUDIO_FILE_PREFIX = `roast_${ROAST_AUDIO_CACHE_VERSION}_`;
 let roastSweepDone = false;
 
@@ -179,12 +179,17 @@ async function storeRoastAudio(key: string, audioBase64: string): Promise<string
   return path;
 }
 
-async function fetchRoastAudio(spokenLine: string): Promise<string | null> {
+async function fetchRoastAudio(spokenLine: string, tier?: number): Promise<string | null> {
   const headers = await authHeaders();
   const res = await fetch(`${BACKEND_URL}/voice/speak`, {
     method: 'POST',
     headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text: spokenLine, preset: 'roast', prosody: ROAST_SPEAK_OPTIONS.prosody }),
+    body: JSON.stringify({
+      text: spokenLine,
+      preset: 'roast',
+      prosody: ROAST_SPEAK_OPTIONS.prosody,
+      ...(tier !== undefined ? { tier } : {}),
+    }),
   });
   if (!res.ok) return null;
   const data = (await res.json()) as SpeakResponse;
@@ -200,9 +205,10 @@ async function fetchRoastAudio(spokenLine: string): Promise<string | null> {
 /**
  * Prefetch TTS for roast lines that may be served (one per plausible wrong
  * pick). Fire-and-forget: resolves when the cache is warm, never throws,
- * dedupes in-flight and already-cached lines.
+ * dedupes in-flight and already-cached lines. The tier is per-question (one
+ * meter read), so a single value covers every candidate line.
  */
-export async function prefetchRoastAudio(spokenLines: string[]): Promise<void> {
+export async function prefetchRoastAudio(spokenLines: string[], tier?: number): Promise<void> {
   void sweepStaleRoastAudio().catch(() => {});
   const lines = [...new Set((spokenLines || []).map((l) => (l || '').trim()).filter(Boolean))];
   await Promise.all(
@@ -211,7 +217,7 @@ export async function prefetchRoastAudio(spokenLines: string[]): Promise<void> {
       if (roastAudioCache.has(key)) return Promise.resolve();
       const inflight = roastAudioInflight.get(key);
       if (inflight) return inflight.then(() => {});
-      const run = fetchRoastAudio(line)
+      const run = fetchRoastAudio(line, tier)
         .then((uri) => {
           roastAudioInflight.delete(key);
           if (uri) touchRoastCache(key, uri);
@@ -263,8 +269,21 @@ export async function stopVoicePlayback(): Promise<void> {
 /** Plays a voice URI, stopping any previous playback first. */
 export async function playVoiceUri(uri: string, onDone?: () => void): Promise<void> {
   await stopVoicePlayback();
-  const { sound } = await Audio.Sound.createAsync({ uri }, { shouldPlay: true });
+  if (Platform.OS !== 'web') {
+    // Audibility gate, set on every play: without playsInSilentModeIOS an
+    // iPhone on silent hears nothing, and without playThroughEarpieceAndroid
+    // a device stuck on the earpiece route whispers. Recording paths set
+    // their own mode when they start, so this never fights the mic.
+    await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, playThroughEarpieceAndroid: false });
+  }
+  const { sound, status: loadStatus } = await Audio.Sound.createAsync({ uri }, { shouldPlay: true });
+  if (loadStatus && !loadStatus.isLoaded) {
+    throw new Error('Voice audio failed to load.');
+  }
   activeSound = sound;
+  // Explicit start: shouldPlay:true normally suffices, but a redundant
+  // playAsync is harmless and removes all doubt the sound was started.
+  await sound.playAsync();
   sound.setOnPlaybackStatusUpdate((status: any) => {
     if (status?.didJustFinish) {
       if (activeSound === sound) activeSound = null;
@@ -443,7 +462,7 @@ export const VoiceService = {
    *  - default (no opts) = calm tutor read-aloud (Gemini warm, unchanged).
    *  - ROAST_SPEAK_OPTIONS = frustrated peer for practice roasts only.
    *    Backend routes roast straight to Azure SSML prosody (see
-   *    voice.service.ts isRoastSpeak) so rate/pitch are deterministic
+   *    voice.service.ts isRoastSpeak) so pitch-down is deterministic
    *    rather than hoping Gemini's fixed warm prompt sounds dry.
    */
   async speakToUri(text: string, opts?: SpeakOptions): Promise<string> {
@@ -451,6 +470,7 @@ export const VoiceService = {
     const body: Record<string, unknown> = { text };
     if (opts?.preset) body.preset = opts.preset;
     if (opts?.prosody) body.prosody = opts.prosody;
+    if (opts?.tier !== undefined) body.tier = opts.tier;
     const res = await fetch(`${BACKEND_URL}/voice/speak`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json' },
