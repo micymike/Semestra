@@ -932,7 +932,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
               <>
                 <Text style={[styles.studyProgress, { color: palette.primary }]}>
                   {activeCram ? 'CRAM • ' : ''}{currentCard + 1} / {sessionCards.length} • {Math.round((sessionCorrect / Math.max(1, currentCard)) * 100) || 0}%
-                  {sessionXp > 0 ? ` • ⚡${sessionXp} XP` : ''}{combo >= 2 ? ` • 🔥×${combo}` : ''}
+                  {sessionXp > 0 ? ` • ${sessionXp} XP` : ''}{combo >= 2 ? ` • x${combo} combo` : ''}
                 </Text>
                 <View style={[styles.cardArea, { backgroundColor: palette.card, borderColor: palette.border }]}>
                   <MarkdownText
@@ -1072,6 +1072,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
             <Text style={[styles.modalTitle, { color: palette.text }]}>Make flashcards</Text>
             <Text style={[styles.modalSub, { color: palette.muted }]}>1 Pick material  →  2 Generate  →  3 Study opens right away</Text>
 
+            <ScrollView style={styles.modalBody} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {/* Source tabs — plain words, notes first (1-tap path) */}
             <View style={styles.srcTabs}>
               {(['notes', 'file', 'text', 'photos'] as const).map((t) => (
@@ -1086,7 +1087,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                   }}
                 >
                   <Text style={[styles.srcTabText, { color: palette.muted }, createTab === t && { color: palette.primary }]}>
-                    {t === 'file' ? '📄 Upload file' : t === 'text' ? '✏️ Paste text' : t === 'photos' ? '📸 Photos' : '📝 My notes'}
+                    {t === 'file' ? 'Upload file' : t === 'text' ? 'Paste text' : t === 'photos' ? 'Photos' : 'My notes'}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -1242,10 +1243,10 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                     <Text style={styles.noteEmpty}>No notes here yet.</Text>
                     <View style={styles.noteEmptyRow}>
                       <TouchableOpacity style={styles.noteEmptyBtn} onPress={() => setCreateTab('file')} activeOpacity={0.8}>
-                        <Text style={styles.noteEmptyBtnText}>📄 Upload a file</Text>
+                        <Text style={styles.noteEmptyBtnText}>Upload a file</Text>
                       </TouchableOpacity>
                       <TouchableOpacity style={styles.noteEmptyBtn} onPress={() => setCreateTab('text')} activeOpacity={0.8}>
-                        <Text style={styles.noteEmptyBtnText}>✏️ Paste text</Text>
+                        <Text style={styles.noteEmptyBtnText}>Paste text</Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1283,6 +1284,7 @@ export function FlashcardStudio({ isGuest, openCreateOnMount }: SectionProps) {
                 {generating && <Text style={styles.noteBusy}>AI is building your deck…</Text>}
               </>
             )}
+            </ScrollView>
 
             <TouchableOpacity
               style={[styles.generateBtn, (generating || (createTab === 'file' && !selectedFile) || (createTab === 'text' && pastedText.trim().length < 200) || (createTab === 'photos' && photoSelection.length === 0) || createTab === 'notes') && { opacity: 0.5 }]}
@@ -1723,6 +1725,7 @@ const styles = StyleSheet.create({
   modalHandle: { width: 36, height: 4, backgroundColor: '#FFFFFF', borderRadius: 2, alignSelf: 'center', marginBottom: 20 },
   modalTitle: { fontSize: 20, fontWeight: '800', color: '#11181C', marginBottom: 6 },
   modalSub: { fontSize: 12, color: '#4B5563', marginBottom: 16, lineHeight: 17 },
+  modalBody: { flexShrink: 1, marginBottom: 8 },
   cardCountSection: {
     backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', padding: 12, marginBottom: 12,
   },
