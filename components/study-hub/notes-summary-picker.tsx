@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
 import { NotesSummaryGenerator } from '@/components/summary/notes-summary-generator';
@@ -10,10 +10,13 @@ import { supabase } from '@/lib/supabase-client';
 import { BACKEND_URL } from '@/lib/api-config';
 import { apiErrorMessage } from '@/lib/api-error';
 import { useAuth } from '@/contexts/auth-context';
+import { usePhotoNotes, MAX_PHOTO_NOTES } from '@/lib/use-photo-notes';
+import { PhotoSourcePanel } from '@/components/flashcard/photo-source-panel';
+import { TutorCameraModal } from '@/components/ai/tutor-camera-modal';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 
-type Step = 'options' | 'list';
+type Step = 'options' | 'list' | 'photos';
 
 interface StudySource {
   id: string;
@@ -36,6 +39,18 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
   const [loading, setLoading] = useState(false);
   const [selectedSource, setSelectedSource] = useState<StudySource | null>(null);
   const [showSummary, setShowSummary] = useState(false);
+  const [extracting, setExtracting] = useState(false);
+  const {
+    photoSelection,
+    showCameraModal,
+    setShowCameraModal,
+    appendPhotos,
+    handleTakePhoto,
+    handlePickLibraryPhotos,
+    handleRemovePhoto,
+    resetPhotos,
+    extractTextFromPhotos,
+  } = usePhotoNotes();
 
   const promptGuest = () => {
     Alert.alert(
@@ -216,11 +231,47 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
     setShowSummary(true);
   };
 
+  const handleContinueFromPhotos = async () => {
+    if (photoSelection.length === 0) {
+      Alert.alert('Error', 'Add at least one photo first.');
+      return;
+    }
+    setExtracting(true);
+    try {
+      const { text, skippedCount } = await extractTextFromPhotos();
+      const shortDate = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      setSelectedSource({
+        id: `photo-notes-${Date.now()}`,
+        title: `Photo Notes — ${shortDate}`,
+        content: text,
+        meta: 'Photos',
+      });
+      setStep('options');
+      resetPhotos();
+      if (skippedCount > 0) {
+        Alert.alert('Heads up', `${skippedCount} photo${skippedCount === 1 ? ' was' : 's were'} skipped — we couldn't read them.`, [{ text: 'OK' }]);
+      }
+      setShowSummary(true);
+    } catch (e: any) {
+      const message = String(e?.message || '');
+      const friendly = message.includes("couldn't read any notes")
+        ? "We couldn't read any notes in these photos. Try clearer, well-lit images."
+        : message.includes('IMAGE_TOO_LARGE')
+          ? 'This photo is too large / not supported. Try a different image.'
+          : e?.message || 'Failed to read your photos. Check your connection and try again.';
+      Alert.alert('Error', friendly, [{ text: 'OK' }]);
+    } finally {
+      setExtracting(false);
+    }
+  };
+
   const handleClose = () => {
     setStep('options');
     setSources([]);
     setSelectedSource(null);
     setShowSummary(false);
+    setExtracting(false);
+    resetPhotos();
     onClose();
   };
 
@@ -269,7 +320,48 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
                   </View>
                   <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
+
+                <TouchableOpacity style={styles.optionCard} onPress={() => { if (isGuest) { promptGuest(); return; } setStep('photos'); }} disabled={loading}>
+                  <IconSymbol name="camera.fill" size={24} color="#0F766E" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionTitle}>Photos</Text>
+                    <Text style={styles.optionSub}>Snap notes — same photo pipeline as flashcards</Text>
+                  </View>
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+                </TouchableOpacity>
               </ScrollView>
+            )}
+
+            {step === 'photos' && (
+              <View>
+                <View style={styles.listHeader}>
+                  <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); resetPhotos(); }}>
+                    <IconSymbol name="chevron.left" size={18} color="#0F766E" />
+                  </TouchableOpacity>
+                  <Text style={styles.listTitle}>Photo notes</Text>
+                </View>
+                <Text style={styles.photoStepSub}>Take or choose up to {MAX_PHOTO_NOTES} photos of your notes — we read them with the same vision OCR as flashcards.</Text>
+                <PhotoSourcePanel
+                  selectedPhotos={photoSelection}
+                  maxPhotos={MAX_PHOTO_NOTES}
+                  generating={extracting}
+                  onTakePhoto={handleTakePhoto}
+                  onPickFromLibrary={handlePickLibraryPhotos}
+                  onRemovePhoto={handleRemovePhoto}
+                />
+                <TouchableOpacity
+                  style={[styles.continueBtn, (extracting || photoSelection.length === 0) && { opacity: 0.5 }]}
+                  onPress={handleContinueFromPhotos}
+                  disabled={extracting || photoSelection.length === 0}
+                  activeOpacity={0.8}
+                >
+                  {extracting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.continueBtnText}>Read photos & summarize</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
             )}
 
             {step === 'list' && (
@@ -312,6 +404,19 @@ export function NotesSummaryPicker({ visible, onClose }: NotesSummaryPickerProps
           </View>
         </View>
       </Modal>
+
+      {Platform.OS !== 'web' && (
+        <TutorCameraModal
+          visible={showCameraModal}
+          onClose={() => setShowCameraModal(false)}
+          onCapture={(photo) => {
+            setShowCameraModal(false);
+            if (photo?.uri) {
+              appendPhotos([{ ...photo, source: 'camera' }]);
+            }
+          }}
+        />
+      )}
 
       {selectedSource && (
         <NotesSummaryGenerator
@@ -362,4 +467,7 @@ const styles = StyleSheet.create({
   sourceTitle: { flex: 1, color: '#11181C', fontSize: 14, fontWeight: '700' },
   sourceMeta: { color: '#4B5563', fontSize: 11, fontWeight: '600' },
   sourcePreview: { color: '#4B5563', fontSize: 11, lineHeight: 16 },
+  photoStepSub: { fontSize: 12, color: '#4B5563', marginBottom: 14, lineHeight: 17 },
+  continueBtn: { backgroundColor: '#0F766E', borderRadius: 12, paddingVertical: 13, alignItems: 'center', marginTop: 6 },
+  continueBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
 });

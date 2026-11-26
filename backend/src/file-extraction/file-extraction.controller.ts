@@ -259,6 +259,93 @@ export class FileExtractionController {
     }
   }
 
+  @Post('extract-text-from-photos')
+  @ApiOperation({ summary: 'Extract text from 1-5 note photos via vision OCR (temporary, no DB storage)' })
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FilesInterceptor('photos', 5, { limits: { fileSize: 10 * 1024 * 1024 } }))
+  @ApiResponse({ status: 200, description: 'Text extracted successfully' })
+  @ApiResponse({ status: 400, description: 'No readable text in the photos' })
+  async extractTextFromPhotos(@UploadedFiles() files: Express.Multer.File[]) {
+    try {
+      if (!files || files.length === 0) {
+        throw new BadRequestException('No photos provided');
+      }
+      for (const file of files) {
+        if (!file.mimetype || !file.mimetype.startsWith('image/')) {
+          throw new BadRequestException('Only image files are supported');
+        }
+      }
+
+      const fs = require('fs');
+      const path = require('path');
+      const tempDir = path.resolve(process.env.UPLOAD_ROOT || '/tmp/uploads');
+      if (!fs.existsSync(tempDir)) fs.mkdirSync(tempDir, { recursive: true });
+
+      const readableTexts: string[] = [];
+      let skippedCount = 0;
+      const tempPaths: string[] = [];
+
+      try {
+        for (const file of files) {
+          const extMatch = /^image\/([a-zA-Z0-9+.-]+)$/.exec(file.mimetype || '');
+          const ext = extMatch ? `.${extMatch[1].replace('jpeg', 'jpg')}` : '.jpg';
+          const filePath = path.join(
+            tempDir,
+            `photo_ocr_${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`,
+          );
+          tempPaths.push(filePath);
+          fs.writeFileSync(filePath, file.buffer);
+          try {
+            const text = await this.textExtractionService.extractTextFromImage(filePath);
+            if (text && text.trim().length >= 50) {
+              readableTexts.push(text.trim());
+            } else {
+              skippedCount++;
+            }
+          } catch {
+            skippedCount++;
+          }
+        }
+
+        if (readableTexts.length === 0) {
+          throw new BadRequestException(
+            "We couldn't read any notes in these photos. Try clearer, well-lit images.",
+          );
+        }
+
+        const extractedText = readableTexts.join('\n\n---\n\n');
+        return {
+          success: true,
+          message: 'Text extracted successfully',
+          data: {
+            extractedText,
+            textLength: extractedText.length,
+            processedCount: readableTexts.length,
+            skippedCount,
+          },
+        };
+      } finally {
+        for (const tempPath of tempPaths) {
+          try { fs.rmSync(tempPath, { force: true }); } catch {}
+        }
+      }
+    } catch (error) {
+      const safeError = safePublicMessage(
+        error,
+        'Something went wrong while processing these photos. Please try again.',
+        'file-extraction',
+      );
+      throw new HttpException(
+        {
+          success: false,
+          message: safeError,
+          error: safeError,
+        },
+        HttpStatus.BAD_REQUEST,
+      );
+    }
+  }
+
   @Post('smart-route')
   @ApiOperation({ summary: 'Extract text from multiple files and route each to the best matching unit via LLM' })
   @ApiConsumes('multipart/form-data')

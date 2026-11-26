@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { FlashcardService, FlashcardDeck } from '@/lib/flashcard-service';
 import { NoteOrganizerService, OrganizedNote } from '@/lib/note-organizer-service';
@@ -12,10 +12,13 @@ import { router } from 'expo-router';
 import { supabase } from '@/lib/supabase-client';
 import { BACKEND_URL } from '@/lib/api-config';
 import { useAuth } from '@/contexts/auth-context';
+import { usePhotoNotes, MAX_PHOTO_NOTES } from '@/lib/use-photo-notes';
+import { PhotoSourcePanel } from '@/components/flashcard/photo-source-panel';
+import { TutorCameraModal } from '@/components/ai/tutor-camera-modal';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 
-type Step = 'options' | 'list' | 'describe';
+type Step = 'options' | 'list' | 'describe' | 'photos';
 
 interface StudySource {
   id: string;
@@ -53,6 +56,18 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [listKind, setListKind] = useState<'mine' | 'semestra' | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const {
+    photoSelection,
+    showCameraModal,
+    setShowCameraModal,
+    appendPhotos,
+    handleTakePhoto,
+    handlePickLibraryPhotos,
+    handleRemovePhoto,
+    resetPhotos,
+    extractTextFromPhotos,
+  } = usePhotoNotes();
   const searchTimer = useRef<any>(null);
   const PAGE_SIZE = 20;
 
@@ -83,6 +98,8 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     setSelectedSource(null);
     setExamMode('notes');
     setTopicText('');
+    setExtracting(false);
+    resetPhotos();
   };
 
   const handleClose = () => {
@@ -285,6 +302,41 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
     }
   };
 
+  const handleContinueFromPhotos = async () => {
+    if (photoSelection.length === 0) {
+      Alert.alert('Error', 'Add at least one photo first.');
+      return;
+    }
+    setExtracting(true);
+    try {
+      const { text, skippedCount } = await extractTextFromPhotos();
+      const shortDate = new Date().toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      setSelectedSource({
+        id: `photo-notes-${Date.now()}`,
+        title: `Photo Notes — ${shortDate}`,
+        content: text,
+        meta: 'Photos',
+      });
+      setStep('options');
+      setExamMode('notes');
+      resetPhotos();
+      if (skippedCount > 0) {
+        Alert.alert('Heads up', `${skippedCount} photo${skippedCount === 1 ? ' was' : 's were'} skipped — we couldn't read them.`, [{ text: 'OK' }]);
+      }
+      setShowExam(true);
+    } catch (e: any) {
+      const message = String(e?.message || '');
+      const friendly = message.includes("couldn't read any notes")
+        ? "We couldn't read any notes in these photos. Try clearer, well-lit images."
+        : message.includes('IMAGE_TOO_LARGE')
+          ? 'This photo is too large / not supported. Try a different image.'
+          : e?.message || 'Failed to read your photos. Check your connection and try again.';
+      Alert.alert('Error', friendly, [{ text: 'OK' }]);
+    } finally {
+      setExtracting(false);
+    }
+  };
+
   const handleGenerateFromTopic = () => {
     if (isGuest) { promptGuest(); return; }
     const brief = topicText.trim();
@@ -398,6 +450,15 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                   <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
 
+                <TouchableOpacity style={styles.optionCard} onPress={() => { if (isGuest) { promptGuest(); return; } setStep('photos'); }} disabled={loading}>
+                  <IconSymbol name="camera.fill" size={22} color="#0F766E" />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionTitle}>Photos</Text>
+                    <Text style={styles.optionSub}>Snap notes — same photo pipeline as flashcards</Text>
+                  </View>
+                  <IconSymbol name="chevron.right" size={16} color="#4B5563" />
+                </TouchableOpacity>
+
                 <TouchableOpacity style={styles.optionCard} onPress={loadDecks} disabled={loading}>
                   <IconSymbol name="rectangle.stack.fill" size={22} color="#8b5cf6" />
                   <View style={{ flex: 1 }}>
@@ -458,6 +519,40 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
                   activeOpacity={0.8}
                 >
                   <Text style={styles.generateBtnText}>Generate mock exam</Text>
+                </TouchableOpacity>
+              </>
+            )}
+
+            {step === 'photos' && (
+              <>
+                <View style={styles.listHeader}>
+                  <TouchableOpacity style={styles.backBtn} onPress={() => { setStep('options'); resetPhotos(); }}>
+                    <IconSymbol name="chevron.left" size={16} color="#0F766E" />
+                  </TouchableOpacity>
+                  <Text style={styles.listTitle}>Photo notes</Text>
+                </View>
+                <Text style={styles.describeHint}>
+                  Take or choose up to {MAX_PHOTO_NOTES} photos of your notes — we read them with the same vision OCR as flashcards.
+                </Text>
+                <PhotoSourcePanel
+                  selectedPhotos={photoSelection}
+                  maxPhotos={MAX_PHOTO_NOTES}
+                  generating={extracting}
+                  onTakePhoto={handleTakePhoto}
+                  onPickFromLibrary={handlePickLibraryPhotos}
+                  onRemovePhoto={handleRemovePhoto}
+                />
+                <TouchableOpacity
+                  style={[styles.generateBtn, (extracting || photoSelection.length === 0) && styles.generateBtnOff]}
+                  onPress={handleContinueFromPhotos}
+                  disabled={extracting || photoSelection.length === 0}
+                  activeOpacity={0.8}
+                >
+                  {extracting ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.generateBtnText}>Read photos & start exam</Text>
+                  )}
                 </TouchableOpacity>
               </>
             )}
@@ -595,6 +690,19 @@ export function ExamSourcePicker({ visible, onClose }: ExamSourcePickerProps) {
           </View>
         </View>
       </Modal>
+
+      {Platform.OS !== 'web' && (
+        <TutorCameraModal
+          visible={showCameraModal}
+          onClose={() => setShowCameraModal(false)}
+          onCapture={(photo) => {
+            setShowCameraModal(false);
+            if (photo?.uri) {
+              appendPhotos([{ ...photo, source: 'camera' }]);
+            }
+          }}
+        />
+      )}
 
       {selectedSource && (
         <ExamSimulatorLauncher
