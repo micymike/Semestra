@@ -26,6 +26,10 @@ export interface TutorNoteSource {
    * chips, sheet tabs and taps resolve by n, never by array index.
    */
   n?: number;
+  /** ai_attachments.id when this source is a persistent indexed attachment. */
+  attachmentId?: string;
+  /** Chunk indexes the retrieval fed to the model (in-context citation preview). */
+  chunkIndexes?: number[];
 }
 
 /** Chips stay readable: explicit references first, then vault retrievals. */
@@ -288,6 +292,19 @@ export function verifyNoteSources(
 }
 
 /**
+ * Hover-preview payload for [N] chips, indexed by citation number - 1.
+ * Sparse by design: only sources with a stable n (post-verify) appear.
+ */
+export function citePreviewFromSources(sources: TutorNoteSource[]): { title?: string; excerpt?: string }[] {
+  const out: { title?: string; excerpt?: string }[] = [];
+  for (const s of sources) {
+    if (!s.n || s.n < 1) continue;
+    out[s.n - 1] = { title: s.title, excerpt: s.excerpt };
+  }
+  return out;
+}
+
+/**
  * Validate sources read back from storage (Supabase JSONB / AsyncStorage).
  * Drops malformed entries instead of throwing — a corrupt row must never
  * break history rendering.
@@ -297,7 +314,7 @@ export function parseNoteSources(value: unknown): TutorNoteSource[] {
   const out: TutorNoteSource[] = [];
   for (const item of value) {
     if (!item || typeof item !== 'object') continue;
-    const { id, title, excerpt, via, content, n } = item as Record<string, unknown>;
+    const { id, title, excerpt, via, content, n, attachmentId, chunkIndexes } = item as Record<string, unknown>;
     if (typeof id !== 'string' || !id || typeof title !== 'string' || !title) continue;
     if (via !== 'mention' && via !== 'attached' && via !== 'vault') continue;
     out.push({
@@ -310,6 +327,10 @@ export function parseNoteSources(value: unknown): TutorNoteSource[] {
       via,
       // Stable citation number survives so [N] taps resolve after reload.
       ...(typeof n === 'number' && Number.isInteger(n) && n >= 1 ? { n } : {}),
+      ...(typeof attachmentId === 'string' && attachmentId ? { attachmentId } : {}),
+      ...(Array.isArray(chunkIndexes)
+        ? { chunkIndexes: chunkIndexes.filter((c): c is number => typeof c === 'number' && Number.isInteger(c) && c >= 0).slice(0, 12) }
+        : {}),
     });
     if (out.length >= TUTOR_NOTE_SOURCE_LIMIT) break;
   }

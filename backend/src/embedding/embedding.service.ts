@@ -180,11 +180,15 @@ export class EmbeddingService {
     texts: string[],
     provider: string = 'azure',
     userContext?: { userId?: string | null; userEmail?: string | null },
+    opts?: { batchSize?: number; pacingMs?: number },
   ): Promise<number[][]> {
     const embeddings: number[][] = [];
     // Oct 10 fix: 3-wide (was 10) — S0 429s came from burst concurrency during
     // backfills (Sep 30: 8.3k/day). 2s pacing + jitter between batches.
-    const batchSize = 3;
+    // Interactive callers (e.g. tutor attachment indexing) pass tighter opts —
+    // a single user's one-off doc is not a backfill burst.
+    const batchSize = opts?.batchSize ?? 3;
+    const pacingMs = opts?.pacingMs ?? 2000;
 
     for (let i = 0; i < texts.length; i += batchSize) {
       const batch = texts.slice(i, i + batchSize);
@@ -193,7 +197,7 @@ export class EmbeddingService {
       embeddings.push(...batchEmbeddings);
 
       if (i + batchSize < texts.length) {
-        await new Promise((resolve) => setTimeout(resolve, 2000 + Math.floor(Math.random() * 1000)));
+        await new Promise((resolve) => setTimeout(resolve, pacingMs + Math.floor(Math.random() * 1000)));
       }
     }
 

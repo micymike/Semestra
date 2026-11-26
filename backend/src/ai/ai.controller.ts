@@ -7,6 +7,7 @@ import { REDIS_KEYS } from '../common/redis/redis.constants';
 import { AiGatewayService } from './ai-gateway.service';
 import { YouTubeSearchService } from './youtube-search.service';
 import { EssayResearchService } from './essay-research.service';
+import { AttachmentRagService } from './attachment-rag.service';
 import { AiCompleteDto, EssayResearchDto } from './dto';
 
 @ApiTags('ai')
@@ -18,6 +19,7 @@ export class AiController {
     private readonly youtubeSearch: YouTubeSearchService,
     private readonly essayResearch: EssayResearchService,
     private readonly redis: RedisService,
+    private readonly attachmentRag: AttachmentRagService,
   ) {}
 
   @Post('complete')
@@ -138,5 +140,61 @@ export class AiController {
   async suggestVideos(@Body('question') question: string) {
     const videos = await this.youtubeSearch.judgeAndSearch(question || '');
     return { success: true, videos };
+  }
+
+  @Post('attachments')
+  @ApiOperation({ summary: 'Create a persistent reference attachment (chunk + embed) for a conversation' })
+  async createAttachment(
+    @Body('conversationId') conversationId: string | null,
+    @Body('name') name: string,
+    @Body('text') text: string,
+    @Headers('authorization') auth: string,
+  ) {
+    const user = await this.supabaseService.getCurrentUser(auth);
+    const attachment = await this.attachmentRag.createAttachment({
+      userId: user.id,
+      conversationId: conversationId || null,
+      name: name || 'Attached document',
+      text: text || '',
+    });
+    return { success: true, attachment };
+  }
+
+  @Post('attachments/retrieve')
+  @ApiOperation({ summary: 'Hybrid + rerank retrieval over a conversation attachment' })
+  async retrieveFromAttachments(
+    @Body('attachmentIds') attachmentIds: string[],
+    @Body('query') query: string,
+    @Body('chatContext') chatContext: string | null,
+    @Body('topK') topK: number,
+    @Headers('authorization') auth: string,
+  ) {
+    const user = await this.supabaseService.getCurrentUser(auth);
+    const passages = await this.attachmentRag.retrieve({
+      userId: user.id,
+      attachmentIds: Array.isArray(attachmentIds) ? attachmentIds : [],
+      query: query || '',
+      chatContext: chatContext || null,
+      topK,
+    });
+    return { success: true, passages };
+  }
+
+  @Get('attachments/chunk-context')
+  @ApiOperation({ summary: 'Fetch a cited attachment chunk plus its neighbors (in-context citation preview)' })
+  async getChunkContext(
+    @Query('attachmentId') attachmentId: string,
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Headers('authorization') auth: string,
+  ) {
+    const user = await this.supabaseService.getCurrentUser(auth);
+    const chunks = await this.attachmentRag.chunkContext(
+      user.id,
+      attachmentId || '',
+      Number(from) || 0,
+      Number(to) || 0,
+    );
+    return { success: true, chunks };
   }
 }

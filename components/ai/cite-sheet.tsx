@@ -18,6 +18,7 @@ import {
 } from 'react-native';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { MathMarkdownText } from '@/components/math-markdown';
+import { AIAttachmentService } from '@/lib/ai-attachment-service';
 import type { TutorNoteSource } from '@/lib/tutor-note-sources';
 
 /** True when source text carries LaTeX math delimiters worth typesetting. */
@@ -38,6 +39,8 @@ export function CiteSheet({ visible, sources, initial, onClose, onNeedFullText, 
   const [active, setActive] = useState(initial);
   const [fullTexts, setFullTexts] = useState<Record<number, string>>({});
   const [loadingFull, setLoadingFull] = useState(false);
+  const [chunkCtx, setChunkCtx] = useState<{ chunkIndex: number; text: string }[] | null>(null);
+  const [loadingChunks, setLoadingChunks] = useState(false);
 
   React.useEffect(() => {
     if (visible) {
@@ -64,6 +67,23 @@ export function CiteSheet({ visible, sources, initial, onClose, onNeedFullText, 
       .finally(() => { if (live) setLoadingFull(false); });
     return () => { live = false; };
   }, [visible, active, current, onNeedFullText]);
+
+  // In-context view for persistent attachments: fetch the cited chunks plus
+  // their neighbors so the student sees what the notes say around the cited
+  // passage (NotebookLM-style). Falls back to the plain body on failure.
+  useEffect(() => {
+    setChunkCtx(null);
+    if (!visible || !current?.attachmentId || !current.chunkIndexes?.length) return;
+    let live = true;
+    setLoadingChunks(true);
+    const from = Math.max(0, Math.min(...current.chunkIndexes!) - 1);
+    const to = Math.max(...current.chunkIndexes!) + 1;
+    AIAttachmentService.chunkContext(current.attachmentId, from, to)
+      .then((chunks) => { if (live) setChunkCtx(chunks); })
+      .catch(() => {})
+      .finally(() => { if (live) setLoadingChunks(false); });
+    return () => { live = false; };
+  }, [visible, active, current]);
 
   const c = {
     card: dark ? '#122019' : '#fff',
@@ -116,7 +136,35 @@ export function CiteSheet({ visible, sources, initial, onClose, onNeedFullText, 
               <IconSymbol name="doc.text.fill" size={16} color="#0F766E" />
               <Text style={[styles.sourceTitle, { color: c.text }]}>{current.title}</Text>
             </View>
-            {loadingFull && !body ? (
+            {loadingChunks && current.attachmentId ? (
+              <View style={styles.loadingRow}>
+                <ActivityIndicator size="small" color="#0F766E" />
+                <Text style={[styles.loadingText, { color: c.muted }]}>Loading source in context…</Text>
+              </View>
+            ) : chunkCtx && chunkCtx.length > 0 ? (
+              <View style={styles.chunkWrap}>
+                {chunkCtx.map((ch) => {
+                  const cited = current.chunkIndexes?.includes(ch.chunkIndex) ?? false;
+                  return (
+                    <View
+                      key={ch.chunkIndex}
+                      style={[
+                        styles.chunk,
+                        cited && styles.chunkCited,
+                        { borderColor: cited ? '#0F766E' : c.border },
+                      ]}
+                    >
+                      {cited && (
+                        <Text style={styles.chunkLabel}>Cited in this answer</Text>
+                      )}
+                      <Text style={[styles.chunkText, { color: cited ? c.text : c.muted }]} selectable>
+                        {ch.text}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : loadingFull && !body ? (
               <View style={styles.loadingRow}>
                 <ActivityIndicator size="small" color="#0F766E" />
                 <Text style={[styles.loadingText, { color: c.muted }]}>Loading full text…</Text>
@@ -151,6 +199,11 @@ const styles = StyleSheet.create({
   sourceBody: { fontSize: 13.5, lineHeight: 21 },
   loadingRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 12 },
   loadingText: { fontSize: 13 },
+  chunkWrap: { gap: 8, marginTop: 4 },
+  chunk: { borderWidth: 1, borderRadius: 8, padding: 10 },
+  chunkCited: { borderLeftWidth: 3, backgroundColor: 'rgba(20,184,166,0.08)' },
+  chunkLabel: { fontSize: 10.5, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 4, color: '#0F766E' },
+  chunkText: { fontSize: 13, lineHeight: 19 },
   empty: { textAlign: 'center', marginTop: 32, fontSize: 14 },
 });
 

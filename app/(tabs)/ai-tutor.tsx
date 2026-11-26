@@ -53,7 +53,8 @@ import { markPickerLaunch } from "@/lib/boot-diagnostics";
 import { extractTextFromFile } from "@/lib/extract-text";
 import { pickVaultFile, VAULT_IMAGE_TYPES, VAULT_DOC_TYPES } from "@/lib/vault-file-picker";
 import { compressImageToDataUrl, isUsableImageDataUrl, refFromPublicUrl, withStaleEdgeBypass } from "@/lib/tutor-image";
-import { collectNoteSources, extractCitedNumbers, parseNoteSources, stripDeadMarkers, toExcerpt, verifyNoteSources, TUTOR_NOTE_SOURCE_LIMIT, type SourceEvidence, type TutorNoteSource } from "@/lib/tutor-note-sources";
+  import { citePreviewFromSources, collectNoteSources, extractCitedNumbers, parseNoteSources, stripDeadMarkers, toExcerpt, verifyNoteSources, TUTOR_NOTE_SOURCE_LIMIT, type SourceEvidence, type TutorNoteSource } from "@/lib/tutor-note-sources";
+import { AIAttachmentService, type AIAttachment } from "@/lib/ai-attachment-service";
 import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
 import { takePhotoWithCamera } from "@/lib/take-photo";
@@ -484,6 +485,7 @@ const MessageRow = memo(function MessageRow(p: MessageRowProps) {
                             fontFamily={aiFontFamily}
                             boldFontFamily={boldFontFamily}
                             onCitePress={msg.sources?.length ? (n) => onCitePress(msg, n) : undefined}
+                            citePreview={msg.sources?.length ? citePreviewFromSources(msg.sources) : undefined}
                             deferMath={deferMath}
                           />
                         </AskableText>
@@ -720,6 +722,12 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const suggestionsTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [pendingImage, setPendingImage] = useState<UploadedFile | null>(null);
   const [pendingFile, setPendingFile] = useState<UploadedFile | null>(null);
+  // Persistent reference attachments (NotebookLM-style): indexed server-side
+  // (chunks + embeddings), queried per question with hybrid + rerank RAG,
+  // restored on reload/conversation switch. Local extractedPDFText remains
+  // as the pre-indexing carry-along and non-persisted fallback.
+  const [activeAttachments, setActiveAttachments] = useState<AIAttachment[]>([]);
+  const [isIndexingAttachment, setIsIndexingAttachment] = useState(false);
   const [showPDFOptions, setShowPDFOptions] = useState(false);
   const [extractedPDFText, setExtractedPDFText] = useState<string | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
@@ -996,9 +1004,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
             const lastAt = latest.last_message_at ? new Date(latest.last_message_at).getTime() : 0;
             setDanglingRetry(!!lastLoaded && lastLoaded.role === 'user' && Date.now() - lastAt > 45000);
           }
+          // Restore this conversation's persistent reference attachments.
+          try {
+            const attachments = await AIAttachmentService.listForConversation(latest.id);
+            if (historyGenerationRef.current === generation) setActiveAttachments(attachments);
+          } catch {
+            if (historyGenerationRef.current === generation) setActiveAttachments([]);
+          }
         } else {
           // Cache-first fallback: the cached transcript was already painted above.
           activeTranscript = messages;
+          setActiveAttachments([]);
         }
 
         // Load available AI tools
@@ -1254,6 +1270,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setMessages([]);
     setPendingImage(null);
     setPendingFile(null);
+    setExtractedPDFText(null);
+    setExtractionProgress("");
+    setIsExtracting(false);
+    setShowPDFOptions(false);
+    setActiveAttachments([]);
     setInput("");
     setFlashcardSession(null);
     setCompletedEssayText("");
@@ -1430,6 +1451,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           sources: parseNoteSources(msg.sources),
         }));
         setMessages(parsedMessages);
+      }
+      // Restore this conversation's persistent reference attachments.
+      try {
+        const attachments = await AIAttachmentService.listForConversation(convoId);
+        if (historyGenerationRef.current === generation) setActiveAttachments(attachments);
+      } catch {
+        if (historyGenerationRef.current === generation) setActiveAttachments([]);
       }
       const convos = await AIConversationService.listConversations();
       if (historyGenerationRef.current !== generation) return;
@@ -1627,6 +1655,28 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setExtractionProgress(`Done! (${wordCount || 0} words) — ready to chat, make cards, or summarize.`);
       console.log("[AITutor] Document extracted:", wordCount, "words, capped:", isCapped);
 
+      // Index the doc server-side (chunks + embeddings) so it becomes a
+      // persistent per-conversation reference queried with RAG instead of
+      // prompt stuffing. Until indexing finishes the local carry-along text
+      // keeps working; on success we swap to the durable attachment. On
+      // failure (guest, offline) we silently keep the local fallback.
+      if (user?.id && trimmed.length >= 200) {
+        setIsIndexingAttachment(true);
+        void AIAttachmentService.create({ conversationId, name: fileName, text: trimmed })
+          .then((attachment) => {
+            setActiveAttachments((prev) => [...prev, attachment]);
+            setPendingFile(null);
+            setExtractedPDFText(null);
+            setShowPDFOptions(false);
+            setExtractionProgress("Indexed — this reference now rides along with every message.");
+            setTimeout(() => setExtractionProgress(""), 2500);
+          })
+          .catch((e) => {
+            console.warn("[AITutor] Attachment indexing failed; using local carry-along:", e);
+          })
+          .finally(() => setIsIndexingAttachment(false));
+      }
+
       setTimeout(() => setExtractionProgress(""), 2000);
     } catch (error: any) {
       console.error("[AITutor] Document extraction failed:", error);
@@ -1642,6 +1692,57 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       setExtractionProgress("");
     } finally {
       setIsExtracting(false);
+    }
+  };
+
+  // ── RAG over persistent attachments ──────────────────────────────────────
+  // Per-question hybrid + rerank retrieval instead of stuffing the whole doc
+  // into the prompt: the backend embeds the query (with the last AI turn as
+  // cheap conversational context — no HyDE latency), fuses cosine + BM25,
+  // gates on a tight cosine threshold, then LLM-reranks the candidate pool.
+  // Returns the prompt block + citation sources; null block = fall back to
+  // the local carry-along text.
+  const buildAttachmentContext = async (
+    query: string,
+  ): Promise<{ docBlock: string | null; sources: TutorNoteSource[] }> => {
+    if (activeAttachments.length === 0) return { docBlock: null, sources: [] };
+    try {
+      const lastAi = [...messages].reverse().find((m) => m.role === "ai");
+      const passages = await AIAttachmentService.retrieve({
+        attachmentIds: activeAttachments.map((a) => a.id),
+        query,
+        chatContext: lastAi?.content || null,
+        topK: 5,
+      });
+      if (passages.length === 0) return { docBlock: null, sources: [] };
+
+      const names = [...new Set(passages.map((p) => p.attachmentName))].join(", ");
+      const docBlock =
+        `File: ${names}\n` +
+        `Most relevant excerpts from the attached document (retrieved for this question):\n` +
+        passages.map((p, i) => `[Excerpt ${i + 1}]\n${p.text}`).join("\n\n");
+
+      const sources: TutorNoteSource[] = activeAttachments
+        .map((a): TutorNoteSource | null => {
+          const mine = passages.filter((p) => p.attachmentId === a.id);
+          if (mine.length === 0) return null;
+          const joined = mine.map((p) => p.text).join("\n\n");
+          return {
+            id: `attachment:${a.id}`,
+            title: a.name,
+            excerpt: joined.slice(0, 400),
+            content: joined.slice(0, 8000),
+            via: "attached" as const,
+            attachmentId: a.id,
+            chunkIndexes: mine.map((p) => p.chunkIndex).filter((i) => Number.isInteger(i) && i >= 0),
+          };
+        })
+        .filter((s): s is TutorNoteSource => !!s);
+
+      return { docBlock, sources };
+    } catch (e) {
+      console.warn("[AITutor] Attachment retrieval failed; falling back to carry-along:", e);
+      return { docBlock: null, sources: [] };
     }
   };
 
@@ -1974,6 +2075,17 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const { data: { user } } = await supabase.auth.getUser();
     // ── Persist user message to Supabase ──────────────────────────────────────
     activeConvoId = await ensureConversation(userText);
+    // Bind reference attachments that were created before this conversation
+    // existed (attached from a fresh chat) so they restore on next load.
+    if (activeConvoId && activeAttachments.some((a) => !a.conversationId)) {
+      const unbound = activeAttachments.filter((a) => !a.conversationId);
+      setActiveAttachments((prev) =>
+        prev.map((a) => (a.conversationId ? a : { ...a, conversationId: activeConvoId })),
+      );
+      void Promise.allSettled(
+        unbound.map((a) => AIAttachmentService.bindToConversation(a.id, activeConvoId as string)),
+      );
+    }
     // Back up a freshly picked image to durable storage so it survives
     // reloads (local cache URIs do not). Already-remote URIs (retries)
     // need no upload. Failures keep the local URI — this-session display
@@ -1986,6 +2098,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         durableImageUri = await uploadTutorImage(user.id, activeConvoId, uploadCandidate);
         const swapped = durableImageUri;
         setMessages((prev) => prev.map((m) => (m === userMsg ? { ...m, imageUri: swapped } : m)));
+        // Keep the photo attached as a reference for follow-up questions —
+        // swap to the durable URI so later turns don't re-upload it.
+        setPendingImage((prev) => (prev && prev.uri === uploadCandidate ? { ...prev, uri: swapped } : prev));
       } catch (e) {
         console.warn('[AITutor] Image backup upload failed; image will not survive reload:', e);
       }
@@ -1997,7 +2112,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const imageSnapshot = pendingImage || (opts?.imageUri
       ? { uri: opts.imageUri, name: 'retry-image', size: 0, mimeType: 'image/jpeg' }
       : null);
-    setPendingImage(null);
+    // NOTE: pendingImage is intentionally NOT cleared here. Attached photos
+    // are references — they ride along with every follow-up question in the
+    // conversation (same semantics as attached docs). Remove via the chip ×.
     // (isLoading + streamControl were armed above, before the upload.)
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 
@@ -2103,7 +2220,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Handle @ mentions for document context
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
-        const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText;
+        const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText || activeAttachments.length > 0;
         let mentionedSources: { id: string; title: string; excerpt?: string }[] = [];
         let mentionedEvidence: SourceEvidence[] = [];
         if (mentionedFiles.length > 0) {
@@ -2122,6 +2239,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // whether or not anything was @-mentioned. (It previously sat INSIDE
         // the mentionedFiles block, so an attached note without an @-mention
         // was silently dropped from the prompt.)
+        // Persistent attachments go through per-question RAG retrieval (only
+        // the most relevant excerpts enter the prompt); the local
+        // extractedPDFText remains as fallback for pre-indexing/guest flows.
+        const attachmentContext = await buildAttachmentContext(userText);
+        if (attachmentContext.docBlock) {
+          extraContext.retrievedContext = extraContext.retrievedContext
+            ? `${extraContext.retrievedContext}\n---\n${attachmentContext.docBlock}`
+            : attachmentContext.docBlock;
+        }
         if (extractedPDFText) {
           const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
           extraContext.retrievedContext = extraContext.retrievedContext
@@ -2264,7 +2390,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const tutorContext = await buildAITutorContext(user.id, userText, unitId);
 
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
-        const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText;
+        const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText || activeAttachments.length > 0;
         let mentionedSources: { id: string; title: string; excerpt?: string }[] = [];
         if (mentionedFiles.length > 0) {
           const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
@@ -2281,6 +2407,15 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // whether or not anything was @-mentioned. (It previously sat INSIDE
         // the mentionedFiles block, so an attached note without an @-mention
         // was silently dropped from the prompt.)
+        // Persistent attachments go through per-question RAG retrieval (only
+        // the most relevant excerpts enter the prompt); the local
+        // extractedPDFText remains as fallback for pre-indexing/guest flows.
+        const attachmentContext = await buildAttachmentContext(userText);
+        if (attachmentContext.docBlock) {
+          extraContext.retrievedContext = extraContext.retrievedContext
+            ? `${extraContext.retrievedContext}\n---\n${attachmentContext.docBlock}`
+            : attachmentContext.docBlock;
+        }
         if (extractedPDFText) {
           const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
           extraContext.retrievedContext = extraContext.retrievedContext
@@ -2294,6 +2429,9 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // each with FULL text, not the titles-only blob.
         consultedSources = [];
         try {
+          if (attachmentContext.sources.length > 0) {
+            consultedSources.push(...attachmentContext.sources);
+          }
           if (extractedPDFText) {
             const attachedName = (pendingFile?.name || 'Attached document').slice(0, 120);
             consultedSources.push({
@@ -3785,26 +3923,62 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           )}
 
           {/* ── Attachment chips — compact rectangles, never full width.
-                Removal lives on the input 📎 which turns into "×". ─────── */}
-          {(pendingImage || (pendingFile && !showPDFOptions)) && (
+                Each chip carries its own × to drop the reference; tapping the
+                file chip opens its action panel. Chips STAY visible across
+                turns — references ride along with every message. ─────── */}
+          {(pendingImage || (pendingFile && !showPDFOptions) || activeAttachments.length > 0) && (
             <View style={styles.attachChipRow}>
               {pendingImage && (
                 <View style={styles.attachChip}>
                   <Image source={{ uri: pendingImage.uri }} style={styles.attachChipThumb} />
                   <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>{pendingImage.name}</Text>
+                  <TouchableOpacity
+                    onPress={() => setPendingImage(null)}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityLabel={`Remove ${pendingImage.name}`}
+                  >
+                    <IconSymbol name="xmark" size={12} color="#f87171" />
+                  </TouchableOpacity>
                 </View>
               )}
               {pendingFile && !showPDFOptions && (
-                <TouchableOpacity
-                  style={styles.attachChip}
-                  activeOpacity={0.8}
-                  onPress={() => setShowPDFOptions(true)}
-                  accessibilityLabel={`Show actions for ${pendingFile.name}`}
-                >
-                  <IconSymbol name="doc" size={13} color="#60a5fa" />
-                  <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>{pendingFile.name}</Text>
-                </TouchableOpacity>
+                <View style={styles.attachChip}>
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => setShowPDFOptions(true)}
+                    accessibilityLabel={`Show actions for ${pendingFile.name}`}
+                    style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}
+                  >
+                    <IconSymbol name="doc" size={13} color="#60a5fa" />
+                    <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>{pendingFile.name}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => { setPendingFile(null); setExtractedPDFText(null); setShowPDFOptions(false); }}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityLabel={`Remove ${pendingFile.name}`}
+                  >
+                    <IconSymbol name="xmark" size={12} color="#f87171" />
+                  </TouchableOpacity>
+                </View>
               )}
+              {activeAttachments.map((attachment) => (
+                <View key={attachment.id} style={styles.attachChip}>
+                  <IconSymbol name="doc.fill" size={13} color="#14B8A6" />
+                  <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>
+                    {attachment.name}{isIndexingAttachment ? " (indexing…)" : ""}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setActiveAttachments((prev) => prev.filter((a) => a.id !== attachment.id));
+                      void AIAttachmentService.delete(attachment.id).catch(() => {});
+                    }}
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityLabel={`Remove reference ${attachment.name}`}
+                  >
+                    <IconSymbol name="xmark" size={12} color="#f87171" />
+                  </TouchableOpacity>
+                </View>
+              ))}
             </View>
           )}
 
@@ -3970,30 +4144,21 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               </Text>
             </TouchableOpacity>
             <View style={[styles.inputShell, { backgroundColor: palette.card, borderColor: palette.border }, inputFocused && { borderColor: palette.tintBorder, backgroundColor: palette.tintCard }]}>
-              {/* Paperclip attach button — opens the menu; when an
-                  attachment is pending it becomes "×" to remove it fast. */}
+              {/* Paperclip attach button — always opens the menu. Removal
+                  lives on the attachment chips' own × (this used to morph
+                  into a destructive ×, so tapping + to add another note
+                  silently wiped the current reference mid-conversation). */}
               <TouchableOpacity
-                style={[styles.attachPlusBtn, (pendingFile || pendingImage) && styles.attachPlusBtnActive]}
-                onPress={() => {
-                  if (pendingFile || pendingImage) {
-                    setPendingImage(null);
-                    setPendingFile(null);
-                    setExtractedPDFText(null);
-                    setExtractionProgress("");
-                    setIsExtracting(false);
-                    setShowPDFOptions(false);
-                  } else {
-                    setShowAttachMenu(!showAttachMenu);
-                  }
-                }}
+                style={styles.attachPlusBtn}
+                onPress={() => setShowAttachMenu(!showAttachMenu)}
                 hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-                accessibilityLabel={pendingFile || pendingImage ? "Remove attachment" : "Add attachment"}
-                accessibilityHint={pendingFile || pendingImage ? "Clears the attached photo or file" : "Take a photo, attach a picture, upload a file, or open your notes"}
+                accessibilityLabel="Add attachment"
+                accessibilityHint="Take a photo, attach a picture, upload a file, or open your notes"
               >
                 <IconSymbol
-                  name={pendingFile || pendingImage ? "xmark" : "plus"}
+                  name="plus"
                   size={16}
-                  color={pendingFile || pendingImage ? "#f87171" : "#9ca3af"}
+                  color="#9ca3af"
                 />
               </TouchableOpacity>
               <TextInput

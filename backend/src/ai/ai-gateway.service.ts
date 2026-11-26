@@ -1716,4 +1716,85 @@ export class AiGatewayService {
       this.logger.debug(`logUsage failed (non-critical): ${err}`);
     }
   }
+
+  /**
+   * LLM listwise reranker for attachment RAG: given a question and numbered
+   * candidate passages, return the indices that actually help answer it, in
+   * order of relevance. Runs on Groq first (fast, ~300-600ms) with Azure as
+   * fallback — same chain as the tutor chat. Returns null on any failure so
+   * the caller keeps its hybrid-ranking order instead of losing the turn.
+   */
+  async rerankPassages(
+    userId: string | null,
+    query: string,
+    passages: string[],
+  ): Promise<number[] | null> {
+    if (passages.length === 0) return null;
+
+    const numbered = passages
+      .map((p, i) => `[${i + 1}] ${p.replace(/\s+/g, ' ').slice(0, 700)}`)
+      .join('\n\n');
+    const messages: AiMessage[] = [
+      {
+        role: 'system',
+        content:
+          'You are a precision reranker for study-material retrieval. Judge which passages contain the information needed to answer the question. Reply with ONLY a JSON array of passage numbers, most relevant first, including ONLY passages that help answer. Example: [3, 1, 5]. If none help, reply [].',
+      },
+      {
+        role: 'user',
+        content: `Question: ${query.slice(0, 600)}\n\nPassages:\n\n${numbered}`,
+      },
+    ];
+
+    const started = Date.now();
+    let content: string | null = null;
+    let provider = 'groq';
+    try {
+      const res = await this.callGroq(messages, { temperature: 0, maxTokens: 120 });
+      content = res?.choices?.[0]?.message?.content || null;
+    } catch (err) {
+      this.logger.warn(`rerank Groq failed (${err instanceof Error ? err.message : String(err)}); trying Azure`);
+      try {
+        const res = await this.callAzure(messages, { temperature: 0, maxTokens: 120 });
+        content = res?.choices?.[0]?.message?.content || null;
+        provider = 'azure';
+      } catch (err2) {
+        this.logger.warn(`rerank Azure failed too (${err2 instanceof Error ? err2.message : String(err2)})`);
+        return null;
+      }
+    }
+    if (!content) return null;
+
+    const match = /\[[\s\S]*\]/.exec(content);
+    if (!match) return null;
+    let indices: number[] = [];
+    try {
+      const parsed = JSON.parse(match[0]);
+      if (Array.isArray(parsed)) {
+        indices = parsed
+          .map((n: any) => Math.floor(Number(n)))
+          .filter((n: number) => Number.isFinite(n) && n >= 1 && n <= passages.length)
+          .map((n: number) => n - 1);
+      }
+    } catch {
+      return null;
+    }
+
+    const inputTokens = Math.ceil((query.length + numbered.length) / 4);
+    const outputTokens = Math.ceil(content.length / 4);
+    void this.logUsage(
+      userId || '',
+      'attachment_rerank',
+      provider,
+      provider === 'groq' ? (this.config.get<string>('GROQ_MODEL') || 'openai/gpt-oss-120b') : 'azure-chat',
+      inputTokens,
+      outputTokens,
+      inputTokens + outputTokens,
+      Date.now() - started,
+      true,
+      0,
+    ).catch(() => {});
+
+    return indices;
+  }
 }

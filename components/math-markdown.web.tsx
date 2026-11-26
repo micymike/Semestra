@@ -13,14 +13,14 @@
  * heuristic), so prices don't get math-fonted.
  */
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import katex from 'katex';
 // KaTeX CSS (incl. webfonts) is loaded via CDN <link> in app/+html.tsx —
 // importing 'katex/dist/katex.min.css' here makes Metro warn
 // "Importing local resources in CSS is not supported yet" and drops the fonts.
 import { useTheme } from '@/contexts/theme-context';
 import { parseBlocks, type Block } from './markdown-text';
-import type { MathMarkdownTextProps } from './math-markdown.types';
+import type { CitePreviewEntry, MathMarkdownTextProps } from './math-markdown.types';
 import { looksLikeMath, renderLatex } from '@/lib/latex-renderer';
 import { MATH_BLOCK_PREFIX, extractDisplayMath, findInlineMathEnd } from '@/lib/math-display';
 import { mathNormalise } from '@/lib/math-normalize';
@@ -317,8 +317,11 @@ export function MathMarkdownText({
   fontFamily,
   boldFontFamily,
   onCitePress,
+  citePreview,
 }: MathMarkdownTextProps) {
   const { palette } = useTheme();
+  const [citeHover, setCiteHover] = useState<{ n: number; left: number; top: number } | null>(null);
+  const citeHoverRef = useRef<HTMLDivElement | null>(null);
   if (!text) return null;
 
   // Explicit color wins (e.g. white on teal user bubbles); otherwise follow
@@ -350,6 +353,37 @@ export function MathMarkdownText({
   const extraStyle =
     style && typeof style === 'object' && !Array.isArray(style) ? style : undefined;
 
+  // NotebookLM-style hover preview: a non-interactive floating card showing
+  // what the cited source actually says. Delegated mouseover/out on the root
+  // (chips are innerHTML), pointer-events:none so it never steals the hover
+  // or blocks the tap that opens the full source sheet.
+  const CITE_CARD_W = 320;
+  const CITE_CARD_H = 170;
+  const previewFor = (n: number): CitePreviewEntry | null => {
+    const entry = citePreview?.[n - 1];
+    if (!entry || (!entry.title && !entry.excerpt)) return null;
+    return entry;
+  };
+  const showCiteHover = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!citePreview) return;
+    const el = (e.target as HTMLElement)?.closest?.('[data-cite]') as HTMLElement | null;
+    if (!el) return;
+    const n = parseInt(el.getAttribute('data-cite') || '', 10);
+    if (isNaN(n) || !previewFor(n)) return;
+    const rect = el.getBoundingClientRect();
+    const left = Math.min(Math.max(8, rect.left), window.innerWidth - CITE_CARD_W - 8);
+    const below = rect.bottom + 6;
+    const top = below + CITE_CARD_H > window.innerHeight ? Math.max(8, rect.top - CITE_CARD_H - 6) : below;
+    setCiteHover((prev) => (prev && prev.n === n ? prev : { n, left, top }));
+  };
+  const hideCiteHover = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = (e.target as HTMLElement)?.closest?.('[data-cite]');
+    if (!el) return;
+    const n = parseInt(el.getAttribute('data-cite') || '', 10);
+    setCiteHover((prev) => (prev && prev.n === n ? null : prev));
+  };
+  const hoverEntry = citeHover ? previewFor(citeHover.n) : null;
+
   // Roboto is loaded via Google Fonts <link> in app/+html.tsx. Native gets
   // exact family names; on web the family name doubles as the "use Roboto"
   // flag and maps to the web stack (weights come through fontWeight).
@@ -359,37 +393,82 @@ export function MathMarkdownText({
       : undefined;
 
   return (
-    <div
-      className="mm-root"
-      onClick={(e) => {
-        if (!onCitePress) return;
-        const el = (e.target as HTMLElement)?.closest?.('[data-cite]');
-        if (!el) return;
-        const n = parseInt(el.getAttribute('data-cite') || '', 10);
-        if (!isNaN(n)) onCitePress(n);
-      }}
-      style={{
-        fontSize: toPx(fontSize),
-        color,
-        lineHeight: toPx(lineHeight),
-        fontWeight,
-        fontFamily: webFamily,
-        // Theme variables for the injected stylesheet (fallbacks keep light
-        // mode identical if this renders outside a ThemeProvider).
-        ['--mm-heading' as any]: palette.text,
-        ['--mm-code-fg' as any]: palette.primaryDark,
-        ['--mm-pre-bg' as any]: palette.card,
-        ['--mm-pre-border' as any]: palette.tintBorder,
-        ['--mm-link' as any]: palette.primary,
-        ['--mm-quote-fg' as any]: palette.muted,
-        ['--mm-zebra' as any]: palette.card,
-        // Plain divs inside RN-Web flex parents default to shrinkable with
-        // auto minimums; lock to content sizing like the native <View>.
-        flexShrink: 0,
-        minWidth: 0,
-        ...extraStyle,
-      }}
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <>
+      <div
+        className="mm-root"
+        onClick={(e) => {
+          if (!onCitePress) return;
+          const el = (e.target as HTMLElement)?.closest?.('[data-cite]');
+          if (!el) return;
+          const n = parseInt(el.getAttribute('data-cite') || '', 10);
+          if (!isNaN(n)) onCitePress(n);
+        }}
+        onMouseOver={showCiteHover}
+        onMouseOut={hideCiteHover}
+        style={{
+          fontSize: toPx(fontSize),
+          color,
+          lineHeight: toPx(lineHeight),
+          fontWeight,
+          fontFamily: webFamily,
+          // Theme variables for the injected stylesheet (fallbacks keep light
+          // mode identical if this renders outside a ThemeProvider).
+          ['--mm-heading' as any]: palette.text,
+          ['--mm-code-fg' as any]: palette.primaryDark,
+          ['--mm-pre-bg' as any]: palette.card,
+          ['--mm-pre-border' as any]: palette.tintBorder,
+          ['--mm-link' as any]: palette.primary,
+          ['--mm-quote-fg' as any]: palette.muted,
+          ['--mm-zebra' as any]: palette.card,
+          // Plain divs inside RN-Web flex parents default to shrinkable with
+          // auto minimums; lock to content sizing like the native <View>.
+          flexShrink: 0,
+          minWidth: 0,
+          ...extraStyle,
+        }}
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+      {citeHover && hoverEntry && (
+        <div
+          ref={citeHoverRef}
+          style={{
+            position: 'fixed',
+            left: citeHover.left,
+            top: citeHover.top,
+            zIndex: 9999,
+            pointerEvents: 'none',
+            width: CITE_CARD_W,
+            maxWidth: window.innerWidth - 16,
+            background: palette.card,
+            color: palette.text,
+            border: `1px solid ${palette.tintBorder}`,
+            borderRadius: 10,
+            padding: '10px 12px',
+            boxShadow: '0 8px 24px rgba(0,0,0,0.18)',
+            fontSize: 12,
+            lineHeight: '17px',
+          }}
+        >
+          {hoverEntry.title && (
+            <div style={{ fontWeight: 700, color: palette.primaryDark, marginBottom: 4 }}>
+              {hoverEntry.title}
+            </div>
+          )}
+          {hoverEntry.excerpt && (
+            <div
+              style={{
+                color: palette.muted,
+                display: '-webkit-box',
+                WebkitLineClamp: 5,
+                WebkitBoxOrient: 'vertical' as any,
+                overflow: 'hidden',
+              }}
+            >
+              {hoverEntry.excerpt.slice(0, 320)}
+            </div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
