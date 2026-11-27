@@ -337,6 +337,12 @@ export function QuizSourcePicker({ visible, onClose }: QuizSourcePickerProps) {
             <Text style={styles.subtitle}>Pick a source — same file pipeline as flashcards (PDF/DOCX, notes, decks). Quiz generation reuses /practice/generate.</Text>
 
             {step === 'options' && (
+              loading ? (
+                <View style={styles.loadingState}>
+                  <ActivityIndicator size="large" color="#0F766E" />
+                  <Text style={styles.loadingText}>Extracting text from your document...</Text>
+                </View>
+              ) : (
               <ScrollView showsVerticalScrollIndicator={false}>
                 <TouchableOpacity testID="quiz-source-my-notes" style={styles.optionCard} onPress={loadMyNotes} disabled={loading}>
                   <IconSymbol name="doc.text.fill" size={22} color="#3b82f6" />
@@ -383,6 +389,7 @@ export function QuizSourcePicker({ visible, onClose }: QuizSourcePickerProps) {
                   <IconSymbol name="chevron.right" size={16} color="#4B5563" />
                 </TouchableOpacity>
               </ScrollView>
+              )
             )}
 
             {step === 'photos' && (
