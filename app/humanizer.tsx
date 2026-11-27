@@ -3,13 +3,21 @@ import { useTheme } from '@/contexts/theme-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { Alert } from '@/lib/alert';
 import { HUMANIZE_MAX_CHARS, HUMANIZE_MIN_CHARS, HumanizeResult, HumanizeService, DetectResult } from '@/lib/humanize-service';
+import { extractTextFromFile } from '@/lib/extract-text';
 import * as Clipboard from 'expo-clipboard';
+import * as DocumentPicker from 'expo-document-picker';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 type Phase = 'idle' | 'detecting' | 'humanizing';
+
+const CONTRIBUTION_LABELS: Record<string, string> = {
+  llm_judge: 'Judge',
+  perplexity_model: 'Perplexity',
+  linguistics: 'Style',
+};
 
 function scoreColor(score: number, isDark: boolean): string {
   if (score < 15) return isDark ? '#2DD4BF' : '#0F766E';
@@ -24,6 +32,7 @@ export default function HumanizerScreen() {
   const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [phase, setPhase] = useState<Phase>('idle');
+  const [uploading, setUploading] = useState(false);
   const [detectResult, setDetectResult] = useState<DetectResult | null>(null);
   const [humanizeResult, setHumanizeResult] = useState<HumanizeResult | null>(null);
 
@@ -104,6 +113,45 @@ export default function HumanizerScreen() {
     }
   };
 
+  const handleUpload = async () => {
+    if (busy || uploading) return;
+    try {
+      const result = await DocumentPicker.getDocumentAsync({
+        type: [
+          'application/pdf',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'text/plain',
+          'text/markdown',
+        ],
+        copyToCacheDirectory: true,
+      });
+      if (result.canceled) return;
+      const asset = result.assets[0];
+      setUploading(true);
+      const { text: extracted } = await extractTextFromFile(
+        asset.uri,
+        asset.name || 'document',
+        asset.mimeType || '',
+        (asset as any).file ? { webFile: (asset as any).file } : {},
+      );
+      const trimmed = extracted.trim();
+      if (trimmed.length < HUMANIZE_MIN_CHARS) {
+        Alert.alert('Not enough text', `Only ${trimmed.length} characters could be read — scoring needs ${HUMANIZE_MIN_CHARS}+ to mean anything.`);
+        return;
+      }
+      if (trimmed.length > HUMANIZE_MAX_CHARS) {
+        setText(trimmed.slice(0, HUMANIZE_MAX_CHARS));
+        Alert.alert('Document truncated', `The document is ${trimmed.length.toLocaleString()} characters — the scan covers the first ${HUMANIZE_MAX_CHARS.toLocaleString()}.`);
+      } else {
+        setText(trimmed);
+      }
+    } catch (e) {
+      Alert.alert('Upload failed', e instanceof Error ? e.message : 'Could not read that file.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
   return (
     <View style={[styles.root, { paddingTop: insets.top, backgroundColor: palette.bg }]}>
       <View style={[styles.header, { borderBottomColor: palette.border }]}>
@@ -124,28 +172,41 @@ export default function HumanizerScreen() {
           </Text>
           <TextInput
             style={[styles.input, { backgroundColor: palette.input, borderColor: palette.border, color: palette.text }]}
-            placeholder="Paste your paragraph or essay here (200–6000 characters)…"
+            placeholder={`Paste or upload your paragraph or essay (${HUMANIZE_MIN_CHARS}–${HUMANIZE_MAX_CHARS.toLocaleString()} characters)…`}
             placeholderTextColor={palette.placeholder}
             multiline
             textAlignVertical="top"
             value={text}
             onChangeText={setText}
             maxLength={HUMANIZE_MAX_CHARS + 200}
-            editable={!busy}
+            editable={!busy && !uploading}
           />
           <View style={styles.inputRow}>
             <Text style={[styles.count, { color: tooShort || overLimit ? '#DC2626' : palette.faint }]}>
               {text.trim().length}/{HUMANIZE_MAX_CHARS}{tooShort ? ` — need ${HUMANIZE_MIN_CHARS}+` : ''}
             </Text>
             <View style={styles.inputActions}>
-              <TouchableOpacity onPress={() => setText('')} disabled={busy || !text} hitSlop={8}>
-                <Text style={[styles.linkBtn, { color: palette.faint }]}>Clear</Text>
+              <TouchableOpacity onPress={handleUpload} disabled={busy || uploading} hitSlop={8}>
+                {uploading ? (
+                  <ActivityIndicator size="small" color={palette.primary} />
+                ) : (
+                  <Text style={[styles.linkBtn, { color: palette.primary }]}>Upload</Text>
+                )}
               </TouchableOpacity>
-              <TouchableOpacity onPress={pasteText} disabled={busy} hitSlop={8}>
+              <TouchableOpacity onPress={pasteText} disabled={busy || uploading} hitSlop={8}>
                 <Text style={[styles.linkBtn, { color: palette.primary }]}>Paste</Text>
+              </TouchableOpacity>
+              <TouchableOpacity onPress={() => setText('')} disabled={busy || uploading || !text} hitSlop={8}>
+                <Text style={[styles.linkBtn, { color: palette.faint }]}>Clear</Text>
               </TouchableOpacity>
             </View>
           </View>
+          {overLimit && (
+            <Text style={[styles.overLimit, { color: '#DC2626' }]}>
+              Over the {HUMANIZE_MAX_CHARS.toLocaleString()}-character scan limit — trim the box or split the document and scan each part.
+            </Text>
+          )}
+
           <View style={styles.btnRow}>
             <TouchableOpacity
               style={[styles.secondaryBtn, { borderColor: palette.tintBorder, opacity: canRun ? 1 : 0.5 }]}
@@ -191,6 +252,17 @@ export default function HumanizerScreen() {
             {detectResult.confidenceNote ? (
               <Text style={[styles.note, { color: palette.muted }]}>{detectResult.confidenceNote}</Text>
             ) : null}
+            {detectResult.contributions.length > 0 && (
+              <View style={styles.contribRow}>
+                {detectResult.contributions.map((c) => (
+                  <View key={c.signal} style={[styles.contribChip, { borderColor: palette.tintBorder, backgroundColor: palette.primarySoft }]}>
+                    <Text style={[styles.contribText, { color: palette.muted }]}>
+                      {CONTRIBUTION_LABELS[c.signal] || c.signal} {Math.round(c.score)}%
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            )}
             {detectResult.evidence.slice(0, 5).map((e, i) => (
               <Text key={i} style={[styles.evidence, { color: palette.muted }]}>• {e}</Text>
             ))}
@@ -231,13 +303,26 @@ export default function HumanizerScreen() {
               ))}
             </View>
             <Text style={[styles.finalText, { color: palette.text }]} selectable>{humanizeResult.finalText}</Text>
-            <TouchableOpacity
-              style={[styles.secondaryBtn, { borderColor: palette.tintBorder, alignSelf: 'flex-start' }]}
-              onPress={() => copyText(humanizeResult.finalText)}
-              activeOpacity={0.85}
-            >
-              <Text style={[styles.secondaryBtnText, { color: isDark ? palette.primary : '#0F766E' }]}>Copy result</Text>
-            </TouchableOpacity>
+            <View style={styles.resultBtnRow}>
+              <TouchableOpacity
+                style={[styles.secondaryBtn, { borderColor: palette.tintBorder }]}
+                onPress={() => copyText(humanizeResult.finalText)}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.secondaryBtnText, { color: isDark ? palette.primary : '#0F766E' }]}>Copy result</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.secondaryBtn, { borderColor: palette.tintBorder }]}
+                onPress={() => {
+                  setText(humanizeResult.finalText.slice(0, HUMANIZE_MAX_CHARS));
+                  setHumanizeResult(null);
+                  setDetectResult(null);
+                }}
+                activeOpacity={0.85}
+              >
+                <Text style={[styles.secondaryBtnText, { color: isDark ? palette.primary : '#0F766E' }]}>Use in editor</Text>
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       </ScrollView>
@@ -288,8 +373,13 @@ const styles = StyleSheet.create({
   },
   inputRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
   count: { fontSize: 12 },
-  inputActions: { flexDirection: 'row', gap: 16 },
+  inputActions: { flexDirection: 'row', gap: 16, alignItems: 'center' },
   linkBtn: { fontSize: 13, fontWeight: '700' },
+  overLimit: { fontSize: 12.5, lineHeight: 18, marginTop: 6 },
+  contribRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4, marginBottom: 6 },
+  contribChip: { borderRadius: 999, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4 },
+  contribText: { fontSize: 12, fontWeight: '700' },
+  resultBtnRow: { flexDirection: 'row', gap: 10 },
   btnRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
   primaryBtn: {
     flex: 1,

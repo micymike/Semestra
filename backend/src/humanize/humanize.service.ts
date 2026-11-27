@@ -33,7 +33,7 @@ export interface HumanizeResult {
 }
 
 const MIN_CHARS = 200;
-const MAX_CHARS = 6000;
+const MAX_CHARS = 10000;
 const CACHE_TTL_SECONDS = 86400;
 const JUDGE_SAMPLES = 3;
 

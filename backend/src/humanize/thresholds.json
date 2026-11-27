@@ -1,10 +1,10 @@
 {
   "$comment": "Provisional fusion + mapping defaults. Every number here is a starting point with a stated provenance, NOT a calibrated result. Run the procedure in CALIBRATION.md on labeled data, then replace these values and record the dataset + FPR in the 'calibrated' block.",
   "fusionWeights": {
-    "llm_judge": 0.55,
+    "llm_judge": 0.5,
     "perplexity_model": 0.25,
-    "linguistics": 0.2,
-    "provenance": "Heuristic: judge carries the semantic load; model perplexity is the strongest statistical signal; linguistics is explainable tiebreak. Renormalized over present signals when one abstains."
+    "linguistics": 0.25,
+    "provenance": "Aggressive preset (Nov 27): deterministic signals (perplexity + 9 linguistics signals incl. contractions/passive/opener-repetition) carry more weight so the verdict leans on measurable style tells, not just the judge's word. Renormalized over present signals when one abstains."
   },
   "agreementBands": {
     "highMaxSpread": 18,
@@ -33,8 +33,8 @@
   },
   "limits": {
     "minChars": 200,
-    "maxChars": 6000,
-    "provenance": "Below ~200 chars every detector is noise (false-positive factory). Above 6000 chars costs explode and CPU perplexity gets slow."
+    "maxChars": 10000,
+    "provenance": "Below ~200 chars every detector is noise (false-positive factory). Raised to 10000 (Nov 27) for full-essay scans; CPU perplexity stays bounded by its 2048-token cap."
   },
   "cacheTtlSeconds": 86400,
   "calibrated": null

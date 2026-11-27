@@ -15,7 +15,7 @@ import { PracticeModule } from './practice/practice.module';
 import { AuthModule } from './auth/auth.module';
 import { AudioModule } from './audio/audio.module';
 import { PaymentModule } from './payment/payment.module';
-import { StudyDocsModule } from './study-docs/study-docs.module';
+
 import { DeepResearchModule } from './deep-research/deep-research.module';
 import { VoiceModule } from './voice/voice.module';
 import { ImageModule } from './image/image.module';
@@ -47,7 +47,7 @@ import { HumanizeModule } from './humanize/humanize.module';
     AuthModule,
     AudioModule,
     PaymentModule,
-    StudyDocsModule,
+
     DeepResearchModule,
     VoiceModule,
     ImageModule,

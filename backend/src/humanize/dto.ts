@@ -2,7 +2,7 @@ import { IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'cla
 
 /** Shared bounds: detectors are noise below ~200 chars and too expensive above the cap. */
 export const HUMANIZE_MIN_CHARS = 200;
-export const HUMANIZE_MAX_CHARS = 6000;
+export const HUMANIZE_MAX_CHARS = 10000;
 
 export class DetectDto {
   @IsString()

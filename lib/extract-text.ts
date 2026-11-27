@@ -25,6 +25,12 @@ export interface ExtractedDoc {
 }
 
 function parseExtractBody(body: string, status: number): ExtractedDoc {
+  // Gateway timeout: nginx cut the request off mid-processing (scanned PDF
+  // OCR can run minutes). The 504 body is plain text, so fail before the
+  // JSON parse with a reason the student can act on.
+  if (status === 504) {
+    throw new Error('The document took too long to process on the server. Scanned PDFs can take a few minutes — please try again.');
+  }
   let data: any = null;
   try {
     data = JSON.parse(body);

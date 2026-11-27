@@ -345,11 +345,8 @@ export default function StudyHubScreen() {
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>DIAGNOSTIC</Text>
             <Text style={[styles.toolHint, { color: palette.muted }]}>Find knowledge gaps</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (!requireAuth('Study documents')) return; router.push('/study-documents'); }} activeOpacity={0.8}>
-            <IconSymbol name="folder.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
-            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>STUDY DOCS</Text>
-            <Text style={[styles.toolHint, { color: palette.muted }]}>Chat with documents</Text>
-          </TouchableOpacity>
+          {/* STUDY DOCS removed (Nov 27): My Notes + per-note AI Chat + tutor
+              attachments/RAG cover "chat with a document" — one library, not two. */}
           {/* STREAKS hidden (Nov 5): duplicate of MY PROGRESS — both pushed /progress.
               Route kept, card hidden to reduce choice overload. Delete later if metrics confirm. */}
           {/* <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/progress')} activeOpacity={0.8}>

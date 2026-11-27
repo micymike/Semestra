@@ -13,7 +13,7 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useTheme } from '@/contexts/theme-context';
 import { GoogleDriveService, type DriveFile } from '@/lib/google-drive-service';
-import { StudyDocsService } from '@/lib/study-docs-service';
+
 import { NoteOrganizerService } from '@/lib/note-organizer-service';
 import { BACKEND_URL } from '@/lib/api-config';
 import { appendFileToFormData } from '@/lib/form-data-file';
@@ -35,8 +35,7 @@ export default function GoogleDriveScreen() {
   const { palette } = useTheme();
   const { user } = useAuth();
   const entitlements = useEntitlements(user?.id);
-  const { unitId, unitName, mode } = useLocalSearchParams<{ unitId: string; unitName: string; mode: string }>();
-  const studyDocsMode = mode === 'studydocs';
+  const { unitId, unitName } = useLocalSearchParams<{ unitId: string; unitName: string; mode: string }>();
   const [email, setEmail] = useState<string | null>(null);
   const [checking, setChecking] = useState(true);
   const [connecting, setConnecting] = useState(false);
@@ -164,31 +163,7 @@ export default function GoogleDriveScreen() {
     if (importingId) return;
     setImportingId(file.id);
     try {
-      if (studyDocsMode) {
-        if (!user) {
-          Alert.alert('Sign in required', 'Study documents need an account so your library syncs across devices.', [
-            { text: 'Not now', style: 'cancel' },
-            { text: 'Create free account', onPress: () => router.push('/auth?mode=signup') },
-          ]);
-          return;
-        }
-        const got = await GoogleDriveService.fetchBytes(file);
-        try {
-          await StudyDocsService.ingest({
-            uri: got.uri ?? '',
-            name: got.name,
-            mimeType: got.mime,
-            file: (got.blob as any) ?? null,
-          });
-        } finally {
-          got.cleanup();
-        }
-        Alert.alert('Added to Study Documents', `"${file.name}" is ready — open Study Documents to chat with it.`, [
-          { text: 'Open it', onPress: () => { if (router.canGoBack()) router.back(); else router.replace('/study-documents'); } },
-        ]);
-        setImportedIds((prev) => new Set(prev).add(file.id));
-        return;
-      }
+
       if (unitId) {
         await GoogleDriveService.importFile(unitId, file);
       } else {
@@ -260,7 +235,7 @@ export default function GoogleDriveScreen() {
         <View style={styles.headerText}>
           <Text style={[styles.title, { color: palette.text }]}>Google Drive</Text>
           <Text style={[styles.subtitle, { color: palette.muted }]} numberOfLines={1}>
-            {unitName ? `Importing into ${unitName}` : mode === 'studydocs' ? 'For chatting in Study Documents' : 'For your personal notes'}
+            {unitName ? `Importing into ${unitName}` : 'For your personal notes'}
           </Text>
         </View>
       </View>

@@ -413,14 +413,6 @@ export function StudyToolsPanel({ isGuest }: StudyToolsPanelProps) {
             <IconSymbol name="chevron.right" size={16} color={palette.muted} />
           </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (isGuest) { promptGuest(); return; } router.push('/study-documents'); }} disabled={loading}>
-            <IconSymbol name="message.fill" size={24} color="#10b981" />
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.optionTitle, { color: palette.text }]}>Chat with a document</Text>
-              <Text style={[styles.optionSub, { color: palette.muted }]}>Upload a textbook once, ask it anything</Text>
-            </View>
-            <IconSymbol name="chevron.right" size={16} color={palette.muted} />
-          </TouchableOpacity>
 
           <TouchableOpacity style={[styles.optionCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => { if (isGuest) { promptGuest(); return; } router.push('/deep-research'); }} disabled={loading}>
             <IconSymbol name="magnifyingglass" size={24} color="#8b5cf6" />

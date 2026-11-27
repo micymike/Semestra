@@ -47,7 +47,7 @@ export interface HumanizeResult {
 }
 
 export const HUMANIZE_MIN_CHARS = 200;
-export const HUMANIZE_MAX_CHARS = 6000;
+export const HUMANIZE_MAX_CHARS = 10000;
 
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const { data: { session } } = await supabase.auth.getSession();

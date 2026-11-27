@@ -218,6 +218,72 @@ export function analyzeLinguistics(text: string): { signals: LinguisticSignal[];
     }
   }
 
+  // 7. Contraction rate (Grammarly-style tell): human prose contracts
+  // ("don't", "it's", "they're"); model-expanded prose systematically avoids
+  // it. Absence alone is weak, but combined with 8-9 it sharpens the ensemble.
+  {
+    const contractionRe = /\w+n['’]t\b|\w+['’](?:re|ve|ll|m)\b|\b(?:it|that|there|let|what|who|here)['’]s\b/gi;
+    const cCount = (text.match(contractionRe) || []).length;
+    const d = densityPer100Words(text, cCount);
+    signals.push({
+      name: 'contractions',
+      score: clamp01((0.8 - d) / 0.8),
+      weight: 0.1,
+      evidence: d >= 0.8
+        ? [`Natural contraction rate (${d.toFixed(1)}/100 words).`]
+        : [cCount === 0 ? 'Zero contractions — expanded verb forms throughout (models avoid contracting; humans don\'t).' : `Very few contractions (${d.toFixed(1)}/100 words).`],
+    });
+  }
+
+  // 8. Passive-voice density: models lean on passive constructions
+  // ("is characterized by", "was implemented") far more than student prose.
+  {
+    const passiveRe = /\b(?:is|are|was|were|be|been|being)\s+(?:\w+ly\s+)?\w+(?:ed|en)\b/gi;
+    const pCount = (text.match(passiveRe) || []).length;
+    const d = densityPer100Words(text, pCount);
+    signals.push({
+      name: 'passive_voice',
+      score: clamp01(Math.max(0, d - 1.2) / 2.5),
+      weight: 0.1,
+      evidence: d <= 1.2
+        ? ['Active-voice dominant — reads direct.']
+        : [`Heavy passive voice (${pCount} constructions, ${d.toFixed(1)}/100 words).`],
+    });
+    if (pCount > 0) {
+      sentences.forEach((s, i) => {
+        passiveRe.lastIndex = 0;
+        const hits = s.text.match(passiveRe);
+        if (hits && hits.length >= 2) flag(i, 'Passive-voice pile-up (models overuse the passive)');
+      });
+    }
+  }
+
+  // 9. Sentence-opener repetition: models restart sentences with the same
+  // frame ("The…", "This…", "It…") far more than human writers vary.
+  {
+    if (sentences.length < 5) {
+      signals.push({ name: 'opener_repetition', score: null, weight: 0.1, evidence: ['Too few sentences to judge openers.'] });
+    } else {
+      const openerCounts = new Map<string, number>();
+      for (const s of sentences) {
+        const opener = (s.text.match(/^([A-Za-z']+)/) || [])[1]?.toLowerCase() || '';
+        if (opener) openerCounts.set(opener, (openerCounts.get(opener) || 0) + 1);
+      }
+      const top = [...openerCounts.entries()].sort((a, b) => b[1] - a[1])[0];
+      const topFrac = top ? top[1] / sentences.length : 0;
+      // Human top opener ~15-20% of sentences; model output 30-45%.
+      const score = clamp01((topFrac - 0.22) / 0.28);
+      signals.push({
+        name: 'opener_repetition',
+        score,
+        weight: 0.1,
+        evidence: score > 0.5
+          ? [`Sentences keep starting with "${top[0]}" (${Math.round(topFrac * 100)}% of sentences — human writing varies openers more).`]
+          : ['Sentence openers vary naturally.'],
+      });
+    }
+  }
+
   const sentenceFlags = [...flagMap.entries()].map(([index, reasons]) => ({ index, reasons }));
   return { signals, sentenceFlags };
 }

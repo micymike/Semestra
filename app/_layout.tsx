@@ -381,8 +381,7 @@ function AppContent() {
           <Stack.Screen name="deep-research" options={{ headerShown: false }} />
           <Stack.Screen name="diagnostic" options={{ headerShown: false }} />
           <Stack.Screen name="google-drive" options={{ headerShown: false }} />
-          <Stack.Screen name="study-documents" options={{ headerShown: false }} />
-          <Stack.Screen name="study-doc-chat" options={{ headerShown: false }} />
+
           <Stack.Screen name="exam-simulator" options={{ headerShown: false }} />
           <Stack.Screen name="planner" options={{ headerShown: false }} />
           <Stack.Screen name="progress" options={{ headerShown: false }} />

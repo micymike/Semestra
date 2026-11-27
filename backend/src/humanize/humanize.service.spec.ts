@@ -2,8 +2,8 @@ import { HumanizeService } from './humanize.service';
 
 const LONG_HUMAN = (
   'Fieldwork in the market started before dawn. Traders arrange tomatoes in small pyramids while the tea sellers shout over diesel generators, ' +
-  'and by seven the whole street smells of charcoal and overripe mango. I counted forty-three stalls before giving up. ' +
-  'No. The chairman arrived late. He listened for ten minutes, promised a new drainage channel, and left before questions.'
+  'and by seven the whole street smells of charcoal and overripe mango. I\'d counted forty-three stalls before giving up. ' +
+  'No. The chairman arrived late. He listened for ten minutes, promised a new drainage channel, and left before anyone could ask. He didn\'t like questions.'
 ).repeat(2);
 
 const judgeJson = (score: number, tells: string[] = []) =>
@@ -34,7 +34,7 @@ describe('HumanizeService', () => {
   it('rejects oversized text without calling the model', async () => {
     const complete = jest.fn();
     const { service } = makeService(complete);
-    await expect(service.detect('user-1', 'x'.repeat(6001))).rejects.toThrow(/at most 6000/);
+    await expect(service.detect('user-1', 'x'.repeat(10001))).rejects.toThrow(/at most 10000/);
     expect(complete).not.toHaveBeenCalled();
   });
 
@@ -99,7 +99,14 @@ describe('HumanizeService', () => {
   });
 
   it('humanize loops rewrite→rescore until the target is met', async () => {
-    const rewritten = 'Rewritten draft. Short sentences. Then a much longer one that wanders through the afternoon market, past the tea sellers and the diesel generators, all the way to the chairman who arrived late. Done. ' + 'Extra padding to clear the minimum length requirement for this synthetic test case. '.repeat(4);
+    // Fixture must read like a SUCCESSFUL humanization: contractions, varied
+    // openers, mixed rhythm. The aggressive detector scores synthetic
+    // padding-blocks as AI, which would (correctly) keep the loop going.
+    const rewritten =
+      'Rewritten draft. Short sentences. Then a much longer one that wanders through the afternoon market, past the tea sellers and the diesel generators, all the way to the chairman who arrived late. Done. ' +
+      'It didn\'t matter that we\'d lost count by seven; the stalls blur together after forty anyway. I\'d have kept counting, but the tea seller waved me over and I couldn\'t say no. ' +
+      'A little extra padding keeps this synthetic case above the service\'s minimum length. It\'s not poetry, but it\'ll do the job. ' +
+      'Some sentences run long and others don\'t. That\'s the point.';
     const complete = mockGateway([
       { feature: 'humanize-detect', content: judgeJson(85, ['metronomic rhythm']) },
       { feature: 'humanize-detect', content: judgeJson(86, ['metronomic rhythm']) },

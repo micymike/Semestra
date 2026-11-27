@@ -65,13 +65,15 @@ export function fuse(params: {
   model: string;
 }): FusedVerdict {
   const parts: { signal: string; score: number; weight: number }[] = [
-    { signal: 'llm_judge', score: params.judge.score, weight: 0.55 },
+    // Aggressive preset (Nov 27): deterministic signals carry more weight so
+    // the verdict leans on measurable style tells, not just the judge's word.
+    { signal: 'llm_judge', score: params.judge.score, weight: 0.5 },
   ];
   if (params.statistical) {
     parts.push({ signal: 'perplexity_model', score: params.statistical.score * 100, weight: 0.25 });
   }
   if (params.linguisticScore !== null) {
-    parts.push({ signal: 'linguistics', score: params.linguisticScore * 100, weight: 0.2 });
+    parts.push({ signal: 'linguistics', score: params.linguisticScore * 100, weight: 0.25 });
   }
   const totalW = parts.reduce((a, p) => a + p.weight, 0);
   const score = Math.round(parts.reduce((a, p) => a + p.score * p.weight, 0) / totalW * 10) / 10;
