@@ -44,6 +44,19 @@ function parseExtractBody(body: string, status: number): ExtractedDoc {
   return { text, wordCount };
 }
 
+/** Network-level failures carry no server context ("Failed to fetch" on web,
+ * "Network request failed" on RN) — usually a proxy timeout mid-OCR on a
+ * scanned PDF or the client being offline. Map to something actionable. */
+function rethrowFriendly(e: unknown): never {
+  const message = e instanceof Error ? e.message : String(e ?? '');
+  if (/failed to fetch|network request failed|network error/i.test(message)) {
+    throw new Error(
+      'The document service is unreachable or took too long to respond. Scanned PDFs can take a few minutes to read — check your connection and try again.',
+    );
+  }
+  throw e instanceof Error ? e : new Error(message || 'Text extraction failed');
+}
+
 async function extractViaUploadAsync(
   uri: string,
   fileName: string,
@@ -51,14 +64,19 @@ async function extractViaUploadAsync(
 ): Promise<ExtractedDoc> {
   const uploadAsync = (FileSystem as any)?.uploadAsync;
   if (typeof uploadAsync !== 'function') throw new Error('uploadAsync unavailable');
-  const res = await uploadAsync(`${BACKEND_URL}/file-extraction/extract-text`, uri, {
-    httpMethod: 'POST',
-    uploadType: UPLOAD_TYPE_MULTIPART,
-    fieldName: 'file',
-    mimeType,
-    headers: { Accept: 'application/json' },
-    parameters: { fileName },
-  });
+  let res: any;
+  try {
+    res = await uploadAsync(`${BACKEND_URL}/file-extraction/extract-text`, uri, {
+      httpMethod: 'POST',
+      uploadType: UPLOAD_TYPE_MULTIPART,
+      fieldName: 'file',
+      mimeType,
+      headers: { Accept: 'application/json' },
+      parameters: { fileName },
+    });
+  } catch (e) {
+    rethrowFriendly(e);
+  }
   return parseExtractBody(String(res?.body ?? ''), Number(res?.status ?? 0));
 }
 
@@ -82,10 +100,15 @@ export async function extractTextFromFile(
     }
     const formData = new FormData();
     formData.append('file', webFile, fileName);
-    const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
-      method: 'POST',
-      body: formData,
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
+        method: 'POST',
+        body: formData,
+      });
+    } catch (e) {
+      rethrowFriendly(e);
+    }
     return parseExtractBody(await response.text(), response.status);
   }
   // Native: stream from disk first; fall back to XHR multipart on failure.
@@ -95,10 +118,15 @@ export async function extractTextFromFile(
     if (String((e as Error)?.message || '').includes('uploadAsync unavailable')) throw e;
     const formData = new FormData();
     formData.append('file', { uri, name: fileName, type: mimeType } as any);
-    const response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
-      method: 'POST',
-      body: formData,
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${BACKEND_URL}/file-extraction/extract-text`, {
+        method: 'POST',
+        body: formData,
+      });
+    } catch (e2) {
+      rethrowFriendly(e2);
+    }
     return parseExtractBody(await response.text(), response.status);
   }
 }
