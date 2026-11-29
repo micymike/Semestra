@@ -607,12 +607,32 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
             <View style={styles.notesGrid}>
               {filteredNotes.map((note, index) => (
                 <FadeIn key={note.id} style={{ width: CARD_WIDTH, marginLeft: index % 2 === 0 ? 0 : CARD_GAP }}>
-                  <TouchableOpacity style={[styles.noteCard, { backgroundColor: palette.card, borderColor: palette.border }]} activeOpacity={0.7} onPress={() => setSelectedNote(note)}>
+                  <TouchableOpacity
+                    style={[styles.noteCard, { backgroundColor: palette.card, borderColor: palette.border }]}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      if (note.fileId) {
+                        setModalFileId(note.fileId);
+                        setModalPdfUrl(note.fileUrl || '');
+                        setModalPdfTitle(note.title);
+                        setModalNoteBody(note.body || '');
+                        setViewerVisible(true);
+                      } else {
+                        setSelectedNote(note);
+                      }
+                    }}
+                    onLongPress={() => setSelectedNote(note)}
+                  >
                     <View style={styles.notePreview}>
                       <DocumentThumbnail fileId={note.fileId} url={note.fileUrl} title={note.title} uploadType={note.uploadType} />
-                      <TouchableOpacity style={styles.noteDeleteBtn} onPress={() => handleDeleteNote(note.id)} hitSlop={8}>
-                        <Text style={styles.noteDeleteText}>✕</Text>
-                      </TouchableOpacity>
+                      <View style={styles.notePreviewActions}>
+                        <TouchableOpacity style={styles.notePreviewActionBtn} onPress={() => setSelectedNote(note)} hitSlop={8}>
+                          <Text style={styles.noteDeleteText}>⋯</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.notePreviewActionBtn} onPress={() => handleDeleteNote(note.id)} hitSlop={8}>
+                          <Text style={styles.noteDeleteText}>✕</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                     <View style={styles.noteCardBody}>
                       <View style={styles.noteFolder}>
@@ -1063,7 +1083,8 @@ const styles = StyleSheet.create({
   notesGrid: { flexDirection: 'row', flexWrap: 'wrap' },
   noteCard: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', overflow: 'hidden', marginBottom: 12 },
   notePreview: { position: 'relative' },
-  noteDeleteBtn: { position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(17,24,28,0.55)', alignItems: 'center', justifyContent: 'center' },
+  notePreviewActions: { position: 'absolute', top: 6, right: 6, flexDirection: 'row', gap: 6 },
+  notePreviewActionBtn: { width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(17,24,28,0.55)', alignItems: 'center', justifyContent: 'center' },
   noteDeleteText: { color: '#FFFFFF', fontSize: 11 },
   noteCardBody: { padding: 10 },
   noteFolder: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
