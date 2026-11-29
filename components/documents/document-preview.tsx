@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from '@/components/web-view';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
@@ -66,6 +66,22 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
   const kind = getDocumentPreviewKind(resolved?.fileType, title, resolved?.url);
   const showText = !resolving && Boolean(fallbackContent)
     && (!resolved || kind === 'unsupported' || failed);
+  // Extractions arrive as raw line soup — rebuild readable paragraphs:
+  // blank lines split blocks, single newlines join into flowing text, and
+  // oversized blocks break into sentences so it never renders as one wall.
+  const fallbackParagraphs = useMemo(() => {
+    const raw = (fallbackContent || '').replace(/\r/g, '');
+    if (!raw.trim()) return [];
+    return raw
+      .split(/\n\s*\n/)
+      .flatMap((block) => {
+        const joined = block.split('\n').map((line) => line.trim()).filter(Boolean).join(' ');
+        if (!joined) return [];
+        if (joined.length <= 600) return [joined];
+        return joined.match(/[^.!?]+[.!?]+/g)?.map((sentence) => sentence.trim()) ?? [joined];
+      })
+      .filter(Boolean);
+  }, [fallbackContent]);
   const openExternally = async () => {
     if (!resolved) return;
     try {
@@ -96,8 +112,16 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
         </View>
       ) : showText ? (
         <ScrollView style={styles.container} contentContainerStyle={styles.textContent}>
-          <Text style={styles.notice}>Showing saved note text{resolved ? ' — the original is available in your browser.' : '.'}</Text>
-          <Text selectable style={styles.noteText}>{fallbackContent}</Text>
+          <Text style={styles.notice}>
+            {!resolved
+              ? 'Original document unavailable — showing saved note text.'
+              : kind === 'unsupported'
+                ? 'This format can’t be previewed here — showing saved note text. Open the original in your browser.'
+                : 'Showing saved note text — the original is available in your browser.'}
+          </Text>
+          {fallbackParagraphs.map((paragraph, index) => (
+            <Text key={index} selectable style={styles.noteText}>{paragraph}</Text>
+          ))}
         </ScrollView>
       ) : failed || !resolved || kind === 'unsupported' ? (
         <View style={styles.center}>
@@ -133,5 +157,5 @@ const styles = StyleSheet.create({
   label: { color: '#4B5563', fontSize: 13, textAlign: 'center' },
   notice: { color: '#6B7280', fontSize: 12, padding: 8 },
   textContent: { padding: 16 },
-  noteText: { color: '#111827', fontSize: 14, lineHeight: 22 },
+  noteText: { color: '#111827', fontSize: 14, lineHeight: 22, marginBottom: 10 },
 });
