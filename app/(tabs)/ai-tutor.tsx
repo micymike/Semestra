@@ -59,6 +59,7 @@ import { casGet, casPutFromDataUrl } from "@/lib/image-cas";
 import { log, error as logError } from "@/lib/logger";
 import { takePhotoWithCamera } from "@/lib/take-photo";
 import { TutorCameraModal } from "@/components/ai/tutor-camera-modal";
+import { DocumentPreview } from "@/components/documents/document-preview";
 import { buildGuestTutorResponse } from "@/lib/guest-tutor";
 import { fetchNoteSourcesForQuery } from "@/lib/note-sources";
 import { StudySessionPill } from "@/components/study-session-pill";
@@ -765,6 +766,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [vaultNotesList, setVaultNotesList] = useState<VaultNote[]>([]);
   const [noteSearchQuery, setNoteSearchQuery] = useState("");
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(null);
+  const [notePreview, setNotePreview] = useState<VaultNote | null>(null);
   const [notePanelWidth, setNotePanelWidth] = useState(340);
   const [showNotesPanel, setShowNotesPanel] = useState(false);
   const isWeb = Platform.OS === 'web';
@@ -3596,6 +3598,31 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         </View>
       </Modal>
 
+      {/* ── Note document preview — real doc instead of extracted text ──── */}
+      <Modal
+        visible={!!notePreview}
+        transparent={false}
+        animationType="slide"
+        onRequestClose={() => setNotePreview(null)}
+      >
+        <View style={[styles.noteDocModalContainer, { paddingTop: insets.top, backgroundColor: palette.card }]}>
+          <View style={[styles.noteDocModalHeader, { backgroundColor: palette.card, borderBottomColor: palette.border }]}>
+            <Text style={[styles.noteDocModalTitle, { color: palette.text }]} numberOfLines={1}>{notePreview?.title}</Text>
+            <TouchableOpacity onPress={() => setNotePreview(null)} hitSlop={10}>
+              <IconSymbol name="xmark" size={20} color={palette.text} />
+            </TouchableOpacity>
+          </View>
+          {notePreview && (
+            <DocumentPreview
+              fileId={notePreview.id}
+              url={notePreview.file_url || undefined}
+              title={notePreview.title}
+              fallbackContent={notePreview.content}
+            />
+          )}
+        </View>
+      </Modal>
+
       <LinearGradient colors={isDark ? ["#060D0C", "#0B1A17"] : ["#FFFFFF", "#F0FDFA"]} style={styles.gradient}>
         {/* ── Web split: Notes + AI side-by-side ────────────────────────── */}
         <View style={isWeb && showNotesPanel ? styles.webSplitContainer : {flex: 1}}>
@@ -3658,7 +3685,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                         styles.noteItem,
                         selectedNoteId === note.id && styles.noteItemActive,
                       ]}
-                      onPress={() => setSelectedNoteId(selectedNoteId === note.id ? null : note.id)}
+                      onPress={() => { setSelectedNoteId(note.id); setNotePreview(note); }}
                       activeOpacity={0.7}
                     >
                       <View style={styles.noteItemTop}>
@@ -3676,11 +3703,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                       {note.description ? (
                         <Text style={[styles.noteItemDesc, { color: palette.muted }]} numberOfLines={2}>{note.description}</Text>
                       ) : null}
-                      {selectedNoteId === note.id && note.content ? (
-                        <View style={styles.noteItemExpanded}>
-                          <Text style={[styles.noteItemContent, { color: palette.muted }]} numberOfLines={8}>{note.content}</Text>
-                        </View>
-                      ) : null}
+
                       <View style={styles.noteItemFooter}>
                         <Text style={[styles.noteItemDate, { color: palette.muted }]}>• {new Date(note.uploadDate).toLocaleDateString()}</Text>
                         {note.tags && note.tags.length > 0 && (
@@ -4663,6 +4686,9 @@ const styles = StyleSheet.create({
   notesEmpty: { alignItems: "center", paddingVertical: 40, gap: 8 },
   notesEmptyTitle: { fontSize: 13, fontWeight: "700", color: "#4B5563" },
   notesEmptySub: { fontSize: 11, color: "#4B5563", textAlign: "center" },
+  noteDocModalContainer: { flex: 1 },
+  noteDocModalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: 1, minHeight: 60 },
+  noteDocModalTitle: { fontSize: 16, fontWeight: "700", flex: 1, marginRight: 16 },
 
   // ── Empty state ───────────────────────────────────────────────────────────
   emptyState: { alignItems: "center", paddingTop: 48, paddingBottom: 24, gap: 12 },
