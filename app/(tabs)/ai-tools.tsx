@@ -245,9 +245,9 @@ export default function StudyHubScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <IconSymbol name="doc.text.fill" size={26} color={isDark ? palette.primary : '#0F766E'} />
           <View style={{ flex: 1 }}>
-            <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : '#0F766E' }]}>MY NOTES</Text>
-            <Text style={[styles.toolsTitle, { color: palette.text, marginTop: 2, marginBottom: 0 }]}>My Notes</Text>
-            <Text style={[styles.heroSub, { color: palette.muted, marginBottom: 0 }]}>Private — only you can see these. Tap to organize your shelf.</Text>
+            <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : '#0F766E' }]}>STUDY DOCS</Text>
+            <Text style={[styles.toolsTitle, { color: palette.text, marginTop: 2, marginBottom: 0 }]}>Study My Docs</Text>
+            <Text style={[styles.heroSub, { color: palette.muted, marginBottom: 0 }]}>Private — only you can see these. Tap to open your doc shelf.</Text>
           </View>
           <Text style={[styles.moreChevron, { color: palette.primary, fontSize: 20 }]}>›</Text>
         </View>

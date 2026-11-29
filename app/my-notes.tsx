@@ -20,8 +20,8 @@ export default function MyNotesScreen() {
           <IconSymbol name="chevron.left" size={18} color={palette.primary} />
         </TouchableOpacity>
         <View style={styles.headerText}>
-          <Text style={[styles.eyebrow, { color: isDark ? palette.primary : '#0F766E' }]}>MY NOTES</Text>
-          <Text style={[styles.headerTitle, { color: palette.text }]}>My Notes</Text>
+          <Text style={[styles.eyebrow, { color: isDark ? palette.primary : '#0F766E' }]}>STUDY DOCS</Text>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>Study My Docs</Text>
           <Text style={[styles.headerSub, { color: palette.muted }]}>Private — only you can see these</Text>
         </View>
       </View>

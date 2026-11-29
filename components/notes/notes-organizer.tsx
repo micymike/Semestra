@@ -11,12 +11,15 @@ import { supabase } from '@/lib/supabase-client';
 import { queryVaultAI } from '@/lib/vault-ai-service-streaming';
 import { getMemoryContext } from '@/lib/ai-memory-import';
 import { VaultAIChatModal } from '@/components/tabs/vault-ai-chat-modal';
+import { DocumentPreview } from '@/components/documents/document-preview';
+import { DocumentThumbnail } from '@/components/documents/document-thumbnail';
 import { renderLatex } from '@/lib/latex-renderer';
 import { MarkdownText } from '@/components/markdown-text';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FlashcardService, ReviewRating } from '@/lib/flashcard-service';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Animated, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View , Linking } from 'react-native';
+import { ActivityIndicator, Animated, Dimensions, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View , Linking } from 'react-native';
+import type { StyleProp, ViewStyle } from 'react-native';
 import { Alert } from '@/lib/alert';
 import { SummaryGenerator } from '@/components/summary/summary-generator';
 import { ExamSimulatorLauncher } from '@/components/exam/exam-simulator';
@@ -33,14 +36,17 @@ interface SectionProps {
 const FOLDERS = ['General', 'Lecture Notes', 'Revision', 'Assignments', 'Past Papers', 'Reference'];
 const LABELS = ['Study', 'Important', 'Review Later', 'Archived'];
 const UPLOAD_TYPES = ['pdf', 'docx', 'image', 'audio', 'text'] as const;
+const SCREEN_WIDTH = Dimensions.get('window').width;
+const CARD_GAP = 10;
+const CARD_WIDTH = (SCREEN_WIDTH - 40 - CARD_GAP) / 2;
 
-function FadeIn({ delay = 0, children }: { delay?: number; children: React.ReactNode }) {
+function FadeIn({ delay = 0, style, children }: { delay?: number; style?: StyleProp<ViewStyle>; children: React.ReactNode }) {
   const opacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     Animated.timing(opacity, { toValue: 1, duration: 400, delay, useNativeDriver: true }).start();
   }, []);
-  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
+  return <Animated.View style={[{ opacity }, style]}>{children}</Animated.View>;
 }
 
 export function NotesOrganizer({ isGuest }: SectionProps) {
@@ -483,12 +489,12 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
       {/* Header */}
       <View style={styles.headerRow}>
         <View style={styles.headerTextCol}>
-          <Text style={[styles.headerTitle, { color: palette.text }]}>My Notes</Text>
+          <Text style={[styles.headerTitle, { color: palette.text }]}>Study My Docs</Text>
           {hasNotes ? (
             <View style={styles.privateRow}>
               <IconSymbol name="lock.fill" size={10} color={palette.primary} />
               <Text style={[styles.headerSub, { color: palette.muted }]}>
-                {notes.length} note{notes.length === 1 ? '' : 's'} • Private to you
+                {notes.length} doc{notes.length === 1 ? '' : 's'} • Private to you
               </Text>
             </View>
           ) : (
@@ -526,7 +532,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
           <IconSymbol name="magnifyingglass" size={16} color={palette.muted} />
           <TextInput
             style={[styles.searchInput, { color: palette.text }]}
-            placeholder="Search notes..."
+            placeholder="Search docs..."
             placeholderTextColor={palette.muted}
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -571,7 +577,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                 {searchQuery ? `No matches for “${searchQuery}”` : 'Nothing in this folder yet'}
               </Text>
               <Text style={styles.emptySub}>
-                {searchQuery ? 'Try different words, or browse another folder.' : 'Upload a note to get this shelf started.'}
+                {searchQuery ? 'Try different words, or browse another folder.' : 'Upload a doc to get this shelf started.'}
               </Text>
               {searchQuery ? (
                 <TouchableOpacity style={styles.emptyBtn} onPress={() => { setSearchQuery(''); setActiveFolder('All'); }}>
@@ -579,7 +585,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity style={styles.emptyBtn} onPress={handleUploadFile}>
-                  <Text style={styles.emptyBtnText}>Upload a note</Text>
+                  <Text style={styles.emptyBtnText}>Upload a doc</Text>
                 </TouchableOpacity>
               )}
             </View>
@@ -593,43 +599,36 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
               </View>
               <Text style={[styles.emptySub, { color: palette.muted }]}>Upload a PDF, DOCX, or photo of your notes. They stay in your account — never shared system-wide. AI will read them so you can chat, summarize, and quiz from them.</Text>
               <TouchableOpacity style={styles.emptyBtn} onPress={handleUploadFile}>
-                <Text style={styles.emptyBtnText}>Upload your first note</Text>
+                <Text style={styles.emptyBtnText}>Upload your first doc</Text>
               </TouchableOpacity>
             </View>
           )
           ) : (
-            filteredNotes.map((note) => (
-              <FadeIn key={note.id}>
-                <TouchableOpacity style={[styles.noteCard, { backgroundColor: palette.card, borderColor: palette.border }]} activeOpacity={0.7} onPress={() => setSelectedNote(note)}>
-                <View style={styles.noteTop}>
-                  <View style={styles.noteFolder}>
-                    <Text style={styles.noteFolderText}>{note.folder}</Text>
-                    <View style={[styles.sourceDot, { backgroundColor: note.source === 'cloud' ? '#14B8A6' : '#6b7280' }]} />
-                  </View>
-                  <TouchableOpacity onPress={() => handleDeleteNote(note.id)}>
-                    <Text style={{ color: '#4B5563', fontSize: 14 }}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-                <Text style={[styles.noteTitle, { color: palette.text }]}>{note.title}</Text>
-                <Text style={[styles.noteBody, { color: palette.muted }]} numberOfLines={3}>
-                  {note.body}
-                </Text>
-                {note.tags.length > 0 && (
-                  <View style={styles.noteTags}>
-                    {note.tags.slice(0, 4).map((tag) => (
-                      <View key={tag} style={styles.tag}>
-                        <Text style={styles.tagText}>{tag}</Text>
+            <View style={styles.notesGrid}>
+              {filteredNotes.map((note, index) => (
+                <FadeIn key={note.id} style={{ width: CARD_WIDTH, marginLeft: index % 2 === 0 ? 0 : CARD_GAP }}>
+                  <TouchableOpacity style={[styles.noteCard, { backgroundColor: palette.card, borderColor: palette.border }]} activeOpacity={0.7} onPress={() => setSelectedNote(note)}>
+                    <View style={styles.notePreview}>
+                      <DocumentThumbnail fileId={note.fileId} url={note.fileUrl} title={note.title} uploadType={note.uploadType} />
+                      <TouchableOpacity style={styles.noteDeleteBtn} onPress={() => handleDeleteNote(note.id)} hitSlop={8}>
+                        <Text style={styles.noteDeleteText}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.noteCardBody}>
+                      <View style={styles.noteFolder}>
+                        <Text style={styles.noteFolderText}>{note.folder}</Text>
+                        <View style={[styles.sourceDot, { backgroundColor: note.source === 'cloud' ? '#14B8A6' : '#6b7280' }]} />
                       </View>
-                    ))}
-                  </View>
-                )}
-                <Text style={styles.noteMeta}>
-                  {note.label} • {new Date(note.uploadedAt).toLocaleDateString()}
-                </Text>
-              </TouchableOpacity>
-            </FadeIn>
-          ))
-        )}
+                      <Text style={[styles.noteTitle, { color: palette.text }]} numberOfLines={2}>{note.title}</Text>
+                      <Text style={styles.noteMeta}>
+                        {note.label} • {new Date(note.uploadedAt).toLocaleDateString()}
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                </FadeIn>
+              ))}
+            </View>
+          )}
       </ScrollView>
 
       {/* Import Files Modal */}
@@ -691,9 +690,20 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
 
                 {!studyMode ? (
                   <>
-                    <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
-                      <Text style={styles.detailBody}>{selectedNote.body ? selectedNote.body.slice(0, 500) + (selectedNote.body.length > 500 ? '...' : '') : 'No extracted text available. Open the file to view its contents.'}</Text>
-                    </ScrollView>
+                    {selectedNote.fileId ? (
+                      <View style={styles.detailPreview}>
+                        <DocumentPreview
+                          fileId={selectedNote.fileId}
+                          url={selectedNote.fileUrl || undefined}
+                          title={selectedNote.title}
+                          fallbackContent={selectedNote.body}
+                        />
+                      </View>
+                    ) : (
+                      <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
+                        <Text style={styles.detailBody}>{selectedNote.body || 'No content available yet.'}</Text>
+                      </ScrollView>
+                    )}
 
                     {quizHistory.filter(h => h.noteId === selectedNote.id).length > 0 && (
                       <View style={{ marginBottom: 8 }}>
@@ -1050,13 +1060,16 @@ const styles = StyleSheet.create({
   emptySub: { fontSize: 12, color: '#4B5563', textAlign: 'center' },
   emptyBtn: { marginTop: 8, paddingHorizontal: 20, paddingVertical: 12, borderRadius: 10, backgroundColor: 'rgba(20,184,166,0.12)', borderWidth: 1, borderColor: '#99F6E4' },
   emptyBtnText: { color: '#0F766E', fontSize: 12, fontWeight: '700' },
-  noteCard: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', padding: 14, marginBottom: 10 },
-  noteTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  noteFolder: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  notesGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  noteCard: { backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E5E7EB', overflow: 'hidden', marginBottom: 12 },
+  notePreview: { position: 'relative' },
+  noteDeleteBtn: { position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11, backgroundColor: 'rgba(17,24,28,0.55)', alignItems: 'center', justifyContent: 'center' },
+  noteDeleteText: { color: '#FFFFFF', fontSize: 11 },
+  noteCardBody: { padding: 10 },
+  noteFolder: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   noteFolderText: { color: '#0F766E', fontSize: 10, fontWeight: '800', letterSpacing: 1, textTransform: 'uppercase' },
   sourceDot: { width: 6, height: 6, borderRadius: 3 },
-  noteTitle: { color: '#11181C', fontSize: 15, fontWeight: '700', marginBottom: 6 },
-  noteBody: { color: '#4B5563', fontSize: 12, lineHeight: 17, marginBottom: 10 },
+  noteTitle: { color: '#11181C', fontSize: 13, lineHeight: 18, fontWeight: '700', marginBottom: 4 },
   noteTags: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginBottom: 8 },
   tag: { backgroundColor: 'rgba(20,184,166,0.1)', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
   tagText: { color: '#0F766E', fontSize: 9, fontWeight: '600' },
@@ -1087,6 +1100,7 @@ const styles = StyleSheet.create({
   detailCloseBtn: { width: 32, height: 32, borderRadius: 16, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' },
   detailCloseText: { color: '#4B5563', fontSize: 14 },
   detailScroll: { flex: 1, marginBottom: 16 },
+  detailPreview: { height: 320, borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', overflow: 'hidden', marginBottom: 16 },
   detailBody: { color: '#4B5563', fontSize: 14, lineHeight: 22 },
   detailFooter: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingTop: 12, borderTopWidth: 1, borderTopColor: '#E5E7EB' },
   detailDeleteBtn: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8, backgroundColor: 'rgba(239,68,68,0.1)', borderWidth: 1, borderColor: 'rgba(239,68,68,0.3)' },
