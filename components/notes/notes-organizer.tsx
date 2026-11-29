@@ -767,7 +767,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         <TouchableOpacity
                           style={[styles.detailActionBtn, { flex: 1 }]}
                           onPress={() => {
-                            setModalFileId(selectedNote.fileId || selectedNote.id);
+                            setModalFileId(selectedNote.fileId || '');
                             setModalPdfUrl(selectedNote.fileUrl || '');
                             setModalPdfTitle(selectedNote.title);
                             setModalNoteBody(selectedNote.body || '');
@@ -785,7 +785,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       <TouchableOpacity
                         style={[styles.detailActionBtn, { flex: 1 }]}
                         onPress={() => {
-                          setModalFileId(selectedNote.fileId || selectedNote.id);
+                          setModalFileId(selectedNote.fileId || '');
                           setModalPdfUrl(selectedNote.fileUrl || '');
                           setModalPdfTitle(selectedNote.title);
                           setModalNoteBody(selectedNote.body || '');

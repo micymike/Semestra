@@ -370,6 +370,7 @@ export class StorageController {
         fileSize: fileRecord.file_size,
       };
     } catch (error) {
+      if (error instanceof UnauthorizedException || error instanceof BadRequestException) throw error;
       this.logger.error('Failed to get download URL', error);
       throw new InternalServerErrorException(
         `Failed to get download URL: ${error.message}`,
