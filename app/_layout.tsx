@@ -21,6 +21,7 @@ import * as Clipboard from 'expo-clipboard';
 import { getLastBootReport, recordBoot } from '@/lib/boot-diagnostics';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as Font from 'expo-font';
+import Snowfall from '@/components/christmas/snowfall';
 
 // Silence verbose console logs in production — keep warn/error for diagnostics.
 if (!__DEV__) {
@@ -409,6 +410,8 @@ export default function RootLayout() {
           </NetworkProvider>
         </ActiveCourseHost>
       </AuthProvider>
+      {/* Festive snow overlay (Dec 1–26) — touch-transparent, self-gated. */}
+      <Snowfall />
     </AppThemeProvider>
   );
 }
