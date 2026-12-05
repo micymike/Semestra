@@ -151,21 +151,20 @@ describe('buildAzureDialogueSsml', () => {
       { speaker: 'host', text: 'Welcome!' },
       { speaker: 'tutor', text: 'Cells are small.' },
     ]);
-    expect(ssml).toContain(`<voice name='en-US-JennyNeural'><prosody rate='108%' pitch='+5%'>Welcome!</prosody><break time='220ms'/></voice>`);
-    expect(ssml).toContain(`<voice name='en-US-GuyNeural'><prosody rate='102%' pitch='+3%'>Cells are small.</prosody><break time='220ms'/></voice>`);
+    expect(ssml).toContain(`<voice name='en-US-JennyNeural'><prosody pitch='+5%'>Welcome!</prosody><break time='220ms'/></voice>`);
+    expect(ssml).toContain(`<voice name='en-US-GuyNeural'><prosody pitch='+3%'>Cells are small.</prosody><break time='220ms'/></voice>`);
     expect(ssml.startsWith(`<speak version='1.0' xml:lang='en-US'>`)).toBe(true);
     expect(ssml.endsWith('</speak>')).toBe(true);
   });
 
-  it('gives the host more energy than the tutor and varies pitch per turn', () => {
+  it('uses natural voice speed while varying pitch per turn', () => {
     const ssml = buildAzureDialogueSsml('en-US-JennyNeural', 'en-US-GuyNeural', [
       { speaker: 'host', text: 'First point.' },
       { speaker: 'tutor', text: 'Second point.' },
       { speaker: 'host', text: 'Third point.' },
     ]);
-    // Host rate 108% > tutor 102%; pitch cycles so consecutive turns differ.
-    expect(ssml).toContain(`rate='108%'`);
-    expect(ssml).toContain(`rate='102%'`);
+    // No rate override; pitch cycles so consecutive turns differ.
+    expect(ssml).not.toMatch(/\brate\s*=/);
     const pitches = [...ssml.matchAll(/pitch='([^']+)'/g)].map((m) => m[1]);
     expect(new Set(pitches).size).toBeGreaterThan(1);
   });

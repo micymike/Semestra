@@ -30,7 +30,7 @@ import {
  * cap is 1,600 words at 160 wpm (10 min). Long sources are AUTO-SUMMARIZED
  * (NotebookLM-style) down to ~1400 words before scripting — never rejected
  * for length, never silently truncated. The generated script is still
- * validated against the cap.
+ * automatically repaired to fit the cap before synthesis.
  */
 
 /** Clear talk-podcast pace: 160 words/min (upper end of the 150–160 reality). */
@@ -40,6 +40,8 @@ export const PODCAST_MAX_WORDS = PODCAST_WORDS_PER_MINUTE * PODCAST_MAX_MINUTES;
 export const PODCAST_MAX_SECONDS = PODCAST_MAX_MINUTES * 60;
 /** NotebookLM-style summary target for long sources (leaves headroom under the 1600-word script budget). */
 export const PODCAST_SUMMARY_TARGET_WORDS = 1400;
+/** Leave room for natural dialogue and model word-count variance. */
+export const PODCAST_SCRIPT_TARGET_WORDS = 1400;
 /** User-facing over-cap copy (must surface verbatim to students). */
 export const PODCAST_OVER_CAP_MESSAGE = 'Keep it under ~1600 words for 10 minutes.';
 
@@ -99,6 +101,10 @@ export class AudioService {
   }
 
   private async assertDailyQuota(userId: string): Promise<void> {
+    // Server-side development only: never trust a client flag or Origin
+    // header to disable quotas on the production API.
+    const environment = this.config.get<string>('NODE_ENV') ?? process.env.NODE_ENV;
+    if (environment === 'development') return;
     const { count, error } = await this.supabase
       .getClient()
       .from('podcasts')
@@ -289,13 +295,9 @@ export class AudioService {
 
       // Script via the cheap text path (Groq first, Azure fallback — free tier).
       const script = await this.buildScript(input.userId, effectiveSource);
-      // The generated script must also fit 10 min — reject if the model
-      // overshot instead of silently cooking a shorter/longer episode.
-      assertPodcastWithinCap(script);
-      const scriptCapped =
-        script.length > AudioService.MAX_PODCAST_SCRIPT_CHARS
-          ? script.slice(0, AudioService.MAX_PODCAST_SCRIPT_CHARS)
-          : script;
+      // Model overages are our responsibility, not an input error. Repair
+      // before paying for TTS; never slice a script mid-sentence.
+      const scriptCapped = await this.fitScriptToBudget(input.userId, script);
       const seconds = this.estimateSeconds(scriptCapped);
 
       const audio = await this.synthesizeDialogue(scriptCapped);
@@ -448,7 +450,8 @@ export class AudioService {
       'no teasing anyone for not knowing, keep it kind. One light aside per segment max; teaching stays the point. ' +
       'Rules: lines ONLY as "Host: ..." or "Tutor: ..." (nothing else), ' +
       'end with a 3-point recap (no jokes in the recap). ' +
-      'Keep it tight — this must fit ~10 minutes spoken (under ~1600 words).\n\n' +
+      `Aim for ${PODCAST_SCRIPT_TARGET_WORDS} words or fewer, including speaker labels; ` +
+      'this must fit ~10 minutes spoken (strictly under 1600 words).\n\n' +
       `NOTES:\n${source}`;
     const res: any = await this.aiGateway.complete({
       userId,
@@ -463,6 +466,79 @@ export class AudioService {
       '';
     if (!script) throw new BadRequestException('Could not draft the podcast script — try again in a moment.');
     return script;
+  }
+
+  private scriptFitsBudget(script: string): boolean {
+    return !!script.trim() && countPodcastWords(script) <= PODCAST_MAX_WORDS &&
+      script.length <= AudioService.MAX_PODCAST_SCRIPT_CHARS;
+  }
+
+  /** Two bounded editorial attempts, then a local, complete-sentence fallback. */
+  private async fitScriptToBudget(userId: string, script: string): Promise<string> {
+    if (this.scriptFitsBudget(script)) return script;
+    let candidate = script;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      this.logger.warn(`Podcast script repair ${attempt}: ${countPodcastWords(candidate)} words, ${candidate.length} chars`);
+      try {
+        const res: any = await this.aiGateway.complete({
+          userId,
+          action: 'podcast_script',
+          feature: 'podcast_script_repair',
+          messages: [{ role: 'user', content:
+            `Edit this podcast to at most ${PODCAST_SCRIPT_TARGET_WORDS} words including speaker labels ` +
+            `and at most 11500 characters. It currently has ${countPodcastWords(candidate)} words. ` +
+            'Remove repetitive banter and filler first. Preserve every key teaching point, definitions, ' +
+            'formulas, examples, original order, both speakers, and the closing recap. ' +
+            'Do not invent facts or cut sentences. Output ONLY Host: / Tutor: lines.\n\n' + candidate,
+          }],
+          options: { temperature: 0.2, maxTokens: 2400 },
+        });
+        const repaired = res?.choices?.[0]?.message?.content?.trim() || res?.response?.trim() || '';
+        const validDialogue = repaired && /^Host:\s*\S/im.test(repaired) &&
+          /^Tutor:\s*\S/im.test(repaired) && repaired.split('\n')
+            .filter((line: string) => line.trim()).every((line: string) => /^(Host|Tutor):\s*\S/i.test(line.trim()));
+        if (validDialogue) {
+          if (this.scriptFitsBudget(repaired)) return repaired;
+          if (repaired.length < candidate.length) candidate = repaired;
+        }
+      } catch (error) {
+        this.logger.warn(`Podcast script repair ${attempt} failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      }
+    }
+    this.logger.warn('Podcast script using local sentence-budget fallback');
+    return this.compactScriptLocally(candidate);
+  }
+
+  /** Retain original wording/order, prioritize the ending and coverage of
+   * each turn, then fill remaining space. No made-up content or broken words. */
+  private compactScriptLocally(script: string): string {
+    const turns = parseDialogueTurns(script);
+    const sentences = turns.map((turn) => turn.text.split(/(?<=[.!?])\s+/).filter(Boolean));
+    const kept = turns.map(() => new Set<number>());
+    const render = () => turns.map((turn, i) => {
+      const text = sentences[i].filter((_, j) => kept[i].has(j)).join(' ');
+      return text ? `${turn.speaker === 'tutor' ? 'Tutor' : 'Host'}: ${text}` : '';
+    }).filter(Boolean).join('\n');
+    const add = (i: number, j: number) => {
+      kept[i].add(j);
+      if (!this.scriptFitsBudget(render())) kept[i].delete(j);
+    };
+    // Reserve the closing recap before choosing content across the episode.
+    const last = turns.length - 1;
+    if (last >= 0) sentences[last].forEach((_, j) => add(last, j));
+    const maxSentences = Math.max(0, ...sentences.map((items) => items.length));
+    for (let j = 0; j < maxSentences; j++) {
+      for (let i = 0; i < last; i++) {
+        if (j < sentences[i].length) add(i, j);
+      }
+    }
+    const compacted = render();
+    const originalSpeakers = new Set(turns.map((turn) => turn.speaker));
+    const retainedSpeakers = new Set(parseDialogueTurns(compacted).map((turn) => turn.speaker));
+    if (!this.scriptFitsBudget(compacted) || retainedSpeakers.size < originalSpeakers.size) {
+      throw new BadRequestException('We couldn’t finish your episode. Please try again.');
+    }
+    return compacted;
   }
 
   // ─── Gemini REST ───────────────────────────────────────────────────────

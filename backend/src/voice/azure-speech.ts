@@ -86,8 +86,9 @@ export function parseDialogueTurns(script: string): DialogueTurn[] {
  * Podcast SSML: alternating host/tutor <voice> elements in one document,
  * so one Azure request carries the whole chunk. Lively delivery by design
  * (a boring monotone is what students complained about): each turn gets a
- * <prosody> — host brighter/faster than tutor, pitch varying per turn so
- * the episode never flatlines — a <break> inside each turn at sentence
+ * <prosody> — host brighter than tutor, pitch varying per turn so the
+ * episode never flatlines, with speech rate left to each voice's natural
+ * default — a <break> inside each turn at sentence
  * punctuation, and a short inter-turn break for natural back-and-forth.
  * The inter-turn break lives INSIDE each <voice> (trailing child): Azure
  * rejects a <break> as a direct child of <speak> with an empty-body 400.
@@ -111,9 +112,8 @@ export function buildAzureDialogueSsml(
       const escaped = escapeSsml(turn.text.trim());
       const withBreaks = escaped.replace(/([.!?])(\s)/g, `$1<break time='180ms'/>$2`);
       const isHost = turn.speaker !== 'tutor';
-      const rate = isHost ? '108%' : '102%';
       const pitch = `+${(isHost ? 5 : 2) + (i % 3)}%`;
-      return `<voice name='${voice}'><prosody rate='${rate}' pitch='${pitch}'>${withBreaks}</prosody><break time='220ms'/></voice>`;
+      return `<voice name='${voice}'><prosody pitch='${pitch}'>${withBreaks}</prosody><break time='220ms'/></voice>`;
     })
     .join('');
   return `<speak version='1.0' xml:lang='en-US'>${parts}</speak>`;

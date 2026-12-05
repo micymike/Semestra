@@ -15,10 +15,9 @@ import { useAuth } from '@/contexts/auth-context';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { PodcastPicker } from '@/components/study-hub/podcast-picker';
 import { EpisodePlayer } from '@/components/audio/episode-player';
-import { BACKEND_URL } from '@/lib/api-config';
+import { PODCAST_ENVIRONMENT } from '@/lib/podcast-config';
 
-// Beta talks to the same backend as every other tool (prod-ready).
-const AUDIO_BASE_URL = BACKEND_URL;
+const AUDIO_BASE_URL = PODCAST_ENVIRONMENT.baseUrl;
 
 interface Episode {
   id: string;
@@ -81,7 +80,7 @@ export default function PodcastScreen() {
           <Text style={styles.backGlyph}>‹</Text>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
-          <Text style={styles.eyebrow}>BETA • 2/DAY • 1 AT A TIME • ~10 MIN MAX</Text>
+          <Text style={styles.eyebrow}>{PODCAST_ENVIRONMENT.label}</Text>
           <Text style={styles.title}>Study Podcasts</Text>
         </View>
         <TouchableOpacity style={styles.newBtn} onPress={() => setComposerOpen(true)} activeOpacity={0.85}>

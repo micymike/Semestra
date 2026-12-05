@@ -79,6 +79,26 @@ describe('podcast word cap (160 wpm × 10 min)', () => {
   });
 });
 
+describe('podcast daily quota environment guard', () => {
+  it('skips the quota query only for the development backend', async () => {
+    const service = buildService({ NODE_ENV: 'development' });
+    await expect((service as any).assertDailyQuota('user-1')).resolves.toBeUndefined();
+    expect((service as any).supabase.getClient).not.toHaveBeenCalled();
+  });
+
+  it.each(['production', 'test', ''])('still enforces the daily quota in %s', async (environment) => {
+    const service = buildService({ NODE_ENV: environment });
+    (service as any).supabase.getClient.mockReturnValue({
+      from: jest.fn(() => ({ select: jest.fn(() => ({
+        eq: jest.fn(() => ({ eq: jest.fn(() => ({
+          gte: jest.fn().mockResolvedValue({ count: 2, error: null }),
+        })) })),
+      })) })),
+    });
+    await expect((service as any).assertDailyQuota('user-1')).rejects.toMatchObject({ status: 429 });
+  });
+});
+
 describe('AudioService.synthesizeDialogueAzure', () => {
   const ENV_KEYS = [
     'AZURE_SPEECH_KEY',
@@ -130,12 +150,13 @@ describe('AudioService.synthesizeDialogueAzure', () => {
     expect(url).toContain('tts.speech.microsoft.com');
     expect(init.headers['Content-Type']).toBe('application/ssml+xml');
     expect(init.headers['X-Microsoft-OutputFormat']).toBe('riff-24khz-16bit-mono-pcm');
-    // Lively delivery (was plain <voice>): host brighter/faster than tutor,
+    // Lively delivery at natural speed: host brighter than tutor,
     // pitch varies per turn, breaks at sentence punctuation + between turns.
     // The 220ms inter-turn pause is INSIDE each <voice> — Azure rejects a
     // <break> between <voice> elements (direct child of <speak>) with 400.
-    expect(init.body).toContain(`<voice name='en-US-JennyNeural'><prosody rate='108%' pitch='+5%'>Welcome to biology.</prosody><break time='220ms'/></voice>`);
-    expect(init.body).toContain(`<voice name='en-US-GuyNeural'><prosody rate='102%' pitch='+3%'>Cells are &lt;small&gt;.</prosody><break time='220ms'/></voice>`);
+    expect(init.body).toContain(`<voice name='en-US-JennyNeural'><prosody pitch='+5%'>Welcome to biology.</prosody><break time='220ms'/></voice>`);
+    expect(init.body).toContain(`<voice name='en-US-GuyNeural'><prosody pitch='+3%'>Cells are &lt;small&gt;.</prosody><break time='220ms'/></voice>`);
+    expect(init.body).not.toMatch(/\brate\s*=/);
     expect(init.body).toContain(`</prosody><break time='220ms'/></voice>`);
     expect(init.body).not.toContain('</voice><break');
   });
@@ -226,13 +247,18 @@ describe('AudioService podcast auto-summarize (NotebookLM-style)', () => {
     global.fetch = REAL_FETCH;
   });
 
-  function buildHarness(overrides: { summary?: string; script?: string } = {}) {
+  function buildHarness(overrides: { summary?: string; script?: string; repairs?: Array<string | Error> } = {}) {
     const summary = overrides.summary ?? Array(PODCAST_SUMMARY_TARGET_WORDS).fill('summaryword').join(' ');
     const script =
       overrides.script ??
       `Host: Welcome back to the show, today we cover the big lecture.\nTutor: Let us start with the definition of the core idea and one concrete example.\nHost: That clicks — let us tie it to the second part.\nTutor: Here is the second idea with another example and the recap.`;
     const gateway = {
-      complete: jest.fn(async ({ action }: any) => {
+      complete: jest.fn(async ({ action, feature }: any) => {
+        if (feature === 'podcast_script_repair') {
+          const repair = overrides.repairs?.shift() ?? '';
+          if (repair instanceof Error) throw repair;
+          return { choices: [{ message: { content: repair } }] };
+        }
         if (action === 'podcast_summarize') {
           return { choices: [{ message: { content: summary } }] };
         }
@@ -308,6 +334,60 @@ describe('AudioService podcast auto-summarize (NotebookLM-style)', () => {
     expect(gateway.complete.mock.calls[0][0].action).toBe('podcast_script');
   });
 
+  it('silently repairs the 1641-word generated-script overage before TTS', async () => {
+    const oversized = `Host: ${Array(1637).fill('word').join(' ')}.\nTutor: Closing recap.`;
+    expect(countPodcastWords(oversized)).toBe(1641);
+    const repaired = 'Host: Let’s explore cells.\nTutor: Cells are the basic unit of life. Here is our recap.';
+    const { service, gateway } = buildHarness({ script: oversized, repairs: [repaired] });
+    mockAzureWav(200);
+    const result = await service.podcastBeta({ userId: 'user-1', text: 'Study notes about cells.' });
+    expect(result.scriptChars).toBe(repaired.length);
+    expect(result.id).toBe('ep-1');
+    expect(gateway.complete).toHaveBeenCalledTimes(2);
+    const bodies = (global.fetch as jest.Mock).mock.calls.map((call) => call[1].body).join('');
+    expect(bodies).toContain('basic unit of life');
+    expect(bodies).not.toContain('word word');
+    expect(bodies).not.toMatch(/\brate\s*=/);
+  });
+
+  it('retries a still-oversized edit once, then succeeds', async () => {
+    const oversized = `Host: ${'word '.repeat(1700)}\nTutor: Recap.`;
+    const repaired = 'Host: Key point.\nTutor: Closing recap.';
+    const { service, gateway } = buildHarness({ script: oversized, repairs: [oversized, repaired] });
+    mockAzureWav(200);
+    const result = await service.podcastBeta({ userId: 'user-1', text: 'Study notes.' });
+    expect(result.scriptChars).toBe(repaired.length);
+    expect(gateway.complete).toHaveBeenCalledTimes(3);
+  });
+
+  it.each([
+    ['unavailable', [new Error('provider offline'), new Error('provider offline')]],
+    ['empty', ['', '']],
+    ['invalid dialogue', ['Here is a shortened version.', 'Host: No tutor here.']],
+  ])('uses a bounded local fallback when repair is %s', async (_, repairs) => {
+    const oversized = `Host: Opening concept. ${'More detail about cells. '.repeat(450)}\nTutor: Final recap: cells are essential.`;
+    const { service, gateway } = buildHarness({ script: oversized, repairs: repairs as Array<string | Error> });
+    mockAzureWav(200);
+    const result = await service.podcastBeta({ userId: 'user-1', text: 'Study notes.' });
+    expect(result.id).toBe('ep-1');
+    expect(result.scriptChars).toBeLessThanOrEqual(13000);
+    expect(result.seconds).toBeLessThanOrEqual(600);
+    expect(gateway.complete).toHaveBeenCalledTimes(3);
+    const bodies = (global.fetch as jest.Mock).mock.calls.map((call) => call[1].body).join('');
+    expect(bodies).toContain('Opening concept.');
+    expect(bodies).toContain('Final recap: cells are essential.');
+    expect(bodies).not.toMatch(/\brate\s*=/);
+  });
+
+  it('repairs character overages instead of slicing the ending off', async () => {
+    const oversized = `Host: ${'longword'.repeat(1700)}.\nTutor: Closing recap.`;
+    const repaired = 'Host: Key concept.\nTutor: Closing recap.';
+    const { service } = buildHarness({ script: oversized, repairs: [repaired] });
+    mockAzureWav(200);
+    const result = await service.podcastBeta({ userId: 'user-1', text: 'Study notes.' });
+    expect(result.scriptChars).toBe(repaired.length);
+  });
+
   it('summarizeSourceForPodcast trims a verbose summary back under the hard cap', async () => {
     const overSummary = Array(2500).fill('verbose').join(' ');
     const { service } = buildHarness({ summary: overSummary });
@@ -368,8 +448,9 @@ describe('AudioService podcast auto-summarize (NotebookLM-style)', () => {
     expect(global.fetch).toHaveBeenCalled();
     const ssml = (global.fetch as jest.Mock).mock.calls[0][1].body as string;
     expect(ssml).toContain('Wait, so...');
-    expect(ssml).toContain(`<prosody rate='108%'`); // host energy
-    expect(ssml).toContain(`<prosody rate='102%'`); // tutor energy
+    expect(ssml).toContain(`<prosody pitch='+5%'`); // host energy
+    expect(ssml).toContain(`<prosody pitch='+3%'`); // tutor energy
+    expect(ssml).not.toMatch(/\brate\s*=/); // natural voice speed
     expect(ssml).toContain(`<break time='180ms'/>`); // pause at sentence punctuation
     expect(ssml).not.toMatch(/<voice[^>]*>-\s/);
   });
