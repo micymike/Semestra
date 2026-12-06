@@ -397,6 +397,8 @@ class R2FileUploadService {
     downloadUrl: string;
     fileName: string;
     fileType?: string;
+    contentType?: string;
+    sourceFileName?: string;
     fileSize?: number;
   }> {
     try {

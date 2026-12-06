@@ -4,7 +4,7 @@ CREATE ROLE authenticated;
 CREATE ROLE service_role BYPASSRLS;
 CREATE SCHEMA auth;
 CREATE TABLE auth.users (id uuid PRIMARY KEY);
-CREATE TABLE public.app_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, session_start timestamptz);
+CREATE TABLE public.app_sessions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, session_start timestamptz, session_end timestamptz, duration_seconds integer DEFAULT 0);
 CREATE TABLE public.ai_messages (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, role text, created_at timestamptz);
 CREATE TABLE public.organized_notes (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, uploaded_at timestamptz);
 CREATE TABLE public.podcasts (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), user_id uuid, status text, created_at timestamptz);
@@ -28,6 +28,8 @@ INSERT INTO podcasts(user_id, status, created_at) VALUES
   ('00000000-0000-0000-0000-000000000001', 'failed', '2026-10-01');
 \i :migration
 \i :migration
+\i :migration_time
+\i :migration_time
 DO $$ BEGIN
   IF has_function_privilege('anon', 'public.wrap_2026_source(uuid,text,timestamp with time zone,timestamp with time zone)', 'EXECUTE')
     OR has_function_privilege('authenticated', 'public.wrap_2026_source(uuid,text,timestamp with time zone,timestamp with time zone)', 'EXECUTE') THEN
@@ -57,5 +59,26 @@ BEGIN
   EXCEPTION WHEN raise_exception THEN IF SQLERRM <> 'Invalid reporting window' THEN RAISE; END IF; END;
   INSERT INTO wrap_snapshots VALUES (owner, '{}', now(), now());
   DELETE FROM wrap_snapshots WHERE user_id = owner;
+END $$;
+RESET ROLE;
+INSERT INTO app_sessions(user_id, session_start, session_end, duration_seconds) VALUES
+  ('00000000-0000-0000-0000-000000000001', '2026-03-01 00:00+00', '2026-03-01 01:30+00', 5400),
+  ('00000000-0000-0000-0000-000000000001', '2026-03-01 00:30+00', '2026-03-01 02:00+00', 5400),
+  ('00000000-0000-0000-0000-000000000001', '2026-03-01 00:30+00', '2026-03-01 02:00+00', 5400),
+  ('00000000-0000-0000-0000-000000000001', '2025-12-31 20:59:00+00', '2025-12-31 21:00:50+00', 110),
+  ('00000000-0000-0000-0000-000000000001', '2026-12-31 20:59:30+00', '2026-12-31 21:01:00+00', 90),
+  ('00000000-0000-0000-0000-000000000001', '2026-03-02 10:00+00', '2026-03-02 11:00+00', 1800),
+  ('00000000-0000-0000-0000-000000000001', '2026-03-03 00:00+00', '2026-03-03 20:00+00', 72000),
+  ('00000000-0000-0000-0000-000000000001', '2026-04-01 00:00+00', NULL, 10000),
+  ('00000000-0000-0000-0000-000000000001', '2026-04-01 00:00+00', '2026-04-01 01:00+00', -100),
+  ('00000000-0000-0000-0000-000000000002', '2026-03-10 00:00+00', '2026-03-10 01:00+00', 3600);
+SET ROLE service_role;
+DO $$ BEGIN
+  IF (wrap_2026_source('00000000-0000-0000-0000-000000000001', 'appTime', '2025-12-31 21:00+00', '2026-12-31 21:00+00')->>'count')::bigint <> 52280 THEN
+    RAISE EXCEPTION 'Time union/clipping/duration/12h cap failed';
+  END IF;
+  IF (wrap_2026_source('00000000-0000-0000-0000-000000000002', 'appTime', '2025-12-31 21:00+00', '2026-12-31 21:00+00')->>'count')::bigint <> 3600 THEN
+    RAISE EXCEPTION 'Time ownership failed';
+  END IF;
 END $$;
 RESET ROLE;

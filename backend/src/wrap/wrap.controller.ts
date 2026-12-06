@@ -10,7 +10,16 @@ export class WrapController {
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
-  get(@Headers('authorization') auth: string) { return this.wrap.getSnapshot(auth); }
+  async get(@Headers('authorization') auth: string, @Query('version') version?: string) {
+    const snapshot = await this.wrap.getSnapshot(auth);
+    if (version === '2') return snapshot;
+    // Existing released clients accept only four source types/version 1.
+    // Keep them usable while the new web/native client rolls out.
+    const facts = snapshot.facts.filter((fact) => fact.id !== 'appTime');
+    return { ...snapshot, version: 1, facts,
+      cards: snapshot.cards.filter((card) => card.id !== 'appTime'),
+      unavailableSources: snapshot.unavailableSources.filter((source) => source !== 'appTime') };
+  }
 
   @Post('share')
   @Throttle({ default: { limit: 10, ttl: 60000 } })

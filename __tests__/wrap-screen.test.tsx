@@ -4,14 +4,15 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 jest.mock('@/contexts/auth-context', () => ({ useAuth: jest.fn() }));
 jest.mock('expo-router', () => ({ Stack: { Screen: () => null }, router: { push: jest.fn(), replace: jest.fn(), back: jest.fn(), canGoBack: () => true } }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
-jest.mock('@/lib/wrap-file-delivery', () => ({ deliverWrapFile: jest.fn() }));
+jest.mock('@/lib/wrap-file-delivery', () => ({ deliverWrapFile: jest.fn(), downloadWrapFile: jest.fn() }));
+jest.mock('@react-navigation/native', () => ({ useIsFocused: () => true }));
 jest.mock('@/lib/wrap-service', () => ({ WRAP_2026_ENABLED: true, loadWrap: jest.fn(), fetchWrapImage: jest.fn(), pngDataUri: () => 'data:image/png;base64,test', forgetWrap: jest.fn() }));
 
 import Wrap2026Screen from '@/app/wrap/2026';
 import { WrapEntry } from '@/components/study-hub/wrap-entry';
 import { useAuth } from '@/contexts/auth-context';
 import { loadWrap, fetchWrapImage, forgetWrap } from '@/lib/wrap-service';
-import { deliverWrapFile } from '@/lib/wrap-file-delivery';
+import { deliverWrapFile, downloadWrapFile } from '@/lib/wrap-file-delivery';
 import { router } from 'expo-router';
 
 const snapshot = {
@@ -55,7 +56,7 @@ describe('Wrap screen', () => {
     fireEvent.press(screen.getByText('Share preview ↗'));
     await waitFor(() => screen.getByLabelText('Semestra Wrap share image, showing only your signature and recorded totals'));
     expect(deliverWrapFile).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByText('Share or download PNG'));
+    fireEvent.press(screen.getByText('Share image ↗'));
     await waitFor(() => expect(deliverWrapFile).toHaveBeenCalledWith(expect.objectContaining({ kind: 'bytes', mimeType: 'image/png' })));
   });
   it('keeps the main story usable if image preparation fails', async () => {
@@ -83,7 +84,7 @@ describe('Wrap screen', () => {
     await waitFor(() => screen.getByText('Your year of showing up.'));
     fireEvent.press(screen.getByText('Share preview ↗'));
     await waitFor(() => screen.getByLabelText('Semestra Wrap share image, showing only your signature and recorded totals'));
-    fireEvent.press(screen.getByText('Share or download PNG'));
+    fireEvent.press(screen.getByText('Share image ↗'));
     await waitFor(() => screen.getByText('This device couldn’t share the image. Try again, or download it from Semestra on the web.'));
     expect(screen.queryByText('internal filesystem path')).toBeNull();
   });
@@ -103,5 +104,26 @@ describe('Wrap screen', () => {
     (loadWrap as jest.Mock).mockImplementation(() => new Promise(() => {}));
     screen.rerender(<Wrap2026Screen />);
     expect(screen.queryByText('Your year of showing up.')).toBeNull();
+  });
+  it('has a distinct download action that uses the previewed PNG bytes', async () => {
+    const screen = render(<Wrap2026Screen />);
+    await waitFor(() => screen.getByText('Your year of showing up.'));
+    fireEvent.press(screen.getByText('Download image ↓'));
+    await waitFor(() => screen.getByLabelText('Semestra Wrap share image, showing only your signature and recorded totals'));
+    fireEvent.press(screen.getByText('Download PNG ↓'));
+    await waitFor(() => expect(downloadWrapFile).toHaveBeenCalledWith(expect.objectContaining({ mimeType: 'image/png', kind: 'bytes' })));
+    expect(deliverWrapFile).not.toHaveBeenCalled();
+  });
+  it('supports hold-to-pause and an explicit play/pause toggle', async () => {
+    const screen = render(<Wrap2026Screen />);
+    await waitFor(() => screen.getByText('Your year of showing up.'));
+    fireEvent(screen.getByTestId('wrap-story-surface'), 'pressIn');
+    expect(screen.getByText('PAUSED · YOUR PACE, YOUR STORY')).toBeTruthy();
+    fireEvent(screen.getByTestId('wrap-story-surface'), 'pressOut');
+    await waitFor(() => screen.getByText('TAP TO SKIP · HOLD TO PAUSE'));
+    fireEvent.press(screen.getByLabelText('Pause story'));
+    expect(screen.getByText('PAUSED · YOUR PACE, YOUR STORY')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Play story'));
+    await waitFor(() => screen.getByText('TAP TO SKIP · HOLD TO PAUSE'));
   });
 });

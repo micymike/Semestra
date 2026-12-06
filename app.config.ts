@@ -1,5 +1,8 @@
 import 'dotenv/config'
 import { existsSync } from 'fs';
+import prepareDocumentReaderAssets from './plugins/prepareDocumentReaderAssets.cjs';
+
+prepareDocumentReaderAssets();
 
 // Fail fast if a production build is about to bake a LAN/loopback backend URL
 // (e.g. http://192.168.1.5:3001 from a local .env override) into the app bundle.
@@ -81,6 +84,8 @@ export default {
         },
       ],
       'expo-asset',
+      '@config-plugins/react-native-blob-util',
+      '@config-plugins/react-native-pdf',
       [
         'expo-notifications',
         {

@@ -4,13 +4,13 @@ import { supabase } from './supabase-client';
 import { storage } from './storage';
 
 export const WRAP_2026_ENABLED = process.env.EXPO_PUBLIC_WRAP_2026_ENABLED !== 'false';
-export type WrapSource = 'visits' | 'messages' | 'notes' | 'podcasts';
+export type WrapSource = 'visits' | 'messages' | 'notes' | 'podcasts' | 'appTime';
 export interface WrapSnapshot {
-  year: 2026; version: 1; id: string; generatedAt: string;
+  year: 2026; version: 1 | 2; id: string; generatedAt: string;
   period: { start: string; end: string; timeZone: 'Africa/Nairobi'; preview: boolean };
   variant: 'full' | 'mini' | 'welcome'; persona: { title: string; description: string } | null;
-  facts: { id: WrapSource; value: number; label: string }[];
-  cards: { id: string; eyebrow: string; headline: string; body: string; value?: string; accent: 'teal' | 'amber' | 'lilac' }[];
+  facts: { id: WrapSource; value: number; label: string; displayValue?: string }[];
+  cards: { id: string; eyebrow: string; headline: string; body: string; value?: string; accent: 'teal' | 'amber' | 'lilac'; scene?: 'burst' | 'orbit' | 'stack' | 'cassette' | 'clock' | 'crown'; sticker?: string; glyph?: string; caption?: string }[];
   unavailableSources: WrapSource[];
 }
 
@@ -21,21 +21,21 @@ export function resolveWrapBackend(platform: string, hostname?: string): string 
   return BACKEND_URL;
 }
 const backend = () => resolveWrapBackend(Platform.OS, typeof window !== 'undefined' ? window.location?.hostname : undefined);
-const cacheKey = (owner: string) => '@semestra_wrap_2026_v1:' + backend() + ':' + owner;
+const cacheKey = (owner: string) => '@semestra_wrap_2026_v2:' + backend() + ':' + owner;
 
 export function isWrapSnapshot(value: unknown): value is WrapSnapshot {
   const data = value as WrapSnapshot;
   const text = (value: unknown, max = 2000) => typeof value === 'string' && value.length <= max;
-  const sources = ['visits', 'messages', 'notes', 'podcasts'];
-  return !!data && data.year === 2026 && data.version === 1 && typeof data.id === 'string' &&
+  const sources = ['visits', 'messages', 'notes', 'podcasts', 'appTime'];
+  return !!data && data.year === 2026 && [1, 2].includes(data.version) && typeof data.id === 'string' &&
     Number.isFinite(Date.parse(data.generatedAt)) && ['full', 'mini', 'welcome'].includes(data.variant) &&
     !!data.period && Number.isFinite(Date.parse(data.period.start)) && Number.isFinite(Date.parse(data.period.end)) &&
     typeof data.period.preview === 'boolean' && data.period.timeZone === 'Africa/Nairobi' &&
     data.period.start === '2025-12-31T21:00:00.000Z' && Date.parse(data.period.end) > Date.parse(data.period.start) && Date.parse(data.period.end) <= Date.parse('2026-12-31T21:00:00.000Z') &&
     Array.isArray(data.cards) && data.cards.length >= 2 && data.cards.length <= 9 &&
-    data.cards.every((card) => !!card && text(card.id, 80) && text(card.headline) && text(card.eyebrow) && text(card.body) && (card.value === undefined || text(card.value, 100)) && ['teal', 'amber', 'lilac'].includes(card.accent)) &&
-    Array.isArray(data.facts) && data.facts.length <= 4 && data.facts.every((fact) => !!fact && sources.includes(fact.id) && Number.isSafeInteger(fact.value) && fact.value > 0 && text(fact.label, 100)) &&
-    Array.isArray(data.unavailableSources) && data.unavailableSources.length <= 4 && data.unavailableSources.every((source) => sources.includes(source)) &&
+    data.cards.every((card) => !!card && text(card.id, 80) && text(card.headline) && text(card.eyebrow) && text(card.body) && (card.value === undefined || text(card.value, 100)) && ['teal', 'amber', 'lilac'].includes(card.accent) && ['sticker', 'glyph', 'caption'].every((key) => card[key] === undefined || text(card[key], 120)) && (card.scene === undefined || ['burst', 'orbit', 'stack', 'cassette', 'clock', 'crown'].includes(card.scene))) &&
+    Array.isArray(data.facts) && data.facts.length <= 5 && data.facts.every((fact) => !!fact && sources.includes(fact.id) && Number.isSafeInteger(fact.value) && fact.value > 0 && text(fact.label, 100) && (fact.displayValue === undefined || text(fact.displayValue, 100))) &&
+    Array.isArray(data.unavailableSources) && data.unavailableSources.length <= 5 && data.unavailableSources.every((source) => sources.includes(source)) &&
     (!data.persona || (text(data.persona.title, 100) && text(data.persona.description)));
 }
 
@@ -62,7 +62,7 @@ async function request<T>(owner: string, path: string, method: string, consume: 
 }
 export async function loadWrap(owner: string): Promise<{ snapshot: WrapSnapshot; offline: boolean }> {
   try {
-    const data = await request(owner, '', 'GET', (response) => response.json());
+    const data = await request(owner, '?version=2', 'GET', (response) => response.json());
     if (!isWrapSnapshot(data)) throw new Error('Invalid Wrap');
     await currentSession(owner);
     await storage.saveRawData(cacheKey(owner), data);

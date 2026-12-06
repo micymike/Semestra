@@ -32,4 +32,15 @@ describe('Wrap PNG export', () => {
     expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'image/png');
     expect(Buffer.isBuffer(res.send.mock.calls[0][0])).toBe(true);
   });
+  it('keeps legacy clients compatible while exposing time to version 2 clients', async () => {
+    const withTime = buildWrap({ appTime: { count: 9300, firstAt: null }, notes: { count: 3, firstAt: null } });
+    const controller = new WrapController({ getSnapshot: jest.fn().mockResolvedValue(withTime) } as any);
+    const legacy = await controller.get('Bearer token');
+    expect(legacy.version).toBe(1); expect(legacy.facts.some((fact) => fact.id === 'appTime')).toBe(false);
+    const modern = await controller.get('Bearer token', '2');
+    expect(modern.version).toBe(2); expect(modern.facts.some((fact) => fact.id === 'appTime')).toBe(true);
+    const svg = wrapShareSvg(modern as any, true);
+    expect(svg).toContain('2h 35m'); expect(svg).toContain('recorded app time');
+    expect(svg).not.toContain('9300'); expect(svg).not.toContain('hours studied');
+  });
 });

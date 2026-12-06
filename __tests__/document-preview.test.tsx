@@ -3,11 +3,18 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import { Linking } from 'react-native';
 import { DocumentPreview } from '@/components/documents/document-preview';
 import { PdfPreview as WebPdfPreview } from '@/components/documents/pdf-preview.web';
+import { DocxPreview as WebDocxPreview } from '@/components/documents/docx-preview.web';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { getDocumentPreviewKind } from '@/lib/document-preview';
 
 jest.mock('@/lib/r2-file-upload', () => ({
   r2FileUploadService: { getDownloadUrl: jest.fn() },
+}));
+jest.mock('@/components/documents/reader-frame.web', () => ({
+  ReaderFrame: (props: any) => {
+    const { View } = require('react-native');
+    return <View testID="reader-frame" {...props} />;
+  },
 }));
 jest.mock('@/components/documents/pdf-preview', () => ({
   PdfPreview: (props: any) => {
@@ -42,15 +49,35 @@ describe('document preview', () => {
     expect(getDownloadUrl).toHaveBeenCalledWith('file-1', expect.any(AbortSignal));
   });
 
-  it('embeds the direct URL on web, without sending it to Google Viewer', () => {
+  it('uses the self-hosted reader on web without sending private URLs to Google Viewer', () => {
     render(<WebPdfPreview url={signedUrl} onLoad={jest.fn()} onError={jest.fn()} />);
-    expect(screen.getByTestId('web-preview').props.source).toEqual({ uri: signedUrl });
+    expect(screen.getByTestId('reader-frame').props.url).toBe(signedUrl);
+    expect(screen.getByTestId('reader-frame').props.kind).toBe('pdf');
+  });
+
+  it('uses the Word reader for web DOCX files', () => {
+    render(<WebDocxPreview url="https://storage.example/notes.docx" fileId="word-1" onLoad={jest.fn()} onError={jest.fn()} />);
+    const props = screen.getByTestId('reader-frame').props;
+    expect(props.kind).toBe('docx');
+    expect(props.fileId).toBe('word-1');
   });
 
   it('still uses a legacy link if refreshing is unavailable', async () => {
     getDownloadUrl.mockRejectedValue(new Error('Unavailable'));
     render(<DocumentPreview fileId="legacy" url={signedUrl} />);
     await waitFor(() => expect(screen.getByTestId('pdf-preview').props.url).toBe(signedUrl));
+  });
+
+  it('uses normalized MIME metadata for an opaque legacy storage key', async () => {
+    getDownloadUrl.mockResolvedValue({ downloadUrl: 'https://storage.example/opaque', fileType: 'DOCUMENT', contentType: 'application/pdf', sourceFileName: 'opaque' });
+    render(<DocumentPreview fileId="legacy-pdf" title="Lecture notes" />);
+    expect((await screen.findByTestId('pdf-preview')).props.fileId).toBe('legacy-pdf');
+  });
+
+  it('preserves extracted line breaks and the final sentence in saved-text recovery', async () => {
+    const content = '1. First point\n2. Second point\nFinal sentence without punctuation';
+    render(<DocumentPreview fallbackContent={content} />);
+    expect(await screen.findByText(content)).toBeTruthy();
   });
 
   it('shows retry/browser controls after a rendering error and fetches a new URL on retry', async () => {
@@ -79,7 +106,7 @@ describe('document preview', () => {
     expect(screen.queryByTestId('pdf-preview')).toBeNull();
   });
 
-  it('shows saved text and an external link for unsupported Office documents', async () => {
+  it('shows saved text and an external link for Word documents on native', async () => {
     getDownloadUrl.mockResolvedValue({ downloadUrl: 'https://storage.example/notes.docx', fileType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
     render(<DocumentPreview fileId="docx-1" fallbackContent="Extracted lecture notes" />);
     expect(await screen.findByText('Extracted lecture notes')).toBeTruthy();
@@ -119,7 +146,11 @@ describe('document type detection', () => {
     ['image/png', 'Diagram', '', 'image'],
     ['', 'Diagram.JPG', '', 'image'],
     ['text/plain', 'Notes', '', 'text'],
-    ['', 'Notes.docx', '', 'unsupported'],
+    ['', 'Notes.docx', '', 'docx'],
+    ['DOCUMENT', 'Notes', 'https://storage.example/notes.docx?signature=abc', 'docx'],
+    ['DOCUMENT', 'Notes', 'https://storage.example/notes.doc', 'unsupported'],
+    ['IMAGE', 'Diagram', '', 'image'],
+    ['PDF', 'Lecture', '', 'pdf'],
     ['', 'Slides', 'https://storage.example/slides.pptx?signature=abc', 'unsupported'],
     ['', 'Old notes without metadata', '', 'pdf'],
   ])('detects %s / %s', (mime, title, url, expected) => {

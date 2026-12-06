@@ -1,7 +1,7 @@
 import { Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SupabaseService } from '../supabase/supabase.service';
-import { buildWrap, reportingEnd, validateEvidence, WRAP_SOURCES, WRAP_START, WrapEvidence, WrapSnapshot, WrapSource } from './wrap-story';
+import { buildWrap, reportingEnd, validateEvidence, WRAP_SOURCES, WRAP_START, WRAP_VERSION, WrapEvidence, WrapSnapshot, WrapSource } from './wrap-story';
 
 @Injectable()
 export class WrapService {
@@ -26,7 +26,7 @@ export class WrapService {
     const client = this.supabase.getClient();
     const cached = await client.from('wrap_snapshots').select('snapshot, expires_at').eq('user_id', userId).abortSignal(AbortSignal.timeout(2000)).maybeSingle();
     if (!cached.error && cached.data && Date.parse(cached.data.expires_at) > now.getTime() &&
-      cached.data.snapshot?.version === 1 && cached.data.snapshot?.period?.preview === (now.getTime() < Date.parse('2026-12-31T21:00:00.000Z'))) {
+      cached.data.snapshot?.version === WRAP_VERSION && cached.data.snapshot?.period?.preview === (now.getTime() < Date.parse('2026-12-31T21:00:00.000Z'))) {
       return cached.data.snapshot as WrapSnapshot;
     }
     const results = await Promise.allSettled(WRAP_SOURCES.map(async (source) => {

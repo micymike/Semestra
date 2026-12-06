@@ -3,10 +3,11 @@
 ## Implemented scope
 
 - Study Hub entry and native/web route: /wrap/2026.
-- Manual, replayable editorial story with full, mini, and welcome variants.
-- Four supported sources: recorded visit days, retained user tutor messages, notes saved in the current collection, and ready podcasts in the current library.
+- Auto-advancing, replayable status story with full, mini, and welcome variants. Pages advance every 8.5 seconds; the last page stays open. Tap left/right, hold to pause, or use the explicit play/pause and navigation controls.
+- Animated stat reveals, floating doodles, note stacks, cassette/clock illustrations, and playful stickers. Reduced-motion users get static visuals; screen-reader/reduced-motion preferences default to manual playback. Backgrounding, route blur, hidden browser tabs, modals, and reading/scrolling pause the clock.
+- Five supported sources: recorded visit days, retained user tutor messages, saved notes, ready podcasts, and deduplicated recorded app time.
 - Deterministic signatures from repeated note, podcast, or tutor-message activity. Incomplete comparisons do not produce a persona.
-- Authenticated, server-generated portrait (1080×1920) and square (1080×1080) PNGs. Users preview the exact bytes before sharing/downloading. No public snapshot link is created.
+- Authenticated, server-generated collectible portrait (1080×1920) and square (1080×1080) PNGs. Users preview the exact bytes before sharing/downloading. Download is separate from Share: browsers download directly, Android saves to a chosen folder through the system picker, and iOS uses its Save Image/Save to Files sheet. No public snapshot link is created.
 - Owner-bound offline copies, bounded requests, source omission on partial failure, and simple retry states.
 - Private summary clearing. Original study records are not deleted.
 
@@ -17,6 +18,7 @@ This is the trustworthy visual MVP from the research proposal. Narration, cohort
 The reporting window is [2025-12-31T21:00:00Z, 2026-12-31T21:00:00Z), equivalent to the Nairobi calendar year. Before the end, the report is explicitly “2026 so far” and ends at preparation time. After the end, the window is capped to 2026; this is still a retained-record report, **not** a frozen historical record of deleted artifacts.
 
 - Visit days count distinct Nairobi dates of session starts. They do not measure study time or every day crossed by a long session.
+- Recorded app time uses the earlier of the recorded session end and start plus recorded duration. Intervals are clipped to the report window, capped at 12 hours per stale session, and merged across overlapping tabs/devices. Missing/invalid durations and missing ends are not extrapolated. Display minutes are rounded down. This is not verified studying or focus time; legacy foreground/background tracking can be incomplete. The source is omitted if unavailable, not invented from visits or message counts.
 - Tutor messages count retained rows with role=user and the verified owner. They are not question counts or learning outcomes.
 - Notes use uploaded_at, so sync/import dates can count; duplicate writes to the same primary-key artifact do not create new rows. They are collection saves, not proof of reading.
 - Podcasts must have status=ready and a 2026 created_at timestamp. Only retained library episodes count; creation does not prove listening.
@@ -27,7 +29,7 @@ Full reports require at least three recorded visit days, five recorded content a
 
 ## API and security
 
-All routes derive the owner from the existing bearer-token verification service; no caller-supplied userId is used.
+All routes derive the owner from the existing bearer-token verification service; no caller-supplied userId is used. New clients request GET /wrap/2026?version=2; GET without a version retains the four-source/version-1 shape for previously released clients. The stored snapshot version is 2, invalidating old server caches.
 
 | Route | Purpose |
 | --- | --- |
@@ -46,7 +48,7 @@ Offline summaries are namespaced by backend and owner and used for at most seven
 ## Deploy order
 
 1. Review the privacy notice/lawful basis, production source completeness, and sample full/mini/welcome reports. This code audit does not certify legal compliance or live data accuracy.
-2. Apply supabase/migrations/20261205_create_wrap_2026.sql to the intended Supabase database. The existing backend/deploy/apply-supabase-migrations.sh runner picks it up automatically during the normal deployment workflow. Do not run the test fixtures against a real database.
+2. Apply supabase/migrations/20261205_create_wrap_2026.sql and supabase/migrations/20261206_wrap_recorded_app_time.sql to the intended Supabase database, in order. The existing backend/deploy/apply-supabase-migrations.sh runner picks them up during the normal deployment workflow. The new migration extends the RPC without rewriting applied migration history. Do not run test fixtures against a real database.
 3. Deploy/restart the backend after the migration. The updated backend/Dockerfile installs fontconfig and DejaVu fonts for PNG rendering. Non-container installations also need DejaVu fonts (for example fonts-dejavu-core on Debian/Ubuntu).
 4. Publish the frontend web build and native release/update using the project’s normal workflow.
 5. Perform the live smoke checks below before promoting the entry broadly.
@@ -63,9 +65,9 @@ The application intentionally returns a retry state if aggregate RPCs are missin
 
 From the repository root:
 
-    npm test -- --runInBand __tests__/wrap-service.test.ts __tests__/wrap-screen.test.tsx __tests__/wrap-file-delivery.test.ts __tests__/study-hub-quiz-entry.test.tsx
+    npm test -- --runInBand __tests__/wrap-service.test.ts __tests__/wrap-screen.test.tsx __tests__/wrap-player.test.ts __tests__/wrap-file-delivery.test.ts __tests__/wrap-download-web.test.ts __tests__/study-hub-quiz-entry.test.tsx
     npx tsc --noEmit
-    npx eslint lib/wrap-service.ts lib/wrap-file-delivery*.ts components/study-hub/wrap-entry.tsx app/wrap/2026.tsx 'app/(tabs)/ai-tools.tsx'
+    npx eslint lib/wrap-service.ts lib/use-wrap-player.ts lib/wrap-file-delivery*.ts components/wrap/*.tsx components/study-hub/wrap-entry.tsx app/wrap/2026.tsx 'app/(tabs)/ai-tools.tsx'
     npx expo export --platform web --output-dir /tmp/opencode/semestra-wrap-web
     bash backend/test/test-wrap-migration.sh
 

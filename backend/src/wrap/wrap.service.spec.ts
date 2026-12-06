@@ -3,7 +3,7 @@ import { WrapService } from './wrap.service';
 import { buildWrap, WRAP_SOURCES } from './wrap-story';
 
 function query(result: unknown) { return { abortSignal: jest.fn().mockResolvedValue(result) }; }
-function setup(counts = [5, 10, 4, 3]) {
+function setup(counts = [5, 10, 4, 3, 3600]) {
   const cached = { data: null, error: null };
   const eq = jest.fn().mockReturnValue({ abortSignal: jest.fn().mockReturnValue({ error: null, maybeSingle: jest.fn().mockResolvedValue(cached) }) });
   const upsert = jest.fn(() => query({ error: null }));
@@ -21,7 +21,7 @@ describe('WrapService ownership and recovery', () => {
     const snapshot = await service.getSnapshot('Bearer secret');
     expect(supabase.getCurrentUser).toHaveBeenCalledWith('Bearer secret');
     expect(eq).toHaveBeenCalledWith('user_id', 'verified-owner');
-    expect(client.rpc).toHaveBeenCalledTimes(4);
+    expect(client.rpc).toHaveBeenCalledTimes(5);
     expect(client.rpc).toHaveBeenCalledWith('wrap_2026_source', expect.objectContaining({ p_user_id: 'verified-owner', p_start: '2025-12-31T21:00:00.000Z', p_end: '2026-12-05T09:00:00.000Z' }));
     expect(upsert).toHaveBeenCalledWith(expect.objectContaining({ user_id: 'verified-owner', expires_at: '2026-12-05T10:00:00.000Z' }));
     expect(snapshot.variant).toBe('full');
@@ -48,7 +48,7 @@ describe('WrapService ownership and recovery', () => {
   it('discards an expired cache', async () => {
     const { service, cached, client } = setup();
     Object.assign(cached, { data: { snapshot: buildWrap({}), expires_at: '2026-12-05T08:00:00Z' } });
-    await service.getSnapshot('Bearer token'); expect(client.rpc).toHaveBeenCalledTimes(4);
+    await service.getSnapshot('Bearer token'); expect(client.rpc).toHaveBeenCalledTimes(5);
   });
   it('recovers from one unavailable source without false zeros or persona guesses', async () => {
     const { service, client, upsert } = setup();
@@ -66,17 +66,17 @@ describe('WrapService ownership and recovery', () => {
     expect(upsert).not.toHaveBeenCalled();
   });
   it('does not call partial zero evidence a new user', async () => {
-    const { service, client } = setup([0, 0, 0, 0]);
+    const { service, client } = setup([0, 0, 0, 0, 0]);
     client.rpc.mockImplementation((_name, args) => query(args.p_source === 'messages' ? { error: { code: 'timeout' } } : { data: { count: 0, firstAt: null } }));
     await expect(service.getSnapshot('Bearer token')).rejects.toBeInstanceOf(ServiceUnavailableException);
   });
   it('allows real empty history when all sources succeeded', async () => {
-    expect((await setup([0, 0, 0, 0]).service.getSnapshot('Bearer token')).variant).toBe('welcome');
+    expect((await setup([0, 0, 0, 0, 0]).service.getSnapshot('Bearer token')).variant).toBe('welcome');
   });
   it('coalesces concurrent requests for the same verified owner', async () => {
     const { service, client } = setup();
     const [a, b] = await Promise.all([service.getSnapshot('Bearer token'), service.getSnapshot('Bearer token')]);
-    expect(a).toEqual(b); expect(client.rpc).toHaveBeenCalledTimes(4);
+    expect(a).toEqual(b); expect(client.rpc).toHaveBeenCalledTimes(5);
   });
   it('clears only the verified owner’s cached summary', async () => {
     const { service, eq, client } = setup();

@@ -1,4 +1,4 @@
-import { buildWrap, reportingEnd, validateEvidence, WRAP_START, WRAP_END } from './wrap-story';
+import { buildWrap, formatAppTime, reportingEnd, validateEvidence, WRAP_START, WRAP_END } from './wrap-story';
 
 const now = new Date('2026-12-05T09:00:00Z');
 const row = (count: number) => ({ count, firstAt: count ? '2026-09-28T12:00:00Z' : null });
@@ -31,11 +31,11 @@ describe('Wrap story contracts', () => {
     expect(wrap.variant).toBe('welcome');
     expect(wrap.facts).toEqual([]);
     expect(wrap.cards).toHaveLength(2);
-    expect(wrap.cards[0].headline).toBe('Your next chapter starts here.');
+    expect(wrap.cards[0].headline).toBe('Your plot twist starts here.');
   });
   it('omits unavailable sources and avoids a persona based on incomplete comparisons', () => {
     const wrap = buildWrap({ notes: row(10) }, now);
-    expect(wrap.unavailableSources).toEqual(['visits', 'messages', 'podcasts']);
+    expect(wrap.unavailableSources).toEqual(['visits', 'messages', 'podcasts', 'appTime']);
     expect(wrap.facts).toEqual([{ id: 'notes', value: 10, label: 'notes saved in your collection' }]);
     expect(wrap.persona).toBeNull();
   });
@@ -47,4 +47,12 @@ describe('Wrap story contracts', () => {
     expect(() => validateEvidence(data)).toThrow('Invalid aggregate');
   });
   it('accepts a true measured zero', () => expect(validateEvidence(row(0))).toEqual(row(0)));
+  it('reveals app time early, with seconds kept separate from display minutes', () => {
+    const wrap = buildWrap({ ...evidence, appTime: row(9300) }, now);
+    expect(wrap.version).toBe(2);
+    expect(wrap.cards[1]).toMatchObject({ id: 'appTime', value: '2h 35m', caption: 'RECORDED APP TIME', scene: 'clock' });
+    expect(wrap.facts.find((fact) => fact.id === 'appTime')).toMatchObject({ value: 9300, displayValue: '2h 35m', label: 'recorded app time' });
+    expect(wrap.cards[1].body).toContain('Not every minute is verified studying');
+  });
+  it.each([[10, '<1m'], [60, '1m'], [3600, '1h'], [3660, '1h 1m']])('formats %s seconds without rounding up', (seconds, expected) => expect(formatAppTime(seconds as number)).toBe(expected));
 });
