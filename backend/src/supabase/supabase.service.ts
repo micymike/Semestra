@@ -80,6 +80,26 @@ export class SupabaseService {
     return this.supabase;
   }
 
+  /** Read as the caller, not service_role, so previews follow files SELECT RLS.
+   * Community files can be course-linked without a unit/class enrollment. */
+  async getReadableFileRecord(fileId: string, authHeader: string): Promise<FileRecord | null> {
+    if (!/^Bearer [^\s]+$/.test(authHeader || '')) {
+      throw new UnauthorizedException('Missing or invalid authorization header');
+    }
+    const client = createClient(
+      this.configService.get<string>('SUPABASE_URL'),
+      this.configService.get<string>('SUPABASE_ANON_KEY')
+        || this.configService.get<string>('SUPABASE_SERVICE_ROLE_KEY'),
+      {
+        global: { headers: { Authorization: authHeader } },
+        auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      },
+    );
+    const { data, error } = await client.from('files').select('*').eq('id', fileId).maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
   /**
    * Get current user from auth token
    */

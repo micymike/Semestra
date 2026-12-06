@@ -334,21 +334,8 @@ export class StorageController {
       }
 
       // Get file record
-      const fileRecord = await this.supabaseService.getFileRecord(fileId);
-      
-      if (!fileRecord) {
-        throw new BadRequestException('File not found');
-      }
-
-      // Check if user has access to this unit
-      const isEnrolled = await this.supabaseService.isUserEnrolledInUnit(
-        user.id,
-        fileRecord.unit_id,
-      );
-
-      if (!isEnrolled) {
-        throw new UnauthorizedException('Access denied');
-      }
+      const fileRecord = await this.supabaseService.getReadableFileRecord(fileId, authHeader);
+      if (!fileRecord) throw new UnauthorizedException('File not found or access denied');
 
       // Extract key from file URL or public_id
       let key: string;
@@ -392,17 +379,17 @@ export class StorageController {
     }
   }
 
-  /** Stream a private document only after verifying unit enrollment. */
+  /** Stream only files visible to the caller under the database's SELECT RLS. */
   @Get('preview/:fileId')
   @Throttle({ default: { limit: 240, ttl: 60000 } })
   async previewFile(@Req() request: Request, @Param('fileId') fileId: string, @Res() response: Response) {
     const range = request.headers.range;
     if (!isValidPreviewRange(range)) throw new HttpException('Choose a valid document range.', 416);
-    const user = await this.supabaseService.getCurrentUser(this.extractAuthHeader(request));
+    const authHeader = this.extractAuthHeader(request);
+    const user = await this.supabaseService.getCurrentUser(authHeader);
     if (!user) throw new UnauthorizedException('Sign in to read this document.');
-    const file = await this.supabaseService.getFileRecord(fileId);
-    if (!file) throw new BadRequestException('File not found');
-    if (!(await this.supabaseService.isUserEnrolledInUnit(user.id, file.unit_id))) throw new UnauthorizedException('Access denied');
+    const file = await this.supabaseService.getReadableFileRecord(fileId, authHeader);
+    if (!file) throw new UnauthorizedException('File not found or access denied');
     const key = file.public_id || this.r2Service.extractKeyFromUrl(file.file_url);
     const controller = new AbortController();
     const cancel = () => { if (!response.writableEnded) controller.abort(); };

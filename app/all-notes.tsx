@@ -29,7 +29,6 @@ import { PracticeSession } from '@/components/practice/practice-session';
 import { useQuizGamification } from '@/lib/use-quiz-gamification';
 import { AnimatedProgressBar } from '@/components/ui/animated-progress-bar';
 import { FeedbackToast } from '@/components/ui/feedback-toast';
-import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { GoalTrackerService } from '@/lib/goal-tracker-service';
 
@@ -77,26 +76,18 @@ export default function AllNotesScreen() {
   const [aiChatFileId, setAiChatFileId] = useState('');
   const [aiChatPdfUrl, setAiChatPdfUrl] = useState('');
   const [aiChatPdfTitle, setAiChatPdfTitle] = useState('');
+  const [aiChatFallbackContent, setAiChatFallbackContent] = useState('');
   const [viewerVisible, setViewerVisible] = useState(false);
   const [viewerFileId, setViewerFileId] = useState('');
   const [viewerPdfUrl, setViewerPdfUrl] = useState('');
   const [viewerPdfTitle, setViewerPdfTitle] = useState('');
+  const [viewerFallbackContent, setViewerFallbackContent] = useState('');
   const loadingRef = useRef(false);
   const studySessionStart = useRef<number | null>(null);
   const [showSummary, setShowSummary] = useState(false);
   const [showExam, setShowExam] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
   const gamification = useQuizGamification();
-
-  const resolveFileUrl = async (note: any): Promise<string> => {
-    if (note.downloadUrl) return note.downloadUrl;
-    try {
-      const { downloadUrl } = await r2FileUploadService.getDownloadUrl(note.id);
-      return downloadUrl || '';
-    } catch {
-      return '';
-    }
-  };
 
   useEffect(() => {
     const loadLiked = async () => {
@@ -534,13 +525,12 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                         <IconSymbol name="checklist" size={16} color="#0F766E" />
                         <Text style={styles.detailActionText}>Quiz</Text>
                       </TouchableOpacity>
-                      <TouchableOpacity style={styles.detailActionBtn} onPress={async () => {
-                        const url = await resolveFileUrl(selectedNote);
-                        if (!url) { Alert.alert('Error', 'Could not load document.'); return; }
+                      <TouchableOpacity style={styles.detailActionBtn} onPress={() => {
                         setShowDetail(false);
                         setViewerFileId(selectedNote.id);
-                        setViewerPdfUrl(url);
+                        setViewerPdfUrl(selectedNote.downloadUrl || '');
                         setViewerPdfTitle(selectedNote.title);
+                        setViewerFallbackContent(selectedNote.description || selectedNote.content || '');
                         setViewerVisible(true);
                       }}>
                         <IconSymbol name="doc.fill" size={16} color="#0F766E" />
@@ -548,13 +538,12 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       </TouchableOpacity>
                     </View>
                     <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={async () => {
-                        const url = await resolveFileUrl(selectedNote);
-                        if (!url) { Alert.alert('Error', 'Could not load document.'); return; }
+                      <TouchableOpacity style={[styles.detailActionBtn, { flex: 1 }]} onPress={() => {
                         setShowDetail(false);
                         setAiChatFileId(selectedNote.id);
-                        setAiChatPdfUrl(url);
+                        setAiChatPdfUrl(selectedNote.downloadUrl || '');
                         setAiChatPdfTitle(selectedNote.title);
+                        setAiChatFallbackContent(selectedNote.description || selectedNote.content || '');
                         setAiChatVisible(true);
                       }}>
                         <IconSymbol name="sparkles" size={16} color="#0F766E" />
@@ -728,6 +717,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         fileId={aiChatFileId}
         pdfUrl={aiChatPdfUrl}
         pdfTitle={aiChatPdfTitle}
+        fallbackContent={aiChatFallbackContent}
       />
       <VaultAIChatModal
         visible={viewerVisible}
@@ -735,6 +725,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
         fileId={viewerFileId}
         pdfUrl={viewerPdfUrl}
         pdfTitle={viewerPdfTitle}
+        fallbackContent={viewerFallbackContent}
         viewerOnly
       />
 

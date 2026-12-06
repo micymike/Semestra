@@ -11,7 +11,7 @@ Implemented 6 December 2026. These changes are not a production deployment.
 
 ## Access and compatibility
 
-GET /storage/preview/:fileId verifies the current user and unit enrollment on every request, streams R2 bytes without whole-file Node buffering, accepts one byte range, and sends private/no-store responses. Backend CORS exposes PDF range headers. The metadata response now includes normalized contentType and sourceFileName; generic DOCUMENT metadata is never treated as proof of DOCX.
+GET /storage/preview/:fileId verifies the current user and reads the file with the caller's JWT under the files SELECT row-level security rules on every request. It streams R2 bytes without whole-file Node buffering, accepts one byte range, and sends private/no-store responses. Signed-link refresh uses the same caller-scoped visibility. This supports Community Notes linked directly to a course as well as unit-linked files without granting global access or reusing the legacy upload-enrollment check. Backend CORS exposes PDF range headers. The metadata response now includes normalized contentType and sourceFileName; generic DOCUMENT metadata is never treated as proof of DOCX.
 
 The web bridge sends a bearer token in a same-origin iframe message, not its URL. It checks message source/origin/request ID and blanks its frame on sign-out/account change. The viewer does not send PDFs to Google Viewer or another third-party document service.
 
@@ -22,6 +22,8 @@ An older production backend may return 404 because it lacks the preview route. I
 If previewing fails, the screen explicitly labels extracted text as lacking original layout/images and retains Retry/Open original. DOCX preview bounds compressed input at 30 MB, archive entry count at 5,000, and declared expanded size at 100 MB. PDFs have a 5,000-page limit and bounded canvas resolution; these bounds do not guarantee support for every malformed/encrypted file.
 
 ## Build and release
+
+Community Notes uses this shared reader in both app/all-notes.tsx (Open Notes/AI Chat) and components/study-hub/community-notes-sheet.tsx. The Study Hub sheet opens the in-app viewer instead of a raw browser link. Both entry points pass file ID, title, original URL and saved-text recovery; the reader owns signed-link refresh, so an absent stored URL does not block opening. Closing the reader returns to the community note actions. Hiding the parent sheet also closes the reader.
 
 app.config.ts copies pinned package assets into ignored public/document-reader/vendor/ on Expo start/export. The committed HTML/JS/CSS plus generated vendor files must all be served under /document-reader/, with JavaScript MIME types for .mjs and Wasm MIME types for .wasm. Deploy the **complete** Expo export, not only the JS bundle. Workers/assets should not be replaced independently of their matching viewer.
 
