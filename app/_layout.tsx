@@ -386,6 +386,7 @@ function AppContent() {
           <Stack.Screen name="exam-simulator" options={{ headerShown: false }} />
           <Stack.Screen name="planner" options={{ headerShown: false }} />
           <Stack.Screen name="progress" options={{ headerShown: false }} />
+          <Stack.Screen name="wrap/2026" options={{ headerShown: false }} />
           <Stack.Screen name="pricing" options={{ headerShown: false }} />
           <Stack.Screen name="flashcards" options={{ headerShown: false }} />
           <Stack.Screen name="app-settings" options={{ headerShown: false }} />

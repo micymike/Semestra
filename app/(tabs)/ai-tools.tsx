@@ -22,6 +22,7 @@ import { useStudyHall } from '@/lib/study-hall';
 import { isChristmasSeason } from '@/lib/christmas';
 import FestiveGarland from '@/components/christmas/festive-garland';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WrapEntry } from '@/components/study-hub/wrap-entry';
 
 
 export default function StudyHubScreen() {
@@ -159,6 +160,8 @@ export default function StudyHubScreen() {
         mySentTo={hall.mySentTo}
         dark={isDark}
       />
+
+      <WrapEntry />
 
       {/* Hero: one contextual action. Due cards win, then first deck, else continue. */}
       <LinearGradient colors={['#0B3B36', '#0F766E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
