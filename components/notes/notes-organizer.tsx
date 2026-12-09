@@ -721,7 +721,9 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                       </View>
                     ) : (
                       <ScrollView style={styles.detailScroll} showsVerticalScrollIndicator={false}>
-                        <Text style={styles.detailBody}>{selectedNote.body || 'No content available yet.'}</Text>
+                        <Text style={styles.detailBody}>
+                          {renderLatex(selectedNote.body || 'No content available yet.')}
+                        </Text>
                       </ScrollView>
                     )}
 

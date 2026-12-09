@@ -20,6 +20,7 @@ scripts/
 *.mobileprovision
 
 # Metro
+/public/document-reader/vendor/
 .metro-health-check*
 
 # debug
@@ -85,3 +86,4 @@ google-service.json
 brag-output
 promo
 
+build-1796159187822.aab

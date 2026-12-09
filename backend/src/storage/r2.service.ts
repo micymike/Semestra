@@ -173,6 +173,11 @@ export class R2Service {
     }
   }
 
+  /** Stream an authorized object/range; never buffer the whole PDF in Node. */
+  async getPreviewStream(key: string, range?: string, signal?: AbortSignal) {
+    return this.s3.send(new GetObjectCommand({ Bucket: this.bucketName, Key: key, ...(range ? { Range: range } : {}) }), { abortSignal: signal });
+  }
+
   /**
    * Delete file from R2
    */

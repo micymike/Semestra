@@ -4,6 +4,7 @@ import { WebView } from '@/components/web-view';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { getDocumentPreviewKind } from '@/lib/document-preview';
 import { PdfPreview } from './pdf-preview';
+import { DocxPreview } from './docx-preview';
 
 interface DocumentPreviewProps {
   fileId?: string;
@@ -17,7 +18,7 @@ const LINK_TIMEOUT_MS = 15000;
 
 /** Shared by the split-screen AI chat and standalone file preview. */
 export function DocumentPreview({ fileId, url, title, fallbackContent }: DocumentPreviewProps) {
-  const [resolved, setResolved] = useState<{ url: string; fileType?: string } | null>(null);
+  const [resolved, setResolved] = useState<{ url: string; fileType?: string; fileName?: string } | null>(null);
   const [resolving, setResolving] = useState(true);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -26,7 +27,7 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
-    const original = url ? { url, fileType: undefined as string | undefined } : null;
+    const original = url ? { url, fileType: undefined as string | undefined, fileName: undefined as string | undefined } : null;
     setResolving(true);
     setResolved(null);
     setFailed(false);
@@ -48,7 +49,7 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
       if (fileId) {
         try {
           const fresh = await r2FileUploadService.getDownloadUrl(fileId, controller.signal);
-          if (fresh.downloadUrl) next = { url: fresh.downloadUrl, fileType: fresh.fileType };
+          if (fresh.downloadUrl) next = { url: fresh.downloadUrl, fileType: fresh.contentType && fresh.contentType !== 'application/octet-stream' ? fresh.contentType : fresh.fileType, fileName: fresh.sourceFileName || fresh.fileName };
         } catch {
           // Local/legacy notes can still have a usable original link.
         }
@@ -63,22 +64,19 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
     };
   }, [fileId, url, fallbackContent, attempt]);
 
-  const kind = getDocumentPreviewKind(resolved?.fileType, title, resolved?.url);
+  const kind = getDocumentPreviewKind(resolved?.fileType, resolved?.fileName || title, resolved?.url);
   const showText = !resolving && Boolean(fallbackContent)
-    && (!resolved || kind === 'unsupported' || failed);
-  // Extractions arrive as raw line soup — rebuild readable paragraphs:
-  // blank lines split blocks, single newlines join into flowing text, and
-  // oversized blocks break into sentences so it never renders as one wall.
+    && (!resolved || kind === 'unsupported' || (kind === 'docx' && Platform.OS !== 'web') || failed);
+  // Preserve extraction line breaks (lists, code and formulas) in the fallback.
   const fallbackParagraphs = useMemo(() => {
     const raw = (fallbackContent || '').replace(/\r/g, '');
     if (!raw.trim()) return [];
     return raw
       .split(/\n\s*\n/)
       .flatMap((block) => {
-        const joined = block.split('\n').map((line) => line.trim()).filter(Boolean).join(' ');
+        const joined = block.trim();
         if (!joined) return [];
-        if (joined.length <= 600) return [joined];
-        return joined.match(/[^.!?]+[.!?]+/g)?.map((sentence) => sentence.trim()) ?? [joined];
+        return [joined];
       })
       .filter(Boolean);
   }, [fallbackContent]);
@@ -117,7 +115,9 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
               ? 'Original document unavailable — showing saved note text.'
               : kind === 'unsupported'
                 ? 'This format can’t be previewed here — showing saved note text. Open the original in your browser.'
-                : 'Showing saved note text — the original is available in your browser.'}
+                : failed
+                  ? 'The full document preview couldn’t load — showing saved text without the original layout or images. Retry to refresh the link, or open the original.'
+                  : 'Showing saved note text — the original is available in your browser.'}
           </Text>
           {fallbackParagraphs.map((paragraph, index) => (
             <Text key={index} selectable style={styles.noteText}>{paragraph}</Text>
@@ -131,8 +131,10 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
           <Text style={styles.notice}>You can still use the AI chat.</Text>
         </View>
       ) : kind === 'pdf' ? (
-        <PdfPreview key={`${resolved.url}:${attempt}`} url={resolved.url} onLoad={() => {}} onError={() => setFailed(true)} />
-      ) : kind === 'image' && Platform.OS !== 'web' ? (
+        <PdfPreview key={`${resolved.url}:${attempt}`} url={resolved.url} fileId={fileId} onLoad={() => {}} onError={() => setFailed(true)} />
+      ) : kind === 'docx' ? (
+        <DocxPreview url={resolved.url} fileId={fileId} onLoad={() => {}} onError={() => setFailed(true)} />
+      ) : kind === 'image' ? (
         <Image source={{ uri: resolved.url }} style={styles.container} resizeMode="contain" onError={() => setFailed(true)} />
       ) : (
         <WebView

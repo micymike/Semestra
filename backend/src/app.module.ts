@@ -22,6 +22,7 @@ import { ImageModule } from './image/image.module';
 import { DiagnosticModule } from './diagnostic/diagnostic.module';
 import { MemoriesModule } from './memories/memories.module';
 import { HumanizeModule } from './humanize/humanize.module';
+import { WrapModule } from './wrap/wrap.module';
 
 
 @Module({
@@ -54,6 +55,7 @@ import { HumanizeModule } from './humanize/humanize.module';
     DiagnosticModule,
     MemoriesModule,
     HumanizeModule,
+    WrapModule,
 
   ],
   providers: [

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import { TurboModuleRegistry, UIManager } from 'react-native';
 import { PdfPreview } from '@/components/documents/pdf-preview';
 
@@ -34,5 +34,22 @@ describe('native PDF preview', () => {
     render(<PdfPreview url="https://storage.example/large.pdf" onLoad={jest.fn()} onError={jest.fn()} />);
     expect(screen.getByText(/Update the app to preview PDFs here/)).toBeTruthy();
     expect(screen.queryByTestId('native-pdf')).toBeNull();
+  });
+
+  it('updates page count and supports zoom controls', () => {
+    const originalGet = TurboModuleRegistry.get;
+    jest.spyOn(TurboModuleRegistry, 'get').mockImplementation((name) => name === 'ReactNativeBlobUtil' ? {} as any : originalGet(name));
+    jest.spyOn(UIManager, 'getViewManagerConfig').mockReturnValue({} as any);
+    const onLoad = jest.fn();
+    render(<PdfPreview url="https://storage.example/notes.pdf" onLoad={onLoad} onError={jest.fn()} />);
+    fireEvent(screen.getByTestId('native-pdf'), 'loadComplete', 12);
+    expect(onLoad).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Page 1 / 12')).toBeTruthy();
+    fireEvent(screen.getByTestId('native-pdf'), 'pageChanged', 4, 12);
+    expect(screen.getByText('Page 4 / 12')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Zoom PDF in'));
+    expect(screen.getByTestId('native-pdf').props.scale).toBe(1.25);
+    fireEvent.press(screen.getByLabelText('Fit PDF to width'));
+    expect(screen.getByTestId('native-pdf').props.scale).toBe(1);
   });
 });

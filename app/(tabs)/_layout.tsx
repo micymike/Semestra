@@ -21,7 +21,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import { LinearGradient } from 'expo-linear-gradient';
+import { BlurView } from 'expo-blur';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
@@ -32,33 +33,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 // ─────────────────────────────────────────────────────────────────────────────
 
 const EM     = '#14B8A6';   // emerald accent
-const PILL_H = 68;
-const PAD    = 6;
-
-// Notched pill background: the bar scoops out around the active tab.
-// Plain rounded rect when cx is null (pre-measure).
-function notchPath(W: number, H: number, R: number, cx: number | null): string {
-  const tl = `M ${R} 0 L ${W - R} 0 Q ${W} 0, ${W} ${R} L ${W} ${H - R} Q ${W} ${H}, ${W - R} ${H} L ${R} ${H} Q 0 ${H}, 0 ${H - R} L 0 ${R} Q 0 0, ${R} 0 Z`;
-  if (cx == null || !(W > 0)) return tl;
-  const NW = 36;   // notch half-width
-  const ND = 20;   // notch depth
-  const c = Math.max(NW + R, Math.min(W - NW - R, cx));
-  return [
-    `M ${R} 0`,
-    `L ${c - NW} 0`,
-    `C ${c - NW + 14} 0, ${c - 16} ${ND}, ${c} ${ND}`,
-    `C ${c + 16} ${ND}, ${c + NW - 14} 0, ${c + NW} 0`,
-    `L ${W - R} 0`,
-    `Q ${W} 0, ${W} ${R}`,
-    `L ${W} ${H - R}`,
-    `Q ${W} ${H}, ${W - R} ${H}`,
-    `L ${R} ${H}`,
-    `Q 0 ${H}, 0 ${H - R}`,
-    `L 0 ${R}`,
-    `Q 0 0, ${R} 0`,
-    'Z',
-  ].join(' ');
-}
+const PILL_H = 74;
 
 // Study Hub is the navigator's initial tab and the only home screen.
 // The old Home tab was removed; this route redirects so stale deep
@@ -71,14 +46,13 @@ type TabCfg = {
   name:  string;
   label: string;
   icon:  keyof typeof Ionicons.glyphMap;
-  flex:  number;
 };
 
 const TABS: TabCfg[] = [
-  { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles',                   flex: 1    },
-  { name: 'ai-tutor',         label: 'AI Chat',   icon: 'chatbubble-ellipses-sharp',  flex: 1.1  },
-  { name: 'unit-dashboard',   label: 'Class Mgmt',icon: 'layers',                     flex: 1    },
-  { name: 'settings',         label: 'Account',    icon: 'settings-sharp',             flex: 1    },
+  { name: 'ai-tools',         label: 'Study Hub',  icon: 'sparkles'                  },
+  { name: 'ai-tutor',         label: 'AI Chat',    icon: 'chatbubble-ellipses-sharp' },
+  { name: 'unit-dashboard',   label: 'Class Mgmt', icon: 'layers'                    },
+  { name: 'settings',         label: 'Account',    icon: 'settings-sharp'            },
 ];
 
 
@@ -86,18 +60,37 @@ const TABS: TabCfg[] = [
 // TabItem — individual tab with all animations
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Label inside the active capsule — fades + rises in on mount.
+function ActivePillLabel({ text }: { text: string }) {
+  const fade = useRef(new Animated.Value(0)).current;
+  const slide = useRef(new Animated.Value(4)).current;
+
+  useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fade, { toValue: 1, duration: 220, useNativeDriver: true }),
+      Animated.timing(slide, { toValue: 0, duration: 220, useNativeDriver: true }),
+    ]).start();
+  }, [fade, slide]);
+
+  return (
+    <Animated.Text style={[styles.capsuleLabel, { opacity: fade, transform: [{ translateY: slide }] }]}>
+      {text}
+    </Animated.Text>
+  );
+}
+
 function TabItem({
   tab,
   isActive,
-  anim,
   onPress,
 }: {
   tab: TabCfg;
   isActive: boolean;
-  anim: Animated.Value;
   onPress: () => void;
 }) {
   const pressScale = useRef(new Animated.Value(1)).current;
+  const pop = useRef(new Animated.Value(1)).current;
+  const { palette } = useTheme();
 
   const bounce = (toValue: number) =>
     Animated.spring(pressScale, {
@@ -107,70 +100,52 @@ function TabItem({
       useNativeDriver: true,   // scale transform runs on native thread ✓
     }).start();
 
-  // Non-native interpolations (color, transform driven by JS-thread anim)
-  const { palette: _itemPalette } = useTheme();
-  // Pop-out bubble: inactive = plain icon, active = circle that lifts above
-  // the bar's top edge (bar bg so it reads as one surface, shadow for lift).
-  const iconBg     = anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(20,184,166,0)', _itemPalette.card] });
-  const iconBorder = anim.interpolate({ inputRange: [0, 1], outputRange: ['rgba(20,184,166,0)', _itemPalette.tintBorder as string] });
-  const labelColor = anim.interpolate({ inputRange: [0, 1], outputRange: [_itemPalette.muted, EM] });
-  const itemOpacity= anim.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] });
-  const bubbleLift = anim.interpolate({ inputRange: [0, 1], outputRange: [0, -18] });
-  const bubbleSize = anim.interpolate({ inputRange: [0, 1], outputRange: [36, 54] });
-  const bubbleRadius = anim.interpolate({ inputRange: [0, 1], outputRange: [11, 27] });
+  // Icon pops when its tab becomes active.
+  useEffect(() => {
+    if (!isActive) return;
+    pop.setValue(0.55);
+    Animated.spring(pop, {
+      toValue: 1,
+      tension: 380,
+      friction: 9,
+      useNativeDriver: true,
+    }).start();
+  }, [isActive, pop]);
 
   return (
-    <Animated.View
-      style={[styles.tabWrap, { flex: tab.flex, opacity: itemOpacity }]}
+    <Pressable
+      onPress={onPress}
+      onPressIn={() => bounce(0.86)}
+      onPressOut={() => bounce(1)}
+      android_ripple={{ color: 'rgba(20,184,166,0.12)', borderless: true }}
+      style={styles.tabPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isActive }}
+      accessibilityLabel={tab.label}
     >
-      <Pressable
-        onPress={onPress}
-        onPressIn={() => bounce(0.84)}
-        onPressOut={() => bounce(1)}
-        android_ripple={{ color: 'rgba(20,184,166,0.07)', borderless: true }}
-        style={styles.tabPress}
-      >
-        {/* Outer scale wrapper — uses native driver for press feedback */}
-        <Animated.View style={[styles.tabInner, { transform: [{ scale: pressScale }] }]}>
-
-          {/* Icon bubble — pops out above the bar when active */}
-          <Animated.View
-            style={[
-              styles.iconBubble,
-              {
-                backgroundColor: iconBg,
-                borderColor: iconBorder,
-                width: bubbleSize,
-                height: bubbleSize,
-                borderRadius: bubbleRadius,
-                transform: [
-                  { translateY: bubbleLift },
-                ],
-                shadowColor: '#000',
-                shadowOffset: { width: 0, height: 6 },
-                shadowOpacity: isActive ? 0.28 : 0,
-                shadowRadius: 10,
-                elevation: isActive ? 8 : 0,
-              },
-            ]}
+      <Animated.View style={{ transform: [{ scale: pressScale }] }}>
+        {isActive ? (
+          <LinearGradient
+            colors={['#2DD4BF', '#0D9488']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.capsule}
           >
-            <View style={{ width: 20, height: 20, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons
-                name={tab.icon}
-                size={isActive ? 23 : 18}
-                color={isActive ? EM : _itemPalette.muted}
-              />
-            </View>
-          </Animated.View>
-
-          {/* Label — always visible, color animates */}
-          <Animated.Text style={[styles.label, { color: labelColor }]}>
-            {tab.label}
-          </Animated.Text>
-
-        </Animated.View>
-      </Pressable>
-    </Animated.View>
+            <Animated.View style={{ transform: [{ scale: pop }] }}>
+              <Ionicons name={tab.icon} size={22} color="#FFFFFF" />
+            </Animated.View>
+            <ActivePillLabel text={tab.label} />
+          </LinearGradient>
+        ) : (
+          <View style={styles.idleCapsule}>
+            <Ionicons name={tab.icon} size={22} color={palette.muted} />
+            <Text style={[styles.idleLabel, { color: palette.muted }]} numberOfLines={1}>
+              {tab.label}
+            </Text>
+          </View>
+        )}
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -178,36 +153,38 @@ function TabItem({
 // TabBar — the main container
 // ─────────────────────────────────────────────────────────────────────────────
 
+// expo-blur has no Windows target — solid surface there instead.
+function DockSurface({
+  children,
+  style,
+  intensity,
+  tint,
+}: {
+  children: React.ReactNode;
+  style: any;
+  intensity: number;
+  tint: 'light' | 'dark';
+}) {
+  if (Platform.OS === 'windows') {
+    return <View style={style}>{children}</View>;
+  }
+  return (
+    <BlurView intensity={intensity} tint={tint} style={style}>
+      {children}
+    </BlurView>
+  );
+}
+
 function TabBar({ state, navigation, visible, setVisible }: any) {
   const insets = useSafeAreaInsets();
-  const { palette } = useTheme();
+  const { palette, isDark } = useTheme();
   const { user } = useAuth();
   const isGuest = !user;
   const activeRouteName = state.routes[state.index]?.name;
-  const [barWidth, setBarWidth] = useState(0);
-  const [notchX, setNotchX] = useState<number | null>(null);
   const visibility = useRef(new Animated.Value(1)).current;
   const visibleTabs = isGuest
     ? TABS.filter((tab) => ['ai-tools', 'ai-tutor', 'settings'].includes(tab.name))
     : TABS;
-
-  // Lazy init — respects deep-link cold-start active index
-  const anims = useRef(
-    Object.fromEntries(
-      TABS.map((tab) => [tab.name, new Animated.Value(tab.name === activeRouteName ? 1 : 0)])
-    ) as Record<string, Animated.Value>
-  );
-
-  useEffect(() => {
-    visibleTabs.forEach((tab) => {
-      Animated.spring(anims.current[tab.name], {
-        toValue: tab.name === activeRouteName ? 1 : 0,
-        tension: 80,
-        friction: 12,
-        useNativeDriver: false,
-      }).start();
-    });
-  }, [activeRouteName, isGuest, visibleTabs]);
 
   useEffect(() => {
     Animated.timing(visibility, {
@@ -220,21 +197,6 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
   useEffect(() => {
     if (activeRouteName !== 'ai-tutor' && visible !== 'visible') setVisible('visible');
   }, [activeRouteName, setVisible, visible]);
-
-  // Scoop center from flex math — deterministic, no measurement needed.
-  // (Equal-flex tabs => positions are pure arithmetic from the bar width.)
-  useEffect(() => {
-    const idx = visibleTabs.findIndex((t) => t.name === activeRouteName);
-    if (idx < 0 || barWidth <= 0) return;
-    const total = visibleTabs.reduce((s, t) => s + t.flex, 0);
-    const before = visibleTabs.slice(0, idx).reduce((s, t) => s + t.flex, 0);
-    const contentW = barWidth - PAD * 2;
-    const cx = PAD + (contentW * (before + visibleTabs[idx].flex / 2)) / total;
-    if (cx !== notchX) {
-      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-      setNotchX(cx);
-    }
-  }, [activeRouteName, visibleTabs, barWidth, notchX]);
 
   const handlePress = (name: string) => {
     const route = state.routes.find((item: any) => item.name === name);
@@ -253,6 +215,8 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
     if (Platform.OS !== 'web' && Platform.OS !== 'windows') {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
     }
+    // Morph the pill to its new home on the next layout commit.
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     navigation.navigate(route.name);
   };
 
@@ -265,7 +229,7 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
         {
           height: visibility.interpolate({
             inputRange: [0, 1],
-            outputRange: [0, PILL_H + 15 + insets.bottom],
+            outputRange: [0, PILL_H + 24 + insets.bottom],
           }),
           overflow: 'hidden',
         },
@@ -275,38 +239,36 @@ function TabBar({ state, navigation, visible, setVisible }: any) {
         pointerEvents={visible === 'visible' ? 'auto' : 'none'}
         style={{ opacity: visibility }}
       >
-        <View style={styles.topAccent} />
-        <View
-          style={[styles.barOuter, { borderColor: palette.tintBorder }]}
-          onLayout={(e) => {
-            const w = e.nativeEvent.layout.width;
-            if (Math.abs(w - barWidth) > 1) setBarWidth(w);
-          }}
-        >
-          <Svg
-            width="100%"
-            height="100%"
-            viewBox={`0 0 ${Math.max(Math.round(barWidth), 1)} ${PILL_H}`}
-            preserveAspectRatio="none"
-            style={StyleSheet.absoluteFill}
-            pointerEvents="none"
-          >
-            <Path
-              d={notchPath(barWidth, PILL_H, 22, notchX)}
-              fill={palette.card}
-              stroke={palette.tintBorder}
-              strokeWidth={1}
-            />
-          </Svg>
-          {visibleTabs.map((tab) => (
-            <TabItem
-              key={tab.name}
-              tab={tab}
-              isActive={tab.name === activeRouteName}
-              anim={anims.current[tab.name]}
-              onPress={() => handlePress(tab.name)}
-            />
-          ))}
+        <View style={styles.dockShadow}>
+          <View style={[styles.dockClip, { borderColor: palette.tintBorder }]}>
+            <DockSurface
+              intensity={isDark ? 60 : 45}
+              tint={isDark ? 'dark' : 'light'}
+              style={[
+                styles.dockBlur,
+                {
+                  backgroundColor:
+                    Platform.OS === 'windows'
+                      ? palette.card
+                      : isDark
+                        ? 'rgba(6,13,12,0.6)'
+                        : 'rgba(255,255,255,0.65)',
+                },
+              ]}
+            >
+              <View style={styles.glassShine} />
+              <View style={styles.dockRow}>
+                {visibleTabs.map((tab) => (
+                  <TabItem
+                    key={tab.name}
+                    tab={tab}
+                    isActive={tab.name === activeRouteName}
+                    onPress={() => handlePress(tab.name)}
+                  />
+                ))}
+              </View>
+            </DockSurface>
+          </View>
         </View>
       </Animated.View>
     </Animated.View>
@@ -489,71 +451,90 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
 
-  // Hairline across the very top — emits an emerald glow on iOS
-  topAccent: {
-    height: 1,
-    backgroundColor: 'rgba(20,184,166,0.15)',
-    shadowColor: EM,
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.9,
-    shadowRadius: 8,
-  },
-
-  // The floating rounded-pill bar
-  barOuter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginHorizontal: 12,
-    marginTop: 18,
+  // Outer dock — carries the floating shadow (never clipped, so the
+  // shadow survives on iOS; the blur is clipped one level down).
+  dockShadow: {
+    marginHorizontal: 16,
+    marginTop: 14,
     marginBottom: 4,
     height: PILL_H,
-    backgroundColor: '#FFFFFF',
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: '#99F6E4',
-    paddingHorizontal: PAD,
-    // "Floating" shadow
+    borderRadius: 26,
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    elevation: 12,
-    overflow: 'visible',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.35,
+    shadowRadius: 20,
+    elevation: 14,
   },
 
-  tabWrap: {
-    alignItems: 'center',
+  // Clips the blur to the rounded shape + draws the border.
+  dockClip: {
+    flex: 1,
+    borderRadius: 26,
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+
+  dockBlur: {
+    flex: 1,
+  },
+
+  // Glass highlight along the top edge.
+  glassShine: {
+    position: 'absolute',
+    top: 0,
+    left: 24,
+    right: 24,
+    height: 1,
+    backgroundColor: 'rgba(255,255,255,0.35)',
     zIndex: 1,
   },
 
+  dockRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-evenly',
+    paddingHorizontal: 8,
+  },
+
   tabPress: {
-    width: '100%',
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
     paddingHorizontal: 4,
   },
 
-  // Inner content — receives native-driver press scale
-  tabInner: {
+  // Active tab — glowing gradient capsule around icon + label.
+  capsule: {
     alignItems: 'center',
-    justifyContent: 'center',
-    flexDirection: 'column',
-    rowGap: 4,
+    gap: 3,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
+    borderRadius: 18,
+    shadowColor: EM,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.5,
+    shadowRadius: 12,
+    elevation: 8,
   },
 
-  iconBubble: {
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    // explicit flex ensures the icon stays perfectly centred
-    // regardless of parent gap or transform origin
-    display: 'flex',
-    flexShrink: 0,
+  capsuleLabel: {
+    fontSize: 9,
+    fontWeight: '900',
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: '#FFFFFF',
   },
 
-  label: {
-    fontSize: 10,
+  idleCapsule: {
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+  },
+
+  idleLabel: {
+    fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.8,
     textTransform: 'uppercase',

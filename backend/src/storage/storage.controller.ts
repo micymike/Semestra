@@ -14,9 +14,14 @@ import {
   InternalServerErrorException,
   Logger,
   Req,
+  Res,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { Request } from 'express';
+import { Request, Response } from 'express';
+import { Readable } from 'stream';
+import { pipeline } from 'stream/promises';
+import { Throttle } from '@nestjs/throttler';
+import { isValidPreviewRange, previewContentType } from './preview-content';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { R2Service, R2UploadOptions, R2UploadResult } from './r2.service';
 import { SupabaseService, FileRecord } from '../supabase/supabase.service';
@@ -329,21 +334,8 @@ export class StorageController {
       }
 
       // Get file record
-      const fileRecord = await this.supabaseService.getFileRecord(fileId);
-      
-      if (!fileRecord) {
-        throw new BadRequestException('File not found');
-      }
-
-      // Check if user has access to this unit
-      const isEnrolled = await this.supabaseService.isUserEnrolledInUnit(
-        user.id,
-        fileRecord.unit_id,
-      );
-
-      if (!isEnrolled) {
-        throw new UnauthorizedException('Access denied');
-      }
+      const fileRecord = await this.supabaseService.getReadableFileRecord(fileId, authHeader);
+      if (!fileRecord) throw new UnauthorizedException('File not found or access denied');
 
       // Extract key from file URL or public_id
       let key: string;
@@ -360,6 +352,13 @@ export class StorageController {
       
       // Generate presigned download URL
       const downloadUrl = await this.r2Service.generatePresignedDownloadUrl(key, 3600, fileRecord.file_type);
+      let contentType = previewContentType(fileRecord.file_type, key);
+      if (contentType === 'application/octet-stream') {
+        try {
+          const metadata = await this.r2Service.getFileMetadata(key);
+          contentType = previewContentType(metadata.ContentType, key);
+        } catch { /* Keep legacy links usable if metadata lookup is unavailable. */ }
+      }
 
       return {
         success: true,
@@ -367,6 +366,8 @@ export class StorageController {
         fileId,
         fileName: fileRecord.title,
         fileType: fileRecord.file_type,
+        contentType,
+        sourceFileName: key.split('/').pop(),
         fileSize: fileRecord.file_size,
       };
     } catch (error) {
@@ -378,9 +379,44 @@ export class StorageController {
     }
   }
 
-  /**
-   * Get file information
-   */
+  /** Stream only files visible to the caller under the database's SELECT RLS. */
+  @Get('preview/:fileId')
+  @Throttle({ default: { limit: 240, ttl: 60000 } })
+  async previewFile(@Req() request: Request, @Param('fileId') fileId: string, @Res() response: Response) {
+    const range = request.headers.range;
+    if (!isValidPreviewRange(range)) throw new HttpException('Choose a valid document range.', 416);
+    const authHeader = this.extractAuthHeader(request);
+    const user = await this.supabaseService.getCurrentUser(authHeader);
+    if (!user) throw new UnauthorizedException('Sign in to read this document.');
+    const file = await this.supabaseService.getReadableFileRecord(fileId, authHeader);
+    if (!file) throw new UnauthorizedException('File not found or access denied');
+    const key = file.public_id || this.r2Service.extractKeyFromUrl(file.file_url);
+    const controller = new AbortController();
+    const cancel = () => { if (!response.writableEnded) controller.abort(); };
+    request.once('aborted', cancel); response.once('close', cancel);
+    try {
+      const object = await this.r2Service.getPreviewStream(key, range, AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]));
+      const body = object.Body as Readable;
+      if (!body || typeof body.pipe !== 'function') throw new Error('Document stream unavailable');
+      response.status(object.ContentRange ? 206 : 200);
+      response.setHeader('Cache-Control', 'private, no-store');
+      response.setHeader('Content-Type', previewContentType(object.ContentType, key));
+      response.setHeader('Content-Disposition', 'inline');
+      response.setHeader('X-Content-Type-Options', 'nosniff');
+      response.setHeader('Accept-Ranges', 'bytes');
+      if (object.ContentRange) response.setHeader('Content-Range', object.ContentRange);
+      if (object.ContentLength !== undefined) response.setHeader('Content-Length', object.ContentLength);
+      await pipeline(body, response);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (response.headersSent) { response.destroy(); return; }
+      if ((error as any)?.$metadata?.httpStatusCode === 416) throw new HttpException('Requested document range is unavailable.', 416);
+      this.logger.warn('Document preview stream unavailable');
+      throw new InternalServerErrorException('We couldn’t open this document. Please refresh and try again.');
+    } finally { request.off('aborted', cancel); response.off('close', cancel); }
+  }
+
+  /** Get file information. */
   @Get('file/:fileId')
   async getFileInfo(@Req() request: Request, @Param('fileId') fileId: string) {
     try {

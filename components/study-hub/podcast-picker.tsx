@@ -19,29 +19,12 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { NoteOrganizerService } from '@/lib/note-organizer-service';
 import { appendFileToFormData } from '@/lib/form-data-file';
 import { apiErrorMessage } from '@/lib/api-error';
-import { BACKEND_URL } from '@/lib/api-config';
+import { PODCAST_ENVIRONMENT } from '@/lib/podcast-config';
 import { EpisodePlayer } from '@/components/audio/episode-player';
 
-// Beta talks to the same backend as every other tool (prod-ready).
-const AUDIO_BASE_URL = BACKEND_URL;
+const AUDIO_BASE_URL = PODCAST_ENVIRONMENT.baseUrl;
 
 const MAX_CHARS = 200000;
-// Study Hub podcast is cooked with Azure TTS (backend audio.service).
-// 10-min cap by words: clear talk-podcast speech ≈ 150–160 wpm, so
-// 1,600 words at 160 wpm ≈ 10 minutes. Long sources are AUTO-SUMMARIZED
-// by the backend (NotebookLM-style) — the picker never rejects for length,
-// it just shows an inline notice while the backend condenses to ~10 minutes.
-const PODCAST_WORDS_PER_MINUTE = 160;
-const PODCAST_MAX_WORDS = 1600;
-
-const countPodcastWords = (text: string): number => {
-  const trimmed = (text || '').trim();
-  return trimmed ? trimmed.split(/\s+/).length : 0;
-};
-
-/** True when over the 10-min budget (backend will summarize it down). */
-const isLongSource = (text: string): boolean =>
-  countPodcastWords(text) > PODCAST_MAX_WORDS;
 
 interface PodcastPickerProps {
   visible: boolean;
@@ -80,9 +63,6 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
   const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [seconds, setSeconds] = useState(0);
   const [statusLine, setStatusLine] = useState('');
-  // Long sources: backend summarizes to ~10 min (NotebookLM-style).
-  const [longNotice, setLongNotice] = useState(false);
-  const [sourceSummary, setSourceSummary] = useState(false);
 
 
   const promptGuest = () => {
@@ -266,7 +246,6 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
         Alert.alert('No content', 'Could not extract text from this file.', [{ text: 'OK' }]);
         return;
       }
-      setLongNotice(isLongSource(content));
       cook({ content, title: fileName });
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Failed to upload file.', [{ text: 'OK' }]);
@@ -317,22 +296,13 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
       ]);
       return;
     }
-    setLongNotice(isLongSource(content));
     cook({ content, title: source.title });
   };
 
   const cook = async (input: { content?: string; fileId?: string; title: string }) => {
     if (!user) { promptGuest(); return; }
-    // Long body text is summarized by the backend (NotebookLM-style) —
-    // the picker only flags the inline notice, never rejects for length.
-    if (input.content) {
-      setLongNotice(isLongSource(input.content));
-    } else {
-      // fileId length is unknown client-side — the backend flag confirms it.
-      setLongNotice(false);
-    }
     setPhase('cooking');
-    setStatusLine(`Cooking “${input.title.slice(0, 40)}”… (script + voices — give it a few minutes)`);
+    setStatusLine(`Preparing “${input.title.slice(0, 40)}”…`);
     try {
       const res = await fetch(`${AUDIO_BASE_URL}/audio/podcast`, {
         method: 'POST',
@@ -341,29 +311,23 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           userId: user.id,
           text: input.content?.slice(0, MAX_CHARS),
           fileId: input.fileId,
+          title: input.title.slice(0, 120),
         }),
       });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json?.success) {
         if (res.status === 409) {
-          Alert.alert('Still cooking', 'Your podcast is already being made — one at a time in beta.', [
+          Alert.alert('Episode in progress', 'Your episode is already being prepared. Please give it a little more time.', [
             { text: 'OK' },
           ]);
         } else if (res.status === 429) {
-          Alert.alert('Daily limit reached', '2 episodes per day in beta — failed cooks never count. Come back tomorrow.', [
+          Alert.alert('Daily limit reached', 'You can create 2 episodes each day. Come back tomorrow for more.', [
             { text: 'OK' },
           ]);
-        } else if (res.status === 400) {
-          // Only empty/invalid input lands here — long sources never 400.
-          Alert.alert(
-            'Could not cook your podcast',
-            apiErrorMessage(JSON.stringify(json), res.status, 'Could not cook your podcast. Try again.'),
-            [{ text: 'OK' }],
-          );
         } else {
           Alert.alert(
-            'Podcast failed',
-            apiErrorMessage(JSON.stringify(json), res.status, 'Could not cook your podcast. Try again.'),
+            'Couldn’t finish your episode',
+            'Please try again in a moment. This attempt won’t count toward your daily limit.',
             [{ text: 'OK' }],
           );
         }
@@ -372,10 +336,10 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
       }
       setAudioUrl(json.data.audioUrl);
       setSeconds(json.data.seconds ?? 0);
-      setSourceSummary(json.data.sourceSummary === true);
+      setStatusLine('');
       setPhase('ready');
     } catch {
-      Alert.alert('Network error', 'Is the local backend running on :3001?', [{ text: 'OK' }]);
+      Alert.alert('Connection interrupted', 'Please check your connection. Your episode may still be preparing; check your podcast library before trying again.', [{ text: 'OK' }]);
       setPhase('options');
     }
   };
@@ -385,8 +349,6 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
     setSources([]);
     setAudioUrl(null);
     setStatusLine('');
-    setLongNotice(false);
-    setSourceSummary(false);
     onClose();
   };
 
@@ -400,7 +362,7 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           <View style={styles.handle} />
           <View style={styles.head}>
             <View>
-              <Text style={styles.eyebrow}>BETA • 2/DAY • 1 AT A TIME • ~10 MIN MAX</Text>
+              <Text style={styles.eyebrow}>{PODCAST_ENVIRONMENT.label}</Text>
               <Text style={styles.title}>Study Podcast</Text>
             </View>
             <TouchableOpacity onPress={close} hitSlop={10} style={styles.x}>
@@ -505,12 +467,9 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
           {phase === 'cooking' && (
             <View style={styles.center}>
               <ActivityIndicator size="large" color="#0F766E" />
-              <Text style={styles.cookTitle}>Cooking your episode…</Text>
+              <Text style={styles.cookTitle}>Creating your episode…</Text>
               <Text style={styles.cookHint}>{statusLine}</Text>
-              {longNotice && (
-                <Text style={styles.longNotice}>We&apos;ll summarize this to ~10 minutes automatically.</Text>
-              )}
-              <Text style={styles.cookHint}>Script → two voices → mix. Keep this open.</Text>
+              <Text style={styles.cookHint}>This may take a few minutes. Keep this open while we get it ready.</Text>
             </View>
           )}
 
@@ -519,9 +478,6 @@ export function PodcastPicker({ visible, onClose }: PodcastPickerProps) {
               <IconSymbol name="mic.fill" size={44} color="#0F766E" />
               <Text style={styles.cookTitle}>Your episode is ready</Text>
               <Text style={styles.cookHint}>~{mins}:{String(secs).padStart(2, '0')} • Host + Tutor</Text>
-              {sourceSummary && (
-                <Text style={styles.longNotice}>Summarized your notes to 10 minutes.</Text>
-              )}
               {!!audioUrl && <EpisodePlayer url={audioUrl} />}
               {!!statusLine && <Text style={styles.cookHint}>{statusLine}</Text>}
               <TouchableOpacity style={styles.ghost} onPress={() => setPhase('options')}>
@@ -586,7 +542,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', paddingVertical: 24 },
   cookTitle: { color: '#11181C', fontSize: 17, fontWeight: '800', marginTop: 12 },
   cookHint: { color: '#4B5563', fontSize: 12, marginTop: 6, textAlign: 'center' },
-  longNotice: { color: '#0F766E', fontSize: 12, fontWeight: '700', marginTop: 6, textAlign: 'center' },
   ghost: { marginTop: 12, padding: 10, alignItems: 'center' },
   ghostText: { color: '#0F766E', fontWeight: '700', fontSize: 14 },
 });

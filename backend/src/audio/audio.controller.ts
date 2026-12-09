@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpException, HttpStatus, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpException, HttpStatus, Logger, Param, Post, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { IsString, IsNotEmpty, IsOptional, MaxLength } from 'class-validator';
 import { AudioService } from './audio.service';
@@ -50,6 +50,7 @@ class PodcastDto {
 @ApiTags('audio')
 @Controller('audio')
 export class AudioController {
+  private readonly logger = new Logger(AudioController.name);
   constructor(private readonly audioService: AudioService) {}
 
   @Post('speak')
@@ -75,17 +76,21 @@ export class AudioController {
   @ApiOperation({ summary: 'BETA: 2-speaker study podcast (Azure TTS), ~10 min — long sources auto-summarized, one at a time per user' })
   @ApiResponse({ status: 200, description: 'Podcast ready (data.sourceSummary=true when the source was summarized to fit 10 minutes)' })
   async podcast(@Body() dto: PodcastDto) {
-    // No over-cap 400 here: long sources are auto-summarized in the service
-    // (NotebookLM-style). Only empty/invalid input fails (service 400s).
+    // Summarization and script repair stay internal.
     try {
       const result = await this.audioService.podcastBeta(dto);
       return { success: true, message: 'Podcast ready 🎙️', data: result };
     } catch (error) {
       const status = (error as any)?.status ?? HttpStatus.BAD_REQUEST;
+      this.logger.error('Podcast generation failed', error instanceof Error ? error.stack : String(error));
       throw new HttpException(
         {
           success: false,
-          message: safePublicMessage(error, 'Could not cook your podcast. Please try again.', 'audio'),
+          message: status === HttpStatus.CONFLICT
+            ? 'Your episode is already being prepared. Please give it a little more time.'
+            : status === HttpStatus.TOO_MANY_REQUESTS
+              ? 'You can create 2 episodes each day. Come back tomorrow for more.'
+              : 'We couldn’t finish your episode. Please try again in a moment.',
         },
         status,
       );

@@ -2,7 +2,7 @@
  * CommunityNotesSheet — the returned Community Notes section.
  *
  * Mirrors the My Notes detail exactly: tapping a note opens its detail with
- * Summary / Exam / Practice / Flashcards / Quiz / Open File / AI Chat —
+ * Summary / Exam / Practice / Flashcards / Quiz / Open Notes / AI Chat —
  * same generators, same engine, same order. (No Delete: it isn't their note.)
  * Files with no stored text go through the pickers' download + extract-text
  * pipeline first, just like everywhere else.
@@ -11,9 +11,7 @@ import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Linking,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +20,7 @@ import {
   View,
 } from 'react-native';
 import { router } from 'expo-router';
+import * as FileSystem from 'expo-file-system/legacy';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { useAuth } from '@/contexts/auth-context';
 import { useTheme } from '@/contexts/theme-context';
@@ -74,6 +73,7 @@ export function CommunityNotesSheet({ visible, onClose }: Props) {
   const [showExam, setShowExam] = useState(false);
   const [showPractice, setShowPractice] = useState(false);
   const [aiChatVisible, setAiChatVisible] = useState(false);
+  const [viewerVisible, setViewerVisible] = useState(false);
 
   // Inline flashcards/quiz engine state (same prompts + parsers as My Notes).
   const [studyLoading, setStudyLoading] = useState(false);
@@ -85,7 +85,7 @@ export function CommunityNotesSheet({ visible, onClose }: Props) {
   const [quizScore, setQuizScore] = useState(0);
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible) { resetDetail(); return; }
     resetDetail();
     setQuery('');
     if (isGuest) return;
@@ -125,6 +125,7 @@ export function CommunityNotesSheet({ visible, onClose }: Props) {
     setShowExam(false);
     setShowPractice(false);
     setAiChatVisible(false);
+    setViewerVisible(false);
     setStudyLoading(false);
     setStudyError('');
     setQuizQs(null);
@@ -280,12 +281,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
   };
 
   const openFile = () => {
-    if (!selected?.fileUrl) {
-      Alert.alert('No File', 'This note has no attached file to open.');
-      return;
-    }
-    if (Platform.OS === 'web') window.open(selected.fileUrl, '_blank');
-    else Linking.openURL(selected.fileUrl).catch(() => Alert.alert('Error', 'Could not open file.'));
+    if (selected) setViewerVisible(true);
   };
 
   const handleClose = () => {
@@ -293,7 +289,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
     onClose();
   };
 
-  const generatorsOpen = showSummary || showExam || showPractice || aiChatVisible;
+  const generatorsOpen = showSummary || showExam || showPractice || aiChatVisible || viewerVisible;
   const sheetVisible = visible && !generatorsOpen;
   const busy = preparing || studyLoading;
   const detailBtn = [styles.detailActionBtn, { borderColor: palette.border, backgroundColor: palette.bg }];
@@ -453,14 +449,12 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                     <Text style={styles.detailActionText}>Quiz</Text>
                   </TouchableOpacity>
                 </View>
-                {selected?.fileUrl ? (
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TouchableOpacity style={[detailBtn, { flex: 1 }]} onPress={openFile} disabled={busy}>
-                      <IconSymbol name="doc.fill" size={16} color="#0F766E" />
-                      <Text style={styles.detailActionText}>Open File</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : null}
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity accessibilityRole="button" accessibilityLabel="Open community note" style={[detailBtn, { flex: 1 }]} onPress={openFile} disabled={busy}>
+                    <IconSymbol name="doc.fill" size={16} color="#0F766E" />
+                    <Text style={styles.detailActionText}>Open Notes</Text>
+                  </TouchableOpacity>
+                </View>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <TouchableOpacity style={[detailBtn, { flex: 1 }]} onPress={() => setAiChatVisible(true)} disabled={busy}>
                     <IconSymbol name="sparkles" size={16} color="#0F766E" />
@@ -502,11 +496,21 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
             sourceContent={selected.content}
           />
           <VaultAIChatModal
-            visible={aiChatVisible}
+            visible={visible && aiChatVisible}
             onClose={() => setAiChatVisible(false)}
+            fileId={selected.id}
             pdfUrl={selected.fileUrl}
             pdfTitle={selected.title}
             fallbackContent={selected.content}
+          />
+          <VaultAIChatModal
+            visible={visible && viewerVisible}
+            onClose={() => setViewerVisible(false)}
+            fileId={selected.id}
+            pdfUrl={selected.fileUrl}
+            pdfTitle={selected.title}
+            fallbackContent={selected.content}
+            viewerOnly
           />
         </>
       )}

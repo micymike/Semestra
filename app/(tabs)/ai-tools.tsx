@@ -19,7 +19,10 @@ import { CommunityNotesSheet } from '@/components/study-hub/community-notes-shee
 import { StudySessionPill } from '@/components/study-session-pill';
 import { StudySessionSheet } from '@/components/study-session-sheet';
 import { useStudyHall } from '@/lib/study-hall';
+import { isChristmasSeason } from '@/lib/christmas';
+import FestiveGarland from '@/components/christmas/festive-garland';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { WrapEntry } from '@/components/study-hub/wrap-entry';
 
 
 export default function StudyHubScreen() {
@@ -38,6 +41,7 @@ export default function StudyHubScreen() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const displayName = (user as any)?.user_metadata?.full_name || user?.email?.split('@')[0] || 'there';
   const firstName = String(displayName).split(' ')[0];
+  const festive = isChristmasSeason();
   const scrollRef = useRef<ScrollView>(null);
   const { palette, isDark } = useTheme();
   const hall = useStudyHall({ enabled: true });
@@ -120,22 +124,25 @@ export default function StudyHubScreen() {
       >
       <View style={styles.homeHead}>
         <TouchableOpacity onPress={() => router.push('/(tabs)/settings')} activeOpacity={0.8} hitSlop={10}>
-          {avatarUrl ? (
-            <Image source={avatarUrl} style={styles.avatar} contentFit="cover" />
-          ) : (
-            <View style={[styles.avatarFallback, { backgroundColor: palette.primarySoft }]}>
-              <Text style={[styles.avatarFallbackText, { color: palette.primary }]}>
-                {(firstName || '?').charAt(0).toUpperCase()}
-              </Text>
-            </View>
-          )}
+          <View style={styles.avatarWrap}>
+            {avatarUrl ? (
+              <Image source={avatarUrl} style={styles.avatar} contentFit="cover" />
+            ) : (
+              <View style={[styles.avatarFallback, { backgroundColor: palette.primarySoft }]}>
+                <Text style={[styles.avatarFallbackText, { color: palette.primary }]}>
+                  {(firstName || '?').charAt(0).toUpperCase()}
+                </Text>
+              </View>
+            )}
+            {festive && <Text style={styles.avatarBadge}>🎄</Text>}
+          </View>
         </TouchableOpacity>
         <View style={{ flex: 1 }}>
           <Text style={[styles.homeEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>
             {(() => { const h = new Date().getHours(); return h < 12 ? "GOOD MORNING" : h < 17 ? "GOOD AFTERNOON" : "GOOD EVENING"; })()}
           </Text>
           <Text style={[styles.homeTitle, { color: palette.text }]} numberOfLines={1}>
-            {isGuest ? "Ready to study?" : `Hey ${firstName} 👋`}
+            {isGuest ? "Ready to study?" : `Hey ${firstName} ${festive ? '🎄' : '👋'}`}
           </Text>
         </View>
         <View style={[styles.streakPill, { backgroundColor: palette.card, borderColor: palette.tintBorder }]}>
@@ -154,8 +161,11 @@ export default function StudyHubScreen() {
         dark={isDark}
       />
 
+      <WrapEntry />
+
       {/* Hero: one contextual action. Due cards win, then first deck, else continue. */}
       <LinearGradient colors={['#0B3B36', '#0F766E']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroCard}>
+        {festive && <FestiveGarland />}
         <Text style={styles.heroKicker}>PICK UP WHERE YOU LEFT OFF</Text>
         <Text style={[styles.heroTitle, { color: '#FFFFFF' }]}>
           {isGuest
@@ -437,6 +447,13 @@ const styles = StyleSheet.create({
   homeEyebrow: { fontSize: 10, fontWeight: '900', letterSpacing: 2 },
   homeTitle: { fontSize: 24, fontWeight: '900', letterSpacing: -0.3, marginTop: 2 },
   avatar: { width: 46, height: 46, borderRadius: 23 },
+  avatarWrap: { position: 'relative' },
+  avatarBadge: {
+    position: 'absolute',
+    top: -10,
+    right: -8,
+    fontSize: 20,
+  },
   avatarFallback: {
     width: 46, height: 46, borderRadius: 23,
     alignItems: 'center', justifyContent: 'center',

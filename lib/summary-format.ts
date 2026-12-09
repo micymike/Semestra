@@ -1,3 +1,5 @@
+import { renderLatex } from './latex-renderer';
+
 export interface SummaryClipboardContent {
   sourceTitle: string;
   mainIdea: string;
@@ -30,18 +32,23 @@ export function formatSummaryForClipboard(result: SummaryClipboardContent): stri
  * markdown (`**`, `##`, backticks) would show up as litter. This keeps the
  * exact same sections/order but strips the markers: headers become
  * ALL-CAPS labels, bold/italic/code become plain words, `- ` becomes `•`.
+ * LaTeX math is converted to readable Unicode for the same reason — raw
+ * `\frac{...}` commands would otherwise show as litter in My Notes.
  */
 export function formatSummaryForNote(result: SummaryClipboardContent): string {
   const stripInline = (t: string): string =>
-    t
-      .replace(/(\*\*|__)(.*?)\1/g, '$2') // **bold** / __bold__
-      .replace(/(^|[\s(>"'])\*([^*]+?)\*/g, '$1$2') // *italic*
-      .replace(/`([^`]*)`/g, '$1') // `code`
-      .replace(/^#{1,6}\s+/gm, '') // ## headers inside AI text
-      .replace(/^>\s?/gm, '') // quotes
-      .replace(/^[ \t]*---+[ \t]*$/gm, '') // rules
-      .replace(/[ \t]{2,}/g, ' ')
-      .trim();
+    renderLatex(
+      t
+        .replace(/(\*\*|__)(.*?)\1/g, '$2') // **bold** / __bold__
+        .replace(/(^|[\s(>"'])\*([^*]+?)\*/g, '$1$2') // *italic*
+        .replace(/`([^`]*)`/g, '$1') // `code`
+        .replace(/^#{1,6}\s+/gm, '') // ## headers inside AI text
+        .replace(/^>\s?/gm, '') // quotes
+        .replace(/^[ \t]*---+[ \t]*$/gm, '') // rules
+        .replace(/[ \t]{2,}/g, ' ')
+        .trim(),
+      { displayIndent: '' },
+    );
 
   const sections: string[] = [result.sourceTitle.trim(), ''];
   const detailedSummary = result.detailedSummary?.trim();

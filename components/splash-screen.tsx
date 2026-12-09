@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, Dimensions, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { isChristmasSeason } from '@/lib/christmas';
 
 const { width, height } = Dimensions.get('window');
 
@@ -139,6 +140,9 @@ export default function SplashScreen() {
           
           {/* Tagline */}
           <Text style={styles.tagline}>Academic Excellence Platform</Text>
+          {isChristmasSeason() && (
+            <Text style={styles.seasonal}>🎄 Merry Christmas 🎄</Text>
+          )}
 
           {/* Loading Dots */}
           <View style={styles.loadingContainer}>
@@ -269,6 +273,14 @@ const styles = StyleSheet.create({
     color: '#4B5563',
     letterSpacing: 2,
     textAlign: 'center',
+    marginBottom: 48,
+  },
+  seasonal: {
+    fontSize: 14,
+    color: '#0F766E',
+    letterSpacing: 1,
+    textAlign: 'center',
+    marginTop: -36,
     marginBottom: 48,
   },
   loadingContainer: {
