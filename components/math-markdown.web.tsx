@@ -229,9 +229,15 @@ function renderInline(text: string, displayBlocks: string[]): string {
         const body = text.slice(i + 1, end);
         if (looksLikeMath(body)) {
           out += renderMath(body, false);
-          i = end + 1;
-          continue;
+        } else {
+          // Rejected span (currency/prose): escape and emit the WHOLE span.
+          // Falling through would emit only the opener `$` and let the
+          // closing `$` be reinterpreted as a phantom opener pairing with a
+          // later `$`, swallowing prose into a math span.
+          out += escapeHtml(text.slice(i, end + 1));
         }
+        i = end + 1;
+        continue;
       }
     }
 

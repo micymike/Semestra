@@ -566,6 +566,11 @@ export function looksLikeMath(body: string): boolean {
   const candidate = body.trim();
   if (!candidate || candidate.length > 400) return false;
   if (/\n\s*\n/.test(candidate)) return false;    // spans a blank line
+  // Prose guard: 4+ consecutive words of 3+ letters is a sentence, not math —
+  // even when it contains `*`, `=` or `-`. Without this, prose swallowed by a
+  // phantom `$...$` span (markdown emphasis etc.) passes the operator test
+  // below and gets typeset as math, whose collapsed spaces merge the words.
+  if (/\b[A-Za-z]{3,}(?:\s+[A-Za-z]{3,}){3,}\b/.test(candidate)) return false;
   return /[\\^{}_]|[^\x00-\x7F]|[+\-*/=<>]|\b(sin|cos|tan|cot|sec|csc|log|ln|lg|exp|lim|max|min|sup|inf|arg|det|dim|gcd|lcm|sum|prod|int)\b/i.test(candidate)
     || /^[a-zA-Z]$/.test(candidate)
     || /^\d[\d.,]*$/.test(candidate)
@@ -573,7 +578,11 @@ export function looksLikeMath(body: string): boolean {
     // directly applied to an argument. Models write these inside `\(...\)`,
     // which we convert to `$h(B)$`; without this branch the converted span
     // keeps its dollar signs as literal text in the chat.
-    || /^[A-Za-z]{1,2}\s*\([^()\n]{0,80}\)$/.test(candidate);
+    || /^[A-Za-z]{1,2}\s*\([^()\n]{0,80}\)$/.test(candidate)
+    // Primed single letters (`y'`, `y''`) from `\(...\)` conversion.
+    || /^[A-Za-z]'{1,3}$/.test(candidate)
+    // Short comma-separated identifier/number lists (`A, B, c`, `p, q, r`).
+    || /^\w{1,2}(?:\s*,\s*\w{1,2})+$/.test(candidate);
 }
 
 export interface RenderLatexOptions {
@@ -720,6 +729,7 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
       let end = -1;
       for (let j = i + 1; j < text.length; j++) {
         if (text[j] === '\\') { j++; continue; }
+        if (text[j] === '\n') break; // inline math never spans lines
         if (text[j] === '$' && depthAt[j] === 0) { end = j; break; }
       }
       if (end !== -1) {
@@ -731,6 +741,13 @@ export function renderLatex(text: string, options: RenderLatexOptions = {}): str
           plainStart = i;
           continue;
         }
+        // Rejected span (currency/prose): advance past BOTH delimiters
+        // without flushing, so the span stays inside the plain segment.
+        // Advancing past the opener only would leave the closing `$` to be
+        // reinterpreted as a phantom opener pairing with a distant `$` and
+        // swallowing the prose between them as one giant math span.
+        i = end + 1;
+        continue;
       }
       i++;
       continue;
