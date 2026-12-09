@@ -191,6 +191,11 @@ const HISTORY_PAGE_SIZE = 50;
 // requestAutoscroll). Per-chunk scrolling used to hammer the UI thread.
 const AUTOSCROLL_THROTTLE_MS = 250;
 
+// Cap for attached-document text that rides along in the tutor prompt
+// (context window + per-message cost). The full text still lives on the
+// server for RAG/embeddings; only the chat reference block is capped.
+const MAX_TUTOR_DOC_CHARS = 40000;
+
 // ── Quick Prompts ─────────────────────────────────────────────────────────────
 const QUICK_PROMPTS = [
   { icon: "clock.arrow.circlepath", label: "Announcements", text: "Summarize recent announcements for my units." },
@@ -732,7 +737,24 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   const [showPDFOptions, setShowPDFOptions] = useState(false);
   const [extractedPDFText, setExtractedPDFText] = useState<string | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
-  const [extractionProgress, setExtractionProgress] = useState<string>("");
+  // In-flight extraction promise: send flows await it so a message sent while
+  // extraction runs still sees the finished document text (settles once; late
+  // senders see null).
+  const pendingExtractionRef = useRef<Promise<void> | null>(null);
+  // attachment id → capped reference text. Populated when indexing succeeds
+  // (the text that used to be discarded) and after chunkContext fallback
+  // fetches for attachments restored from history. Guarantees the doc always
+  // reaches the model even when RAG retrieval gates everything out.
+  const attachmentTextCacheRef = useRef<Map<string, string>>(new Map());
+  // Capped text of the most recent finished extraction. The send flow reads
+  // it right after awaiting pendingExtractionRef: its render closure was
+  // captured at send-tap and can predate the finished extraction, so state
+  // alone would read a stale null in that window.
+  const latestExtractedDocTextRef = useRef<string | null>(null);
+  // Latest-value ref for activeAttachments (same pattern as messagesRef):
+  // written synchronously when indexing lands so a send that awaited
+  // extraction sees the just-indexed attachment even before re-commit.
+  const activeAttachmentsRef = useRef<AIAttachment[]>([]);
   const [inputFocused, setInputFocused] = useState(false);
   const [currentAIMode, setCurrentAIMode] = useState<AIMode>('normal');
   const [availableTools, setAvailableTools] = useState<AITool[]>([]);
@@ -937,6 +959,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     isLoadingRef.current = isLoading;
     conversationIdRef.current = conversationId;
   }, [messages, isLoading, conversationId]);
+
+  // activeAttachmentsRef mirrors activeAttachments for the send flow: a send
+  // that awaited in-flight extraction must see the just-indexed attachment
+  // even though its render closure predates the state update.
+  useEffect(() => {
+    activeAttachmentsRef.current = activeAttachments;
+  }, [activeAttachments]);
 
   // Load messages from storage on mount or when user becomes available
   const historyLoadedRef = useRef<string | null>(null);
@@ -1273,7 +1302,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     setPendingImage(null);
     setPendingFile(null);
     setExtractedPDFText(null);
-    setExtractionProgress("");
+
     setIsExtracting(false);
     setShowPDFOptions(false);
     setActiveAttachments([]);
@@ -1608,7 +1637,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           size: asset.size || 0,
           mimeType: asset.mimeType || (isDocx ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf"),
         });
-        setShowPDFOptions(true);
+        // ChatGPT-style: the chip shows immediately; the options panel stays
+        // reachable by tapping the chip. Extraction runs silently.
         await extractDocumentText(asset);
       }
     } catch {
@@ -1619,17 +1649,20 @@ export default function AITutorScreen(props: AITutorScreenProps) {
   // ── Extract text from PDF or DOCX (using backend) ──────────────────────
   // Streams via FileSystem.uploadAsync on native (reliable for content://
   // URIs + big files), plain multipart fetch on web. See lib/extract-text.
+  // Silent (ChatGPT-style): no progress text — the chip spinner tracks
+  // isExtracting / isIndexingAttachment. The promise is stored in
+  // pendingExtractionRef so send flows can await the finished text before
+  // building prompt context.
   const extractDocumentText = async (file: any) => {
     setIsExtracting(true);
-    try {
+    const extraction = (async () => {
       // Server (multer + text extractor) allows 100MB — big unit PDFs are the
       // whole point of raising this from 5MB.
       if (file.size > 100 * 1024 * 1024) {
+        setPendingFile(null);
         Alert.alert("File Too Large", "Please use a file under 100MB.");
         return;
       }
-
-      setExtractionProgress("standby as we process the document...");
 
       const isDocx = file.mimeType === "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
         || file.name?.toLowerCase().endsWith('.docx');
@@ -1650,36 +1683,41 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       // of thousands of chars — far past what should ride along on every LLM
       // message (context window + per-message cost). The full text still lives
       // on the server for RAG/embeddings; only the chat carry-along is capped.
-      const MAX_TUTOR_DOC_CHARS = 40000;
       const trimmed = extractedText.trim();
       const isCapped = trimmed.length > MAX_TUTOR_DOC_CHARS;
-      setExtractedPDFText(isCapped ? trimmed.slice(0, MAX_TUTOR_DOC_CHARS) : trimmed);
-      setExtractionProgress(`Done! (${wordCount || 0} words) — ready to chat, make cards, or summarize.`);
+      const cappedText = isCapped ? trimmed.slice(0, MAX_TUTOR_DOC_CHARS) : trimmed;
+      setExtractedPDFText(cappedText);
+      latestExtractedDocTextRef.current = cappedText;
       console.log("[AITutor] Document extracted:", wordCount, "words, capped:", isCapped);
 
       // Index the doc server-side (chunks + embeddings) so it becomes a
-      // persistent per-conversation reference queried with RAG instead of
-      // prompt stuffing. Until indexing finishes the local carry-along text
-      // keeps working; on success we swap to the durable attachment. On
-      // failure (guest, offline) we silently keep the local fallback.
+      // persistent per-conversation reference queried with RAG. Until
+      // indexing finishes the local carry-along text keeps working; on
+      // success we swap to the durable attachment and keep the capped text
+      // in the in-memory cache so it still reaches the model even when RAG
+      // retrieval gates everything out. On failure (guest, offline) we
+      // silently keep the local fallback.
       if (user?.id && trimmed.length >= 200) {
         setIsIndexingAttachment(true);
-        void AIAttachmentService.create({ conversationId, name: fileName, text: trimmed })
-          .then((attachment) => {
-            setActiveAttachments((prev) => [...prev, attachment]);
-            setPendingFile(null);
-            setExtractedPDFText(null);
-            setShowPDFOptions(false);
-            setExtractionProgress("Indexed — this reference now rides along with every message.");
-            setTimeout(() => setExtractionProgress(""), 2500);
-          })
-          .catch((e) => {
-            console.warn("[AITutor] Attachment indexing failed; using local carry-along:", e);
-          })
-          .finally(() => setIsIndexingAttachment(false));
+        try {
+          const attachment = await AIAttachmentService.create({ conversationId, name: fileName, text: trimmed });
+          attachmentTextCacheRef.current.set(attachment.id, cappedText);
+          activeAttachmentsRef.current = [...activeAttachmentsRef.current, attachment];
+          setActiveAttachments((prev) => [...prev, attachment]);
+          latestExtractedDocTextRef.current = null;
+          setPendingFile(null);
+          setExtractedPDFText(null);
+          setShowPDFOptions(false);
+        } catch (e) {
+          console.warn("[AITutor] Attachment indexing failed; using local carry-along:", e);
+        } finally {
+          setIsIndexingAttachment(false);
+        }
       }
-
-      setTimeout(() => setExtractionProgress(""), 2000);
+    })();
+    pendingExtractionRef.current = extraction;
+    try {
+      await extraction;
     } catch (error: any) {
       console.error("[AITutor] Document extraction failed:", error);
       // Prefer the backend's specific, sanitized reason (e.g.
@@ -1691,61 +1729,128 @@ export default function AITutorScreen(props: AITutorScreenProps) {
       Alert.alert("Couldn't Read That Document", reason);
       setPendingFile(null);
       setShowPDFOptions(false);
-      setExtractionProgress("");
+      setExtractedPDFText(null);
+      latestExtractedDocTextRef.current = null;
     } finally {
+      // Identity-guard: a second pick may already have stored its own
+      // promise — never clear that one.
+      if (pendingExtractionRef.current === extraction) pendingExtractionRef.current = null;
       setIsExtracting(false);
     }
   };
 
-  // ── RAG over persistent attachments ──────────────────────────────────────
-  // Per-question hybrid + rerank retrieval instead of stuffing the whole doc
-  // into the prompt: the backend embeds the query (with the last AI turn as
-  // cheap conversational context — no HyDE latency), fuses cosine + BM25,
-  // gates on a tight cosine threshold, then LLM-reranks the candidate pool.
-  // Returns the prompt block + citation sources; null block = fall back to
-  // the local carry-along text.
+  // ── Persistent attachments: guaranteed reference + RAG enrichment ─────────
+  // ChatGPT reference model: the capped document text rides along with every
+  // prompt while an attachment is active (in-memory cache → chunkContext
+  // fallback), independent of RAG retrieval. Per-question hybrid + rerank
+  // retrieval stays as enrichment only: when it returns passages, its
+  // focused excerpts are appended after the reference block and back the
+  // citation sources; when it gates everything out (cosine gate + empty
+  // reranker) or throws, the reference block still reaches the model and one
+  // source per attachment is emitted. Reads activeAttachmentsRef so a send
+  // that awaited in-flight extraction sees the just-indexed attachment.
+  const resolveAttachmentReferenceText = async (a: AIAttachment): Promise<string | null> => {
+    const cached = attachmentTextCacheRef.current.get(a.id);
+    if (cached) return cached;
+    // Nothing was ever indexed server-side — no fallback to fetch.
+    if (!a.chunkCount) return null;
+    try {
+      const chunks = await AIAttachmentService.chunkContext(a.id, 0, Math.min(a.chunkCount, 40) - 1);
+      const seen = new Set<number>();
+      const text = chunks
+        .filter((c) => {
+          if (seen.has(c.chunkIndex)) return false;
+          seen.add(c.chunkIndex);
+          return true;
+        })
+        .sort((x, y) => x.chunkIndex - y.chunkIndex)
+        .map((c) => c.text)
+        .join("\n\n")
+        .trim();
+      if (!text) return null;
+      const capped = text.slice(0, MAX_TUTOR_DOC_CHARS);
+      attachmentTextCacheRef.current.set(a.id, capped);
+      return capped;
+    } catch {
+      return null;
+    }
+  };
+
   const buildAttachmentContext = async (
     query: string,
   ): Promise<{ docBlock: string | null; sources: TutorNoteSource[] }> => {
-    if (activeAttachments.length === 0) return { docBlock: null, sources: [] };
+    const attachments = activeAttachmentsRef.current;
+    if (attachments.length === 0) return { docBlock: null, sources: [] };
+
+    const referenceTexts = await Promise.all(
+      attachments.map((a) => resolveAttachmentReferenceText(a)),
+    );
+    const names = attachments.map((a) => a.name).join(", ");
+    const combinedReference = referenceTexts
+      .map((t) => t || "")
+      .join("\n\n")
+      .slice(0, MAX_TUTOR_DOC_CHARS)
+      .trim();
+    // Guaranteed delivery (R2): non-null reference block whenever an
+    // attachment is active, regardless of retrieval outcome.
+    const referenceBlock =
+      `File: ${names}\n` +
+      `The student attached this document as a reference. Content:\n${combinedReference}`;
+
+    let passages: Awaited<ReturnType<typeof AIAttachmentService.retrieve>> = [];
     try {
       const lastAi = [...messages].reverse().find((m) => m.role === "ai");
-      const passages = await AIAttachmentService.retrieve({
-        attachmentIds: activeAttachments.map((a) => a.id),
+      passages = await AIAttachmentService.retrieve({
+        attachmentIds: attachments.map((a) => a.id),
         query,
         chatContext: lastAi?.content || null,
         topK: 5,
       });
-      if (passages.length === 0) return { docBlock: null, sources: [] };
+    } catch (e) {
+      console.warn("[AITutor] Attachment retrieval failed; using reference block only:", e);
+      passages = [];
+    }
 
-      const names = [...new Set(passages.map((p) => p.attachmentName))].join(", ");
-      const docBlock =
-        `File: ${names}\n` +
-        `Most relevant excerpts from the attached document (retrieved for this question):\n` +
-        passages.map((p, i) => `[Excerpt ${i + 1}]\n${p.text}`).join("\n\n");
-
-      const sources: TutorNoteSource[] = activeAttachments
-        .map((a): TutorNoteSource | null => {
-          const mine = passages.filter((p) => p.attachmentId === a.id);
-          if (mine.length === 0) return null;
-          const joined = mine.map((p) => p.text).join("\n\n");
+    // Retrieval gated everything out (or threw): reference block only, one
+    // citation source per attachment built from the reference text.
+    if (passages.length === 0) {
+      const sources: TutorNoteSource[] = attachments
+        .map((a, i) => {
+          const text = referenceTexts[i] || "";
           return {
             id: `attachment:${a.id}`,
             title: a.name,
-            excerpt: joined.slice(0, 400),
-            content: joined.slice(0, 8000),
+            excerpt: text.slice(0, 400),
+            content: text.slice(0, 8000),
             via: "attached" as const,
-            attachmentId: a.id,
-            chunkIndexes: mine.map((p) => p.chunkIndex).filter((i) => Number.isInteger(i) && i >= 0),
           };
         })
-        .filter((s): s is TutorNoteSource => !!s);
-
-      return { docBlock, sources };
-    } catch (e) {
-      console.warn("[AITutor] Attachment retrieval failed; falling back to carry-along:", e);
-      return { docBlock: null, sources: [] };
+        .filter((s) => !!(s.content ?? s.excerpt ?? "").trim());
+      return { docBlock: referenceBlock, sources };
     }
+
+    const excerptBlock =
+      `Most relevant excerpts from the attached document (retrieved for this question):\n` +
+      passages.map((p, i) => `[Excerpt ${i + 1}]\n${p.text}`).join("\n\n");
+
+    const sources: TutorNoteSource[] = attachments
+      .map((a): TutorNoteSource | null => {
+        const mine = passages.filter((p) => p.attachmentId === a.id);
+        if (mine.length === 0) return null;
+        const joined = mine.map((p) => p.text).join("\n\n");
+        return {
+          id: `attachment:${a.id}`,
+          title: a.name,
+          excerpt: joined.slice(0, 400),
+          content: joined.slice(0, 8000),
+          via: "attached" as const,
+          attachmentId: a.id,
+          chunkIndexes: mine.map((p) => p.chunkIndex).filter((i) => Number.isInteger(i) && i >= 0),
+        };
+      })
+      .filter((s): s is TutorNoteSource => !!s);
+
+    return { docBlock: `${referenceBlock}\n\n${excerptBlock}`, sources };
   };
 
   // ── Helper: strip non-printable characters ─────────────────────────────
@@ -2075,12 +2180,25 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     // Auth user first: everything below (persist, upload, context, stream)
     // shares this one validated session instead of shadowing outer `user`.
     const { data: { user } } = await supabase.auth.getUser();
+    // R2: if a just-picked document is still extracting/indexing, wait for
+    // it so this prompt carries the finished reference. The refs read below
+    // (carry-along text, active attachments) carry values this render
+    // closure predates.
+    if (pendingExtractionRef.current) await pendingExtractionRef.current.catch(() => {});
+    // Fresh post-await values: this render closure predates extraction
+    // finishing, so state alone would read a stale null. The pendingFile gate
+    // keeps a removed document's text from leaking back into the carry-along
+    // (removal clears pendingFile + extractedPDFText together).
+    const carryAlongDocText = pendingFile
+      ? (extractedPDFText ?? latestExtractedDocTextRef.current)
+      : extractedPDFText;
+    const hasActiveAttachments = activeAttachmentsRef.current.length > 0;
     // ── Persist user message to Supabase ──────────────────────────────────────
     activeConvoId = await ensureConversation(userText);
     // Bind reference attachments that were created before this conversation
     // existed (attached from a fresh chat) so they restore on next load.
-    if (activeConvoId && activeAttachments.some((a) => !a.conversationId)) {
-      const unbound = activeAttachments.filter((a) => !a.conversationId);
+    if (activeConvoId && activeAttachmentsRef.current.some((a) => !a.conversationId)) {
+      const unbound = activeAttachmentsRef.current.filter((a) => !a.conversationId);
       setActiveAttachments((prev) =>
         prev.map((a) => (a.conversationId ? a : { ...a, conversationId: activeConvoId })),
       );
@@ -2222,7 +2340,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
         // Handle @ mentions for document context
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
-        const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText || activeAttachments.length > 0;
+        const hasExplicitFileContext = mentionedFiles.length > 0 || !!carryAlongDocText || hasActiveAttachments;
         let mentionedSources: { id: string; title: string; excerpt?: string }[] = [];
         let mentionedEvidence: SourceEvidence[] = [];
         if (mentionedFiles.length > 0) {
@@ -2241,28 +2359,30 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // whether or not anything was @-mentioned. (It previously sat INSIDE
         // the mentionedFiles block, so an attached note without an @-mention
         // was silently dropped from the prompt.)
-        // Persistent attachments go through per-question RAG retrieval (only
-        // the most relevant excerpts enter the prompt); the local
-        // extractedPDFText remains as fallback for pre-indexing/guest flows.
+        // Persistent attachments: the capped reference text always rides
+        // along (cache → chunkContext fallback); RAG retrieval only adds
+        // focused excerpts. The local carry-along covers pre-indexing and
+        // guest flows, and is suppressed while attachments are active so the
+        // same document is never double-sent.
         const attachmentContext = await buildAttachmentContext(userText);
         if (attachmentContext.docBlock) {
           extraContext.retrievedContext = extraContext.retrievedContext
             ? `${extraContext.retrievedContext}\n---\n${attachmentContext.docBlock}`
             : attachmentContext.docBlock;
         }
-        if (extractedPDFText) {
-          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
+        if (carryAlongDocText && !hasActiveAttachments) {
+          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${carryAlongDocText}`;
           extraContext.retrievedContext = extraContext.retrievedContext
             ? `${extraContext.retrievedContext}\n---\n${docBlock}`
             : docBlock;
         }
         consultedSources = collectNoteSources({
           mentioned: mentionedSources,
-          attached: extractedPDFText
+          attached: carryAlongDocText && !hasActiveAttachments
             ? {
                 id: `attached:${pendingFile?.name || "attached document"}`,
                 title: pendingFile?.name || "attached document",
-                excerpt: toExcerpt(extractedPDFText),
+                excerpt: toExcerpt(carryAlongDocText),
               }
             : null,
           // Explicitly attached/@-mentioned files are the intended evidence;
@@ -2282,8 +2402,8 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // Injected texts the essay attribution gate verifies against.
         const consultedEvidence: SourceEvidence[] = [
           ...mentionedEvidence,
-          ...(extractedPDFText
-            ? [{ id: `attached:${pendingFile?.name || "attached document"}`, text: extractedPDFText }]
+          ...(carryAlongDocText && !hasActiveAttachments
+            ? [{ id: `attached:${pendingFile?.name || "attached document"}`, text: carryAlongDocText }]
             : []),
           ...tutorContext.vaultSources
             .filter((s) => !!s.excerpt)
@@ -2392,7 +2512,7 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         const tutorContext = await buildAITutorContext(user.id, userText, unitId);
 
         const mentionedFiles = userFiles.filter(f => userText.includes(f.label));
-        const hasExplicitFileContext = mentionedFiles.length > 0 || !!extractedPDFText || activeAttachments.length > 0;
+        const hasExplicitFileContext = mentionedFiles.length > 0 || !!carryAlongDocText || hasActiveAttachments;
         let mentionedSources: { id: string; title: string; excerpt?: string }[] = [];
         if (mentionedFiles.length > 0) {
           const fetched = await fetchMentionedFileBlocks(mentionedFiles, unitId);
@@ -2409,17 +2529,19 @@ export default function AITutorScreen(props: AITutorScreenProps) {
         // whether or not anything was @-mentioned. (It previously sat INSIDE
         // the mentionedFiles block, so an attached note without an @-mention
         // was silently dropped from the prompt.)
-        // Persistent attachments go through per-question RAG retrieval (only
-        // the most relevant excerpts enter the prompt); the local
-        // extractedPDFText remains as fallback for pre-indexing/guest flows.
+        // Persistent attachments: the capped reference text always rides
+        // along (cache → chunkContext fallback); RAG retrieval only adds
+        // focused excerpts. The local carry-along covers pre-indexing and
+        // guest flows, and is suppressed while attachments are active so the
+        // same document is never double-sent.
         const attachmentContext = await buildAttachmentContext(userText);
         if (attachmentContext.docBlock) {
           extraContext.retrievedContext = extraContext.retrievedContext
             ? `${extraContext.retrievedContext}\n---\n${attachmentContext.docBlock}`
             : attachmentContext.docBlock;
         }
-        if (extractedPDFText) {
-          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${extractedPDFText}`;
+        if (carryAlongDocText && !hasActiveAttachments) {
+          const docBlock = `File: ${pendingFile?.name || "attached document"}\nContent:\n${carryAlongDocText}`;
           extraContext.retrievedContext = extraContext.retrievedContext
             ? `${extraContext.retrievedContext}\n---\n${docBlock}`
             : docBlock;
@@ -2434,13 +2556,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
           if (attachmentContext.sources.length > 0) {
             consultedSources.push(...attachmentContext.sources);
           }
-          if (extractedPDFText) {
+          if (carryAlongDocText && !hasActiveAttachments) {
             const attachedName = (pendingFile?.name || 'Attached document').slice(0, 120);
             consultedSources.push({
               id: `attached:${attachedName}`,
               title: attachedName,
-              excerpt: toExcerpt(extractedPDFText),
-              content: extractedPDFText.slice(0, 8000),
+              excerpt: toExcerpt(carryAlongDocText),
+              content: carryAlongDocText.slice(0, 8000),
               via: 'attached',
             });
           }
@@ -3972,7 +4094,11 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                     accessibilityLabel={`Show actions for ${pendingFile.name}`}
                     style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}
                   >
-                    <IconSymbol name="doc" size={13} color="#60a5fa" />
+                    {isExtracting || isIndexingAttachment ? (
+                      <ActivityIndicator size="small" color="#60a5fa" />
+                    ) : (
+                      <IconSymbol name="doc" size={13} color="#60a5fa" />
+                    )}
                     <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>{pendingFile.name}</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
@@ -3986,9 +4112,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
               )}
               {activeAttachments.map((attachment) => (
                 <View key={attachment.id} style={styles.attachChip}>
-                  <IconSymbol name="doc.fill" size={13} color="#14B8A6" />
+                  {isExtracting || isIndexingAttachment ? (
+                    <ActivityIndicator size="small" color="#14B8A6" />
+                  ) : (
+                    <IconSymbol name="doc.fill" size={13} color="#14B8A6" />
+                  )}
                   <Text style={[styles.attachChipName, { color: palette.muted }]} numberOfLines={1}>
-                    {attachment.name}{isIndexingAttachment ? " (indexing…)" : ""}
+                    {attachment.name}
                   </Text>
                   <TouchableOpacity
                     onPress={() => {
@@ -4023,22 +4153,6 @@ export default function AITutorScreen(props: AITutorScreenProps) {
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.pdfPanelStatus}>
-                {isExtracting ? (
-                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#3b82f6" }]} /></View>
-                ) : extractedPDFText ? (
-                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#14B8A6" }]} /></View>
-                ) : (
-                  <View style={styles.pdfStatusDot}><View style={[styles.pdfStatusDotInner, { backgroundColor: "#ef4444" }]} /></View>
-                )}
-                <Text style={[styles.pdfStatusTxt, {
-                  color: isExtracting ? "#3b82f6" : extractedPDFText ? "#14B8A6" : "#ef4444"
-                }]}>
-                  {isExtracting ? extractionProgress || "Processing..." :
-                   extractedPDFText ? "Ready — ask, make cards, or summarize" :
-                   "Couldn't read this file"}
-                </Text>
-              </View>
 
               <View style={styles.pdfPanelActions}>
                   <TouchableOpacity
@@ -4885,14 +4999,7 @@ const styles = StyleSheet.create({
   },
   pdfPanelTitle: { fontSize: 12, color: "#93c5fd", fontWeight: "700" },
   pdfPanelSub: { fontSize: 10, color: "#4B5563", fontWeight: "500", marginTop: 1 },
-  pdfPanelStatus: {
-    flexDirection: "row", alignItems: "center", gap: 7,
-    paddingHorizontal: 12, paddingVertical: 8,
-    borderBottomWidth: 1, borderBottomColor: "#E5E7EB",
-  },
-  pdfStatusDot: { width: 6, height: 6, borderRadius: 3, alignItems: "center", justifyContent: "center" },
-  pdfStatusDotInner: { width: 6, height: 6, borderRadius: 3 },
-  pdfStatusTxt: { fontSize: 10, fontWeight: "600" },
+
   pdfPanelActions: { flexDirection: "row", gap: 6, padding: 10 },
   pdfPanelAction: {
     flex: 1, borderRadius: 8,
