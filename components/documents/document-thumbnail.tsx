@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Platform, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, Image, Platform, StyleSheet, Text, TurboModuleRegistry, UIManager, View } from 'react-native';
+import type Pdf from 'react-native-pdf';
 import { IconSymbol } from '@/components/ui/icon-symbol';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { getDocumentPreviewKind } from '@/lib/document-preview';
-import { PdfPreview } from './pdf-preview';
 
 export interface DocumentThumbnailProps {
   fileId?: string | null;
@@ -23,14 +23,18 @@ const TYPE_LABELS: Record<string, string> = {
   text: 'TEXT',
 };
 
-/** First ~6 non-empty lines of the note body for the snippet-style card preview. */
-function excerptLines(text: string | undefined): string[] {
+/** Extraction artifacts leak file-metadata placeholder lines into note bodies. */
+const METADATA_LINE_PATTERNS = [/^\[File:.*\]$/, /^Type:\s/, /^Size:\s/, /^Name:\s/];
+
+/** Sanitized, bounded card-preview lines: trim, drop metadata placeholders and
+ *  blank lines, then keep the first 3. Pure — the .web build imports it. */
+export function buildExcerptLines(text?: string): string[] {
   if (!text?.trim()) return [];
   return text
     .split(/\r?\n/)
     .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .slice(0, 6);
+    .filter((line) => line.length > 0 && !METADATA_LINE_PATTERNS.some((pattern) => pattern.test(line)))
+    .slice(0, 3);
 }
 
 /** Card-sized document preview for grid layouts. Shows images in full and the
@@ -59,9 +63,24 @@ export function DocumentThumbnail({ fileId, url, title, uploadType, textPreview,
     return () => { active = false; };
   }, [fileId, url]);
 
+  // Lazy require + TurboModule guards mirror pdf-preview.tsx: Expo Go and older
+  // binaries lack the native PDF modules — a static import would crash them.
+  const PdfRenderer = useMemo(() => {
+    if (!TurboModuleRegistry.get('ReactNativeBlobUtil') || !UIManager.getViewManagerConfig('RNPDFPdfView')) return null;
+    // Must stay lazy: a static import throws in binaries without these modules.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('react-native-pdf').default as typeof Pdf;
+  }, []);
+
   const kind = resolved && !failed ? getDocumentPreviewKind(resolved.fileType, title, resolved.url) : 'unsupported';
   const typeLabel = TYPE_LABELS[uploadType || ''] || title?.match(/[.]([a-z0-9]+)$/i)?.[1]?.toUpperCase() || 'DOC';
-  const lines = excerptLines(textPreview);
+  const lines = buildExcerptLines(textPreview);
+  const typedTile = (
+    <View style={styles.center}>
+      <IconSymbol name="doc.text" size={26} color="#0F766E" />
+      <Text style={styles.typeLabel}>{typeLabel}</Text>
+    </View>
+  );
 
   return (
     <View style={[styles.container, { height }]}>
@@ -72,18 +91,31 @@ export function DocumentThumbnail({ fileId, url, title, uploadType, textPreview,
       ) : kind === 'image' && resolved ? (
         <Image source={{ uri: resolved.url }} style={styles.fill} resizeMode="cover" onError={() => setFailed(true)} />
       ) : kind === 'pdf' && resolved && Platform.OS !== 'web' ? (
-        <PdfPreview url={resolved.url} onLoad={() => {}} onError={() => setFailed(true)} />
+        PdfRenderer ? (
+          // Static page-1 tile — no toolbar, no page/zoom state. pointerEvents
+          // "none" lets taps fall through to the card's own onPress.
+          <View pointerEvents="none" style={styles.fill}>
+            <PdfRenderer
+              source={{ uri: resolved.url, cache: false }}
+              page={1}
+              fitPolicy={0}
+              scale={1}
+              spacing={0}
+              style={styles.fill}
+              onError={() => setFailed(true)}
+            />
+          </View>
+        ) : (
+          typedTile
+        )
       ) : lines.length > 0 ? (
         <View style={styles.excerpt}>
           {lines.map((line, index) => (
-            <Text key={index} numberOfLines={1} style={styles.excerptLine}>{line}</Text>
+            <Text key={index} numberOfLines={1} ellipsizeMode="tail" style={styles.excerptLine}>{line}</Text>
           ))}
         </View>
       ) : (
-        <View style={styles.center}>
-          <IconSymbol name="doc.text" size={26} color="#0F766E" />
-          <Text style={styles.typeLabel}>{typeLabel}</Text>
-        </View>
+        typedTile
       )}
     </View>
   );

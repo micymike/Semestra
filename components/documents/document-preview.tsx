@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { WebView } from '@/components/web-view';
+import { MathMarkdownText } from '@/components/math-markdown';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { getDocumentPreviewKind } from '@/lib/document-preview';
 import { PdfPreview } from './pdf-preview';
@@ -115,7 +116,7 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
         </View>
       ) : showText ? (
         <ScrollView style={styles.container} contentContainerStyle={styles.textContent}>
-          <Text style={styles.notice}>
+          <Text numberOfLines={1} style={styles.noteNotice}>
             {!resolved
               ? 'Original document unavailable — showing saved note text.'
               : kind === 'unsupported'
@@ -125,7 +126,14 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
                   : 'Showing saved note text — the original is available in your browser.'}
           </Text>
           {fallbackParagraphs.map((paragraph, index) => (
-            <Text key={index} selectable style={styles.noteText}>{paragraph}</Text>
+            <MathMarkdownText
+              key={index}
+              text={paragraph}
+              fontSize={14}
+              color="#111827"
+              lineHeight={22}
+              style={{ marginBottom: 10 }}
+            />
           ))}
         </ScrollView>
       ) : failed || !resolved || kind === 'unsupported' ? (
@@ -164,5 +172,6 @@ const styles = StyleSheet.create({
   label: { color: '#4B5563', fontSize: 13, textAlign: 'center' },
   notice: { color: '#6B7280', fontSize: 12, padding: 8 },
   textContent: { padding: 16 },
-  noteText: { color: '#111827', fontSize: 14, lineHeight: 22, marginBottom: 10 },
+  noteNotice: { color: '#6B7280', fontSize: 11, fontStyle: 'italic', marginBottom: 10 },
+
 });

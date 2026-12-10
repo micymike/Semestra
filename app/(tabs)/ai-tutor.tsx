@@ -2044,7 +2044,13 @@ export default function AITutorScreen(props: AITutorScreenProps) {
     const gen = convoGenRef.current;
     const textContent = (overrideText || input).trim();
     const debugTurnId = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const hasImage = !!pendingImage || !!opts?.imageUri;
+    // Follow-up reference: the most recent photo sent in this conversation
+    // (bounded to the last few turns) still rides along for questions like
+    // "what about part 2?" — the composer chip clears on send (ChatGPT-style),
+    // so the conversation history is the image context, not the chip.
+    const recentConversationImage =
+      [...messages].slice(-4).reverse().find(m => m.role === 'user' && m.imageUri)?.imageUri ?? null;
+    const hasImage = !!pendingImage || !!opts?.imageUri || !!recentConversationImage;
     if (!textContent && !hasImage) return;
     if (isLoading) return;
     // Synchronous gate: setIsLoading is async state, so a second tap lands
@@ -2231,10 +2237,14 @@ export default function AITutorScreen(props: AITutorScreenProps) {
 
     const imageSnapshot = pendingImage || (opts?.imageUri
       ? { uri: opts.imageUri, name: 'retry-image', size: 0, mimeType: 'image/jpeg' }
-      : null);
-    // NOTE: pendingImage is intentionally NOT cleared here. Attached photos
-    // are references — they ride along with every follow-up question in the
-    // conversation (same semantics as attached docs). Remove via the chip ×.
+      : recentConversationImage
+        ? { uri: recentConversationImage, name: 'conversation-image', size: 0, mimeType: 'image/jpeg' }
+        : null);
+    // ChatGPT-style: the composer chip clears once the message is sent —
+    // the photo lives on in the conversation (user message thumbnail + the
+    // recentConversationImage fallback above keeps it riding along for
+    // follow-up questions). Remove via the chip × only BEFORE sending.
+    setPendingImage(null);
     // (isLoading + streamControl were armed above, before the upload.)
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
 

@@ -4,6 +4,11 @@ import { CommunityNotesSheet } from '@/components/study-hub/community-notes-shee
 import { supabase } from '@/lib/supabase-client';
 import { useAuth } from '@/contexts/auth-context';
 
+// This suite renders the full CommunityNotesSheet, which is slow enough to
+// exceed Jest's default 5s per-test limit under full-suite parallel load —
+// the pre-push gate runs all suites in parallel, so give these tests headroom.
+jest.setTimeout(20000);
+
 jest.mock('@/contexts/auth-context', () => ({ useAuth: jest.fn(() => ({ user: { id: 'student' } })) }));
 jest.mock('@/contexts/theme-context', () => ({ useTheme: () => ({ isDark: false, palette: { text: '#111111', muted: '#666666', bg: '#ffffff', card: '#ffffff', border: '#eeeeee' } }) }));
 jest.mock('@/lib/supabase-client', () => ({ supabase: { from: jest.fn() } }));

@@ -4,6 +4,11 @@ import { IconSymbol } from '@/components/ui/icon-symbol';
 import { r2FileUploadService } from '@/lib/r2-file-upload';
 import { getDocumentPreviewKind } from '@/lib/document-preview';
 import type { DocumentThumbnailProps } from './document-thumbnail';
+// Metro resolves the extensionless specifier to THIS file on web (the platform
+// suffix wins over the base file), so the shared helper needs the explicit
+// extension to reach the native module at runtime.
+// @ts-expect-error - extension import requires allowImportingTsExtensions
+import { buildExcerptLines } from './document-thumbnail.tsx';
 
 const TYPE_LABELS: Record<string, string> = {
   pdf: 'PDF',
@@ -17,15 +22,6 @@ const TYPE_LABELS: Record<string, string> = {
  * scrolling the notes grid must not re-render thumbnails that exist already. */
 const thumbnailCache = new Map<string, string>();
 
-/** First ~6 non-empty lines of the note body for the snippet-style card preview. */
-function excerptLines(text: string | undefined): string[] {
-  if (!text?.trim()) return [];
-  return text
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-    .slice(0, 6);
-}
 
 /** Web build, resolved by the .web.tsx platform extension. PDF cards rasterize
  * page 1 in a hidden same-origin /document-thumb iframe and swap in the JPEG;
@@ -65,7 +61,7 @@ export function DocumentThumbnail({ fileId, url, title, uploadType, textPreview,
   const kind = resolved && !failed ? getDocumentPreviewKind(resolved.fileType, title, resolved.url) : 'unsupported';
   const pdfUrl = kind === 'pdf' && resolved ? resolved.url : null;
   const cached = pdfUrl ? thumbnailCache.get(pdfUrl) : undefined;
-  const lines = excerptLines(textPreview);
+  const lines = buildExcerptLines(textPreview);
 
   useEffect(() => {
     if (!pdfUrl || cached) return;
@@ -132,7 +128,7 @@ export function DocumentThumbnail({ fileId, url, title, uploadType, textPreview,
       ) : lines.length > 0 ? (
         <View style={styles.excerpt}>
           {lines.map((line, index) => (
-            <Text key={index} numberOfLines={1} style={styles.excerptLine}>{line}</Text>
+            <Text key={index} numberOfLines={1} ellipsizeMode="tail" style={styles.excerptLine}>{line}</Text>
           ))}
         </View>
       ) : (

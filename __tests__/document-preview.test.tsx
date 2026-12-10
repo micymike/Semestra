@@ -10,6 +10,23 @@ import { getDocumentPreviewKind } from '@/lib/document-preview';
 jest.mock('@/lib/r2-file-upload', () => ({
   r2FileUploadService: { getDownloadUrl: jest.fn() },
 }));
+// The note view renders paragraphs through MathMarkdownText, whose
+// MarkdownText path reads the theme palette.
+jest.mock('@/contexts/theme-context', () => ({
+  useTheme: () => ({
+    isDark: false,
+    palette: {
+      bg: '#FFFFFF',
+      card: '#FFFFFF',
+      text: '#11181C',
+      muted: '#4B5563',
+      border: '#E5E7EB',
+      tintBorder: '#99F6E4',
+      primary: '#14B8A6',
+      primaryDark: '#0F766E',
+    },
+  }),
+}));
 jest.mock('@/components/documents/reader-frame.web', () => ({
   ReaderFrame: (props: any) => {
     const { View } = require('react-native');
@@ -77,7 +94,12 @@ describe('document preview', () => {
   it('preserves extracted line breaks and the final sentence in saved-text recovery', async () => {
     const content = '1. First point\n2. Second point\nFinal sentence without punctuation';
     render(<DocumentPreview fallbackContent={content} />);
-    expect(await screen.findByText(content)).toBeTruthy();
+    // Paragraphs now render through MathMarkdownText, which parses the
+    // numbered lines as a list block — every line must survive.
+    expect(await screen.findByText('First point')).toBeTruthy();
+    expect(screen.getByText('2.')).toBeTruthy();
+    expect(screen.getByText('Second point')).toBeTruthy();
+    expect(screen.getByText('Final sentence without punctuation')).toBeTruthy();
   });
 
   it('shows retry/browser controls after a rendering error and fetches a new URL on retry', async () => {
