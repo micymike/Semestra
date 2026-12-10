@@ -28,10 +28,10 @@
   panel or a second device for multitasking.
 - Shared host-controlled 25-minute focus / 5-minute break timer, chat (last 50
   messages), invitation copying, room locking, ending, and leaving.
-- Solo company: when you are the only one in the room, the grid offers a muted
-  study-with-me tile. You paste any YouTube link; it autoplays muted through
-  the privacy-enhanced embed and can never unmute itself. The tile disappears
-  as soon as a peer joins.
+- Study buddy: the grid always includes a muted study-with-me tile alongside
+  member videos. It ships with a built-in deep-work session; you can paste any
+  YouTube link instead. It autoplays muted through the privacy-enhanced embed
+  and can never unmute itself.
 - No recording, public broadcasts, or screen sharing.
 
 ## Architecture

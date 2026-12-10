@@ -132,8 +132,8 @@ function StudyBuddyTile() {
   if (!videoId || picking) return <div style={{ position: 'relative', background: TILE, borderRadius: 12, overflow: 'hidden', minHeight: 140, minWidth: 0, width: '100%', aspectRatio: '16 / 9', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
     <div style={{ textAlign: 'center', maxWidth: 300 }}>
       <Ionicons name="person-add-outline" size={28} color={MUTED} />
-      <p style={{ color: INK, fontSize: 13, fontWeight: 700, margin: '8px 0 4px' }}>Studying solo?</p>
-      <p style={{ color: MUTED, fontSize: 12, margin: '0 0 10px', lineHeight: 1.5 }}>Paste a study-with-me video for company. It always plays muted.</p>
+      <p style={{ color: INK, fontSize: 13, fontWeight: 700, margin: '8px 0 4px' }}>Study buddy</p>
+      <p style={{ color: MUTED, fontSize: 12, margin: '0 0 10px', lineHeight: 1.5 }}>Add a study-with-me video alongside the call. It always plays muted.</p>
       <div style={{ display: 'flex', gap: 6 }}>
         <input aria-label="Study-with-me video link" placeholder="Paste a YouTube link…" value={draft} onChange={e => { setDraft(e.target.value); setInvalid(false); }}
           style={{ minWidth: 0, flex: 1, borderRadius: 8, border: '1px solid #5f6368', background: STAGE, color: INK, padding: '8px 10px', fontSize: 12 }} />
@@ -186,7 +186,6 @@ export default function StudyRoomPanel(props: StudyRoomPanelProps) {
   const self = room.members.find(m => m.id === memberId);
   const host = self?.userId === room.hostId;
   const bg = props.effect.background;
-  const alone = !expired && room.members.length <= 1;
   const status = `${room.timer.phase} · ${studyClock(remaining)} · ${room.members.length}/${room.maxParticipants}`;
   const ghost: React.CSSProperties = { border: '1px solid #5f6368', background: 'transparent', color: INK, borderRadius: 20, padding: '9px 16px', fontSize: 13, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 8 };
   const sectionTitle: React.CSSProperties = { fontSize: 11, fontWeight: 800, letterSpacing: 1.6, textTransform: 'uppercase', color: MUTED, margin: '14px 0 8px' };
@@ -289,9 +288,9 @@ export default function StudyRoomPanel(props: StudyRoomPanelProps) {
     </header>
     {error && <p role="alert" style={{ margin: '0 auto', background: 'rgba(239,68,68,.15)', border: '1px solid ' + RED, color: '#fca5a5', fontSize: 13, padding: '8px 16px', borderRadius: 20, maxWidth: 'min(640px, calc(100vw - 32px))' }}>{error}</p>}
     <main style={{ flex: 1, minHeight: 0, minWidth: 0, overflowY: 'auto', overflowX: 'hidden', padding: 16 }}>
-      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: gridColumns(room.members.length + (alone ? 1 : 0)), justifyContent: 'center', alignContent: 'center', minHeight: '100%', width: '100%', maxWidth: 1400, margin: '0 auto' }}>
+      <div style={{ display: 'grid', gap: 12, gridTemplateColumns: gridColumns(room.members.length + 1), justifyContent: 'center', alignContent: 'center', minHeight: '100%', width: '100%', maxWidth: 1400, margin: '0 auto' }}>
         {tiles}
-        {alone && <StudyBuddyTile key="study-buddy" />}
+        <StudyBuddyTile key="study-buddy" />
       </div>
     </main>
     <footer style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 10, padding: 14, flexWrap: 'wrap', flexShrink: 0 }}>
