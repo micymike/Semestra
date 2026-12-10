@@ -8,6 +8,11 @@ import { AllExceptionsFilter } from './common/all-exceptions.filter';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
+  // nginx terminates TLS on the same host and forwards client addresses via
+  // X-Forwarded-For. Trust only loopback proxies so req.ip (and the global
+  // rate limiter built on it) sees real client addresses, not 127.0.0.1.
+  app.set('trust proxy', 'loopback');
+
   // Single boundary every response passes through: preserves response shapes,
   // sanitizes all text fields, logs full errors under a correlation id.
   // Students never see stacks, SQL, or upstream (Azure/nginx) bodies.

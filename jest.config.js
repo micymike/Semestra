@@ -32,7 +32,7 @@ module.exports = {
     '^react-native-webview$': '<rootDir>/jest.webview-mock.js',
     '^@expo/vector-icons/MaterialIcons$': '<rootDir>/jest.material-icons-mock.js',
     // Fonts, images, and other binaries: stub them, tests assert on text.
-    '\\.(ttf|otf|woff|woff2|eot|png|jpg|jpeg|gif|webp|svg|mp4|mov|mp3|pdf)$':
+    '\\.(ttf|otf|woff|woff2|eot|png|jpg|jpeg|gif|webp|svg|mp4|mov|mp3|wav|pdf)$':
       '<rootDir>/jest.file-mock.js',
   },
   collectCoverageFrom: [

@@ -6,6 +6,8 @@ import { useAuth } from '@/contexts/auth-context';
 import { deliverWrapFile, downloadWrapFile } from '@/lib/wrap-file-delivery';
 import { useIsFocused } from '@react-navigation/native';
 import { useWrapPlayer } from '@/lib/use-wrap-player';
+import { useWrapAnthem } from '@/lib/use-wrap-anthem';
+import { LinearGradient } from 'expo-linear-gradient';
 import { WrapStoryCard, WRAP_COLORS } from '@/components/wrap/wrap-story-card';
 import { fetchWrapImage, forgetWrap, loadWrap, pngDataUri, WRAP_2026_ENABLED, WrapSnapshot } from '@/lib/wrap-service';
 
@@ -41,6 +43,7 @@ export default function Wrap2026Screen() {
   const snapshot = result && result.owner === owner ? result.snapshot : null;
   const paused = userPaused || held || about || preview || !foreground || !focused || loading;
   const player = useWrapPlayer(snapshot?.cards.length ?? 0, (owner ?? '') + ':' + (snapshot?.id ?? ''), paused);
+  const anthem = useWrapAnthem(!!snapshot && !paused);
   const { index } = player;
   const nextPage = player.next;
   const previousPage = player.previous;
@@ -126,8 +129,9 @@ export default function Wrap2026Screen() {
 
   return <View style={[styles.page, { backgroundColor: palette.background, paddingTop: insets.top, paddingBottom: insets.bottom }]}>
     <Stack.Screen options={{ headerShown: false, title: 'Semestra Wrap 2026' }} />
+    <LinearGradient colors={palette.gradient} style={StyleSheet.absoluteFill} />
     <View style={styles.frame}>
-      <View style={styles.topbar}><Text style={[styles.brand, { color: palette.ink }]}>SEMESTRA / WRAP 2026</Text>{snapshot && <Pressable accessibilityRole="button" accessibilityLabel={userPaused ? "Play story" : "Pause story"} style={styles.close} onPress={() => setUserPaused((value) => !value)}><Text style={[styles.closeText, { color: palette.ink }]}>{userPaused ? "▶" : "Ⅱ"}</Text></Pressable>}<Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Close Wrap" style={styles.close}><Text style={[styles.closeText, { color: palette.ink }]}>×</Text></Pressable></View>
+      <View style={styles.topbar}><Text style={[styles.brand, { color: palette.ink }]}>SEMESTRA / WRAP 2026</Text><View style={styles.topbarButtons}>{snapshot && <Pressable accessibilityRole="button" accessibilityLabel={anthem.muted ? "Play music" : "Mute music"} style={styles.close} onPress={anthem.toggle}><Text style={[styles.closeText, styles.musicText, { color: palette.ink, opacity: anthem.muted ? 0.45 : 1, textDecorationLine: anthem.muted ? 'line-through' : 'none' }]}>♪</Text></Pressable>}{snapshot && <Pressable accessibilityRole="button" accessibilityLabel={userPaused ? "Play story" : "Pause story"} style={styles.close} onPress={() => setUserPaused((value) => !value)}><Text style={[styles.closeText, { color: palette.ink }]}>{userPaused ? "▶" : "Ⅱ"}</Text></Pressable>}<Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Close Wrap" style={styles.close}><Text style={[styles.closeText, { color: palette.ink }]}>×</Text></Pressable></View></View>
       {!WRAP_2026_ENABLED || !owner ? <View style={styles.empty}>
         <Text style={styles.emptyTitle}>{!WRAP_2026_ENABLED ? 'Your Wrap is coming soon.' : 'Your story is personal.'}</Text><Text style={styles.emptyBody}>{!WRAP_2026_ENABLED ? 'Keep building your next chapter.' : 'Sign in to explore your own Semestra Wrap.'}</Text>
         <Button label={!WRAP_2026_ENABLED ? 'Back to studying' : 'Sign in'} onPress={() => !WRAP_2026_ENABLED ? close() : router.push('/auth')} light />
@@ -179,8 +183,8 @@ export default function Wrap2026Screen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1 }, frame: { flex: 1, width: '100%', maxWidth: 640, alignSelf: 'center', paddingHorizontal: 24 },
-  topbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 68 }, brand: { fontSize: 11, fontWeight: '800', letterSpacing: 1.7 }, close: { padding: 10, minWidth: 44, minHeight: 44, alignItems: 'center' }, closeText: { fontSize: 30 },
-  progress: { flexDirection: 'row', gap: 5 }, progressSegment: { flex: 1, height: 4, borderRadius: 2 }, meta: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 16 }, metaText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.5 },
+  topbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 68 }, topbarButtons: { flexDirection: 'row', alignItems: 'center' }, brand: { fontSize: 11, fontWeight: '800', letterSpacing: 1.7 }, close: { padding: 10, minWidth: 44, minHeight: 44, alignItems: 'center' }, closeText: { fontSize: 30 }, musicText: { fontSize: 24 },
+  progress: { flexDirection: 'row', gap: 5 }, progressSegment: { flex: 1, height: 5, borderRadius: 3 }, meta: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 16 }, metaText: { fontSize: 10, fontWeight: '700', letterSpacing: 1.5 },
   storyScroll: { flex: 1 }, story: { paddingTop: 18, paddingBottom: 26 }, eyebrow: { fontSize: 12, fontWeight: '800', letterSpacing: 2 }, paperMark: { width: 78, height: 90, borderRadius: 9, justifyContent: 'center', alignItems: 'center', marginTop: 28, marginBottom: 30, transform: [{ rotate: '-9deg' }] }, paperText: { fontSize: 48, fontWeight: '900' },
   value: { fontSize: 88, fontWeight: '900', letterSpacing: -4, marginBottom: 12 }, headline: { fontSize: 42, fontWeight: '900', letterSpacing: -1.5, lineHeight: 48 }, body: { fontSize: 18, lineHeight: 28, marginTop: 24, maxWidth: 480 }, nextActions: { gap: 4, marginTop: 20 },
   navigation: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 8 }, navButton: { borderWidth: 1, minHeight: 52, width: 56, borderRadius: 16, alignItems: 'center', justifyContent: 'center' }, navText: { fontSize: 24 }, nextButton: { flex: 1 },

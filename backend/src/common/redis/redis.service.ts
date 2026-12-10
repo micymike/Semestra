@@ -47,6 +47,12 @@ export class RedisService implements OnModuleDestroy {
     return this.isConnected;
   }
 
+  /** Coordination must fail closed; unlike cache helpers it cannot ignore outages. */
+  getCoordinationClient(): Redis {
+    if (this.client.status !== 'ready') throw new Error('Redis coordination unavailable');
+    return this.client;
+  }
+
   // Basic operations
   async get<T>(key: string): Promise<T | null> {
     if (!this.isConnected) return null;

@@ -23,6 +23,7 @@ import { DiagnosticModule } from './diagnostic/diagnostic.module';
 import { MemoriesModule } from './memories/memories.module';
 import { HumanizeModule } from './humanize/humanize.module';
 import { WrapModule } from './wrap/wrap.module';
+import { StudyRoomsModule } from './study-rooms/study-rooms.module';
 
 
 @Module({
@@ -56,6 +57,7 @@ import { WrapModule } from './wrap/wrap.module';
     MemoriesModule,
     HumanizeModule,
     WrapModule,
+    StudyRoomsModule,
 
   ],
   providers: [

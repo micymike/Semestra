@@ -1,6 +1,7 @@
 import LoginScreen from '@/components/auth/login-screen';
 import { useAuth } from '@/contexts/auth-context';
 import { Redirect, useLocalSearchParams } from 'expo-router';
+import { Platform } from 'react-native';
 
 export default function AuthScreen() {
   const { user, loading } = useAuth();
@@ -16,6 +17,11 @@ export default function AuthScreen() {
   // If user is already authenticated, go straight to the app.
   if (user && !loading) {
     console.log('Redirecting to main app - user already authenticated');
+    if (Platform.OS === 'web') {
+      try {
+        if (sessionStorage.getItem('semestra:study-invite')) return <Redirect href="/study-together" />;
+      } catch { /* Restricted browser storage must not block sign-in. */ }
+    }
     return <Redirect href="/(tabs)/ai-tools" />;
   }
 

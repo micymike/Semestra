@@ -22,6 +22,7 @@ import { getLastBootReport, recordBoot } from '@/lib/boot-diagnostics';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import * as Font from 'expo-font';
 import Snowfall from '@/components/christmas/snowfall';
+import { CollaborativeStudyProvider } from '@/contexts/collaborative-study-context';
 
 // Silence verbose console logs in production — keep warn/error for diagnostics.
 if (!__DEV__) {
@@ -385,6 +386,7 @@ function AppContent() {
 
           <Stack.Screen name="exam-simulator" options={{ headerShown: false }} />
           <Stack.Screen name="planner" options={{ headerShown: false }} />
+          <Stack.Screen name="study-together" options={{ headerShown: false }} />
           <Stack.Screen name="progress" options={{ headerShown: false }} />
           <Stack.Screen name="wrap/2026" options={{ headerShown: false }} />
           <Stack.Screen name="pricing" options={{ headerShown: false }} />
@@ -406,7 +408,9 @@ export default function RootLayout() {
         <ActiveCourseHost>
           <NetworkProvider>
             <ErrorBoundary>
-              <AppContent />
+              <CollaborativeStudyProvider>
+                <AppContent />
+              </CollaborativeStudyProvider>
             </ErrorBoundary>
           </NetworkProvider>
         </ActiveCourseHost>

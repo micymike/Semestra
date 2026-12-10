@@ -207,6 +207,11 @@ export default function StudyHubScreen() {
         <Text style={[styles.toolsEyebrow, { color: isDark ? palette.primary : "#0F766E" }]}>MAKE</Text>
         <Text style={[styles.toolsTitle, { color: palette.text }]}>Turn notes into study material</Text>
         <View style={styles.toolsGrid}>
+          <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.border }]} onPress={() => router.push('/study-together')} activeOpacity={0.8}>
+            <IconSymbol name="person.2.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
+            <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>STUDY ROOM</Text>
+            <Text style={[styles.toolHint, { color: palette.muted }]}>Invite friends · browser video</Text>
+          </TouchableOpacity>
           <TouchableOpacity style={[styles.toolCard, { backgroundColor: palette.card, borderColor: palette.tintBorder, borderWidth: 1.5 }]} onPress={() => router.push('/flashcards')} activeOpacity={0.8}>
             <IconSymbol name="rectangle.stack.fill" size={22} color={isDark ? palette.primary : "#0F766E"} style={styles.toolGlyph} />
             <Text style={[styles.toolLabel, { color: isDark ? palette.primary : "#0F766E" }]}>FLASHCARDS</Text>

@@ -92,3 +92,9 @@ The migration test requires PostgreSQL development binaries and a non-root user.
 - Observe backend latency and aggregate query plans on production-scale data, plus font rendering in the deployed container.
 
 No production migration, deployment, release publication, or live user/provider validation is implied by the local checks.
+
+## December 2026 spectacle refresh
+
+- Bundled anthem loop (`assets/sounds/wrap-anthem.wav`, synthesized by `scripts/make-wrap-anthem.py`): plays while the story runs, pauses with it, stops on exit/background, with a top-bar mute toggle. Decorative only — any audio failure is silent.
+- Full-bleed per-card gradients, ambient blobs, confetti on the opening/signature reveals, count-up hero numbers, breathing numerals, slide-in transitions, orbit/crown scene art, and a restyled sticker. Reduced-motion users get the static end states; all motion pauses with the story clock.
+- No backend, snapshot, metric, or share-image changes. Story copy, privacy rules, and testIDs are unchanged.
