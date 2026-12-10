@@ -4,7 +4,7 @@
  * math-markdown.tsx (native KaTeX WebView blocks). Single source of truth —
  * do not fork the scanning rules per platform.
  */
-import { looksLikeMath } from './latex-renderer';
+
 
 export const MATH_BLOCK_PREFIX = '[MATH_BLOCK:';
 
@@ -40,7 +40,12 @@ export function extractDisplayMath(text: string): Extracted {
     // leave its dollar delimiters behind as literal text mid-sentence.
     if (text[i] === '$' && text[i + 1] !== '$') {
       const end = findInlineMathEnd(text, i + 1);
-      if (end !== -1 && looksLikeMath(text.slice(i + 1, end))) {
+      if (end !== -1) {
+        // Consume the whole span atomically regardless of the looksLikeMath
+        // verdict. A rejected (currency/prose) span passes through as plain
+        // text unchanged, but skipping it char-by-char would re-read the
+        // closing `$` as an opener pairing with a later `$` — the phantom
+        // span that merges prose into math.
         out += text.slice(i, end + 1);
         i = end + 1;
         continue;

@@ -283,7 +283,17 @@ export function NotesOrganizer({ isGuest }: SectionProps) {
         await NoteOrganizerService.syncNoteToCloud(noteWithFile, user.id);
       }
       setExtractionProgress('');
-      Alert.alert('Uploaded', `"${asset.name}" saved to your notes.`);
+      // Honest success messaging: a missing units row (or a failed R2 upload)
+      // means the original file was never stored — the note is text-only and
+      // will never render a file preview. Saying "Uploaded" here hides that.
+      if (uploadedFileId) {
+        Alert.alert('Uploaded', `"${asset.name}" saved to your notes.`);
+      } else {
+        Alert.alert(
+          'Saved as text only',
+          `"${asset.name}" was saved with its extracted text, but the original file could not be stored, so it can't be previewed or downloaded. Check your connection and re-upload to attach the actual file.`,
+        );
+      }
     } catch (e) {
       console.error('[NotesOrganizer] Upload failed:', e);
       Alert.alert(
@@ -624,7 +634,7 @@ Mix: 40% basic, 20% cloze, 25% mcq, 15% type. No markdown, no code fences.`
                     onLongPress={() => setSelectedNote(note)}
                   >
                     <View style={styles.notePreview}>
-                      <DocumentThumbnail fileId={note.fileId} url={note.fileUrl} title={note.title} uploadType={note.uploadType} />
+                      <DocumentThumbnail fileId={note.fileId} url={note.fileUrl} title={note.title} uploadType={note.uploadType} textPreview={note.body} />
                       <View style={styles.notePreviewActions}>
                         <TouchableOpacity style={styles.notePreviewActionBtn} onPress={() => setSelectedNote(note)} hitSlop={8}>
                           <Text style={styles.noteDeleteText}>⋯</Text>

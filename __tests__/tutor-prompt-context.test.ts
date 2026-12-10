@@ -187,6 +187,31 @@ describe('AI tutor prompt context', () => {
     expect(MATH_INSTRUCTIONS).not.toContain('**Problem:**');
   });
 
+  it('forbids non-dollar math delimiters in math instructions and persona', () => {
+    // Hard rule: only $...$ / $$...$$ — the \( \) \[ \] family and
+    // double-backslash variants show up as raw text in the chat.
+    expect(MATH_INSTRUCTIONS).toContain('Use ONLY $...$ and $$...$$ delimiters');
+    expect(MATH_INSTRUCTIONS).toContain('Never use \\(, \\), \\[ or \\]');
+    expect(MATH_INSTRUCTIONS).toContain('double-backslash variants');
+    expect(MATH_INSTRUCTIONS).toContain('they render as raw text');
+    // The persona carries the same delimiter discipline in its output-format
+    // expectations.
+    expect(TEACHING_STYLE).toContain('$...$ and $$...$$ delimiters only');
+    expect(TEACHING_STYLE).toContain('never \\(, \\), \\[ or \\]');
+  });
+
+  it('grounds math answers in attached documents and student context', () => {
+    // Attached-document grounding: use the document, prefer its notation,
+    // and be honest when the answer is not in it.
+    expect(MATH_INSTRUCTIONS).toContain('ground your answer in it');
+    expect(MATH_INSTRUCTIONS).toContain('prefer its notation');
+    expect(MATH_INSTRUCTIONS).toContain('answer is not in the document');
+    // Context tailoring: adapt to course/unit/level, and ask instead of
+    // assuming when context is missing.
+    expect(MATH_INSTRUCTIONS).toContain('course, unit, and academic level');
+    expect(MATH_INSTRUCTIONS).toContain('ONE short question instead of assuming');
+  });
+
   it('tells the model the image is the real question when one is attached', () => {
     expect(VISION_INSTRUCTIONS).toContain('AN IMAGE IS ATTACHED');
     expect(VISION_INSTRUCTIONS).toContain('lets start with this');

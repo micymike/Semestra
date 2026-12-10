@@ -65,7 +65,12 @@ export function DocumentPreview({ fileId, url, title, fallbackContent }: Documen
   }, [fileId, url, fallbackContent, attempt]);
 
   const kind = getDocumentPreviewKind(resolved?.fileType, resolved?.fileName || title, resolved?.url);
+  // The saved-text wall is only for notes with no stored file (text-only notes
+  // where the body IS the document) and for DOCX on native (no renderer).
+  // File-backed documents show the file itself, or the honest retry state —
+  // never the extracted text.
   const showText = !resolving && Boolean(fallbackContent)
+    && (!fileId || (kind === 'docx' && Platform.OS !== 'web'))
     && (!resolved || kind === 'unsupported' || (kind === 'docx' && Platform.OS !== 'web') || failed);
   // Preserve extraction line breaks (lists, code and formulas) in the fallback.
   const fallbackParagraphs = useMemo(() => {

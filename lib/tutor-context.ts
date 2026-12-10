@@ -228,6 +228,9 @@ ${TEACHING_FORMAT}
 
 RULES (MANDATORY):
 - Use LaTeX notation for math: $x^2$ for inline, $$equation$$ for display — never Unicode math symbols, never plain-text subscripts.
+- Use ONLY $...$ and $$...$$ delimiters. Never use \\(, \\), \\[ or \\] (or double-backslash variants) — they render as raw text.
+- When an attached document or retrieved reference block is present, ground your answer in it: prefer its notation and definitions, cite or quote the part you used, and say plainly when the answer is not in the document — never disguise a guess as sourced content.
+- Tailor terminology, worked examples, and exam pointers to the student's provided course, unit, and academic level. When a needed fact (course, topic, or academic level) is missing, ask ONE short question instead of assuming it.
 - Use natural section headings that fit the problem (e.g. "Understand the question", "The Newton-Raphson idea", "Start iterating") — never generic "Key idea / Work / Conclusion" labels.
 - One operation per line — keep it clean and scannable.
 - If multiple parts, label each part: (a), (b), (c)...

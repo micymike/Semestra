@@ -632,8 +632,7 @@ describe('tutor-persona exports', () => {
   });
 });
 describe('single-line protocol blocks (model emits whole card on one line)', () => {
-  it('parses a single-line challenge into a card', async () => {
-    const { parseChallengeSegments } = await import('@/lib/challenge-protocol');
+  it('parses a single-line challenge into a card', () => {
     const raw = 'Teaching. [CHALLENGE] title: Exact trig marks: 4 hint: Use triangles question: Find tan 60. [/CHALLENGE] Done.';
     const segs = parseChallengeSegments(raw);
     expect(segs).not.toBeNull();
@@ -646,8 +645,7 @@ describe('single-line protocol blocks (model emits whole card on one line)', () 
     expect(JSON.stringify(segs)).not.toContain('[CHALLENGE]');
   });
 
-  it('parses a single-line marking rubric', async () => {
-    const { parseMarkingSegments } = await import('@/lib/marking-protocol');
+  it('parses a single-line marking rubric', () => {
     const raw = '[MARKING] score: 4 max: 5 verdict: Good encouragement: Keep going criterion: 1 | Method | 2/2 | correct | Well done [/MARKING]';
     const segs = parseMarkingSegments(raw);
     expect(segs).not.toBeNull();
